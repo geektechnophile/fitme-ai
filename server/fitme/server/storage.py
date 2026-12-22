@@ -31,6 +31,13 @@ class DataRoot:
     def job(self, job_id: str) -> Path:
         return self._checked("jobs", job_id)
 
+    def upload(self, name: str) -> Path:
+        """A staged capture video or photo under `uploads/`."""
+        if "/" in name or "\\" in name or not re.fullmatch(r"[A-Za-z0-9._-]{1,140}", name):
+            raise ValueError("upload name must be letters, digits, ., - and _ up to 140 characters")
+        (self.root / "uploads").mkdir(parents=True, exist_ok=True)
+        return self.root / "uploads" / name
+
     def artifact(self, folder: Path, name: str) -> Path:
         """A file inside `folder` — never escaping it."""
         if "/" in name or "\\" in name or name in ("", ".", ".."):

@@ -93,6 +93,7 @@ class WalkControls(Strict):
     seconds: float = Field(60.0, gt=0, le=600)  # video length; the bake adds its lead-in
     every: int = Field(2, ge=1, le=24)  # render every Nth cache frame (cache runs at 24 fps)
     cache: str | None = None  # walk_bake writes here, walk_render reads; default <folder>/cache
+    repair: dict | None = None  # agent self-heal: frame_spans to re-render + distance_scale/exposure_ev
 
 
 class OutputsAndTelemetry(Strict):
@@ -164,7 +165,8 @@ def split(job: Job) -> tuple[str, dict]:
         return "fitme.blender.walk", common | {
             "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),
             "every": w.every, "video": o.video, "engine": f.engine,
-            "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples}
+            "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples,
+            "render_repair": w.repair}
     return "fitme.blender.render", common | {
         "frame": o.frame, "engine": f.engine, "width": f.resolution[0],
         "height": f.resolution[1], "samples": f.samples}

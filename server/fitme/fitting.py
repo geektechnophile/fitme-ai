@@ -271,21 +271,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sex", choices=["male", "female"])
     p.add_argument("--age", type=float)
     p.add_argument("--outfit", help="catalogue id, or how it starts (see fitme.library --list)")
+    p.add_argument("--spec", help="a GarmentSpec JSON instead (a photo-built gallery outfit)")
     p.add_argument("--variant", default="", help="which variant of the outfit, if it has several")
     p.add_argument("--mode", default=Mode.auto.value, choices=list(Mode),
                    help="auto_size_tier (default) or custom_tailored")
     p.add_argument("--ease", action="append", default=[], metavar="PART=CM",
                    help="ease in custom mode: chest=2 or one value for every part, in centimetres")
+    p.add_argument("--cloth-substeps", type=int, dest="cloth_substeps",
+                   help="override the cloth quality steps (agent repair path)")
+    p.add_argument("--collision-margin", type=float, dest="collision_margin",
+                   help="override the collision margin in metres (agent repair path)")
     p.add_argument("--out", help="folder to write into (default: fits/<avatar>-<outfit>-<mode>)")
     a = p.parse_args(argv)
-    if not a.outfit:
-        p.error("say which outfit to fit, such as --outfit young-adults-male-polo-shirt")
+    if not (a.outfit or a.spec):
+        p.error("say which outfit to fit: --outfit <catalogue id> or --spec <spec.json>")
     if bool(a.avatar) == bool(a.body):
         p.error("give either --avatar or --body")
     ease = parse_ease(a.ease, p)
     try:
         body, sex, age, avatar_id = load_wearer(a)
-        entry, spec = find_outfit(a.outfit, a.variant)
+        if a.spec:
+            spec = GarmentSpec.model_validate(json.loads(Path(a.spec).read_text()))
+            entry_id = "".join(c if c.isalnum() else "-" for c in spec.name.lower())[:40]
+            entry = type("Outfit", (), {"id": entry_id, "name": spec.name, "category": ""})()
+        else:
+            entry, spec = find_outfit(a.outfit, a.variant)
     except (OSError, ValueError, KeyError) as e:
         print(str(e), file=sys.stderr)
         return 2
@@ -295,7 +305,10 @@ def main(argv: list[str] | None = None) -> int:
                           f"{Mode(a.mode).value}")
     print(f"Fitting {entry.name} on {avatar_id or 'the body'} — {Mode(a.mode).value}"
           + (f", ease {a.ease}" if a.ease else ""))
-    check = fit_outfit(Path(a.avatar) / "body.npz" if a.avatar else a.body, spec, pl, out)
+    check = fit_outfit(Path(a.avatar) / "body.npz" if a.avatar else a.body, spec, pl, out,
+                       {k: v for k, v in {"cloth_substeps": a.cloth_substeps,
+                                          "collision_margin": a.collision_margin}.items()
+                        if v is not None})
     used = check["attempts"][check["used"] if check["used"] is not None else -1]
     faults = used["faults"]
     print(f"Output 2: {out}/output2.glb — report: {out}/fit_reconciliation_report.json")

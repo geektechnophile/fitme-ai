@@ -69,7 +69,8 @@ def build_job(job: dict, timeout: int = 3600) -> dict:
 def run(front_path: str | Path, out: str | Path, *, back_path: str | Path | None = None,
         sex: str = "female", group: str = "young_adults", tier: str = "M",
         kind: str | None = None, fabric: str | None = None, name: str | None = None,
-        pixels: int = 900, samples: int = 12, report_name: str = "photo_report.json") -> dict:
+        pixels: int = 900, samples: int = 12, report_name: str = "photo_report.json",
+        cloth_substeps: int | None = None, collision_margin: float | None = None) -> dict:
     """Front photo (optional back) to a registered gallery asset, with a full report."""
     from fitme.body.sizes import default_chart, mannequin
     from fitme.garment.fabrics import PRESETS
@@ -118,8 +119,14 @@ def run(front_path: str | Path, out: str | Path, *, back_path: str | Path | None
     work.mkdir(parents=True)
     body_path = work / "mannequin.npz"
     mannequin(group, sex, tier).save(body_path)
+    sim = dict(SIM)
+    if cloth_substeps is not None:
+        sim["cloth_substeps"] = int(cloth_substeps)
+    if collision_margin is not None:
+        sim["collision_margin"] = float(collision_margin)
+    report["sim"] = {k: sim[k] for k in ("cloth_substeps", "collision_margin")}
     job = {"spec": spec.model_dump(mode="json"), "body": str(body_path), "folder": str(work),
-           "report": str(work / "check.json"), **SIM, "pixels": pixels, "samples": samples,
+           "report": str(work / "check.json"), **sim, "pixels": pixels, "samples": samples,
            "photos": {"front": str(front_path), "back": str(back_path) if back_path else None}}
 
     try:

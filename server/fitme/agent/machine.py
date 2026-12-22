@@ -1,0 +1,474 @@
+"""The agent state machine (task 9.2, 9.5): routing, sequential slot locking, bounded
+self-healing, status updates and escalation logs.
+
+Workflows (the plan's three user journeys):
+
+    A  360° video in → avatar out                       (Slots 1–3)
+    B  outfit photo in → gallery asset out              (Slot 4)
+    C  avatar + outfit → Output 2, then Output 3 walk   (Slots 3, 5, 6, 7)
+
+Every failing stage gets a diagnosis (the local LLM, or deterministic rules) and at most
+**two automated retries** — the hard cap of task 9.5. Repairs are bounded adjustments
+applied through the job contract (bump collision margin/substeps and re-bake; adjust
+camera distance/exposure and re-render the affected cut). After the cap the stage escalates
+into `agent_log.json` and the run ends gracefully — never a crash, never an OOM loop.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from fitme.agent import qc as qcpolicy
+from fitme.agent.llm import Rules, pick
+from fitme.agent.slots import default_gate
+
+SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
+LIMIT = 3600
+SEVERITY = {"fitted": 0, "needs_review": 1, "rejected": 2, "broke": 3}
+
+
+@dataclass
+class Stage:
+    name: str
+    slots: tuple[int, ...]
+    run: Callable[[dict], dict]
+    qc: Callable[[dict], dict]
+    apply: Callable[[dict, dict], dict] | None = None
+
+
+@dataclass
+class Workflow:
+    name: str
+    stages: list[Stage]
+
+
+def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
+    """Run one worker CLI in its own process — VRAM is returned to the pool when it exits."""
+    import os
+
+    env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+                        "PYTHONPATH": os.pathsep.join(
+                            [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
+    try:
+        run = subprocess.run([sys.executable, *args], capture_output=True, text=True,
+                             timeout=LIMIT, env=env)
+        return run.returncode, run.stdout or run.stderr[-1500:]
+    except subprocess.TimeoutExpired:
+        return 1, f"the stage took longer than {LIMIT} seconds"
+
+
+def _outcome_from_exit(code: int, out: str) -> dict:
+    if code == 0:
+        return {"outcome": "fitted", "faults": []}
+    if code == 3:
+        return {"outcome": "needs_review", "faults": ["a person should look at this result"]}
+    if code == 2:
+        return {"outcome": "rejected", "faults": [out.strip()[-300:] or "refused"]}
+    return {"outcome": "broke", "faults": [out.strip()[-300:] or f"exit {code}"]}
+
+
+# ------------------------------------------------------------------ Workflow A: video → avatar
+
+def run_video(req: dict) -> dict:
+    folder = Path(req["out"]) / "video"
+    folder.mkdir(parents=True, exist_ok=True)
+    capture = {"video": req["video"], "height": req["height"],
+               "height_unit": req.get("height_unit", "cm"),
+               "body_base": req.get("body_base") or req.get("sex", "female")}
+    if req.get("age") is not None:
+        capture["age"] = float(req["age"])
+    if req.get("user_id"):
+        capture["user_id"] = req["user_id"]
+    capture_file = folder / "capture.json"
+    capture_file.write_text(json.dumps(capture, indent=1))
+    args = ["-m", "fitme.video", str(capture_file), "--out", str(folder)]
+    if req.get("expected"):
+        args += ["--expected", str(req["expected"])]
+    code, out = _child(args, folder)
+    report_file = folder / "report.json"
+    report = json.loads(report_file.read_text()) if report_file.exists() else {}
+    if not report:
+        report = _outcome_from_exit(code, out)
+        report["outcome"] = "rejected" if code == 3 else report["outcome"]
+    report.setdefault("outcome", "broke")
+    if report.get("avatar", {}).get("folder"):
+        report["inputs"] = {"avatar": report["avatar"]["folder"]}
+    return report
+
+
+def qc_video(report: dict) -> dict:
+    """A rejected capture (blurry clip and friends) is a graceful stop with guidance —
+    the same clip will not improve on a retry. A broke run may be transient."""
+    if report.get("outcome") in ("fitted", "needs_review"):
+        return {"passed": True, "repairable": False, "faults": report.get("faults") or [],
+                "repair": {}}
+    if report.get("outcome") == "rejected":
+        return {"passed": False, "repairable": False,
+                "faults": (report.get("faults") or ["the capture was rejected"])
+                + [g.get("code", "") for g in report.get("guidance", [])],
+                "repair": {}}
+    return {"passed": False, "repairable": True, "faults": report.get("faults") or [],
+            "repair": {}}
+
+
+# ------------------------------------------------------------------ Workflow B: photo → asset
+
+def run_photo(req: dict) -> dict:
+    args = ["-m", "fitme.photo", req["front"], "--out", req["out"]]
+    if req.get("back"):
+        args += ["--back", req["back"]]
+    for flag, key in (("--sex", "sex"), ("--group", "group"), ("--tier", "tier"),
+                      ("--kind", "kind"), ("--fabric", "fabric"), ("--name", "name"),
+                      ("--pixels", "pixels"), ("--samples", "samples"),
+                      ("--cloth-substeps", "cloth_substeps"),
+                      ("--collision-margin", "collision_margin")):
+        if req.get(key) is not None:
+            args += [flag, str(req[key])]
+    code, out = _child(args, Path(req["out"]))
+    try:
+        report = json.loads(out)
+    except Exception:
+        report = _outcome_from_exit(code, out)
+        if code == 3:
+            report["outcome"] = "rejected"
+        return report
+    report.setdefault("outcome", _outcome_from_exit(code, out)["outcome"])
+    if report.get("outcome") == "rejected" and not report.get("faults"):
+        report["faults"] = [g.get("code", "REJECTED") for g in report.get("guidance", [])] \
+            or ["the photo was rejected"]
+    return report
+
+
+def qc_photo(report: dict) -> dict:
+    if report.get("outcome") == "rejected":
+        return {"passed": False, "repairable": False,
+                "faults": report.get("faults") or ["the photo was rejected"], "repair": {}}
+    if report.get("outcome") == "broke":
+        return {"passed": False, "repairable": True,
+                "faults": report.get("faults") or ["the build broke"], "repair": {}}
+    check = report.get("check") or {}
+    verdict = qcpolicy.pre_render_fit_qc(
+        {"faults": report.get("faults") or [],
+         "manifold": check.get("manifold"), "attempts": check.get("attempts"),
+         "used": check.get("used")}, report.get("sim") or {})
+    return verdict
+
+
+def apply_sim(req: dict, repair: dict) -> dict:
+    out = dict(req)
+    for key in ("cloth_substeps", "collision_margin", "samples"):
+        if key in repair:
+            out[key] = repair[key]
+    return out
+
+
+# ------------------------------------------------------------------ Workflow C: fit → walk
+
+def _sim_flags(req: dict) -> list[str]:
+    args = []
+    if req.get("cloth_substeps") is not None:
+        args += ["--cloth-substeps", str(req["cloth_substeps"])]
+    if req.get("collision_margin") is not None:
+        args += ["--collision-margin", str(req["collision_margin"])]
+    return args
+
+
+def run_fit(req: dict) -> dict:
+    args = ["-m", "fitme.fitting", "--avatar", req["avatar"], "--out", req["out"]]
+    if req.get("outfit"):
+        args += ["--outfit", req["outfit"]]
+    elif req.get("spec"):  # a photo-built gallery outfit
+        spec_file = Path(req["out"]) / "spec.json"
+        spec_file.parent.mkdir(parents=True, exist_ok=True)
+        spec_file.write_text(json.dumps(req["spec"]))
+        args += ["--spec", str(spec_file)]
+    if req.get("variant"):
+        args += ["--variant", req["variant"]]
+    args += ["--mode", req.get("mode", "auto_size_tier")]
+    for part, cm in (req.get("ease") or {}).items():
+        args += ["--ease", f"{part}={cm}"]
+    args += _sim_flags(req)
+    code, out = _child(args, Path(req["out"]))
+    folder = Path(req["out"])
+    report = _outcome_from_exit(code, out)
+    check_file = folder / "check.json"
+    check = json.loads(check_file.read_text()) if check_file.exists() else {}
+    report.update(check=check, faults=list(check.get("faults") or []) or report["faults"])
+    if check and not report["faults"]:
+        report["outcome"] = "fitted"
+    elif check:
+        report["outcome"] = "needs_review" if code in (0, 3) else "broke"
+    spec = req.get("spec")
+    if spec is None and req.get("outfit"):
+        try:
+            from fitme.fitting import find_outfit
+
+            _, spec = find_outfit(req["outfit"], req.get("variant", ""))
+            spec = spec.model_dump(mode="json")
+        except Exception:
+            spec = None
+    report["inputs"] = {"body": str(Path(req["avatar"]) / "body.npz"), "spec": spec,
+                        "fit_folder": str(folder)}
+    return report
+
+
+def qc_fit(report: dict) -> dict:
+    if report.get("outcome") in ("fitted", "needs_review"):
+        verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
+        return verdict if not verdict["passed"] and verdict.get("repairable") else (
+            {"passed": True, "repairable": False, "faults": report.get("faults") or [],
+             "repair": {}})
+    if report.get("outcome") == "rejected":
+        return {"passed": False, "repairable": False,
+                "faults": report.get("faults") or [], "repair": {}}
+    return {"passed": False, "repairable": True,
+            "faults": report.get("faults") or ["the fitting broke"], "repair": {}}
+
+
+def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
+    folder = Path(req["out"]) / template
+    folder.mkdir(parents=True, exist_ok=True)
+    job = {"schema_version": "1.0",
+           "identifiers": {"job_id": f"{req.get('job_id', 'agent')}-{template}",
+                           "template": template},
+           "geometry_inputs": {"body": req["body"], "cut": req.get("cut") or [],
+                               "spec": req.get("spec")},
+           "simulation_controls": {k: req[k] for k in
+                                   ("cloth_substeps", "collision_margin", "max_retries")
+                                   if req.get(k) is not None},
+           "outputs_and_telemetry": {"folder": str(folder),
+                                     "report": "check.json", "telemetry": "telemetry.json"}}
+    if template == "walk_bake":
+        job["walk_controls"] = {"seconds": float(req.get("seconds", 60))}
+    else:
+        job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
+                                "every": int(req.get("every", 2)),
+                                "cache": req.get("cache"),
+                                "repair": req.get("render_repair")}
+        job["render_controls"] = {"engine": req.get("engine", "auto"),
+                                  "resolution": [int(req.get("render_width", 1920)),
+                                                 int(req.get("render_height", 1080))],
+                                  "samples": int(req.get("render_samples", 8))}
+        job["outputs_and_telemetry"]["video"] = str(
+            Path(req["out"]) / req.get("video_name", "output3.mp4"))
+    (folder / "job.json").write_text(json.dumps(job, indent=1))
+    return job, folder
+
+
+def run_walk(req: dict, template: str) -> dict:
+    job, folder = _walk_job(req, template)
+    code, out = _child(["-m", "fitme.worker", str(folder / "job.json")], folder)
+    report = _outcome_from_exit(code, out)
+    check_file = folder / "check.json"
+    check = json.loads(check_file.read_text()) if check_file.exists() else {}
+    report.update(check=check, faults=list(check.get("faults") or []) or report["faults"])
+    if code == 0:
+        report["outcome"] = "needs_review" if report["faults"] else "fitted"
+    elif code == 3:
+        report["outcome"] = "needs_review"
+    if template == "walk_bake" and check.get("baked", {}).get("cache"):
+        report["inputs"] = {"cache": check["baked"]["cache"]}
+    if template == "walk_render" and check.get("video"):
+        report["inputs"] = {"video_out": check["video"]}
+    report["frames_dir"] = str(folder / "frames")
+    report["sim"] = {k: job["simulation_controls"].get(k) for k in
+                     ("cloth_substeps", "collision_margin")}
+    return report
+
+
+def qc_walk_bake(report: dict) -> dict:
+    if report.get("outcome") == "broke":
+        return {"passed": False, "repairable": True,
+                "faults": report.get("faults") or [], "repair": {}}
+    verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
+    return verdict
+
+
+def qc_walk_render(report: dict) -> dict:
+    if report.get("outcome") == "broke":
+        return {"passed": False, "repairable": True,
+                "faults": report.get("faults") or [], "repair": {}}
+    verdict = qcpolicy.post_render_video_qc(report.get("check") or {}, report.get("frames_dir"))
+    return verdict
+
+
+def apply_render_repair(req: dict, repair: dict) -> dict:
+    out = dict(req)
+    prev = out.get("render_repair") or {}
+    spans = repair.get("frame_spans")
+    if spans is None and "frame_span" in repair:
+        spans = [repair["frame_span"]]
+    hint = dict(prev)  # repairs compound: a fault that survives one bump gets a bigger one
+    for key in ("distance_scale", "exposure_ev"):
+        if key in repair:
+            if key == "distance_scale":
+                hint[key] = round(float(prev.get(key, 1.0)) * float(repair[key]), 3)
+            else:
+                hint[key] = round(float(prev.get(key, 0.0)) + float(repair[key]), 3)
+    for key in ("samples",):
+        if key in repair:
+            hint[key] = repair[key]
+    if spans:
+        hint["frame_spans"] = spans
+    out["render_repair"] = hint
+    return out
+
+
+# ------------------------------------------------------------------ routing and assembly
+
+def route(request: dict) -> str:
+    if str(request.get("workflow", "")).upper() in ("A", "B", "C"):
+        return str(request["workflow"]).upper()
+    if request.get("video") and not (request.get("front") or request.get("outfit")):
+        return "A"
+    if request.get("front") or request.get("photo"):
+        return "B"
+    return "C"
+
+
+def build_workflow(name: str, request: dict) -> Workflow:
+    name = name.upper()
+    if name == "A":
+        return Workflow("A", [Stage("video_to_avatar", (1, 2, 3), run_video, qc_video)])
+    if name == "B":
+        return Workflow("B", [Stage("photo_to_asset", (4,), run_photo, qc_photo, apply_sim)])
+    if name == "C":
+        stages = [Stage("fit_outfit", (3,), run_fit, qc_fit, apply_sim),
+                  Stage("walk_bake", (5,), lambda r: run_walk(r, "walk_bake"), qc_walk_bake,
+                        apply_sim)]
+        if request.get("video"):
+            stages.append(Stage("walk_render", (6, 7),
+                                lambda r: run_walk(r, "walk_render"), qc_walk_render,
+                                apply_render_repair))
+        return Workflow("C", stages)
+    raise ValueError(f"no workflow {name!r} (A, B or C)")
+
+
+def serve(db, request: dict, job_id: str, folder: str) -> dict:
+    """Run one workflow for the server: events into job_events, outcome onto the job row.
+
+    This is `POST /api/agent/run`'s thread body. The job row records the run, the events
+    stream to the phone, and the artifacts land in the job's folder where
+    `/api/jobs/<id>/artifacts/<name>` serves them.
+    """
+    folder_path = Path(folder)
+    request = {**request, "out": str(folder_path), "job_id": job_id}
+    agent = Orchestrator(sink=lambda e: db.add_event(
+        job_id, str(e.get("status", "RUNNING")), str(e.get("detail", ""))[:200]))
+    try:
+        report = agent.run(route(request), request)
+    except Exception as e:  # the run must end gracefully whatever happens
+        report = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"],
+                  "seconds": 0}
+        try:
+            folder_path.mkdir(parents=True, exist_ok=True)
+            (folder_path / "agent_log.json").write_text(json.dumps(report, indent=1))
+        except Exception:
+            pass
+    code = {"fitted": 0, "needs_review": 3, "rejected": 3}.get(report.get("outcome"), 1)
+    db.mark_done(job_id, code, "; ".join(report.get("faults") or [])[:200])
+    return report
+
+
+@dataclass
+class Orchestrator:
+    """Runs one workflow request through its stages with bounded self-healing."""
+
+    max_retries: int = 2
+    llm: object = None
+    gate: object = None
+    sink: Callable[[dict], None] | None = None
+
+    def __post_init__(self):
+        if self.llm is None:
+            self.llm = pick()
+        if self.gate is None:
+            self.gate = default_gate()
+        self.events: list[dict] = []
+
+    def _emit(self, **event) -> None:
+        event = {"at": round(time.time(), 1)} | event
+        self.events.append(event)
+        if self.sink:
+            self.sink(event)
+
+    def run(self, workflow: str | Workflow, request: dict) -> dict:
+        wf = workflow if isinstance(workflow, Workflow) else build_workflow(workflow, request)
+        request = dict(request)
+        started = time.time()
+        report = {"workflow": wf.name, "stages": [], "escalations": [], "events": self.events,
+                  "agent": {"model": getattr(self.llm, "name", "?"),
+                            "max_retries": self.max_retries}}
+        outcome = "fitted"
+        for stage in wf.stages:
+            entry = {"stage": stage.name, "attempts": []}
+            verdict, last = {}, {}
+            for attempt in range(1 + self.max_retries):
+                self._emit(stage=stage.name, status="RUNNING",
+                           detail=f"attempt {attempt + 1}")
+                t0 = time.time()
+                try:
+                    with self.gate.hold(*stage.slots):
+                        last = stage.run(request)
+                except Exception as e:  # a broken stage must not break the agent
+                    last = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"]}
+                last.setdefault("seconds", round(time.time() - t0, 1))
+                verdict = stage.qc(last)
+                entry["attempts"].append(
+                    {"attempt": attempt + 1, "outcome": last.get("outcome"),
+                     "seconds": last.get("seconds"),
+                     "faults": verdict.get("faults") or last.get("faults") or [],
+                     "repair": verdict.get("repair") or {}})
+                if verdict.get("passed") or not verdict.get("repairable"):
+                    break
+                if attempt >= self.max_retries:
+                    break
+                diagnosis = self.llm.diagnose(
+                    verdict.get("faults") or last.get("faults") or [],
+                    {"stage": stage.name, "repairable": True,
+                     "fix": verdict.get("repair") or {}})
+                entry["attempts"][-1]["diagnosis"] = diagnosis
+                if diagnosis["decision"] in ("escalate", "pass"):
+                    break
+                repair = {**(verdict.get("repair") or {}), **(diagnosis.get("fix") or {})}
+                if "frame_span" in repair and "frame_spans" not in repair:
+                    repair["frame_spans"] = [repair.pop("frame_span")]
+                if stage.apply:
+                    request = stage.apply(request, repair)
+                self._emit(stage=stage.name, status="REPAIR",
+                           detail=json.dumps(repair, default=str)[:300])
+            request = {**request, **{k: v for k, v in (last.get("inputs") or {}).items()
+                                     if v is not None}}
+            entry.update(seconds=round(sum(a.get("seconds") or 0 for a in entry["attempts"]), 1),
+                         outcome=last.get("outcome", "broke"),
+                         faults=verdict.get("faults") or last.get("faults") or [],
+                         passed=bool(verdict.get("passed")))
+            report["stages"].append(entry)
+            if (not entry["passed"] and verdict.get("repairable")
+                    and len(entry["attempts"]) >= 1 + self.max_retries):
+                report["escalations"].append(
+                    {"stage": stage.name, "attempts": len(entry["attempts"]),
+                     "faults": entry["faults"],
+                     "note": "exceeded the retry cap; a person should look"})
+                self._emit(stage=stage.name, status="ESCALATED",
+                           detail="; ".join(entry["faults"])[:300])
+            outcome = outcome if SEVERITY[last.get("outcome", "broke")] <= SEVERITY[outcome] \
+                else last.get("outcome", "broke")
+        report["outcome"] = outcome
+        report["seconds"] = round(time.time() - started, 1)
+        if report["escalations"]:
+            report["outcome"] = "needs_review" if report["outcome"] == "fitted" else report["outcome"]
+        folder = request.get("out")
+        if folder:
+            try:
+                Path(folder).mkdir(parents=True, exist_ok=True)
+                (Path(folder) / "agent_log.json").write_text(json.dumps(report, indent=1))
+            except Exception:
+                pass
+        return report

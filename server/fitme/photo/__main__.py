@@ -29,13 +29,18 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--name", help="override the generated asset name")
     a.add_argument("--pixels", type=int, default=900, help="thumbnail width")
     a.add_argument("--samples", type=int, default=12, help="render samples for the thumbnail")
+    a.add_argument("--cloth-substeps", type=int, dest="cloth_substeps",
+                   help="override the cloth quality steps (agent repair path)")
+    a.add_argument("--collision-margin", type=float, dest="collision_margin",
+                   help="override the collision margin in metres (agent repair path)")
     args = a.parse_args(argv)
 
     from fitme.photo.pipeline import run
 
     report = run(args.front, args.out, back_path=args.back, sex=args.sex, group=args.group,
                  tier=args.tier, kind=args.kind, fabric=args.fabric, name=args.name,
-                 pixels=args.pixels, samples=args.samples)
+                 pixels=args.pixels, samples=args.samples,
+                 cloth_substeps=args.cloth_substeps, collision_margin=args.collision_margin)
     print(json.dumps(report, indent=1))
     return {"fitted": 0, "needs_review": 0, "rejected": 3}.get(report.get("outcome"), 1)
 

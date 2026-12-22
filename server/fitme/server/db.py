@@ -125,6 +125,13 @@ class Database:
             "SELECT status, detail, at FROM job_events WHERE job_id=? ORDER BY seq", (job_id,))
         return [dict(r) for r in rows]
 
+    def add_event(self, job_id: str, status: str, detail: str = "") -> None:
+        """One more line in a job's story (the agent's stage updates)."""
+        self.conn.execute(
+            "INSERT INTO job_events (job_id, status, detail, at) VALUES (?, ?, ?, ?)",
+            (job_id, status, detail[:500], now()))
+        self.conn.commit()
+
     # ---- gallery
 
     def upsert_outfit(self, row: dict) -> None:

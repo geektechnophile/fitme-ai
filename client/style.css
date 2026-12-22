@@ -1,0 +1,69 @@
+/* FitMe AI — mobile-first thin client. Big touch targets, one column, dark theme. */
+:root {
+  --bg: #111418; --panel: #1a1d21; --text: #e8eaed; --muted: #9aa0a6;
+  --accent: #4c8dff; --ok: #34a853; --bad: #ea4335;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, sans-serif;
+  padding-bottom: 4.5rem; /* room for the tab bar */
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .8rem 1rem; background: var(--panel); position: sticky; top: 0; z-index: 5;
+}
+h1 { font-size: 1.15rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: .2rem 0 .6rem; }
+h3 { font-size: .95rem; margin: .4rem 0; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+
+main { padding: 1rem; max-width: 720px; margin: 0 auto; }
+.screen { display: none; }
+.screen.active { display: block; }
+.hint { color: var(--muted); font-size: .85rem; }
+
+label { display: block; margin: .6rem 0; font-size: .9rem; }
+input, select, button, textarea {
+  font: inherit; width: 100%; padding: .65rem; margin-top: .25rem;
+  border-radius: 10px; border: 1px solid #333; background: var(--panel); color: var(--text);
+}
+input[type="file"] { padding: .45rem; }
+input[type="checkbox"] { width: auto; }
+fieldset { border: 1px solid #333; border-radius: 10px; margin: .6rem 0; }
+
+button, .button {
+  background: var(--accent); border: 0; color: #fff; font-weight: 600;
+  margin-top: .8rem; cursor: pointer; text-align: center; text-decoration: none;
+  display: block;
+}
+button.link {
+  background: none; border: 1px solid #333; color: var(--text);
+  text-align: left; margin: .35rem 0; font-weight: 400;
+}
+.result {
+  white-space: pre-wrap; word-break: break-word; background: var(--panel);
+  border-radius: 10px; padding: .7rem; font-size: .78rem; min-height: 2.2rem;
+}
+
+.cards { list-style: none; padding: 0; margin: .5rem 0; }
+.card {
+  background: var(--panel); border-radius: 12px; padding: .75rem;
+  margin: .5rem 0; cursor: pointer;
+}
+table { border-collapse: collapse; width: 100%; font-size: .8rem; }
+th, td { border: 1px solid #333; padding: .35rem .5rem; text-align: left; }
+a { color: var(--accent); }
+
+nav {
+  position: fixed; bottom: 0; left: 0; right: 0; display: flex;
+  background: var(--panel); border-top: 1px solid #2a2d31; z-index: 5;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+nav button {
+  flex: 1; background: none; color: var(--muted); margin: 0;
+  padding: .8rem .2rem; border-radius: 0; font-size: .78rem; font-weight: 500;
+}
+nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }

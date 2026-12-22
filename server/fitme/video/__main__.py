@@ -29,6 +29,9 @@ def main(argv: list[str]) -> int:
     expected = json.loads(Path(args.expected).read_text()) if args.expected else None
     model = qc.yolo_weights(args.pose_weights)
     report = pipeline.run(args.capture, Path(args.out), expected=expected, model=model)
+    report_file = Path(args.out) / "report.json"
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text(json.dumps(report, indent=1) + "\n")
     outcome = report["outcome"]
     print(json.dumps({k: report.get(k) for k in
                       ("outcome", "seconds", "silhouette_measurements", "accuracy_vs_expected",

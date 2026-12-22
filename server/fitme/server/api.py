@@ -16,6 +16,12 @@ The contract (all JSON unless said otherwise):
     GET  /api/gallery?category&gender&age_group&wave&built&q     browse and filter
     GET  /api/gallery/<id>                    select: metadata, spec, artifact list
     GET  /api/gallery/<id>/artifacts/<name>   outfit.glb (3D preview), thumbnail.jpg, ...
+    POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
+    POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
+
+The thin mobile client lives at `/app` (Sprint 10): screens for capture upload, base
+confirmation, fit mode, outfit upload, gallery browsing, job progress and the four output
+viewers. It only calls this API — zero ML/3D compute happens on the device.
 
 Statuses are QUEUED → RUNNING → DONE | NEEDS_REVIEW | REFUSED | BROKE. Artifacts under
 `/api/.../artifacts/` are served by name out of the record's own folder, never elsewhere.
@@ -27,6 +33,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +47,10 @@ from fitme.server.runtime import probe
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
+MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
+
+CLIENT = Path(__file__).resolve().parents[3] / "client"
+CLIENT_FILES = {"index.html", "app.js", "style.css"}
 
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events)?$")
@@ -73,12 +84,17 @@ def clean(row: dict, *fields: str) -> dict:
 class App:
     """Routes against (db, root, queue). The avatar builder is injectable for tests."""
 
-    def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None, builder=None):
+    def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
+                 builder=None, agent=None):
         self.db, self.root, self.queue = db, root, queue
         if builder is None:
             from fitme import avatar as av
             builder = av.build_avatar
         self.builder = builder
+        if agent is None:
+            from fitme.agent.machine import serve as agent_serve
+            agent = agent_serve
+        self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
 
     # ---- dispatch
 
@@ -91,6 +107,9 @@ class App:
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
         if method == "GET" and path == "/":
             return Response(200, self.page(query), "text/html; charset=utf-8")
+        if method == "GET" and (path == "/app" or path.startswith("/app/")):
+            name = "index.html" if path == "/app" else path[len("/app/"):]
+            return self._client(name)
         if method == "GET" and path == "/api/health":
             queued = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'").fetchone()[0]
             running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
@@ -98,6 +117,10 @@ class App:
                        "queued": queued, "running": running})
         if method == "GET" and path == "/api/runtime":
             return ok(probe(self.root.root))
+        if method == "POST" and path == "/api/uploads":
+            return self.upload(query, body)
+        if method == "POST" and path == "/api/agent/run":
+            return self.agent_run(body)
         if path == "/api/avatars":
             return self.avatars(method, body)
         if path == "/api/jobs":
@@ -196,7 +219,52 @@ class App:
             return self._file(Path(row["folder"]), name, "job")
         row = clean(row, "payload")
         row["events"] = self.db.events(job_id)
+        folder = Path(row["folder"])
+        row["artifacts"] = sorted(p.name for p in folder.iterdir()
+                                  if p.is_file()) if folder.exists() else []
         return ok(row)
+
+    # ---- uploads and the agent (Sprint 10: what the thin client calls)
+
+    def upload(self, query: dict, body: bytes) -> Response:
+        """Raw bytes (a capture video or garment photo) stored under `uploads/`."""
+        if not body:
+            return bad(400, "send the file as the request body")
+        name = Path(((query.get("name") or ["upload.bin"])[0])).name
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:80] or "upload.bin"
+        path = self.root.upload(f"{uuid.uuid4().hex[:8]}-{name}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+        return Response(201, json.dumps({"upload": str(path), "bytes": len(body)}) + "\n")
+
+    def agent_run(self, body: bytes) -> Response:
+        """Start one agent workflow run (A, B or C) as a tracked job."""
+        from fitme.agent.machine import route
+
+        try:
+            request = json.loads(body or b"{}")
+        except Exception as e:
+            return bad(400, f"the request is not JSON: {e}")
+        if not isinstance(request, dict):
+            return bad(400, "the request must be a JSON object")
+        if not any(k in request for k in ("front", "photo", "video", "avatar", "outfit", "spec")):
+            return bad(400, "say what to work on: a video, a front photo, or avatar + outfit")
+        try:
+            workflow = route(request)
+        except Exception as e:
+            return bad(400, str(e))
+        job_id = str(request.pop("job_id", "") or f"agent-{uuid.uuid4().hex[:10]}")
+        if self.db.job(job_id):
+            return bad(409, f"{job_id} already exists")
+        folder = self.root.job(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.db.submit_job(job_id, f"agent_{workflow}", request, str(folder))
+        threading.Thread(target=self.agent, args=(request, job_id, str(folder)),
+                         daemon=True).start()
+        return Response(202, json.dumps(
+            {"job_id": job_id, "workflow": workflow,
+             "events": f"/api/jobs/{job_id}/events",
+             "record": f"/api/jobs/{job_id}"}, indent=1) + "\n")
 
     def _events(self, job_id: str):
         """Server-sent events: one line per status change, then a close."""
@@ -255,6 +323,17 @@ class App:
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
                  "svg": "image/svg+xml"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
+
+    def _client(self, name: str) -> Response:
+        """The thin mobile client (Sprint 10): a fixed set of static files, nothing else."""
+        if name not in CLIENT_FILES:
+            return bad(404, "no such client file")
+        path = CLIENT / name
+        if not path.is_file():
+            return bad(404, "the thin client is not installed")
+        ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
+                 "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
+        return Response(200, path.read_text(), ctype)
 
     def page(self, query: dict) -> str:
         one = lambda k: (query.get(k) or [""])[0]  # noqa: E731
@@ -318,7 +397,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             url = urlsplit(self.path)
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            limit = MAX_UPLOAD if url.path == "/api/uploads" else MAX_BODY
+            if length > limit:
                 response = bad(413, "the body is too large")
             else:
                 body = self.rfile.read(length) if length else b""

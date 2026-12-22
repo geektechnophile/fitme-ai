@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 
+from fitme.agent.slots import TEMPLATE_SLOT, default_gate
 from fitme.server import EXIT_STATUS
 from fitme.server.db import Database
 from fitme.server.storage import DataRoot
@@ -98,7 +99,9 @@ class JobQueue:
         self.db.mark_running(job_id)
         folder = Path(job["folder"])
         try:
-            code, error = self.runner(json.loads(job["payload"]), folder)
+            # one GPU stage at a time, LLM unloaded first — the same gate the agent holds
+            with default_gate().hold(TEMPLATE_SLOT.get(job["template"], 0)):
+                code, error = self.runner(json.loads(job["payload"]), folder)
         except Exception as e:  # a broken runner must not kill the queue
             code, error = 1, f"{type(e).__name__}: {e}"
         self.db.mark_done(job_id, code, error)

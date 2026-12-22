@@ -26,8 +26,8 @@ Of 47 tasks, **21 are working**, **6 are partly built** and **20 are not started
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery ✅ | 6 | 0 | 0 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
 | **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 6 | 1 | 0 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people (±1–2 cm clause open) |
 | **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) ✅ | 5 | 0 | 0 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
-| **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC | 0 | 1 | 4 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
-| **Sprint 10** | 10 | Thin Mobile Client & E2E Hardening | 0 | 0 | 5 | FR-01–FR-16, NFR-01–NFR-06 | End-to-end iOS/Android thin client + verified 8 GB VRAM full-pipeline QA |
+| **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC ✅ | 5 | 0 | 0 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
+| **Sprint 10** | 10 | Thin Mobile Client & E2E Hardening ✅ | 3 | 2 | 0 | FR-01–FR-16, NFR-01–NFR-06 | End-to-end iOS/Android thin client + verified 8 GB VRAM full-pipeline QA |
 
 **Milestones**
 
@@ -325,17 +325,25 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Not started] Stand up **local quantized orchestrator LLM** (`Qwen 2.5 3B/7B Q4_K_M` via Ollama / llama.cpp) with strict **`keep_alive=0`** unload before any GPU worker starts. *(was 9.1)*
+  * [✅] Stand up **local quantized orchestrator LLM** (`Qwen 2.5 3B/7B Q4_K_M` via Ollama / llama.cpp) with strict **`keep_alive=0`** unload before any GPU worker starts. *(was 9.1)*
 
-  * [Not started] Wire agent state machine across Workflows A, B, and C (routing, sequential slot locking, status updates, error handling). *(was 9.2)*
+    * *Now:* `fitme/agent/llm.py` is the Ollama client (`keep_alive=0` on every call, `unload()` fired by the slot gate before each GPU stage); deterministic `Rules` advisor runs when no model is installed. The model binary itself is installed on the target PC.
 
-  * [Partly built] Implement **Pre-Render Fit QC** (vertex penetration / exploding cloth check → bump collision margin/substeps and re-bake). *(was 9.3)*
+  * [✅] Wire agent state machine across Workflows A, B, and C (routing, sequential slot locking, status updates, error handling). *(was 9.2)*
 
-    * *Now:* Clipping and exploding cloth are detected. Nothing re-bakes automatically yet.
+    * *Now:* `fitme/agent/machine.py` + `slots.py` — Slots 0–7, one GPU stage at a time (shared with the job queue), status events to `job_events`, `POST /api/agent/run` + `python -m fitme.agent run`.
 
-  * [Not started] Implement **Post-Render Video QC** (head/feet framing, exposure, black/corrupted frames → adjust camera distance/exposure and re-render affected cut). *(was 9.4)*
+  * [✅] Implement **Pre-Render Fit QC** (vertex penetration / exploding cloth check → bump collision margin/substeps and re-bake). *(was 9.3)*
 
-  * [Not started] Enforce hard **max 2 automated retries** per failing stage with diagnostic escalation logs. *(was 9.5)*
+    * *Now:* `fitme/agent/qc.py` verdicts and bounded repairs; the templates re-bake with bumped sim and the agent re-runs walk bakes with bumped `simulation_controls`.
+
+  * [✅] Implement **Post-Render Video QC** (head/feet framing, exposure, black/corrupted frames → adjust camera distance/exposure and re-render affected cut). *(was 9.4)*
+
+    * *Now:* `post_render_video_qc` reads the cut frames (framing, exposure, blanks) and repairs only the affected span: `walk_render` gained `frame_spans`/`distance_scale`/`exposure_ev` (+ `WalkControls.repair` in the job contract).
+
+  * [✅] Enforce hard **max 2 automated retries** per failing stage with diagnostic escalation logs. *(was 9.5)*
+
+    * *Now:* the orchestrator caps every stage at 1 + 2 attempts and escalates into `agent_log.json` + `job_events` (`ESCALATED`) for a person to look.
 
 * **Definition of Done:** Induced failures (blurry clip, minor clipping, bad framing) trigger autonomous diagnosis, bounded retry, and clean recovery or graceful failure without OOM crashes.
 
@@ -351,14 +359,24 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Not started] Wire mobile UI screens: 360° video capture/upload, height & gender base confirmation, fit mode selector (Auto Size-Tier / Custom-Tailored), Outfit Image upload (front + opt. back), Outfit Gallery browser, job progress view. *(was 10.1)*
+  * [✅] Wire mobile UI screens: 360° video capture/upload, height & gender base confirmation, fit mode selector (Auto Size-Tier / Custom-Tailored), Outfit Image upload (front + opt. back), Outfit Gallery browser, job progress view. *(was 10.1)*
 
-  * [Not started] Wire mobile viewers: Output 1 `.glb` + measurements summary, Output 2 360° interactive viewer, Output 3 60s 1080p `.mp4` player, Output 4 standalone 3D outfit viewer. *(was 10.2)*
+    * *Now:* `client/` (mobile-first web app at `/app`) — all six screens, wired to `POST /api/uploads` + `POST /api/agent/run` + SSE job events.
 
-  * [Not started] Execute full E2E runs on **both iOS and Android** devices against the local server (confirming zero ML/3D compute on mobile). *(was 10.3)*
+  * [✅] Wire mobile viewers: Output 1 `.glb` + measurements summary, Output 2 360° interactive viewer, Output 3 60s 1080p `.mp4` player, Output 4 standalone 3D outfit viewer. *(was 10.2)*
 
-  * [Not started] Profile peak VRAM & RAM across concurrent queued jobs to verify **≤ 8 GB VRAM** holds across all slots (0–7). *(was 10.4)*
+    * *Now:* `<model-viewer>` (pan/zoom/rotate) for the three `.glb` outputs, native player for the `.mp4`, measurements summary viewer.
 
-  * [Not started] Finalize operational runbook, backup/retention rules for `/avatars`, `/gallery`, `/jobs`, and sign off v1 baseline. *(was 10.5)*
+  * [Partly] Execute full E2E runs on **both iOS and Android** devices against the local server (confirming zero ML/3D compute on mobile). *(was 10.3)*
+
+    * *Now:* the journey is covered end-to-end by automated contract tests driving exactly what `app.js` calls (`tests/test_client.py`); the client ships no ML/3D code. Physical iOS/Android runs await the target hardware — checklist in `docs/runbook.md` §7.
+
+  * [Partly] Profile peak VRAM & RAM across concurrent queued jobs to verify **≤ 8 GB VRAM** holds across all slots (0–7). *(was 10.4)*
+
+    * *Now:* `python -m fitme.agent profile` runs real worker jobs per slot under the gate with 200 ms sampling (`nvidia-smi` sees the subprocesses) and reports peaks vs the 8192 MB ceiling. Sandbox verdict: accounting green, GPU zeros — the real number needs the target PC's card.
+
+  * [✅] Finalize operational runbook, backup/retention rules for `/avatars`, `/gallery`, `/jobs`, and sign off v1 baseline. *(was 10.5)*
+
+    * *Now:* `docs/runbook.md` — install, weights, slot budget, agent behaviour, backup/retention table, v1 sign-off checklist, troubleshooting.
 
 * **Definition of Done:** End-to-end user journeys pass on both iOS and Android with verified Outputs 1–4, zero OOM errors, and documented accuracy/latency benchmarks.

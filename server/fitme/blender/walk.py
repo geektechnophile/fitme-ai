@@ -148,8 +148,16 @@ def _scene():
 def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 pixels: tuple[int, int] = (1920, 1080), every: int = 2,
                 cuts: tuple[Cut, ...] = CUTS, samples: int = 8,
-                engine: str | None = None, progress=None) -> dict:
-    """Render the cached walk as sequential camera cuts. Returns the telemetry report."""
+                engine: str | None = None, progress=None,
+                frame_spans: list[tuple[int, int]] | None = None,
+                distance_scale: float = 1.0, exposure_ev: float = 0.0) -> dict:
+    """Render the cached walk as sequential camera cuts. Returns the telemetry report.
+
+    `frame_spans` (video-frame ranges) re-render only those frames — the self-healing
+    repair path; `distance_scale` moves the camera in or out and `exposure_ev` shifts the
+    exposure for the re-rendered frames. Frame file names are stable across passes, so the
+    affected cut is simply overwritten and the stitcher picks up the whole sequence.
+    """
     import bpy
     from mathutils import Vector
 
@@ -175,6 +183,8 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = samples
         scene.cycles.device = "CPU"
+    if exposure_ev:
+        scene.view_settings.exposure = exposure_ev
 
     body_o = new_mesh("body", body.vertices.copy(), body.faces)
     _flat(body_o, (0.55, 0.42, 0.34), 0.75)  # skin-toned matte
@@ -192,9 +202,13 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
         return Vector(gait.pose(first_time + step / gait.fps)[1])
 
     written = []
+    wanted = (None if frame_spans is None
+              else [(int(a), int(b)) for a, b in frame_spans])
     for seg in plan:
         static_at = root_at(cache_frame(seg.first, every, gait.fps)) if seg.cut.mode == "static" else None
         for f in range(seg.first, seg.last):
+            if wanted is not None and not any(a <= f < b for a, b in wanted):
+                continue  # this pass repairs other frames
             step = cache_frame(f, every, gait.fps)
             t = first_time + step / gait.fps
             pose, root = gait.pose(t)
@@ -206,7 +220,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 o.data.vertices.foreach_set("co", (np.asarray(arr[step]) / MM).ravel())
                 o.data.update()
             base = static_at if static_at is not None else root
-            cam.location = Vector(base) + Vector(seg.cut.offset)
+            cam.location = Vector(base) + Vector(seg.cut.offset) * float(distance_scale)
             target = Vector(root) + Vector((0, 0, height))
             cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
             out = Path(out_dir)
@@ -228,7 +242,10 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
         "samples": samples if scene.render.engine == "CYCLES" else None,
         "cuts": [{"name": s.cut.name, "first": s.first, "last": s.last - 1,
                   "mode": s.cut.mode} for s in plan],
-        "blank_frames": blank_check(written),
+        "repair": {"frame_spans": wanted, "distance_scale": distance_scale,
+                   "exposure_ev": exposure_ev} if wanted is not None or
+                 distance_scale != 1.0 or exposure_ev else None,
+        "blank_frames": blank_check(sorted(Path(out_dir).glob("f_*.png"))),
         "seconds_taken": round(time.time() - t0, 1),
     }
 
@@ -332,12 +349,17 @@ def main(job_file: str) -> int:
     else:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"
+        repair = job.get("render_repair") or {}
         rep = walk_render(body, gait, cache, frames_dir,
                           pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
                           every=every, samples=int(job.get("samples", 8)),
                           engine=None if job.get("engine", "auto") == "auto" else
                           {"eevee": "BLENDER_EEVEE_NEXT", "cycles": "CYCLES",
-                           "cycles_optix": "CYCLES"}.get(job.get("engine")))
+                           "cycles_optix": "CYCLES"}.get(job.get("engine")),
+                          frame_spans=[tuple(s) for s in repair["frame_spans"]]
+                          if repair.get("frame_spans") else None,
+                          distance_scale=float(repair.get("distance_scale", 1.0)),
+                          exposure_ev=float(repair.get("exposure_ev", 0.0)))
         video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
         rep["video"] = str(video)
         rep["series"] = series(body, gait, cache, every)
@@ -346,3 +368,9 @@ def main(job_file: str) -> int:
             faults.append(f"{len(rep['blank_frames'])} blank frames")
     report_path.write_text(json.dumps(check, indent=1))
     return 3 if faults else 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main(sys.argv[1]))

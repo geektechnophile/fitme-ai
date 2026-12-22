@@ -1,0 +1,300 @@
+"""Sprint 9: the bounded autonomous agent — LLM hand-off, slot locking, self-healing QC,
+the state machine, and the escalation log."""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+SERVER = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SERVER))
+
+from fitme.agent import llm as llmmod, machine, qc, slots  # noqa: E402
+
+
+# ------------------------------------------------------------------ the LLM hand-off
+
+def test_the_llm_unloads_before_a_gpu_stage_and_keeps_alive_zero():
+    calls = []
+
+    def transport(method, url, payload):
+        calls.append((method, url, payload))
+        return {"models": [{"name": "qwen2.5:3b-instruct-q4_K_M"}], "response": "{}"}
+
+    model = llmmod.LLM(transport=transport)
+    assert model.available()
+    order = []
+    gate = slots.SlotGate(unload_llm=lambda: (order.append("unload"), model.unload()),
+                          sampler=lambda: (0.0, 0.0))
+    with gate.hold(3):
+        order.append("hold")
+    assert order == ["unload", "hold"]  # the model is off the card before the stage starts
+    unloads = [c for c in calls if c[0] == "POST" and c[2].get("prompt") == ""]
+    assert unloads and all(c[2]["keep_alive"] == 0 for c in calls if c[2] is not None)
+
+    with slots.SlotGate(unload_llm=lambda: order.append("wrong"), sampler=lambda: (0, 0)).hold(0):
+        pass
+    assert "wrong" not in order  # slot 0 is the LLM itself; nothing to hand off
+
+
+def test_the_advisor_never_invents_an_action():
+    fix = llmmod.clamp_fix({"collision_margin": 99, "os.remove": 1, "cloth_substeps": "x",
+                            "distance_scale": 5, "exposure_ev": -99, "frame_span": [3, 9]})
+    assert fix == {"collision_margin": 0.02, "distance_scale": 1.5, "exposure_ev": -2.0,
+                   "frame_span": [3, 9]}  # clamped to the job schema, unknown keys dropped
+
+    decided = llmmod.decide('{"decision": "pass", "fix": {}}', ["the cloth exploded"],
+                            {"decision": "repair", "fix": {}})
+    assert decided["decision"] == "escalate"  # a failing QC can never be voted away
+    decided = llmmod.decide('{"decision": "repair", "fix": {"collision_margin": 99}}',
+                            ["boom"], {"decision": "escalate", "fix": {}})
+    assert decided["decision"] == "repair" and decided["fix"]["collision_margin"] == 0.02
+    assert llmmod.decide("not json", ["boom"], {"decision": "escalate"})["decision"] == "escalate"
+
+
+def test_rules_diagnose_is_deterministic():
+    rules = llmmod.Rules()
+    assert rules.diagnose([])["decision"] == "pass"
+    ok = rules.diagnose(["x"], {"repairable": True, "fix": {"cloth_substeps": 15}})
+    assert ok["decision"] == "repair" and ok["fix"]["cloth_substeps"] == 15
+    assert rules.diagnose(["x"], {"repairable": False})["decision"] == "escalate"
+
+
+# ------------------------------------------------------------------ slot locking
+
+def test_the_slot_gate_serialises_gpu_stages():
+    gate = slots.SlotGate(sampler=lambda: (100.0, 200.0))
+    inside = []
+    overlap = []
+
+    def worker():
+        with gate.hold(3):
+            if inside:
+                overlap.append(True)
+            inside.append(1)
+            time.sleep(0.05)
+            inside.pop()
+
+    threads = [threading.Thread(target=worker) for _ in range(3)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not overlap  # never two GPU stages at once (NFR-01)
+    assert gate.peak_report()["vram_peak_mb"] == 100.0
+    assert gate.peak_report()["within_budget"] is True
+    with pytest.raises(ValueError):
+        with gate.hold(9):
+            pass
+
+
+# ------------------------------------------------------------------ pre-render fit QC (9.3)
+
+def _settle_check(exploded: bool = False, pen: int = 0) -> dict:
+    return {"attempts": [{"simulated": [{"piece": "front", "exploded": exploded,
+                                         "penetration_count": pen,
+                                         "layer_penetration_count": 0}],
+                          "faults": []}], "used": 0}
+
+
+def test_pre_render_fit_qc_bumps_the_sim_within_limits():
+    v = qc.pre_render_fit_qc(_settle_check(exploded=True, pen=3),
+                             {"cloth_substeps": 10, "collision_margin": 0.003})
+    assert not v["passed"] and v["repairable"]
+    assert v["repair"] == {"cloth_substeps": 15, "collision_margin": 0.0039}
+    v = qc.pre_render_fit_qc(_settle_check(exploded=True),
+                             {"cloth_substeps": 30, "collision_margin": 0.02})
+    assert v["repair"]["cloth_substeps"] == 40      # the job schema's ceiling
+    assert v["repair"]["collision_margin"] == 0.02  # never wider than the schema allows
+    v = qc.pre_render_fit_qc(_settle_check())
+    assert v["passed"] and not v["repairable"]
+    # fault strings count as evidence when there is no structured data
+    v = qc.pre_render_fit_qc({"faults": ["sleeve: the cloth exploded"]})
+    assert v["repairable"] and v["repair"]["cloth_substeps"] == 15
+
+
+# ------------------------------------------------------------------ post-render video QC (9.4)
+
+def _frame(path: Path, figure_rows: tuple[int, int], colour: tuple[int, int, int],
+           size=(80, 120)) -> None:
+    from PIL import Image
+
+    a = np.full((size[1], size[0], 3), 230, np.uint8)  # (w, h) for PIL size; rows are height
+    a[figure_rows[0]:figure_rows[1], 20:60] = colour
+    Image.fromarray(a).save(path)
+
+
+def test_post_render_video_qc_finds_the_failing_cut_and_its_repair(tmp_path):
+    for i in range(4):
+        _frame(tmp_path / f"f_{i:06d}.png", (25, 95), (60, 60, 70))      # front: well framed
+    _frame(tmp_path / "f_000004.png", (0, 50), (10, 10, 10))             # side: head cut off, dark
+    _frame(tmp_path / "f_000005.png", (0, 50), (10, 10, 10))
+    _frame(tmp_path / "f_000006.png", (0, 1), (0, 0, 0))                 # a black frame
+    _frame(tmp_path / "f_000007.png", (0, 50), (10, 10, 10))
+    report = {"cuts": [{"name": "front", "first": 0, "last": 3},
+                       {"name": "side", "first": 4, "last": 7}],
+              "blank_frames": [str(tmp_path / "f_000006.png")]}
+    v = qc.post_render_video_qc(report, tmp_path)
+    assert not v["passed"] and v["repairable"]
+    assert [c["cut"] for c in v["per_cut"]] == ["side"]  # the affected cut only
+    repair = v["repair"]
+    assert repair["distance_scale"] == 1.15   # pull the camera back
+    assert repair["exposure_ev"] == 0.75      # lift the exposure
+    assert repair["frame_spans"] == [[4, 8]]  # re-render just that cut
+    assert any("blank" in f for f in v["faults"])
+    assert any("underexposed" in f for f in v["faults"])
+
+    good = qc.post_render_video_qc(
+        {"cuts": [{"name": "front", "first": 0, "last": 3}], "blank_frames": []}, tmp_path)
+    assert good["passed"]  # the well-framed cut passes on its own
+
+
+def test_framing_and_exposure_metrics():
+    from PIL import Image
+
+    a = np.full((120, 80, 3), 230, np.uint8)
+    a[10:110, 30:50] = 80  # a tall figure: fills 83% of the frame height
+    m = qc.framing_metrics(a)
+    assert 0.8 < m["figure_height_fraction"] < 0.9 and not m["cut_off_top"]
+    assert qc.exposure_mean(a) == 80.0
+    a[:, 30:50] = 80      # a figure touching both top and bottom edges
+    m = qc.framing_metrics(a)
+    assert m["cut_off_top"] and m["cut_off_bottom"]
+    assert qc.framing_metrics(np.full((10, 10, 3), 230, np.uint8))["figure_height_fraction"] == 0
+
+
+# ------------------------------------------------------------------ the state machine
+
+class FakeGate:
+    def __init__(self):
+        self.held = []
+
+    def hold(self, *slots):
+        gate = self
+
+        class Ctx:
+            def __enter__(self):
+                gate.held.append(slots)
+
+            def __exit__(self, *exc):
+                return False
+        return Ctx()
+
+
+def healing_stage():
+    """Fails once with a repairable fault, passes once the margin is bumped."""
+    state = {"runs": [], "repaired": False}
+
+    def run(request):
+        state["runs"].append(dict(request))
+        if not request.get("collision_margin"):
+            return {"outcome": "needs_review", "faults": ["front: 4 points are up to 3 mm inside the skin"]}
+        return {"outcome": "fitted", "faults": []}
+
+    def check(report):
+        if report["faults"]:
+            return {"passed": False, "repairable": True, "faults": report["faults"],
+                    "repair": {"collision_margin": 0.0039}}
+        return {"passed": True, "repairable": False, "faults": [], "repair": {}}
+
+    def apply(request, repair):
+        out = dict(request)
+        out.update(repair)
+        return out
+
+    return machine.Stage("fit_outfit", (3,), run, check, apply), state
+
+
+def test_the_machine_heals_a_repairable_failure_then_passes(tmp_path):
+    stage, state = healing_stage()
+    events = []
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate(), sink=events.append)
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path), "avatar": "a"})
+    assert report["outcome"] == "fitted"
+    assert len(report["stages"][0]["attempts"]) == 2       # one repair, then clean
+    assert state["runs"][1]["collision_margin"] == 0.0039  # the repair reached the job
+    assert [e["status"] for e in events if e.get("status")] == ["RUNNING", "REPAIR", "RUNNING"]
+    assert not report["escalations"]
+    log = json.loads((tmp_path / "agent_log.json").read_text())
+    assert log["outcome"] == "fitted" and log["stages"][0]["passed"]
+
+
+def test_the_machine_stops_after_two_retries_and_escalates(tmp_path):
+    stage, state = healing_stage()
+
+    def always(request):
+        return {"outcome": "needs_review", "faults": ["still penetrating"]}
+
+    stage = machine.Stage("fit_outfit", (3,), always, stage.qc, stage.apply)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate(), max_retries=2)
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path)})
+    assert len(report["stages"][0]["attempts"]) == 3        # 1 + the hard cap of 2
+    assert report["escalations"] and report["outcome"] == "needs_review"
+    assert "retry cap" in report["escalations"][0]["note"]
+
+
+def test_a_rejected_capture_fails_gracefully_without_retries(tmp_path):
+    def reject(request):
+        return {"outcome": "rejected", "faults": ["BLURRY"],
+                "guidance": [{"code": "BLURRY", "instruction": "hold still"}]}
+
+    def check(report):
+        return {"passed": False, "repairable": False, "faults": report["faults"], "repair": {}}
+
+    stage = machine.Stage("video_to_avatar", (1, 2, 3), reject, check)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("A", [stage]), {"out": str(tmp_path)})
+    assert report["outcome"] == "rejected"
+    assert len(report["stages"][0]["attempts"]) == 1  # the same clip will not improve
+    assert not report["escalations"]                  # graceful stop, not an escalation
+    assert (tmp_path / "agent_log.json").exists()
+
+
+def test_a_broken_stage_is_contained_and_escalated(tmp_path):
+    def explode(request):
+        raise RuntimeError("cuda out of memory")
+
+    def check(report):
+        return {"passed": False, "repairable": True, "faults": report["faults"], "repair": {}}
+
+    stage = machine.Stage("walk_bake", (5,), explode, check)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path)})
+    assert report["outcome"] == "broke"
+    assert "cuda out of memory" in report["stages"][0]["faults"][0]
+    assert report["escalations"]  # the failure is logged for a person, not crashed on
+
+
+# ------------------------------------------------------------------ routing
+
+def test_routing_picks_a_b_and_c():
+    assert machine.route({"video": "v.mp4", "height": 170}) == "A"
+    assert machine.route({"front": "shirt.jpg"}) == "B"
+    assert machine.route({"avatar": "a1", "outfit": "polo"}) == "C"
+    assert machine.route({"workflow": "B", "video": "v.mp4"}) == "B"
+    c = machine.build_workflow("C", {})
+    assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake"]      # Output 2 only
+    c = machine.build_workflow("C", {"video": "yes"})
+    assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake", "walk_render"]
+    assert machine.build_workflow("B", {}).stages[0].slots == (4,)
+    with pytest.raises(ValueError):
+        machine.build_workflow("Z", {})
+
+
+# ------------------------------------------------------------------ the VRAM profile (10.4)
+
+def test_profile_reports_peaks_against_the_ceiling(tmp_path, monkeypatch):
+    from fitme.agent import profile as prof
+
+    monkeypatch.setattr(prof, "_run_job",
+                        lambda job, folder: {"exit_code": 0, "telemetry": {"seconds": 1}})
+    monkeypatch.setattr(prof, "probe_vram_mb", lambda: 0.0)
+    monkeypatch.setattr(prof, "probe_ram_mb", lambda: 100.0)
+    report = prof.profile(tmp_path, [3, 4])
+    assert report["within_budget"] and report["ceiling_mb"] == 8192
+    assert {r["slot"] for r in report["slots"]} == {3, 4}
+    assert (tmp_path / "jobs" / "profile-report.json").exists()

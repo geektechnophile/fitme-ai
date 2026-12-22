@@ -273,6 +273,128 @@ Suite: **137 passed, 1 xfailed** (was 127 + 1 at Sprint 7; +10 Sprint 8).
 
 ---
 
+## Sprint 9 — Local LLM Agent & Self-Healing QC — delivered 22 Dec 2026
+
+*FR-15, FR-16, NFR-01, NFR-06; HLD §4/§6; Slot 0. Needs Sprints 3–8 (all ✅).*
+
+Every worker now runs inside a bounded autonomous agent: a state machine that routes the
+three workflows, holds the 8 GB VRAM slots one at a time, diagnoses failures (local LLM or
+deterministic rules), repairs what it can within hard caps, and escalates the rest to a log
+a person can read.
+
+**New (additive):**
+
+- `server/fitme/agent/llm.py` — the local quantized orchestrator client (task 9.1):
+  `Qwen 2.5 3B/7B Q4_K_M` behind Ollama with **`keep_alive=0` on every call** — the model is
+  evicted the moment it answers and `unload()` is fired by the slot gate before any GPU
+  stage (Slot 0 hands off to Slots 1–7). `diagnose()` returns one decision from a fixed
+  allowlist (`pass|retry|repair|escalate`) and every suggested repair value is clamped to
+  the job schema — the model advises, it can never invent an action or vote a failing QC
+  into a pass. A deterministic `Rules` advisor replaces it whenever no model is up.
+- `server/fitme/agent/slots.py` — sequential slot locking (tasks 9.2, NFR-01): Slots 0–7
+  (LLM, pose QC, segmentation, body fit, photo build, walk bake, walk render, video
+  assembly), one GPU stage at a time, shared by the job queue and the agent, with per-slot
+  peak VRAM/RAM tracking and the 8192 MB ceiling verdict.
+- `server/fitme/agent/qc.py` — the self-healing QC policy: **pre-render fit QC** (9.3,
+  penetration / exploding cloth / manifold faults → bounded re-bake: `cloth_substeps` ×1.5
+  cap 40, `collision_margin` ×1.3 cap 0.02) and **post-render video QC** (9.4, head/feet
+  framing, exposure and black/corrupted frames per camera cut → re-render just the affected
+  frame span with `distance_scale` 1.15/0.87 and `exposure_ev` ±0.75).
+- `server/fitme/agent/machine.py` — the state machine (9.2, 9.5): **Workflow A** video→avatar
+  (Slots 1–3), **Workflow B** photo→asset (Slot 4), **Workflow C** fit→walk video (Slots
+  3, 5, 6, 7); routing, status events, error containment, a **hard cap of 2 automated
+  retries per stage**, and escalation entries in `agent_log.json`. `serve()` is the
+  `POST /api/agent/run` thread body.
+- `server/fitme/agent/profile.py` + CLI `profile` — peak VRAM/RAM across the slots (10.4's
+  tool, shared with Sprint 10): real worker jobs per slot under the gate with 200 ms
+  `nvidia-smi` sampling (it sees the subprocesses).
+- `server/fitme/agent/__main__.py` — `python -m fitme.agent {probe,run,profile}`; exit
+  codes follow the system: 0 fitted, 3 needs review/rejected, 1 broke, 2 bad input.
+- Engine repairs routed through the job contract: `walk_render` gained `frame_spans`,
+  `distance_scale`, `exposure_ev` (re-render the affected cut only), `WalkControls.repair`
+  in `fitme/job.py`, sim override flags on `fitme.photo`/`fitme.fitting`, and
+  `python -m fitme.blender.walk` gained its missing `__main__` entry (the agent's journey
+  caught that gap: the template only ever ran in-process before).
+
+**Evidence** (DoD — induced failures, autonomous diagnosis, bounded retry, clean recovery
+or graceful failure):
+
+| Induced failure | What the agent did | Result |
+|---|---|---|
+| Blurry/dark/head-cut capture (`lab/captures/poor/turn.mp4`, Workflow A) | diagnosed `BLURRY, UNDEREXPOSED, NO_PERSON`, guidance, **no retry** (the clip will not improve) | graceful reject, **exit 3**, 1 attempt, 0 escalations |
+| Garment photo dark + blurred (Workflow B) | photo QC faults surfaced, no retry | graceful reject, **exit 3**, 1 attempt |
+| Good flat-lay photo (Workflow B) | built + registered the gallery asset | fitted, **exit 0** |
+| Photo-built outfit on a typed avatar (Workflow C, `--walk --seconds 3`) | fit fitted (46.6 s); walk bake fitted (134 frames, 91.9 s); walk render attempt 1 found `side_profile` + `rear_walk_away` cut off at the edge → re-rendered **only frames [34,67)** at `distance_scale 1.15`; attempt 2 clean | **fitted**, exit 0, 393 s total, 0 escalations — Outputs 2 (`output2.glb`) + 3 (`output3.mp4`) |
+| Clipping / exploding cloth (unit: pre-render fit QC) | bump `cloth_substeps`/`collision_margin` within schema caps, re-bake | healed or escalated after exactly 3 attempts (1+2) |
+| Black frame + head cut off + underexposed side cut (unit: post-render video QC) | named the failing cut's frame span, pulled camera back 1.15×, +0.75 EV | re-render of `[4,8)` only; well-framed cut untouched |
+| Stage raising "cuda out of memory" | contained, retried within the cap, escalated | `broke` outcome + escalation log entry — never a crash loop |
+
+Advisor hand-off: `probe` reports the advisor (`rules` here, `ollama` with the model
+installed) and the gate peak report.
+
+One real defect the live journey caught and the run fixed before sign-off: the first
+framing metric used a whole-frame background reference, so the sky gradient registered as
+"figure" and every walk cut was permanently "cut off at the top" — the repair loop re-shot
+all four cuts three times (same 1.15× pull-back each attempt) and correctly escalated
+within the cap instead of looping forever. The metric now uses per-row side-margin
+backgrounds (the video segmenter's trick) and repairs **compound** across attempts
+(1.15× → 1.32× → 1.52×), so a fault that survives one bump gets a bigger one — bounded by
+the same hard cap. With the fix, well-framed cuts pass untouched and genuinely tight cuts
+heal in one repair.
+
+Suite: **154 passed, 1 xfailed** (+17 tests).
+
+---
+
+## Sprint 10 — Thin Mobile Client & E2E Hardening — delivered 22 Dec 2026
+
+*Full FR-01–FR-16 / NFR-01–NFR-06 verification pass; needs all earlier sprints.*
+
+**New:**
+
+- `client/` — the thin mobile client at **`/app`** (tasks 10.1, 10.2): one HTML/JS/CSS
+  bundle, mobile-first. Screens: height & gender base confirmation (builds Output 1),
+  360° video capture upload, outfit photo upload (front + optional back), fit mode selector
+  (Auto Size-Tier / Custom-Tailored + ease), gallery browser, job progress (live SSE), and
+  the four output viewers — `<model-viewer>` 3D pan/zoom for Outputs 1/2/4, native player
+  for Output 3, measurements summary. **Zero ML/3D compute on the device**: the client only
+  uploads bytes and renders results the server produced.
+- Server contract for the client: `POST /api/uploads` (raw capture/photo bytes, 512 MB),
+  `POST /api/agent/run` (one workflow run as a tracked job with live events),
+  `GET /app/*` (allowlisted static files only), artifact listings on job records,
+  `db.add_event()` for the agent's stage updates.
+- `docs/runbook.md` (task 10.5): install, model weights, the slot budget and LLM hand-off,
+  agent behaviour and retry caps, **backup/retention rules** for `/avatars` (keep forever,
+  erasure on request), `/gallery` (photo assets kept, catalogue regenerable), `/jobs`
+  (30-day prune), `/uploads` (7-day prune) and `app.db` (backed up), the **v1 sign-off
+  checklist**, and a troubleshooting table.
+
+**Evidence** (DoD):
+
+- API journey tests (`tests/test_client.py`) drive exactly what `app.js` calls, in order:
+  screens served from `/app` (traversal blocked, allowlist enforced), upload → agent run →
+  SSE events (`QUEUED→RUNNING→DONE`) → artifact fetch (`outfit.glb`, `agent_log.json`),
+  gallery browse + artifact serving, and every malformed request refused (400).
+- The four real journeys ran through the agent CLI in the sandbox (see §Sprint 9 table):
+  **Output 1** (avatar build via the profile's worker job, exit 0, 1.6 s), **Output 2**
+  (fit stage, `output2.glb`, 46.6 s), **Output 3** (walk bake 134 frames + render + stitch,
+  `output3.mp4`, with one per-cut repair cycle that healed cleanly), **Output 4** (photo
+  asset `photo-female-*` in the gallery, exit 0, 42 s). Full Workflow C with `--walk`:
+  **fitted in 393 s, 0 escalations**.
+- VRAM profile (`python -m fitme.agent profile --root . --slots 3,4`): real worker jobs —
+  `avatar_build` exit 0 (1.6 s, RAM peak 1.0 GB), `garment_validate` exit 0 (27 s, RAM peak
+  1.3 GB) — `within_budget: true`, `gpu_present: false`. **The real ≤8 GB verdict runs on
+  the target PC's card** (the tool reads `nvidia-smi` per 200 ms there).
+- **Open clause (like Sprint 7's accuracy clause):** physical iOS/Android device runs
+  (10.3) and the real-GPU profile (10.4) await the shopper's hardware. The runbook's §7
+  checklist closes both on site. The Expo-vs-Capacitor decision remains open — the web
+  client is the shared core either shell wraps.
+
+Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): photo→asset
+42 s, fit→Output 2 ~47 s, walk bake (3 s walk) 62 s, avatar build 1.6 s.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |
@@ -281,8 +403,8 @@ Suite: **137 passed, 1 xfailed** (was 127 + 1 at Sprint 7; +10 Sprint 8).
 | 6 | Server, storage, job queue & outfit gallery | ✅ delivered 22 Dec 2026 |
 | 7 | 360° video intake, segmentation & body fit from video | ✅ delivered 22 Dec 2026 (±1–2 cm accuracy clause open — see Sprint 7) |
 | 8 | Outfit image → 3D asset (Output 4) | ✅ delivered 22 Dec 2026 |
-| 9 | Local LLM agent & self-healing QC | pending |
-| 10 | Thin mobile client & E2E hardening | pending |
+| 9 | Local LLM agent & self-healing QC | ✅ delivered 22 Dec 2026 |
+| 10 | Thin mobile client & E2E hardening | ✅ delivered 22 Dec 2026 (device runs + real-GPU profile open — see Sprint 10) |
 
 Open decisions (from the requirements document): body-fitting stack (Anny morphs vs
 4D-Humans), walk source (Mixamo/BVH vs generated gait), GPU availability on the client

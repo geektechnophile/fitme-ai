@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>FitMe AI</title>
+<link rel="stylesheet" href="/app/style.css">
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>FitMe AI</h1>
+  <span id="health" class="dot" title="server"></span>
+</header>
+
+<main>
+  <!-- 10.1: height & gender base confirmation -->
+  <section id="screen-base" class="screen">
+    <h2>Your base</h2>
+    <p class="hint">Confirm what the phone knows about you. Everything is computed on your own
+      machine — nothing leaves it.</p>
+    <label>Height <input id="base-height" type="number" value="165" min="80" max="250" step="0.5"></label>
+    <label>Unit
+      <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select>
+    </label>
+    <label>Body base
+      <select id="base-sex"><option value="female">female</option><option value="male">male</option></select>
+    </label>
+    <label>Age <input id="base-age" type="number" value="25" min="0" max="80"></label>
+    <button id="base-confirm">Build my avatar (Output 1)</button>
+    <pre id="base-result" class="result"></pre>
+  </section>
+
+  <!-- 10.1: 360° video capture/upload -->
+  <section id="screen-video" class="screen">
+    <h2>360° capture</h2>
+    <p class="hint">Stand front-facing, arms slightly away from the body, head to toe in frame,
+      then turn slowly once against a plain wall.</p>
+    <label>Video (mp4/mov) <input id="video-file" type="file" accept="video/mp4,video/quicktime,video/*"></label>
+    <button id="video-start">Upload &amp; measure (Workflow A)</button>
+    <pre id="video-result" class="result"></pre>
+  </section>
+
+  <!-- 10.1: outfit image upload (front + optional back) -->
+  <section id="screen-outfit" class="screen">
+    <h2>Outfit photo</h2>
+    <p class="hint">Lay the garment flat or hang it on a plain, contrasting background. Front is
+      required; a back photo improves the result.</p>
+    <label>Front photo <input id="outfit-front" type="file" accept="image/*" capture="environment"></label>
+    <label>Back photo (optional) <input id="outfit-back" type="file" accept="image/*" capture="environment"></label>
+    <label>Name <input id="outfit-name" placeholder="My shirt"></label>
+    <button id="outfit-start">Upload &amp; build 3D asset (Workflow B)</button>
+    <pre id="outfit-result" class="result"></pre>
+  </section>
+
+  <!-- 10.1: fit mode selector -->
+  <section id="screen-fit" class="screen">
+    <h2>Virtual fitting</h2>
+    <label>Avatar
+      <select id="fit-avatar"></select>
+    </label>
+    <label>Outfit
+      <select id="fit-outfit"></select>
+    </label>
+    <label>Fit mode
+      <select id="fit-mode">
+        <option value="auto_size_tier">Auto Size-Tier</option>
+        <option value="custom_tailored">Custom-Tailored</option>
+      </select>
+    </label>
+    <fieldset id="fit-ease">
+      <legend>Custom ease (cm)</legend>
+      <label>chest <input id="ease-chest" type="number" value="2" step="0.5"></label>
+      <label>waist <input id="ease-waist" type="number" value="2" step="0.5"></label>
+    </fieldset>
+    <label><input id="fit-walk" type="checkbox"> Also make the 60s ramp-walk video (Output 3)</label>
+    <button id="fit-start">Fit it (Workflow C)</button>
+    <pre id="fit-result" class="result"></pre>
+  </section>
+
+  <!-- 10.1: job progress view -->
+  <section id="screen-jobs" class="screen">
+    <h2>Jobs</h2>
+    <ul id="job-list" class="cards"></ul>
+    <div id="job-detail"></div>
+  </section>
+
+  <!-- 10.2: the four output viewers -->
+  <section id="screen-outputs" class="screen">
+    <h2>Outputs</h2>
+    <p class="hint">Output 1: avatar .glb + measurements · Output 2: fitted .glb ·
+      Output 3: 60s 1080p .mp4 · Output 4: outfit .glb</p>
+    <div class="cards">
+      <div class="card"><h3>Gallery assets</h3><div id="out-gallery"></div></div>
+      <div class="card"><h3>My jobs' artifacts</h3><div id="out-jobs"></div></div>
+    </div>
+    <div id="viewer">
+      <model-viewer id="glb-viewer" camera-controls touch-action="pan-y"
+                    alt="3D preview" style="width:100%;height:45vh;background:#1a1d21"></model-viewer>
+      <video id="mp4-player" controls playsinline style="width:100%;display:none"></video>
+      <a id="dl" class="button" download>Download</a>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-screen="base" class="active">Base</button>
+  <button data-screen="video">Video</button>
+  <button data-screen="outfit">Outfit</button>
+  <button data-screen="fit">Fit</button>
+  <button data-screen="jobs">Jobs</button>
+  <button data-screen="outputs">Outputs</button>
+</nav>
+
+<script src="/app/app.js"></script>
+</body>
+</html>
