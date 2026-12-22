@@ -498,12 +498,19 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             payload = response.body.encode() if isinstance(response.body, str) else response.body
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
-            self.wfile.write(payload)
+            if method != "HEAD":            # HEAD answers with the headers only
+                self.wfile.write(payload)
 
         def do_GET(self):
             self._run("GET")
 
         def do_POST(self):
             self._run("POST")
+
+        def do_DELETE(self):
+            self._run("DELETE")
+
+        def do_HEAD(self):
+            self._run("HEAD")
 
     return ThreadingHTTPServer((host, port), Handler)

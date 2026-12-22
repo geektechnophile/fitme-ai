@@ -47,7 +47,14 @@ def main(argv: list[str]) -> int:
         counts = seed(db, root)
         print(f"gallery: {counts['catalogue_rows']} catalogue rows, "
               f"{counts['built_rows']} built garments")
+        print("now run again without --seed-gallery to start the server "
+              f"(same --root: {Path(args.root).resolve()})")
         return 0
+
+    if not db.gallery():                    # a fresh data folder fills itself
+        from fitme.server.gallery import seed_catalogue
+        n = seed_catalogue(db)
+        print(f"gallery: seeded {n} catalogue rows into the fresh data folder", flush=True)
 
     queue = None if args.no_queue else JobQueue(db, root)
     if queue:
@@ -55,7 +62,8 @@ def main(argv: list[str]) -> int:
     from fitme.server.api import App, make_server
 
     server = make_server(App(db, root, queue), args.host, args.port)
-    print(f"fitme server on http://{args.host}:{args.port} — data in {root.root}", flush=True)
+    print(f"fitme server on http://{args.host}:{args.port} — "
+          f"data in {Path(args.root).resolve()}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

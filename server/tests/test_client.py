@@ -204,6 +204,45 @@ def test_cancel_sticks_and_jobs_delete(tmp_path):
     assert delete(app, "/api/jobs/ghost").status == 404
 
 
+def test_delete_and_head_over_real_http(tmp_path):
+    """Regression: the HTTP handler had no do_DELETE — real DELETEs answered 501
+    while dispatch()-level tests stayed green."""
+    import http.client
+    import threading
+
+    from fitme.server.api import make_server
+
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+    folder = root.job("j1")
+    folder.mkdir(parents=True)
+    (folder / "x.glb").write_bytes(b"x")
+    db.submit_job("j1", "agent_C", {}, str(folder))
+    db.mark_running("j1")
+    server = make_server(App(db, root, queue=None, builder=lambda *a, **k: {"ok": True},
+                             agent=FakeAgent(db)), "127.0.0.1", 0)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        def call(method, path):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request(method, path)
+            r = conn.getresponse()
+            body = r.read()
+            conn.close()
+            return r.status, body
+
+        assert call("POST", "/api/jobs/j1/cancel")[0] == 200   # do_POST existed
+        status, _ = call("DELETE", "/api/jobs/j1")
+        assert status == 200                                   # do_DELETE now exists
+        assert db.job("j1") is None
+        status, body = call("HEAD", "/api/gallery")
+        assert status == 200 and body == b""                   # HEAD: headers only
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_delete_artifacts_avatars_and_gallery(tmp_path):
     root = DataRoot(tmp_path / "data")
     db = Database(root.root / "app.db")

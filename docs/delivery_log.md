@@ -481,6 +481,17 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   catalogue, and "Fit outfits on this avatar" presets through a queued value instead of
   a timeout. Verified end-to-end with a jsdom harness (`lab/ui-check/`, gitignored)
   driving the real index.html + app.js against a live server.
+- First-run bug batch 2 (user screenshot, empty dashboard): (a) **DELETE over HTTP
+  answered 501** — `make_server`'s handler only had `do_GET`/`do_POST`, so the app-layer
+  delete routes were unreachable from a browser while `dispatch()`-level tests stayed
+  green. `do_DELETE`/`do_HEAD` added (HEAD sends headers only) and a real-HTTP
+  regression test now covers cancel/delete/HEAD through a live socket — the exact gap.
+  (b) **Empty outfit list** — the server's `--root` defaults to `./fitme-data` relative to
+  the current directory and `--seed-gallery` seeds-and-exits, so a restart from another
+  folder silently opened a fresh empty database (no outfits, avatars or jobs). The
+  server now seeds the 242-row catalogue itself whenever the data folder is fresh,
+  prints the **absolute** data path at startup and on `--seed-gallery`, and
+  `docs/INSTALL.md` carries a "the data folder is everything" note.
 
 ---
 

@@ -104,6 +104,14 @@ python -m fitme.server --root . --seed-gallery     # fill the gallery catalogue 
 python -m fitme.server --root . --port 8080        # ← leave this running
 ```
 
+> **The data folder is everything.** `--root .` means "keep the database, avatars and
+> outputs in the current directory". Always start the server from the same folder
+> (`server/`) with the same `--root`, or it will create a **fresh empty database**
+> (no outfits, no avatars, no jobs) somewhere else. The server prints
+> `data in <absolute path>` on startup — that line is where your work lives. If the
+> gallery is ever empty on a fresh folder, the server seeds the 242-row catalogue by
+> itself at startup.
+
 **Find the PC's phone-facing address** (needed by the phone and the APK):
 
 ```bash
