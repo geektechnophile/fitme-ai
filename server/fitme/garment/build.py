@@ -412,8 +412,7 @@ class TopPattern:
         for side, grid in self.S.items():
             closed = np.concatenate([grid, grid[:, :1]], 1)
             fl = flat_panel(rest[closed], grid.shape[1] // 2)
-            fl[..., 1] *= -1
-            fl[..., 1] -= fl[..., 1].min()
+            fl[..., 1] = fl[-1:, :, 1] - fl[..., 1]  # the cuff is straight and the cap is curved
             b.add("sleeve" + side, closed, fl, flip=side == ".L")
         for side, grid in self.strap_ids.items():
             fl = flat_panel(rest[grid], 1)

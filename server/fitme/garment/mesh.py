@@ -218,6 +218,12 @@ class Collider:
         self._m = np.concatenate(self.margin)
         return self
 
+    def plus(self, v: np.ndarray, faces: np.ndarray, margin: float = 0.0) -> Collider:
+        """A new collider with one more surface."""
+        c = Collider()
+        c.points, c.normals, c.margin = list(self.points), list(self.normals), list(self.margin)
+        return c.add(v, faces, margin)
+
     def distance(self, p: np.ndarray):
         dist, i = self.tree.query(p, workers=-1)
         d = np.einsum("ij,ij->i", p - self.tree.data[i], self._n[i])
