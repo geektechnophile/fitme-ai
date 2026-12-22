@@ -1,0 +1,109 @@
+# FitMe AI — Delivery Log
+
+What changed, why the business needs it, and which sprint delivered it. Updated before every
+push. Requirements trace to `../ai_virtual_fitting_requirements.md` (FR = functional
+requirement, NFR = non-functional) and `fitme_ai_plan.md` (tasks 1.x–10.x). DoD = definition
+of done, the business-level acceptance test for the sprint.
+
+---
+
+## Sprint 1 — Avatar + Garment Build (11–12 Dec 2026)
+
+**Business requirement** (FR-01…FR-04, NFR-01): the shopper enters measurements and gets a
+lookalike body; a 2D pattern is drafted and worn by that body.
+
+**Delivered**
+- `fitme/body` — measurements from images, age/sex/growth morphs, 104-bone rig, gait.
+- `fitme/garment` — pattern drafting (80% rules library), pieces, cuts, trims.
+- `fitme/data` + `data/garment_catalog.json` — 160 catalogue entries (93 women, 49 men,
+  18 kids) with reference images, 242 build definitions across four tier waves.
+- `fitme/blender/cloth.py` — garment cut → quad mesh → cloth sim pinned on the body (Slot 2).
+- Unit + integration tests, one-shot build runner.
+
+**Evidence**: 31 measurements reproduce 80 ANSUR II adults to 0.3 cm / 0.5 kg; 8 photographed
+measurements average 0.8–2.1 cm error. First garment (kids kurta) built and fitted live.
+
+## Sprint 2 — Virtual Try-On, Batch 1 (12–13 Dec 2026)
+
+**Business requirement** (FR-03, FR-05): every catalogue garment must build and fit correctly
+— geometry, prints, seams, pockets — with automatic quality gates.
+
+**Delivered**
+- Pattern QA (outline / folds / measure checks), 16× coverage cutters, seam bindings.
+- Surface and paint pipeline (prints, placement art, denim wash, metallic leathers),
+  linings, finishes, edge trims.
+- `seen.py` look() + studio rendering, `library.py` batch builds with fingerprint caching.
+- Job spec schema + first telemetry reports (Sprint 2 data generation, `fitme/data/jobs.py`).
+
+**Evidence**: 141-garment Wave 1 (dresses, shirts, tops, trousers, shorts, outerwear,
+ethnic wear, kids, co-ords, swimwear) built 141/141 and visually reviewed on contact sheets
+22 Dec 2026 — every garment correct (footie feet, co-ord sets, wrap dresses, prints, zips,
+pockets, lapels). Eye check 141/141 with 0 flagged.
+
+## Sprint 3 — Fit Accuracy + Sizes (22 Dec 2026)
+
+**Business requirement** (FR-06, NFR-02): the right size picked automatically (S–XL or
+age-based), with custom garments tailored to the shopper's measurements.
+
+**Delivered**
+- `fitme/garment/outfit.py` assemble() with per-piece fitting cut-for (crossed torso ease
+  keeps all eight silhouette measurements exact).
+- `fitme/garment/sizes.py` Pick decision (tier, inside measurement, margin, runner-up).
+- `fitme/fitting.py` ZONES-based reconciliation: wear sim → measure → compare → heal
+  (relax grid, pull pieces to target, re-simulate, verify) → `fit_reconciliation_report.json`.
+- `fitme/blender/fitting.py` direct body-fit path (ease grid, bleed, weave allowance).
+
+**Evidence** (DoD): demo woman 1.62 m / 88-72-96 — formal shirt auto size S, chest cut 91.4 cm;
+custom mode chest exactly 89.0 cm = measurement + 1 cm ease. Zero faults, report schema 1.0.
+Suite: 93 passed, 1 xfailed. Commit `8b90ceb`.
+
+## Sprint 4 — Outputs 1–2 + Service Layer (22 Dec 2026)
+
+**Business requirement** (FR-07…FR-09, NFR-03, NFR-06, Slots 1/3/4): Output 1 = garment on
+the avatar, Output 2 = the shopper's own photo with the garment pasted on, delivered through
+a job service the app can call.
+
+**Delivered**
+- `fitme/job.py` job spec (versioned schema, templates avatar_build / garment_validate /
+  outfit_fit / studio_render, body and outfit splits).
+- `fitme/worker.py` service: runs jobs headless, telemetry report (clipping, bounding-box
+  sanity, keyframe samples, faults, render path), exit codes 0 pass / 3 review / 2 refused /
+  1 broke. GPU probe (`--probe` — EEVEE and cycle-device detection) for the client machine.
+- `fitme/blender/render.py` studio render with camera-frame fitting (no clipped garments),
+  resolved engine (GPU OptiX when present, CPU here), ACES colour management.
+- `fitme/blender/studio.py` — Output-3-ready scene template (grey cyclorama, three-point
+  lighting).
+
+**Evidence** (DoD): demo woman in the formal shirt → Output 1 at 1920×1080; job-service
+render at 1200×1200 with all telemetry gates green. Suite: 99 passed, 1 xfailed. Commit
+`5b4df3d`.
+
+## Recovery Note — 22 Dec 2026
+
+A sandbox snapshot reset wiped the virtual environment, stubs and generated outputs
+(`gallery/`, `fits/`, lab scratch). Git history and all tracked work were intact upstream.
+Restored: venv rebuilt (Python 3.11.2), git sync to `5b4df3d`, and the display-library
+stand-ins rebuilt as a permanent tool — `server/tools/make_stubs.py` (was an undocumented
+scratch script; it now refuses GPU-looking names and self-heals missing symbols). Run
+`python tools/make_stubs.py` then `LD_LIBRARY_PATH=<folder> python …` on any machine that
+lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.library --wave 1`
+(another ~6 hours of simulation) whenever the rendered files are needed again.
+
+---
+
+## Pending (plan fitme_ai_plan.md)
+
+| Sprint | Content | State |
+|---|---|---|
+| 5 | Output 3: 60 s ramp walk, camera cuts, video | next |
+| 6 | Output 4: layered lighting scenes | pending |
+| 7 | Outputs 5–6: detail passes, before/after | pending |
+| 8 | Per-vertex detection + self-filtering | pending |
+| 9 | Automation (CI checks) + telemetry | pending |
+| 10 | Client integration + launch | pending |
+
+Open decisions (from the requirements document): body-fitting stack (Anny morphs vs
+4D-Humans), walk source (Mixamo/BVH vs generated gait), GPU availability on the client
+machine, whether the catalogue includes children (0–80 in size charts; analysis is adults
+18+), the three carry-over drapes (abaya, kaftan, patiala), real brand size charts, and the
+client framework (Expo vs Capacitor).
