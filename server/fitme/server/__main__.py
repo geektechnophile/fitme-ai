@@ -1,0 +1,71 @@
+"""Run the local server.
+
+    python -m fitme.server --root ~/fitme-data --port 8080
+    python -m fitme.server --root ~/fitme-data --probe
+    python -m fitme.server --root ~/fitme-data --seed-gallery
+
+The probe confirms the runtime (GPU, Blender, FFmpeg, threads and memory); `--seed-gallery`
+fills the gallery from the catalogue plus anything already built; the server itself is the
+FIFO job queue, the REST API and the browse page at `/`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from fitme.server.db import Database
+from fitme.server.gallery import seed
+from fitme.server.queue import JobQueue
+from fitme.server.runtime import probe, summary
+from fitme.server.storage import DataRoot
+
+
+def main(argv: list[str]) -> int:
+    a = argparse.ArgumentParser(prog="fitme.server", description=__doc__)
+    a.add_argument("--root", default="fitme-data", help="data folder (default ./fitme-data)")
+    a.add_argument("--host", default="0.0.0.0")
+    a.add_argument("--port", type=int, default=8080)
+    a.add_argument("--probe", action="store_true", help="report the runtime and exit")
+    a.add_argument("--seed-gallery", action="store_true",
+                   help="register catalogue builds and any built garments")
+    a.add_argument("--no-queue", action="store_true", help="serve without running jobs")
+    args = a.parse_args(argv[1:])
+
+    root = DataRoot(Path(args.root))
+    if args.probe:
+        result = probe(root.root)
+        print(json.dumps(result, indent=2))
+        for line in summary(result):
+            print(line)
+        return 0
+
+    db = Database(root.root / "app.db")
+    if args.seed_gallery:
+        counts = seed(db, root)
+        print(f"gallery: {counts['catalogue_rows']} catalogue rows, "
+              f"{counts['built_rows']} built garments")
+        return 0
+
+    queue = None if args.no_queue else JobQueue(db, root)
+    if queue:
+        queue.start()
+    from fitme.server.api import App, make_server
+
+    server = make_server(App(db, root, queue), args.host, args.port)
+    print(f"fitme server on http://{args.host}:{args.port} — data in {root.root}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if queue:
+            queue.stop()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

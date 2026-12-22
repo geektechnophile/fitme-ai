@@ -1,0 +1,266 @@
+"""Sprint 6: the local server — storage layout, metadata DB, FIFO queue, REST API, gallery."""
+
+from __future__ import annotations
+
+import json
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+SERVER = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SERVER))
+
+from fitme.server import EXIT_STATUS  # noqa: E402
+from fitme.server.api import App, make_server  # noqa: E402
+from fitme.server.db import Database  # noqa: E402
+from fitme.server.gallery import scan_built, seed_catalogue  # noqa: E402
+from fitme.server.queue import JobQueue  # noqa: E402
+from fitme.server.storage import DataRoot  # noqa: E402
+
+
+@pytest.fixture()
+def root(tmp_path):
+    return DataRoot(tmp_path / "data")
+
+
+@pytest.fixture()
+def db(root):
+    d = Database(root.root / "app.db")
+    yield d
+    d.close()
+
+
+def test_storage_layout_and_artifact_guard(root):
+    for kind, made in (("avatars", root.avatar("a-1")), ("gallery", root.outfit("o_1")),
+                       ("jobs", root.job("job-1"))):
+        assert made.parts[-2] == kind
+        assert made.name.isidentifier() or "-" in made.name
+    for bad_name in ("../escape", "a/b", "", "..", "x" * 200):
+        with pytest.raises(ValueError):
+            root._checked("jobs", bad_name)
+    folder = root.job("j1")
+    folder.mkdir(parents=True)
+    (folder / "ok.json").write_text("{}")
+    assert root.artifact(folder, "ok.json").name == "ok.json"
+    for bad in ("../app.db", "a/b", "..", ""):
+        with pytest.raises(ValueError):
+            root.artifact(folder, bad)
+
+
+def test_job_lifecycle_is_logged(db, root):
+    row = db.submit_job("j1", "avatar_build", {"x": 1}, str(root.job("j1")))
+    assert row["status"] == "QUEUED"
+    assert db.next_queued()["job_id"] == "j1"
+    db.mark_running("j1")
+    assert db.job("j1")["status"] == "RUNNING" and db.next_queued() is None
+    assert db.mark_done("j1", 0) == "DONE"
+    assert db.job("j1")["exit_code"] == 0
+    statuses = [e["status"] for e in db.events("j1")]
+    assert statuses == ["QUEUED", "RUNNING", "DONE"]  # the whole passage is on file
+    db.submit_job("j2", "t", {}, "f")
+    assert db.mark_done("j2", 3) == "NEEDS_REVIEW"
+    assert db.job("j2")["status"] == "NEEDS_REVIEW"
+
+
+def test_queue_is_fifo_and_one_at_a_time(db, root):
+    order, gate = [], threading.Event()
+
+    def runner(payload, folder):
+        if not order:  # the first job holds the gate open
+            gate.wait(5)
+        order.append(payload["n"])
+        (folder / "telemetry.json").write_text(json.dumps({"job_id": payload["n"]}))
+        return 0, ""
+
+    q = JobQueue(db, root, runner=runner)
+    q.submit("j1", "t", {"n": 1})
+    q.submit("j2", "t", {"n": 2})
+    q.submit("j3", "t", {"n": 3})
+    q.start()
+    time.sleep(0.5)
+    assert order == [] and db.job("j2")["status"] == "QUEUED"  # one active, rest wait
+    gate.set()
+    q.drain()
+    q.stop()
+    assert order == [1, 2, 3]  # first in, first out
+    assert all(db.job(f"j{i}")["status"] == "DONE" for i in (1, 2, 3))
+    assert json.loads((root.job("j2") / "telemetry.json").read_text())["job_id"] == 2
+    tele = db.conn.execute("SELECT report FROM telemetry WHERE job_id='j2'").fetchone()
+    assert json.loads(tele["report"])["job_id"] == 2  # receipts filed in the database too
+
+
+def test_queue_survives_a_crashing_runner(db, root):
+    def runner(payload, folder):
+        raise RuntimeError("boom")
+
+    q = JobQueue(db, root, runner=runner)
+    q.submit("j1", "t", {})
+    q.start()
+    q.drain()
+    q.stop()
+    row = db.job("j1")
+    assert row["status"] == "BROKE" and "boom" in row["error"]
+
+
+def test_gallery_seeding_and_filters(db, root):
+    n = seed_catalogue(db)
+    assert n > 150  # the whole catalogue is browsable before anything is built
+    assert db.gallery() and all(r["built"] == 0 for r in db.gallery(built=False))
+    formal = [r for r in db.gallery(q="formal-shirt") if "formal" in r["outfit_id"]]
+    assert formal and all(r["spec"] is not None for r in formal)
+    waves = {r["simulation_wave"] for r in db.gallery()}
+    assert 1 in waves and 2 in waves
+    assert all(r["sex"] == "male" for r in db.gallery(gender="male"))
+    some_category = db.gallery()[0]["category"]
+    assert db.gallery(category=some_category) and all(
+        r["category"] == some_category for r in db.gallery(category=some_category))
+
+    folder = root.outfit("demo-outfit-m")
+    folder.mkdir(parents=True)
+    (folder / "outfit.json").write_text(json.dumps({
+        "outfit_id": "demo-outfit-m", "name": "Demo Shirt", "variant": "", "category": "Shirts",
+        "sex": "male", "age_group": "young_adults", "ages": [18, 30], "simulation_wave": 1,
+        "default_fabric": "Cotton Poplin", "view_coverage": "front_back",
+        "status": "passed", "faults": [], "spec": {}}))
+    (folder / "outfit.glb").write_bytes(b"glTF")
+    (folder / "look0-front.jpg").write_bytes(b"\xff\xd8fake")
+    assert scan_built(db, root) == 1
+    row = db.outfit("demo-outfit-m")
+    assert row["built"] == 1 and row["preview"] == "outfit.glb"
+    assert row["thumbnail"] == "look0-front.jpg" and row["view_coverage"] == "front_back"
+
+
+def job_payload(job_id: str = "job-1") -> dict:
+    return {"schema_version": "1.0",
+            "identifiers": {"job_id": job_id, "template": "avatar_build", "avatar_id": "demo"},
+            "geometry_inputs": {"body": "body.npz", "levels": {"chest": 1.2}},
+            "outputs_and_telemetry": {"folder": "unused", "output": "avatar.glb"}}
+
+
+def call(base: str, path: str, method: str = "GET", body: dict | None = None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(base + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as r:
+            raw = r.read()
+            parsed = json.loads(raw) if "json" in r.headers.get("Content-Type", "") else raw
+            return r.status, parsed, dict(r.headers)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            parsed = json.loads(raw or b"{}")
+        except Exception:
+            parsed = raw
+        return e.code, parsed, dict(e.headers)
+
+
+@pytest.fixture()
+def base(root, db):
+    def fake_runner(payload, folder):
+        (folder / "avatar.glb").write_bytes(b"glTF")
+        (folder / "telemetry.json").write_text(json.dumps({"schema_version": "1.0"}))
+        return 0, ""
+
+    queue = JobQueue(db, root, runner=fake_runner)
+    queue.start()
+    app = App(db, root, queue, builder=lambda person, out, avatar_id: (
+        (Path(out) / avatar_id).mkdir(parents=True), (Path(out) / avatar_id / "body.npz").write_bytes(b"npz")))
+    server = make_server(app, "127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    queue.stop()
+    server.shutdown()
+    server.server_close()
+
+
+def test_api_health_gallery_and_jobs(base, db, root):
+    status, health, _ = call(base, "/api/health")
+    assert status == 200 and health["ok"] and health["schema"] == "1.0"
+
+    seed_catalogue(db)
+    status, rows, _ = call(base, "/api/gallery?wave=1&built=0&q=shirt")
+    assert status == 200 and rows and all(r["simulation_wave"] == 1 for r in rows)
+    status, one, _ = call(base, "/api/gallery/" + rows[0]["outfit_id"])
+    assert status == 200 and one["spec"]  # metadata + the pattern spec
+    status, _, _ = call(base, "/api/gallery/no-such-outfit")
+    assert status == 404
+
+    status, job, _ = call(base, "/api/jobs", "POST", job_payload())
+    assert status == 201 and job["status"] == "QUEUED"
+    status, again, _ = call(base, "/api/jobs", "POST", job_payload())
+    assert status == 409
+    for _ in range(100):
+        status, job, _ = call(base, "/api/jobs/job-1")
+        if job["status"] in ("DONE", "BROKE"):
+            break
+        time.sleep(0.1)
+    assert job["status"] == "DONE"
+    assert [e["status"] for e in job["events"]] == ["QUEUED", "RUNNING", "DONE"]
+    status, artifact, headers = call(base, "/api/jobs/job-1/artifacts/avatar.glb")
+    assert status == 200 and headers["Content-Type"] == "model/gltf-binary"
+    status, bad_body, _ = call(base, "/api/jobs", "POST", {"schema_version": "1.0"})
+    assert status == 400 and "error" in bad_body
+
+
+def test_api_avatars(base):
+    status, avatar, _ = call(base, "/api/avatars", "POST", {
+        "sex": "female", "age": 25, "height": 162, "chest": 88, "waist": 72, "hip": 96,
+        "avatar_id": "demo-woman", "user_id": "u1"})
+    assert status == 200 and avatar["avatar_id"] == "demo-woman"
+    assert avatar["measurements"]["chest"] == 88
+    assert "body.npz" in avatar["artifacts"]
+    status, _, _ = call(base, "/api/avatars", "POST", {
+        "sex": "female", "age": 25, "height": 162, "avatar_id": "demo-woman"})
+    assert status == 409
+    status, bad, _ = call(base, "/api/avatars", "POST", {"sex": "female", "age": 25})
+    assert status == 400  # no height
+    status, body, headers = call(base, "/api/avatars/demo-woman/artifacts/body.npz")
+    assert status == 200 and headers["Content-Type"] == "application/octet-stream"
+    status, page, headers = call(base, "/")
+    assert status == 200  # the HTML browse page answers too
+
+
+def test_web_page_lists_gallery(base, db):
+    seed_catalogue(db)
+    request = urllib.request.Request(base + "/?wave=1")
+    with urllib.request.urlopen(request, timeout=10) as r:
+        page = r.read().decode()
+    assert "outfit gallery" in page and "formal-shirt" in page
+
+
+def test_dummy_job_reaches_done_through_the_worker(root):
+    """The DoD job: QUEUED to RUNNING to DONE through the real worker, artifacts filed."""
+    from fitme.body.sizes import mannequin
+
+    db = Database(root.root / "app.db")
+    body_path = root.root / "body.npz"
+    mannequin("young_adults", "male", "M").save(body_path)
+    queue = JobQueue(db, root)  # the real runner
+    queue.submit("dod-job", "studio_render", {
+        "schema_version": "1.0",
+        "identifiers": {"job_id": "dod-job", "template": "studio_render"},
+        "geometry_inputs": {"body": str(body_path)},
+        "render_controls": {"engine": "auto", "resolution": [640, 480], "samples": 4},
+        "outputs_and_telemetry": {"folder": "ignored", "frame": "frame.png"}})
+    assert db.job("dod-job")["status"] == "QUEUED"
+    queue.start()
+    queue.drain(timeout=300)
+    queue.stop()
+    row = db.job("dod-job")
+    assert row["status"] == "DONE", row["error"]
+    assert [e["status"] for e in db.events("dod-job")] == ["QUEUED", "RUNNING", "DONE"]
+    folder = Path(row["folder"])
+    assert (folder / "job.json").is_file()  # artifacts under jobs/<job_id>/
+    assert (folder / "frame.png").read_bytes()[:4] == b"\x89PNG"
+    assert (folder / "telemetry.json").is_file()
+    assert json.loads((folder / "telemetry.json").read_text())["status"] == "passed"
+    assert db.conn.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0] == 1
+    db.close()

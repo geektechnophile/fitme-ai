@@ -1,0 +1,46 @@
+"""Where everything is kept: one data root with three fixed shops."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+SAFE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
+
+
+class DataRoot:
+    """`avatars/`, `gallery/` and `jobs/` under one folder. Names are checked before use —
+    they end up in file paths and URLs."""
+
+    def __init__(self, root: Path | str):
+        self.root = Path(root)
+        for name in ("avatars", "gallery", "jobs"):
+            (self.root / name).mkdir(parents=True, exist_ok=True)
+
+    def _checked(self, kind: str, name: str) -> Path:
+        if not SAFE.fullmatch(name):
+            raise ValueError(f"{kind} name must be letters, digits, - and _ up to 120 characters")
+        return self.root / kind / name
+
+    def avatar(self, avatar_id: str) -> Path:
+        return self._checked("avatars", avatar_id)
+
+    def outfit(self, outfit_id: str) -> Path:
+        return self._checked("gallery", outfit_id)
+
+    def job(self, job_id: str) -> Path:
+        return self._checked("jobs", job_id)
+
+    def artifact(self, folder: Path, name: str) -> Path:
+        """A file inside `folder` — never escaping it."""
+        if "/" in name or "\\" in name or name in ("", ".", ".."):
+            raise ValueError("bad artifact name")
+        path = (folder / name).resolve()
+        if path.parent != folder.resolve():
+            raise ValueError("bad artifact name")
+        return path
+
+    def free_bytes(self) -> int:
+        import shutil
+
+        return shutil.disk_free_space(self.root)

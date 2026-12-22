@@ -78,6 +78,45 @@ a job service the app can call.
 render at 1200×1200 with all telemetry gates green. Suite: 99 passed, 1 xfailed. Commit
 `5b4df3d`.
 
+## Sprint 6 — Server, Storage, Job Queue & Outfit Gallery (22 Dec 2026)
+
+**Business requirement** (HLD §1/§2/§7, NFR-01, FR-07/FR-09): the local server that every
+later feature plugs into — one data layout, one metadata database, one FIFO job queue with a
+single active GPU job, and a gallery the mobile client can browse.
+
+**Delivered** (`fitme/server/` package, standard library only — no new runtime dependencies)
+- `storage.py` — the data root: `/avatars/<id>/`, `/gallery/<id>/`, `/jobs/<id>/`, with
+  name-checked paths and artifact downloads that cannot escape their folder.
+- `db.py` — SQLite `app.db` (WAL): users, avatars, outfits (the gallery), jobs, job_events
+  (the QUEUED → RUNNING → DONE log), fit_reports, telemetry.
+- `queue.py` — FIFO queue, one runner thread = the NFR-01 single-active-job gate; jobs run
+  through `fitme.worker`, so every Sprint 4 template (and the Sprint 5 walk pair) works;
+  the worker's exit code becomes the job status; telemetry and fit reports are filed to the
+  database alongside the artifacts.
+- `api.py` — REST contract: `GET /api/health`, `GET /api/runtime`, avatars (POST builds one
+  from typed measurements), jobs (POST a Sprint 4 job spec, poll, SSE at `/events`,
+  artifact download), gallery (browse/filter/select/preview download), plus a small HTML
+  browse page at `/` as the test client.
+- `gallery.py` — seeding: every catalogue build registered (metadata + spec, `built=0`),
+  every finished gallery folder read back with real assets (thumbnail, outfit.glb preview,
+  pattern source, view_coverage).
+- `runtime.py` — task 1.1: `python -m fitme.server --probe` (also `GET /api/runtime`)
+  reports Python, CPU/RAM/disk, bpy+Blender version, EEVEE/Cycles device detection, the
+  bundled FFmpeg and CUDA/nvidia-smi. Confirmed here: bpy 4.5.18 LTS, Cycles CPU, bundled
+  FFmpeg, no GPU (the client-machine GPU check remains open).
+- `__main__.py` — CLI: serve (`--host --port`), `--probe`, `--seed-gallery`, `--root`.
+- `tests/test_server.py` — 9 tests: storage guards, job lifecycle logging, FIFO + one-at-
+  a-time + crash survival, gallery seeding/filters, REST end-to-end over HTTP, avatar
+  uploads, the HTML page, and the DoD dummy job through the real worker.
+
+**Evidence** (DoD): a real studio_render job travels QUEUED → RUNNING → DONE through the
+queue with its events logged and `frame.png` + `telemetry.json` filed under
+`/jobs/<job_id>/` (test passes against the real worker); the seeded gallery (whole
+catalogue + real Wave 1 garment previews) browses and filters on the HTML page and the
+API. Suites: 117 passed, 1 xfailed.
+
+---
+
 ## Sprint 5 — Output 3: The Ramp-Walk Video (22 Dec 2026)
 
 **Business requirement** (FR-12–FR-14, NFR-05, Slots 5–7): after a fitting, the shopper gets a
@@ -125,8 +164,8 @@ lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.libra
 | Sprint | Content (reordered plan) | State |
 |---|---|---|
 | 5 | 60 s ramp-walk & Output 3 | ✅ delivered 22 Dec 2026 |
-| 6 | Server, storage, job queue & outfit gallery | next |
-| 7 | 360° video intake, segmentation & body fit from video | pending |
+| 6 | Server, storage, job queue & outfit gallery | ✅ delivered 22 Dec 2026 |
+| 7 | 360° video intake, segmentation & body fit from video | next |
 | 8 | Outfit image → 3D asset (Output 4) | pending |
 | 9 | Local LLM agent & self-healing QC | pending |
 | 10 | Thin mobile client & E2E hardening | pending |

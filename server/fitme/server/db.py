@@ -1,0 +1,205 @@
+"""The metadata database: who, what, where and how it went.
+
+SQLite (WAL) in `<root>/app.db`. Every job's passage through the queue is logged to
+`job_events`, so the answer to "what happened to my fitting?" lives in one place.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from pathlib import Path
+
+from fitme.server import APP_SCHEMA, EXIT_STATUS, TERMINAL
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS avatars (
+    avatar_id TEXT PRIMARY KEY, user_id TEXT, sex TEXT NOT NULL, age REAL NOT NULL,
+    height REAL NOT NULL, measurements TEXT NOT NULL, folder TEXT NOT NULL,
+    created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS outfits (
+    outfit_id TEXT PRIMARY KEY, name TEXT NOT NULL, variant TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL, sex TEXT NOT NULL, age_group TEXT NOT NULL,
+    min_age INTEGER NOT NULL, max_age INTEGER NOT NULL, simulation_wave INTEGER NOT NULL,
+    default_fabric TEXT NOT NULL, view_coverage TEXT NOT NULL DEFAULT 'front_only',
+    built INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending',
+    faults TEXT NOT NULL DEFAULT '[]', folder TEXT, thumbnail TEXT, preview TEXT,
+    pattern TEXT, spec TEXT, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs (
+    job_id TEXT PRIMARY KEY, template TEXT NOT NULL, status TEXT NOT NULL,
+    payload TEXT NOT NULL, folder TEXT NOT NULL, avatar_id TEXT, outfit_id TEXT,
+    created_at REAL NOT NULL, started_at REAL, finished_at REAL, exit_code INTEGER,
+    error TEXT);
+CREATE TABLE IF NOT EXISTS job_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, status TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '', at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS fit_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, avatar_id TEXT, outfit_id TEXT,
+    mode TEXT, report TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS telemetry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, report TEXT NOT NULL,
+    created_at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS jobs_status ON jobs (status, created_at);
+CREATE INDEX IF NOT EXISTS events_job ON job_events (job_id, seq);
+"""
+
+
+def now() -> float:
+    return time.time()
+
+
+class Database:
+    def __init__(self, path: Path | str):
+        self.conn = sqlite3.connect(str(path), check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.executescript(SCHEMA)
+        if self.conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone() is None:
+            self.conn.execute("INSERT INTO meta (key, value) VALUES ('schema', ?)", (APP_SCHEMA,))
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    # ---- jobs
+
+    def submit_job(self, job_id: str, template: str, payload: dict, folder: str,
+                   avatar_id: str | None = None, outfit_id: str | None = None) -> dict:
+        t = now()
+        self.conn.execute(
+            "INSERT INTO jobs (job_id, template, status, payload, folder, avatar_id, outfit_id,"
+            " created_at) VALUES (?, ?, 'QUEUED', ?, ?, ?, ?, ?)",
+            (job_id, template, json.dumps(payload), folder, avatar_id, outfit_id, t))
+        self.conn.execute(
+            "INSERT INTO job_events (job_id, status, detail, at) VALUES (?, 'QUEUED', '', ?)",
+            (job_id, t))
+        self.conn.commit()
+        return self.job(job_id)
+
+    def job(self, job_id: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        return dict(row) if row else None
+
+    def jobs(self, status: str | None = None, limit: int = 100) -> list[dict]:
+        if status:
+            rows = self.conn.execute(
+                "SELECT * FROM jobs WHERE status=? ORDER BY created_at DESC LIMIT ?",
+                (status, limit)).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def next_queued(self) -> dict | None:
+        """The oldest job still waiting — the queue is first in, first out."""
+        row = self.conn.execute(
+            "SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at, rowid LIMIT 1"
+        ).fetchone()
+        return dict(row) if row else None
+
+    def mark_running(self, job_id: str) -> None:
+        t = now()
+        self.conn.execute("UPDATE jobs SET status='RUNNING', started_at=? WHERE job_id=?", (t, job_id))
+        self.conn.execute("INSERT INTO job_events (job_id, status, at) VALUES (?, 'RUNNING', ?)",
+                          (job_id, t))
+        self.conn.commit()
+
+    def mark_done(self, job_id: str, exit_code: int, error: str = "") -> str:
+        """The worker's exit code becomes the job's final status."""
+        status = EXIT_STATUS.get(exit_code, "BROKE")
+        t = now()
+        self.conn.execute(
+            "UPDATE jobs SET status=?, finished_at=?, exit_code=?, error=? WHERE job_id=?",
+            (status, t, exit_code, error, job_id))
+        self.conn.execute("INSERT INTO job_events (job_id, status, detail, at) VALUES (?, ?, ?, ?)",
+                          (job_id, status, error, t))
+        self.conn.commit()
+        return status
+
+    def events(self, job_id: str) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT status, detail, at FROM job_events WHERE job_id=? ORDER BY seq", (job_id,))
+        return [dict(r) for r in rows]
+
+    # ---- gallery
+
+    def upsert_outfit(self, row: dict) -> None:
+        keys = ("outfit_id", "name", "variant", "category", "sex", "age_group", "min_age",
+                "max_age", "simulation_wave", "default_fabric", "view_coverage", "built",
+                "status", "faults", "folder", "thumbnail", "preview", "pattern", "spec")
+        row = {k: row.get(k) for k in keys}
+        row["faults"] = json.dumps(row["faults"] or [])
+        row["spec"] = json.dumps(row["spec"]) if row["spec"] is not None else None
+        row["built"] = 1 if row["built"] else 0
+        row["created_at"] = now()
+        names = ", ".join(k for k in row)
+        marks = ", ".join("?" for _ in row)
+        updates = ", ".join(f"{k}=excluded.{k}" for k in row if k != "outfit_id")
+        self.conn.execute(
+            f"INSERT INTO outfits ({names}) VALUES ({marks}) "
+            f"ON CONFLICT(outfit_id) DO UPDATE SET {updates}", tuple(row.values()))
+        self.conn.commit()
+
+    def gallery(self, category: str | None = None, gender: str | None = None,
+                age_group: str | None = None, wave: int | None = None,
+                built: bool | None = None, q: str | None = None) -> list[dict]:
+        where, args = [], []
+        for column, value in (("category", category), ("sex", gender), ("age_group", age_group)):
+            if value:
+                where.append(f"{column}=?")
+                args.append(value)
+        if wave is not None:
+            where.append("simulation_wave=?")
+            args.append(wave)
+        if built is not None:
+            where.append("built=?")
+            args.append(1 if built else 0)
+        if q:
+            where.append("(name LIKE ? OR outfit_id LIKE ?)")
+            args += [f"%{q}%"] * 2
+        sql = "SELECT * FROM outfits"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY simulation_wave, outfit_id"
+        return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def outfit(self, outfit_id: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM outfits WHERE outfit_id=?", (outfit_id,)).fetchone()
+        return dict(row) if row else None
+
+    # ---- people and reports
+
+    def add_user(self, user_id: str, display_name: str) -> None:
+        self.conn.execute("INSERT OR IGNORE INTO users (user_id, display_name, created_at)"
+                          " VALUES (?, ?, ?)", (user_id, display_name, now()))
+        self.conn.commit()
+
+    def add_avatar(self, avatar_id: str, user_id: str | None, sex: str, age: float,
+                   height: float, measurements: dict, folder: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO avatars"
+            " (avatar_id, user_id, sex, age, height, measurements, folder, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (avatar_id, user_id, sex, age, height, json.dumps(measurements), folder, now()))
+        self.conn.commit()
+
+    def avatar(self, avatar_id: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM avatars WHERE avatar_id=?", (avatar_id,)).fetchone()
+        return dict(row) if row else None
+
+    def add_fit_report(self, job_id: str | None, avatar_id: str | None, outfit_id: str | None,
+                       mode: str | None, report: dict) -> None:
+        self.conn.execute(
+            "INSERT INTO fit_reports (job_id, avatar_id, outfit_id, mode, report, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (job_id, avatar_id, outfit_id, mode, json.dumps(report), now()))
+        self.conn.commit()
+
+    def add_telemetry(self, job_id: str | None, report: dict) -> None:
+        self.conn.execute("INSERT INTO telemetry (job_id, report, created_at) VALUES (?, ?, ?)",
+                          (job_id, json.dumps(report), now()))
+        self.conn.commit()

@@ -14,3 +14,5 @@ __pycache__/
 /server/lab/
 /fits/
 /server/fits/
+/server/app.db
+/server/app.db-*

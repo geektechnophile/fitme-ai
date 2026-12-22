@@ -85,6 +85,20 @@ def photograph(spec: GarmentSpec, outfit: Outfit, folder: Path, path: Path, pixe
     shoot(path)
 
 
+def export_preview(outfit: Outfit, folder: Path, path: Path) -> None:
+    """The settled garment on its own: the gallery's 3D preview."""
+    reset()
+    work = folder / "materials"
+    work.mkdir(parents=True, exist_ok=True)
+    for i, (one, points) in enumerate(zip(outfit.pieces, outfit.points, strict=True)):
+        garment(f"piece{i}", one, points, work)
+    bpy.ops.export_scene.gltf(
+        filepath=str(path), export_format="GLB", export_yup=True, export_skins=False,
+        export_animations=False, export_morph=False, export_extras=True, export_normals=True,
+        export_texcoords=True, export_image_format="AUTO", export_cameras=False,
+        export_lights=False)
+
+
 def main(job_file: str) -> None:
     job = json.loads(Path(job_file).read_text())
     start = time.time()
@@ -107,6 +121,7 @@ def main(job_file: str) -> None:
     (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
     if best is not None:
         photograph(spec, best[0], folder, folder / "thumbnail.jpg", job["pixels"], job["samples"])
+        export_preview(best[0], folder, folder / "outfit.glb")
     cloths = [{"piece": p.name, "fabric": p.fabric.value, "points": len(c.rest),
                "finished_cm": {k: round(x * 100, 1) for k, x in c.dims.items() if isinstance(x, float)}}
               for p, c in zip(pieces, dressed.cloths, strict=True)]

@@ -1,0 +1,122 @@
+"""The FIFO job queue: one job at a time, through the worker, with the receipts in the DB.
+
+NFR-01 allows a single active GPU job — one runner thread pulls the oldest QUEUED job,
+marks it RUNNING, hands it to the worker and records the outcome. Nothing else ever runs
+while it is busy, which is the whole gate.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from fitme.server import EXIT_STATUS
+from fitme.server.db import Database
+from fitme.server.storage import DataRoot
+
+SERVER = Path(__file__).resolve().parent.parent.parent
+LIMIT = 3600  # the worker enforces its own limits; this is the outer fence
+
+
+def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
+    """The default runner: write the job down and run the worker on it. Artifacts always
+    land in the job's own folder, whatever the payload asked for."""
+    payload = json.loads(json.dumps(payload))
+    payload.setdefault("outputs_and_telemetry", {})["folder"] = str(folder)
+    job_file = folder / "job.json"
+    job_file.write_text(json.dumps(payload, indent=2))
+    env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+                        "PYTHONPATH": os.pathsep.join(
+                            [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
+    try:
+        run = subprocess.run([sys.executable, "-m", "fitme.worker", str(job_file)],
+                             capture_output=True, text=True, timeout=LIMIT, env=env)
+        return run.returncode, run.stderr[-1500:]
+    except subprocess.TimeoutExpired:
+        return 1, f"the job took longer than {LIMIT} seconds"
+
+
+class JobQueue:
+    """Owns the runner thread. `runner(payload, folder)` returns (exit_code, error) — tests
+    pass a fake; production passes `run_worker`."""
+
+    def __init__(self, db: Database, root: DataRoot, runner=run_worker, poll: float = 0.2):
+        self.db = db
+        self.root = root
+        self.runner = runner
+        self.poll = poll
+        self._stop = threading.Event()
+        self._wake = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def submit(self, job_id: str, template: str, payload: dict, *,
+               avatar_id: str | None = None, outfit_id: str | None = None) -> dict:
+        folder = self.root.job(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        row = self.db.submit_job(job_id, template, payload, str(folder), avatar_id, outfit_id)
+        self._wake.set()
+        return row
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+
+    def drain(self, timeout: float = 30.0) -> None:
+        """Wait until nothing is queued or running — for scripts and tests."""
+        end = time.time() + timeout
+        while time.time() < end:
+            row = self.db.conn.execute(
+                "SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED', 'RUNNING')").fetchone()
+            if row[0] == 0:
+                return
+            time.sleep(0.1)
+        raise TimeoutError("the queue did not drain in time")
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            job = self.db.next_queued()
+            if job is None:
+                self._wake.wait(self.poll)
+                self._wake.clear()
+                continue
+            self._execute(job)
+
+    def _execute(self, job: dict) -> None:
+        job_id = job["job_id"]
+        self.db.mark_running(job_id)
+        folder = Path(job["folder"])
+        try:
+            code, error = self.runner(json.loads(job["payload"]), folder)
+        except Exception as e:  # a broken runner must not kill the queue
+            code, error = 1, f"{type(e).__name__}: {e}"
+        self.db.mark_done(job_id, code, error)
+        self._collect(job_id, folder)
+
+    def _collect(self, job_id: str, folder: Path) -> None:
+        """File whatever the worker wrote into the database as well as the folder."""
+        telemetry = folder / "telemetry.json"
+        if telemetry.exists():
+            try:
+                self.db.add_telemetry(job_id, json.loads(telemetry.read_text()))
+            except Exception:
+                pass
+        fit = folder / "fit_reconciliation_report.json"
+        if fit.exists():
+            try:
+                report = json.loads(fit.read_text())
+                self.db.add_fit_report(job_id, report.get("avatar_id"), report.get("outfit"),
+                                       report.get("mode"), report)
+            except Exception:
+                pass

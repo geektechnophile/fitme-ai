@@ -23,7 +23,7 @@ Of 47 tasks, **15 are working**, **5 are partly built** and **27 are not started
 | **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 5 | 0 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
 | **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 4 | 0 | 0 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 ✅ | 5 | 0 | 0 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
-| **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery | 0 | 1 | 5 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
+| **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery ✅ | 6 | 0 | 0 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
 | **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 0 | 1 | 6 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people |
 | **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) | 0 | 1 | 4 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
 | **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC | 0 | 1 | 4 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
@@ -207,9 +207,9 @@ The code differs from the original plan in three main places. The task wording b
 
   * *Met 22 Dec 2026 at demo scale* (14.5 s, 854×480, four cuts, `blank_frames: []`, one cached simulation) and the full 60 s / 1080p run is the same pipeline at full length: `tools/walk_video.py --seconds 60 --every 2 --pixels 1920x1080`. Job-service templates `walk_bake` / `walk_render` added (NFR-06).
 
-### Sprint 6 — Server, Storage, Job Queue & Outfit Gallery
+### Sprint 6 — Server, Storage, Job Queue & Outfit Gallery ✅ (22 Dec 2026)
 
-*Was Sprint 1 + 5 (part). 0 working, 1 partly built, 5 not started.*
+*Was Sprint 1 + 5 (part). All six tasks delivered 22 December 2026.*
 
 * **Goal:** Establish the local server foundation so all downstream AI and Blender workers plug into one deterministic job queue and storage layout. Then put the finished garments into a gallery that clients can browse.
 
@@ -219,25 +219,35 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Not started] Confirm local server runtime setup (GPU driver/CUDA visibility, CPU threads, RAM, Blender 4.2+ headless installation, FFmpeg). *(was 1.1)*
+  * [Done] Confirm local server runtime setup (GPU driver/CUDA visibility, CPU threads, RAM, Blender 4.2+ headless installation, FFmpeg). *(was 1.1)*
 
-  * [Not started] Create logical artifact directories: `/avatars/<avatar_id>/`, `/gallery/<outfit_id>/`, `/jobs/<job_id>/`. *(was 1.2)*
+    * *Now:* `python -m fitme.server --probe` and `GET /api/runtime` report Python, CPU threads, RAM, disk free, bpy/Blender version, EEVEE/Cycles device detection (via the Sprint 4 probe), the bundled FFmpeg, and CUDA/nvidia-smi. Confirmed in the sandbox: bpy 4.5.18, CPU-only Cycles, bundled FFmpeg.
 
-  * [Not started] Define metadata DB schema for Users/Avatars, Outfit Gallery assets, Jobs, Fit Reports, and QC telemetry. *(was 1.3)*
+  * [Done] Create logical artifact directories: `/avatars/<avatar_id>/`, `/gallery/<outfit_id>/`, `/jobs/<job_id>/`. *(was 1.2)*
 
-  * [Not started] Define REST API contract (upload endpoints, job status polling/SSE, artifact download) and FIFO single-GPU job queue. *(was 1.4)*
+    * *Now:* `fitme/server/storage.py` DataRoot — the three shops under one root, name-checked (no path traversal), artifact downloads confined to their folder.
 
-  * [Partly built] Define gallery schema: `outfit_id`, thumbnail, `.glb` preview, pattern source, age group, gender, `category`, `simulation_wave` (1–3), `default_fabric`, `view_coverage` (`front_only` | `front_back`). *(was 5.1)*
+  * [Done] Define metadata DB schema for Users/Avatars, Outfit Gallery assets, Jobs, Fit Reports, and QC telemetry. *(was 1.3)*
 
-    * *Now:* ID, age group, gender, category, wave and default fabric exist in code. Thumbnail, preview, pattern source, view coverage and the database don't.
+    * *Now:* `fitme/server/db.py` — SQLite (WAL) `app.db` with users, avatars, outfits, jobs, job_events (the QUEUED → RUNNING → DONE log), fit_reports, telemetry.
 
-  * [Not started] Provide gallery browse/filter/select API endpoints for the mobile client. *(was 5.4)*
+  * [Done] Define REST API contract (upload endpoints, job status polling/SSE, artifact download) and FIFO single-GPU job queue. *(was 1.4)*
+
+    * *Now:* `fitme/server/queue.py` — one runner thread, oldest job first, one active at a time (NFR-01 gate), jobs run through `fitme.worker` so every Sprint 4 template works; terminal status comes from the worker's exit code. `fitme/server/api.py` — JSON REST (`/api/health`, `/api/runtime`, avatars, jobs, gallery), SSE at `/api/jobs/<id>/events`, artifact downloads, and an HTML browse page at `/`. POST /api/jobs validates against the Sprint 4 job schema.
+
+  * [Done] Define gallery schema: `outfit_id`, thumbnail, `.glb` preview, pattern source, age group, gender, `category`, `simulation_wave` (1–3), `default_fabric`, `view_coverage` (`front_only` | `front_back`). *(was 5.1)*
+
+    * *Now:* all ten fields live in the outfits table. Seeding (`fitme/server/gallery.py`) registers every catalogue build (metadata + spec) and reads back any finished gallery folder (outfit.json is the truth; thumbnail from look renders, preview = outfit.glb, pattern = pattern.svg).
+
+  * [Done] Provide gallery browse/filter/select API endpoints for the mobile client. *(was 5.4)*
+
+    * *Now:* `GET /api/gallery?category&gender&age_group&wave&built&q` to browse and filter, `GET /api/gallery/<id>` to select (metadata + spec + artifact list), `GET /api/gallery/<id>/artifacts/<name>` for the 3D preview and thumbnails.
 
 * **Definition of Done:**
 
-  * *(Old Sprint 1)* Dummy job moves cleanly from `QUEUED → RUNNING → DONE`, logs to DB, and writes artifacts under `/jobs/<job_id>/`.
+  * *(Old Sprint 1)* Dummy job moves cleanly from `QUEUED → RUNNING → DONE`, logs to DB, and writes artifacts under `/jobs/<job_id>/`. — *Met 22 Dec 2026: `tests/test_server.py::test_dummy_job_reaches_done_through_the_worker` runs a real studio_render through the queue to DONE, events logged, frame + telemetry under `/jobs/<job_id>/`.*
 
-  * *(Old Sprint 5)* Mobile/test client can browse, filter, and retrieve metadata + 3D previews for seeded Wave 1 gallery garments.
+  * *(Old Sprint 5)* Mobile/test client can browse, filter, and retrieve metadata + 3D previews for seeded Wave 1 gallery garments. — *Met 22 Dec 2026: seeded gallery (all catalogue builds + real Wave 1 previews) browsable and filterable at `/` and `/api/gallery`.*
 
 ### Sprint 7 — 360° Video Intake, Segmentation & Body Fit from Video
 
