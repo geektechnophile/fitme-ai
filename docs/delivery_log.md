@@ -146,6 +146,52 @@ render targets 12–24 fps and any interpolator can raise it.
 
 ---
 
+## Sprint 7 — 360° Video Intake, Segmentation & Body Fit from Video (22 Dec 2026)
+
+**Business requirement** (FR-01…FR-04, Slots 1–3): a shopper records one short turn video on
+any phone and gets a lookalike body — no tape measure, no typed measurements beyond height.
+Bad videos must be refused early with instructions a non-technical person can follow.
+
+**Delivered**
+- `server/fitme/video/` — the whole intake chain: `contract.py` (one MP4/MOV + height in
+  cm/in + male/female body base, validated before any pixel is touched), `qc.py` (Stage 1:
+  blur, exposure, head-to-toe framing, single person, full-turn coverage), `messages.py`
+  (12 fault codes → problem + what to do next), `segment.py` (Stage 2: four view masks —
+  front/45°/side/rear — from the constant-speed turn; SAM 2 Tiny / Robust Video Matting plug
+  in behind `segmenter()`), `fit.py` (silhouettes → tape-style girths at the heights the tape
+  actually goes, arms erased via the pose skeleton, fit on Anny locked to the shopper's
+  height), `pipeline.py` + `__main__.py` (CLI: `python -m fitme.video capture.json --out …
+  [--expected tape.json]`, exit 0 fitted / 3 rejected / 1 broke).
+- `memory.py` — VRAM/RAM snapshot + gate per stage (task 2.5): every report carries
+  `slot1_pose_qc` and `slot2_segmentation` deltas and a released flag.
+- `server/tools/make_turn_video.py` — the synthetic test harness (task 3.4): renders male and
+  female turntable captures in Blender (constant-speed turn, front-facing at the start) with
+  the generating body's own measurements written beside them as tape ground truth, plus a
+  `--poor` degrader (blur, dark, head cut off).
+- `server/tests/test_video.py` — 11 tests incl. a rotating-ellipse phantom whose true girths
+  are known exactly (segmentation, view sampling, arm stripping, full pipeline fit + reject).
+- `pyproject.toml` gains a `video` extra (mediapipe 0.10.21 with bundled pose models,
+  protobuf <5, headless OpenCV, matplotlib, ultralytics).
+
+**Evidence** (DoD): two good captures and one poor one through the CLI —
+- female 1.62 m and male 1.78 m turntable renders → QC passed, four masks saved, both memory
+  gates released, rigged `.glb` + `measurements.json` built at the exact stated height,
+  `accuracy_vs_typed` within 0–3.6 cm (solver fidelity), **exit 0**;
+- degraded capture (blurry + dark + head cut off) → rejected at Stage 1 with
+  `BLURRY, UNDEREXPOSED, NO_PERSON, COVERAGE_INCOMPLETE` and four guidance messages, **exit 3**.
+- Accuracy vs the generating body's tape (`accuracy_vs_expected`): shoulder breadth
+  1.0–4.0 cm, hip 3.5–5.3 cm, chest 9.2–12.2 cm, waist 7.8–12.1 cm.
+
+**Known limits (honest)** — the ±1–2 cm clause of task 3.4 is **open**: the ellipse-girth model
+under-reads the squarish ribcage and over-reads the waist where the side view carries forearm
+  overlap. The validation harness grades any calibration against tape JSONs today; the
+  calibration itself needs videos of real people measured by tape. Suite 127 passed, 1 xfailed.
+  MediaPipe Pose runs offline (bundled models); `YOLO11n-pose` weights must be dropped on the
+  target machine (their CDN is not reachable from the build sandbox); SAM 2 / RVM weights
+  likewise.
+
+---
+
 ## Recovery Note — 22 Dec 2026
 
 A sandbox snapshot reset wiped the virtual environment, stubs and generated outputs
@@ -165,7 +211,7 @@ lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.libra
 |---|---|---|
 | 5 | 60 s ramp-walk & Output 3 | ✅ delivered 22 Dec 2026 |
 | 6 | Server, storage, job queue & outfit gallery | ✅ delivered 22 Dec 2026 |
-| 7 | 360° video intake, segmentation & body fit from video | next |
+| 7 | 360° video intake, segmentation & body fit from video | ✅ delivered 22 Dec 2026 (±1–2 cm accuracy clause open — see Sprint 7) |
 | 8 | Outfit image → 3D asset (Output 4) | pending |
 | 9 | Local LLM agent & self-healing QC | pending |
 | 10 | Thin mobile client & E2E hardening | pending |

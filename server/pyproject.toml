@@ -22,6 +22,17 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+# Sprint 7: video intake. mediapipe==0.10.21 is the last release whose wheel bundles
+# the pose landmarker models (later ones fetch them at runtime); protobuf must stay
+# below 5 or MediaPipe's tflite runtime breaks. If pip's resolver fights over
+# opencv-contrib (MediaPipe's declared dep) install mediapipe with --no-deps first.
+video = [
+    "mediapipe==0.10.21",
+    "protobuf==4.25.8",
+    "opencv-python-headless<5",
+    "matplotlib>=3.8",
+    "ultralytics>=8.3",
+]
 
 [project.scripts]
 fitme-avatar = "fitme.avatar:main"

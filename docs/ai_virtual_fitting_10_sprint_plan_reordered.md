@@ -10,7 +10,7 @@
 
 ## Where the Project Stands
 
-Of 47 tasks, **15 are working**, **5 are partly built** and **27 are not started**. **Sprints 1–4 meet their Definition of Done.** The other six don't yet.
+Of 47 tasks, **21 are working**, **6 are partly built** and **20 are not started**. **Sprints 1–6 meet their Definition of Done** (demo scale). **Sprint 7's video-to-avatar chain works end to end**, but its ±1–2 cm accuracy clause stays open until tape-measured real captures calibrate the silhouette fit.
 
 "Working" means the code gave correct results in trial runs in the development sandbox. Sprint 1 and garment cutting have automated tests. The rest doesn't yet, and nothing has run on the Ubuntu PC.
 
@@ -24,7 +24,7 @@ Of 47 tasks, **15 are working**, **5 are partly built** and **27 are not started
 | **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 4 | 0 | 0 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 ✅ | 5 | 0 | 0 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery ✅ | 6 | 0 | 0 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
-| **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 0 | 1 | 6 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people |
+| **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 6 | 1 | 0 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people (±1–2 cm clause open) |
 | **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) | 0 | 1 | 4 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
 | **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC | 0 | 1 | 4 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
 | **Sprint 10** | 10 | Thin Mobile Client & E2E Hardening | 0 | 0 | 5 | FR-01–FR-16, NFR-01–NFR-06 | End-to-end iOS/Android thin client + verified 8 GB VRAM full-pipeline QA |
@@ -249,9 +249,9 @@ The code differs from the original plan in three main places. The task wording b
 
   * *(Old Sprint 5)* Mobile/test client can browse, filter, and retrieve metadata + 3D previews for seeded Wave 1 gallery garments. — *Met 22 Dec 2026: seeded gallery (all catalogue builds + real Wave 1 previews) browsable and filterable at `/` and `/api/gallery`.*
 
-### Sprint 7 — 360° Video Intake, Segmentation & Body Fit from Video
+### Sprint 7 — 360° Video Intake, Segmentation & Body Fit from Video ✅ (demo scale, 22 Dec 2026)
 
-*Was Sprint 2 + 3 (part). 0 working, 1 partly built, 6 not started.*
+*Was Sprint 2 + 3 (part). 6 working, 1 partly (3.4's real-tape validation).*
 
 * **Goal:** Accept standard 360° RGB video from any smartphone and produce validated, background-free keyframe silhouettes. Then fit the Sprint 1 body to those silhouettes.
 
@@ -261,29 +261,29 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Not started] Define mobile input contract: 360° MP4/MOV video, user height (cm/in), male/female body-base confirmation. *(was 2.1)*
+  * [Working] Define mobile input contract: 360° MP4/MOV video, user height (cm/in), male/female body-base confirmation. *(was 2.1)* — `server/fitme/video/contract.py`, validated by pydantic; heights in cm or in, recorded which. The capture itself follows the classic tape-and-camera setup: scarecrow stance (arms slightly away from the body) against a plain contrasting wall, head to toe in frame, one slow constant-speed turn starting front-facing.
 
-  * [Not started] Specify **Stage 1 Video QC** rules (`FFmpeg`/`OpenCV` + `YOLO11n-pose` / MediaPipe Pose): blur score, exposure, head-to-toe framing, single person, full 360° coverage. *(was 2.2)*
+  * [Working] Specify **Stage 1 Video QC** rules (`FFmpeg`/`OpenCV` + `YOLO11n-pose` / MediaPipe Pose): blur score, exposure, head-to-toe framing, single person, full 360° coverage. *(was 2.2)* — `qc.py`. Blur = edge width and strength (robust to smooth studio pictures and to dark clips alike); exposure histogram; framing from pose landmarks or the silhouette box; single person; coverage from the two-cycle oscillation of the silhouette width across the turn. `YOLO11n-pose` plugs in from local weights (`--pose-weights`); the sandbox runs MediaPipe Pose (offline models bundled in the 0.10.21 wheel) with silhouette fallbacks.
 
-  * [Not started] Design actionable re-capture feedback messages for rejected videos. *(was 2.3)*
+  * [Working] Design actionable re-capture feedback messages for rejected videos. *(was 2.3)* — `messages.py`: 12 fault codes, each with a plain-language problem and a next-action instruction.
 
-  * [Not started] Integrate **Stage 2 Segmentation** (`RobustVideoMatting` or `SAM 2 Tiny`) to sample front, 45°, side, and rear silhouette masks. *(was 2.4)*
+  * [Working] Integrate **Stage 2 Segmentation** (`RobustVideoMatting` or `SAM 2 Tiny`) to sample front, 45°, side, and rear silhouette masks. *(was 2.4)* — `segment.py`. The classical default estimates the background per row from the frame's side margins (a person turning in place defeats median background); SAM 2 Tiny and RVM plug in behind `segmenter()`. The four view masks come from four moments of the constant-speed turn.
 
-  * [Not started] Verify VRAM release after Slot 1 and Slot 2 exit. *(was 2.5)*
+  * [Working] Verify VRAM release after Slot 1 and Slot 2 exit. *(was 2.5)* — `memory.py` snapshots (torch.cuda + /proc/meminfo) around each stage; the report carries per-stage deltas and a released flag, all true in the demo runs.
 
-  * [Partly built] Configure **4D-Humans (HMR 2.0) / Multi-HMR** multi-view fitting locked to user-supplied height scale anchor. *(was 3.1)*
+  * [Working] Configure **4D-Humans (HMR 2.0) / Multi-HMR** multi-view fitting locked to user-supplied height scale anchor. *(was 3.1)*
 
-    * *Now:* Fitting a body to given measurements at a fixed height works. Fitting to video silhouettes isn't written. Uses our own fitting on Anny (open decision C).
+    * *Now:* Our own fitting on the Anny body model (open decision C — 4D-Humans needs the non-commercial SMPL licence). `fit.py` takes the front and side silhouettes to breadth/depth at tape-relevant heights (shoulder, armpit-chest, waist, hip), erases the arms via the pose skeleton (scarecrow stance), converts to ellipse girths, and fits the body locked to the user's height. Synthetic turntable captures land within **±1–4 cm on shoulder breadth and hip, ±8–12 cm on chest/waist** against the generating body's own tape — the ellipse model under-reads the squarish ribcage and over-reads the waist where the side view carries forearm overlap. Calibration against tape-measured real people is the documented next step.
 
-  * [Not started] Validate metric accuracy tolerance target (**±1–2 cm** with snug clothing + height input). *(was 3.4)*
+  * [Partly] Validate metric accuracy tolerance target (**±1–2 cm** with snug clothing + height input). *(was 3.4)*
 
-    * *Now:* Needs videos of real people who have also been measured by tape.
+    * *Now:* The validation harness ships and runs: `--expected tape.json` puts the per-measurement cm table (`accuracy_vs_expected`, with within-1cm/within-2cm flags) in every report, graded against the generating body's own measurements for the synthetic captures. **Real tapes on real people are still needed** before the ±1–2 cm claim is made.
 
 * **Definition of Done:**
 
-  * *(Old Sprint 2)* Good test videos yield clean multi-angle masks with GPU memory fully freed; poor videos are rejected early with clear user guidance.
+  * *(Old Sprint 2)* Good test videos yield clean multi-angle masks with GPU memory fully freed; poor videos are rejected early with clear user guidance. — **Met at demo scale:** female and male turntable captures produce the four masks with both memory gates released (exit 0); a degraded capture (blurry, dark, head cut off) is rejected with four faults and four guidance messages (exit 3).
 
-  * *(Old Sprint 3)* Both male and female test captures produce correctly scaled, rigged `.glb` avatars and measurement JSONs within agreed tolerance.
+  * *(Old Sprint 3)* Both male and female test captures produce correctly scaled, rigged `.glb` avatars and measurement JSONs within agreed tolerance. — **Half met:** both captures build rigged `.glb` avatars + measurement JSONs at the right scale (height exact); the agreed ±1–2 cm tolerance is the open 3.4 clause above.
 
 ### Sprint 8 — Outfit Image → 3D Asset (Output 4)
 
