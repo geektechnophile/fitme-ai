@@ -61,21 +61,27 @@ def settle(spec: GarmentSpec, dressed: Dressed, sim: dict) -> tuple[Outfit | Non
     return outfit, tried | {"finished": outfit.report, "seen": seen, "faults": faults(outfit, seen)}
 
 
-def photograph(spec: GarmentSpec, outfit: Outfit, folder: Path, path: Path, pixels: int, samples: int) -> None:
-    """Front and back, side by side."""
-    reset()
+def objects(spec: GarmentSpec, outfit: Outfit, folder: Path) -> list:
+    """The mannequin and its garments as Blender objects, with materials."""
     body, work = outfit.body, folder / "materials"
     work.mkdir(parents=True, exist_ok=True)
     things = [mannequin(body, work, outfit.bare, **spec.underneath())]
     for i, (one, points) in enumerate(zip(outfit.pieces, outfit.points, strict=True)):
         things.append(garment(f"piece{i}", one, points, work))
-    half = 0.33 * body.stature
+    return things
+
+
+def photograph(spec: GarmentSpec, outfit: Outfit, folder: Path, path: Path, pixels: int, samples: int) -> None:
+    """Front and back, side by side."""
+    reset()
+    things = objects(spec, outfit, folder)
+    half = 0.33 * outfit.body.stature
     for o in things:
         back = o.copy()
         bpy.context.scene.collection.objects.link(back)
         o.location, back.location = (half, 0, 0), (3 * half, 0, 0)
         back.rotation_euler = (0, 0, math.pi)
-    studio(4 * half, -0.02 * body.stature, 1.03 * body.stature, pixels, samples)
+    studio(4 * half, -0.02 * outfit.body.stature, 1.03 * outfit.body.stature, pixels, samples)
     shoot(path)
 
 

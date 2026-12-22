@@ -32,23 +32,28 @@ def frame_for(body: Body) -> BodyFrame:
     return BodyFrame.of(posed(body, fitting_pose(body)), m)
 
 
-def assemble(spec: GarmentSpec, cut_for: BodyFrame, worn_by: BodyFrame,
+def assemble(spec: GarmentSpec, cut_for: BodyFrame | list[BodyFrame], worn_by: BodyFrame,
              ease: dict[str, float] | None = None, detail: float = 1.0) -> Dressed:
     """Cut the outfit for one body and place it on another.
 
-    With an automatic size tier `cut_for` is the size's mannequin; with custom tailoring it is the
-    wearer. `ease` overrides the style's own ease, in metres.
+    With an automatic size tier `cut_for` is the size's mannequin (one per piece, so a shirt can be
+    cut small while the trousers are cut medium); with custom tailoring it is the wearer. `ease`
+    overrides the style's own ease, in metres.
     """
-    sizer = Sizer(cut_for, ease)
-    edge = EDGE * cut_for.stature / detail
+    frames = [cut_for] * len(spec.pieces) if isinstance(cut_for, BodyFrame) else list(cut_for)
+    if len(frames) != len(spec.ordered()):
+        raise ValueError(f"{len(frames)} cut frames for {len(spec.ordered())} pieces")
     k = worn_by.stature / 1.7
     solid = Collider().add(worn_by.body.vertices, worn_by.body.faces)
     out = Dressed(worn_by.body, [], [], [])
     for i, p in enumerate(spec.ordered()):
+        frame = frames[i]
+        sizer = Sizer(frame, ease)
+        edge = EDGE * frame.stature / detail
         clear = (0.0065 + 0.0035 * (p.layer - 1)) * k + 0.0015
         patterns = make_drapes(p, sizer, edge) if p.kind == "drape" else [make_pattern(p, sizer, edge)]
         for pat in patterns:
-            c = pat.cloth(cut_for, worn_by, clear, solid)
+            c = pat.cloth(frame, worn_by, clear, solid)
             if not np.isfinite(c.start).all() or not np.isfinite(c.rest).all():
                 raise ValueError(f"pattern for {p.name!r} has undefined points")
             c.name = f"{len(out.cloths):02d} {c.name}"[:60]

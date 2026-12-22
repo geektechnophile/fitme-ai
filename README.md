@@ -77,10 +77,32 @@ say why), 2 when the input is refused, and 1 if something broke.
 `gallery/` is generated output, so Git ignores it. One garment takes about a
 minute; a wave of 141 sizes takes hours.
 
+## Fit an outfit on a person
+
+```bash
+cd server
+python -m fitme.fitting --avatar avatars/sample --outfit young-adults-male-polo-shirt
+python -m fitme.fitting --body my-body.npz --sex female --age 30 \
+    --outfit young-adults-female-formal-shirt --mode custom_tailored --ease chest=2
+```
+
+Two fit modes, as the catalogue declares. `auto_size_tier` (the default) sizes every piece
+separately, so a small shirt with medium trousers is fine; `custom_tailored` cuts on the wearer,
+with `--ease PART=CM` setting the ease by hand (chest, waist, hip, thigh, arm, calf). Each
+fitting writes into `fits/`:
+
+* `output2.glb` — the dressed avatar for 360° viewing, textures packed in.
+* `fit_reconciliation_report.json` — what was asked for, what was cut and how the cloth sits:
+  stretch, clearance and tension/clearance zones per body zone.
+* `thumbnail.jpg` and `pattern.svg`, as the library writes them.
+
+The same exit codes as `fitme.library`: 0 passed, 3 a person should look, 2 bad input, 1 broke.
+A fitting takes one to two minutes.
+
 ## Test
 
 ```bash
 pytest
 ```
 
-This builds real avatars and takes about three minutes.
+This builds real avatars and settles real garments, and takes about five minutes.

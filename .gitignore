@@ -10,3 +10,5 @@ __pycache__/
 /server/avatars/
 /server/gallery/
 /server/jobs/
+/fits/
+/server/fits/

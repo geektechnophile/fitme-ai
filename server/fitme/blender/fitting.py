@@ -1,0 +1,86 @@
+"""Template `outfit_fit`: settles an outfit on its wearer and writes Output 2 and the fit report.
+
+Run as `python -m fitme.blender.fitting job.json`, in its own process so that all memory is handed
+back when it ends. The outfit is cut for the bodies in `cut` (one per piece: a size's mannequin in
+auto mode, the wearer for custom tailoring) and worn by the body in `body`. A piece that fails its
+check is simulated again with a wider collision margin and smaller steps, twice at most.
+
+Writes `output2.glb` (the dressed avatar for 360° viewing), `fit_reconciliation_report.json`
+(what was asked for, what was cut, how the cloth sits), `pattern.svg`, `thumbnail.jpg` and the
+template's own `check.json`.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import bpy  # isort: skip  (must load first: it provides bmesh and mathutils)
+
+from fitme.blender import TEMPLATE_VERSION
+from fitme.blender.common import reset
+from fitme.blender.garment import RETRIES, objects, photograph, settle
+from fitme.body.model import Body
+from fitme.fitting import reconcile
+from fitme.garment.drawing import draw
+from fitme.garment.outfit import assemble, frame_for
+from fitme.garment.spec import GarmentSpec
+
+
+def export_glb(spec: GarmentSpec, outfit, folder: Path, path: Path) -> None:
+    """Output 2: the dressed avatar as one .glb, for smooth 360° rotation and zoom."""
+    reset()
+    objects(spec, outfit, folder)
+    bpy.ops.export_scene.gltf(
+        filepath=str(path), export_format="GLB", export_yup=True, export_skins=False,
+        export_animations=False, export_morph=False, export_extras=True, export_normals=True,
+        export_texcoords=True, export_image_format="AUTO", export_cameras=False,
+        export_lights=False)
+
+
+def main(job_file: str) -> None:
+    job = json.loads(Path(job_file).read_text())
+    start = time.time()
+    spec = GarmentSpec.model_validate(job["spec"])
+    worn = frame_for(Body.load(job["body"]))
+    frames = [frame_for(Body.load(p)) for p in job["cut"]]
+    dressed = assemble(spec, frames, worn, ease=job.get("ease"))
+    sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
+    tries, best = [], None
+    for _ in range(1 + min(job["max_retries"], RETRIES)):
+        outfit, tried = settle(spec, dressed, sim)
+        tries.append(tried)
+        if outfit is not None and (best is None or len(tried["faults"]) < len(tries[best[1]]["faults"])):
+            best = outfit, len(tries) - 1
+        if not tried["faults"]:
+            break
+        sim = {"cloth_substeps": round(sim["cloth_substeps"] * 1.5),
+               "collision_margin": round(sim["collision_margin"] * 1.3, 5)}
+    folder = Path(job["folder"])
+    pieces = [spec.ordered()[i] for i in dressed.piece_of]
+    (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
+    info = {"template": f"outfit_fit {TEMPLATE_VERSION}", "blender": bpy.app.version_string,
+            "seconds": round(time.time() - start, 1)} | job["plan"]
+    if best is not None:
+        outfit, used = best
+        tried = tries[used]
+        report = reconcile(spec.name, info, dressed.cloths, dressed.piece_of, outfit.settled,
+                           outfit.body, tried["simulated"], tried["seen"], outfit.report)
+        report["faults"] = tried["faults"]
+    else:
+        report = {"schema_version": "1.0", "outfit": spec.name,
+                  "faults": [f for t in tries for f in t["faults"]]} | info
+    (folder / "fit_reconciliation_report.json").write_text(json.dumps(report, indent=2) + "\n")
+    if best is not None:
+        export_glb(spec, best[0], folder, folder / "output2.glb")
+        photograph(spec, best[0], folder, folder / "thumbnail.jpg", job["pixels"], job["samples"])
+    check = {"attempts": tries, "used": best[1] if best else None,
+             "seconds": round(time.time() - start, 1), "blender": bpy.app.version_string,
+             "template": f"outfit_fit {TEMPLATE_VERSION}"}
+    Path(job["report"]).write_text(json.dumps(check))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

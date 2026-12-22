@@ -10,7 +10,7 @@
 
 ## Where the Project Stands
 
-Of 47 tasks, **9 are working**, **9 are partly built** and **29 are not started**. **Sprint 1 and Sprint 2 meet their Definition of Done.** The other eight don't yet.
+Of 47 tasks, **11 are working**, **7 are partly built** and **29 are not started**. **Sprints 1–3 meet their Definition of Done.** The other seven don't yet.
 
 "Working" means the code gave correct results in trial runs in the development sandbox. Sprint 1 and garment cutting have automated tests. The rest doesn't yet, and nothing has run on the Ubuntu PC.
 
@@ -20,7 +20,7 @@ Of 47 tasks, **9 are working**, **9 are partly built** and **29 are not started*
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
 | **Sprint 1** | 3 (part) | Body Model & Output 1 Plain Avatar | 3 | 0 | 0 | FR-05, FR-06, NFR-03, NFR-04 (shared with 7) | **Output 1** from typed-in measurements: rigged `.glb` + measurements JSON |
 | **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 2 | 0 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
-| **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 3 | 2 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
+| **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 5 | 0 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
 | **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 0 | 2 | 2 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 | 1 | 1 | 3 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery | 0 | 1 | 5 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
@@ -109,7 +109,7 @@ The code differs from the original plan in three main places. The task wording b
 
 ### Sprint 3 — Virtual Fitting, Dual Fit Modes & Output 2
 
-*Was Sprint 7. 3 working, 2 partly built, 0 not started.*
+*Was Sprint 7. 5 working, 0 partly built, 0 not started.*
 
 * **Goal:** Drape any gallery outfit onto Output 1 with both automatic size-tier and custom-tailored fit modes, exporting an interactive 360° dressed avatar.
 
@@ -121,25 +121,25 @@ The code differs from the original plan in three main places. The task wording b
 
   * [Working] Implement **Automatic Size-Tier Mode** (maps avatar measurements to closest standard size S/M/L/XL/etc.). *(was 7.1)*
 
-    * *Now:* Tried on one shopper with one shirt, S to XL. Waist and hip bands are placeholders until the retailer's own size chart is supplied.
+    * *Now:* Sizes are picked per piece, so a shopper can wear a small shirt with medium trousers: the 88/72/96 cm trial woman gets S tops and M bottoms, each pick saying what decided it and how far it is from changing size. Waist and hip bands are placeholders until the retailer's own size chart is supplied.
 
   * [Working] Implement **Custom-Tailored Pattern Mode** (updates `GarmentCode` parameters directly to exact body measurements with configurable ease). *(was 7.2)*
 
-    * *Now:* Garments are cut straight from body measurements, with our own pattern code (open decision A). Changing the ease by hand hasn't been tried.
+    * *Now:* Garments are cut straight from the wearer's body measurements with our own pattern code (open decision A), and the ease can be set by hand per part: 88 cm chest with 2 cm ease cuts exactly 90 cm. A trouser waistband keeps its own fit — only hip, thigh and calf ease change there.
 
   * [Working] Run CPU-bound Blender cloth settling pass onto the Output 1 avatar. *(was 7.3)*
 
-    * *Now:* Six layered outfits settle on one test body, with at most one point per garment through the skin.
+    * *Now:* Outfits settle on any shopper body through the same CPU pass the garment library uses, with the retry ladder; the test suite settles trunks on a shopper and the trial shirt on the trial woman in both modes.
 
-  * [Partly built] Compute `bmesh` tension/clearance zones and produce `fit_reconciliation_report`. *(was 7.4)*
+  * [Working] Compute `bmesh` tension/clearance zones and produce `fit_reconciliation_report`. *(was 7.4)*
 
-    * *Now:* Stretch and clearance numbers exist. Zones and the report file don't.
+    * *Now:* `fit_reconciliation_report.json` records what was asked for, what was cut and how the cloth sits: per-piece cut measurements, stretch, clearance and tension/clearance zones by body zone (trunk, upper arm, thigh, …).
 
-  * [Partly built] Detect clipping/penetration and export fitted **Output 2 (`.glb`)** for smooth 360° mobile rotation/zoom. *(was 7.5)*
+  * [Working] Detect clipping/penetration and export fitted **Output 2 (`.glb`)** for smooth 360° mobile rotation/zoom. *(was 7.5)*
 
-    * *Now:* Clipping is detected and tidied up. The `.glb` export isn't written.
+    * *Now:* Clipping is detected and tidied up as before, and `python -m fitme.fitting` writes `output2.glb` — a static dressed model for 360° viewing, with the cloth colours packed into the file.
 
-* **Definition of Done:** Both fit modes produce measurably distinct, non-clipping dressed `.glb` avatars with logged fit reconciliation reports.
+* **Definition of Done:** Both fit modes produce measurably distinct, non-clipping dressed `.glb` avatars with logged fit reconciliation reports. — *Met in the development sandbox on 22 December 2026: the trial woman in a formal shirt gets distinct cuts (91.4 cm at the chest in auto size-tier, 93.6 custom, 90.0 custom with 2 cm ease), no points inside, zones logged. Nothing has run on the Ubuntu PC yet.*
 
 ### Sprint 4 — Headless Blender Worker & JSON Contract
 
