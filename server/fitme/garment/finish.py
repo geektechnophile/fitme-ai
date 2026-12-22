@@ -11,9 +11,9 @@ from scipy.spatial import cKDTree
 
 from fitme.body.model import Body
 from fitme.garment import details
-from fitme.garment.check import Checker, Surface, border_vertices
+from fitme.garment.check import Checker, border_vertices
 from fitme.garment.fabrics import PRESETS
-from fitme.garment.mesh import Cloth, Collider, smoothstep
+from fitme.garment.mesh import Cloth, Collider, smoothstep, vertex_normals
 from fitme.garment.paint import Canvas, Layout, emblem, hexa, light, mix, rgb, weave
 from fitme.garment.spec import Fabric, Piece
 from fitme.garment.surface import Part, frames, refine, stiffen
@@ -49,6 +49,7 @@ class Outfit:
     settled: list[np.ndarray]  # simulated points, cleaned up
     points: list[list[np.ndarray]]  # finished points of every part of every piece
     report: list[dict]  # clearance of the finished cloth
+    bare: np.ndarray  # body faces to draw: skin that cloth covers completely is left out
 
 
 def flat_colours(p: Piece) -> dict[str, str]:
@@ -145,13 +146,54 @@ def art(t: Tailor) -> list[Mark]:
     return out
 
 
-def covered(p: np.ndarray, outer: Surface, rim: cKDTree | None, k: float) -> np.ndarray:
-    """Points that lie under an outer garment, well away from its edges."""
-    d, _ = outer.depth(p)
-    under = d < 0.012 * k
-    if rim is not None:
-        under &= rim.query(p, workers=-1)[0] > 0.028 * k
-    return under
+class Cover:
+    """A layer that hides what is under it."""
+
+    def __init__(self, v: np.ndarray, faces: np.ndarray, rim: np.ndarray):
+        normal = vertex_normals(v, faces)
+        middle = normal[faces].mean(1)
+        middle /= np.maximum(np.linalg.norm(middle, axis=1, keepdims=True), 1e-12)
+        self.tree = cKDTree(np.concatenate([v, v[faces].mean(1)]))
+        self.normal = np.concatenate([normal, middle])
+        self.rim = cKDTree(rim) if len(rim) >= 24 else None
+
+    def hides(self, p: np.ndarray, n: np.ndarray, k: float, slack: float, margin: float) -> np.ndarray:
+        """Points with some of the layer straight above them, away from its edges.
+
+        `n` is the way each point faces, which keeps a sleeve from counting as covered by the vest it
+        hangs beside. A point may stick out by `slack`, as cloth pressed into an armpit does.
+        """
+        dist, i = self.tree.query(p, k=48, distance_upper_bound=0.035 * k, workers=-1)
+        near = np.isfinite(dist)
+        i = np.where(near, i, 0)
+        gap, way = self.tree.data[i] - p[:, None], self.normal[i]
+        above = np.einsum("ijk,ijk->ij", gap, way)
+        beside = np.linalg.norm(gap - above[:, :, None] * way, axis=2)
+        same = np.einsum("ik,ijk->ij", n, way) > 0.3
+        out = (near & same & (above > -slack * k) & (above < 0.005 * k) & (beside < 0.010 * k)).any(1)
+        if self.rim is not None:  # a hem may hang well away from the leg, so measure along the skin
+            dist, i = self.rim.query(p, k=24, distance_upper_bound=0.060 * k, workers=-1)
+            near = np.isfinite(dist)
+            gap = self.rim.data[np.where(near, i, 0)] - p[:, None]
+            along = np.linalg.norm(gap - np.einsum("ijk,ik->ij", gap, n)[:, :, None] * n[:, None], axis=2)
+            out &= ~(near & (along < margin * k)).any(1)
+        return out
+
+
+def bare_skin(body: Body, layers: list[Cover]) -> np.ndarray:
+    """Which faces of the body to draw: all but the skin that something worn hides.
+
+    Where an arm presses on the chest there is no room for cloth between them, so skin would come
+    through in the armpit. Nobody sees that skin on a real person either. Hands and head stay.
+    """
+    v, n = body.vertices, vertex_normals(body.vertices, body.faces)
+    names = np.array(body.bones)[body.weight_idx[np.arange(len(v)), body.weight_val.argmax(1)]]
+    never = ("head", "eye", "neck02", "neck03", "wrist", "finger", "metacarpal")
+    may = np.array([not x.startswith(never) for x in names])
+    hidden = np.zeros(len(v), bool)
+    for c in layers:
+        hidden |= c.hides(v, n, body.stature / 1.7, 0.008, 0.020)
+    return ~(hidden & may)[body.faces].all(1)
 
 
 def join_waist(v: np.ndarray, c: Cloth, top: np.ndarray, top_cloth: Cloth, k: float) -> np.ndarray:
@@ -196,14 +238,14 @@ def finish(ordered: list[Piece], piece_of: list[int], cloths: list[Cloth], settl
             if part.name in ("cloth", "collar", "lapel", "belt"):
                 inner = inner.plus(q, part.faces)
     k = body.stature / 1.7
+    layers = [Cover(x, c.faces, x[border_vertices(c)]) for (c, _), x in zip(fine, v, strict=True)]
     for i, one in enumerate(pieces):
+        normal, own = vertex_normals(v[i], one.cloth.faces), cKDTree(v[i])
         cover = [np.zeros(len(q), bool) for q in points[i]]
-        for j in range(i + 1, len(pieces)):
-            c = pieces[j].cloth
-            rim = border_vertices(c)
-            outer = Surface(v[j], c.faces, rim, reach=0.035 * k)
-            tree = cKDTree(v[j][rim]) if rim.any() else None
-            for n, q in enumerate(points[i]):
-                cover[n] |= covered(q, outer, tree, k)
+        for outer in layers[i + 1:]:
+            for n, q in enumerate(points[i]):  # a trim faces the way of the cloth it sits on
+                cover[n] |= outer.hides(q, normal[own.query(q, workers=-1)[1]], k, 0.012, 0.028)
         one.hidden = [cv[p.faces].all(1) for cv, p in zip(cover, one.parts, strict=True)]
-    return Outfit(body, pieces, v, points, report)
+    feet = [Cover(q, part.faces, q[:0]) for one, placed in zip(pieces, points, strict=True)
+            for part, q in zip(one.parts, placed, strict=True) if part.name == "foot"]
+    return Outfit(body, pieces, v, points, report, bare_skin(body, layers + feet))

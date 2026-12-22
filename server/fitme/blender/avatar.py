@@ -17,25 +17,9 @@ import numpy as np
 from mathutils.geometry import convex_hull_2d
 
 from fitme.blender import TEMPLATE_VERSION
-from fitme.blender.common import Rig, load_image, new_mesh, reset, set_uv
+from fitme.blender.common import Rig, new_mesh, reset, set_uv
+from fitme.blender.studio import material
 from fitme.body.model import Body
-
-
-def material(colour: str, surface: str) -> bpy.types.Material:
-    m = bpy.data.materials.new("avatar")
-    m.use_nodes = True
-    nodes, links = m.node_tree.nodes, m.node_tree.links
-    shader = nodes["Principled BSDF"]
-    base = nodes.new("ShaderNodeTexImage")
-    base.image = load_image(colour)
-    links.new(base.outputs["Color"], shader.inputs["Base Color"])
-    rough = nodes.new("ShaderNodeTexImage")
-    rough.image = load_image(surface, data=True)
-    split = nodes.new("ShaderNodeSeparateColor")
-    links.new(rough.outputs["Color"], split.inputs["Color"])
-    links.new(split.outputs["Green"], shader.inputs["Roughness"])
-    links.new(split.outputs["Blue"], shader.inputs["Metallic"])
-    return m
 
 
 def write(job: dict) -> None:

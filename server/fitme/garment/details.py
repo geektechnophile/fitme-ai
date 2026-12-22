@@ -821,7 +821,7 @@ def feet(t: Tailor) -> None:
             q = np.stack([(near - origin)[:, 0], (near - origin) @ fall], 1)
             hull = q[ConvexHull(q).vertices]
             mid = hull.mean(0)
-            hull = mid + (hull - mid) * (1 + 0.0050 / np.linalg.norm(hull - mid, axis=1, keepdims=True))
+            hull = mid + (hull - mid) * (1 + 0.0110 / np.linalg.norm(hull - mid, axis=1, keepdims=True))
             hull = np.concatenate([hull, hull[:1]])
             loop = polyline(hull, 4 * n + 1)[:-1]
             loop = gaussian_filter1d(loop, 5, axis=0, mode="wrap")
@@ -836,7 +836,8 @@ def feet(t: Tailor) -> None:
         rings += [mix(rings[-1], tip, 0.55) + [0, -0.004 * k, 0], np.tile(tip + [0, -0.004 * k, 0], (n, 1))]
         p = np.array(rings)
         p[1:-1] = gaussian_filter1d(p, 0.7, axis=0, mode="nearest")[1:-1]
-        p[..., 2] = np.maximum(p[..., 2], 0.0008)
+        # just below the floor, so no ray can graze along the bottom edge and slip under the foot
+        p[..., 2] = np.maximum(p[..., 2], -0.0001)
         m = len(p)
         at = coo_matrix((np.ones(m * n), (np.arange(m * n), np.tile(ids, m))), (m * n, len(t.v))).tocsr()
         x = np.linspace(0, float(np.linalg.norm(np.diff(ring, axis=0), axis=1).sum()), n)
