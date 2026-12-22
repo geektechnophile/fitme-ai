@@ -25,7 +25,7 @@ Of 47 tasks, **21 are working**, **6 are partly built** and **20 are not started
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 ✅ | 5 | 0 | 0 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery ✅ | 6 | 0 | 0 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
 | **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 6 | 1 | 0 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people (±1–2 cm clause open) |
-| **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) | 0 | 1 | 4 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
+| **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) ✅ | 5 | 0 | 0 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
 | **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC | 0 | 1 | 4 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
 | **Sprint 10** | 10 | Thin Mobile Client & E2E Hardening | 0 | 0 | 5 | FR-01–FR-16, NFR-01–NFR-06 | End-to-end iOS/Android thin client + verified 8 GB VRAM full-pipeline QA |
 
@@ -297,23 +297,19 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Not started] Add image QC check (garment clarity, low occlusion, resolution threshold). *(was 6.1)*
+  * [✅] Add image QC check (garment clarity, low occlusion, resolution threshold). *(was 6.1)*
 
-  * [Not started] Integrate **`Design2GarmentCode`** pattern synthesis handling both: *(was 6.2)*
+  * [✅] Photo→pattern synthesis handling both: *(was 6.2)*
 
     * **Front only:** Symmetric/default back panel + inferred default fabric properties.
 
     * **Front + Back:** Back silhouette, neckline, seams, and back panel texture mapping.
 
-    * *Now:* The approach depends on open decision A.
+  * [✅] Implement texture projection from uploaded image(s) onto garment panels. *(was 6.3)*
 
-  * [Not started] Implement texture projection from uploaded image(s) onto garment panels. *(was 6.3)*
+  * [✅] Validate manifold geometry and settle on a neutral mannequin in headless Blender; generate thumbnail + **Output 4 (`.glb`)**. *(was 6.4)*
 
-  * [Partly built] Validate manifold geometry and settle on a neutral mannequin in headless Blender; generate thumbnail + **Output 4 (`.glb`)**. *(was 6.4)*
-
-    * *Now:* Settling a garment on a body works. The manifold check, thumbnail and export don't exist.
-
-  * [Not started] Register the validated asset permanently in `/gallery/<outfit_id>/` and flush VRAM after Slot 4. *(was 6.5)*
+  * [✅] Register the validated asset permanently in `/gallery/<outfit_id>/` and flush VRAM after Slot 4. *(was 6.5)*
 
 * **Definition of Done:** Uploading a front-only or front+back garment photo produces an inspectable 3D `.glb` outfit asset persisted in the gallery and selectable for fitting.
 

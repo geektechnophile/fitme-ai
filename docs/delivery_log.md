@@ -205,6 +205,74 @@ lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.libra
 
 ---
 
+## Sprint 8 — Outfit Image → 3D Asset (Output 4) — delivered 22 Dec 2026
+
+*Workflow B, Slot 4; FR-08, FR-09; needs Sprints 2/4/6 (all ✅).*
+
+The full path from an outfit **photo** to a persisted, selectable 3D **`.glb`** outfit asset.
+A worn photo is not a pattern, so the photo path is a *separate* pipeline from the
+catalogue/typed-size path — it reads the garment from pixels, projects the photo as the
+texture, and builds a fresh `Outfit` from the resulting `GarmentSpec`.
+
+**New (additive, no engine changes):**
+
+- `server/fitme/photo/qc.py` — image QC (task 6.1). Eight fault codes with numeric scores and
+  a `recapture()` guidance map: `LOW_RESOLUTION` (min side 512), `BLURRY` (rel ≥ 0.08 & strength
+  ≥ 2.5), `UNDEREXPOSED`/`OVEREXPOSED`, `NO_GARMENT`, `GARMENT_UNCLEAR` (contrast ≥ 25, area
+  0.1–0.92), `OCCLUDED` (internal holes ≤ 0.12), plus `GUIDANCE`. `garment_mask()` wraps the
+  Sprint 7 classical segmenter.
+- `server/fitme/photo/classify.py` — photo→pattern synthesis (task 6.2). `read()` returns a
+  valid `GarmentSpec` + an analysis dict: kind via rules (two-run legs → trousers, flare > 1.25
+  & lower > 0.8·span → skirt, else top), colours, `solid|stripe|check` pattern, sleeve, neck
+  depth, and **view coverage** (`front_only` vs `front_back`); front-only infers a symmetric
+  default back panel + default fabric, front+back reads the real back silhouette and texture.
+- `server/fitme/photo/texture.py` — texture projection (task 6.3). `project()` paints the photo
+  onto the panel `Layout` via `Finished.picture`, preserving painted seams (a dark stitch stays
+  darker) and falling back to the front photo for the back panels when no back shot is supplied.
+- `server/fitme/photo/validate.py` — manifold/geometry report (task 6.4): `mesh_report()` on
+  vertices + quads → manifold flag, boundary/non-manifold edge counts, degenerate faces.
+- `server/fitme/photo/pipeline.py` — orchestrates the run (tasks 6.1–6.5): QC (early reject, no
+  half-built artifact left behind) → `classify.read` → neutral `mannequin` → `build_job()` shells
+  into headless Blender (`sys.executable -m fitme.blender.photo_garment`) → renames the workdir
+  to `<gallery>/<outfit_id>/` with `outfit.json` (status, faults, size, spec, check, template,
+  blender) → `library.index()` registers it → emits `photo_report.json`. `photo_id()` is an
+  idempotent (re-upload-safe) hash of the name, sex, spec JSON and photo bytes.
+- `server/fitme/blender/photo_garment.py` — the headless Cycles build (task 6.4): assembles the
+  spec on the neutral mannequin, bakes the projected cloth, validates topology, renders a
+  neutral thumbnail and exports **Output 4 (`outfit.glb`)**; returns the build report.
+- `server/fitme/photo/__main__.py` — CLI: `python -m fitme.photo front.jpg [--back b.jpg]
+  --out GALLERY [--sex --group --tier --kind --fabric --name]`, exit **0** (fitted) / **3**
+  (rejected, guidance on stderr) / **1** (broke).
+- `server/fitme/photo/__init__.py` — public `run()`.
+- `server/tests/test_photo.py` — 10 tests (9 fast + 1 end-to-end Blender build).
+
+**Evidence** (DoD): CLI on four honest flat-lay stand-ins (garment on a neutral wall, padded so
+it never touches the frame) —
+
+| Input | Outcome | kind / coverage | colour | pattern | glb / thumb | secs | exit |
+|---|---|---|---|---|---|---|---|
+| navy top (front) | fitted | top / front_only | #303070 | solid | ✅ / ✅ | 42.1 | 0 |
+| striped top (front+back) | fitted | top / front_back | #303070 | stripe (back) | ✅ / ✅ | 41.8 | 0 |
+| brown trousers (front) | fitted | trousers / front_only | #503030 | solid | ✅ / ✅ | 32.1 | 0 |
+| plum skirt (front) | fitted | skirt / front_only | #703050 | solid | ✅ / ✅ | 25.6 | 0 |
+
+Each outcome writes `outfit.json` + `pattern.svg`, re-assembles via
+`assemble(spec, frame_for(mannequin(...))…)`, and `scan_built(db, root)` shows the row
+`built=1, preview="outfit.glb"` — i.e. the asset is selectable for fitting. The end-to-end test
+(`test_the_full_chain_makes_a_selectable_gallery_asset`) asserts exactly this.
+
+**Known limits (honest):**
+- The reader is rule-based (`read: "rules"`); a trained attribute model can replace it.
+- White/very-light garments on a white or near-white backdrop sit in a known seam: contrast
+  < 25 → `GARMENT_UNCLEAR`, and the segmenter opens holes at collar/placket gaps → `OCCLUDED`.
+  The guidance tells the user to shoot on a contrasting background. This is correct QC behaviour,
+  not a bug — a 3-D *render* of a white shirt is an adversarial input, not a real photo.
+- `photo_id`/`fingerprint` are deterministic, so re-running the same photo is a no-op re-index.
+
+Suite: **137 passed, 1 xfailed** (was 127 + 1 at Sprint 7; +10 Sprint 8).
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |
@@ -212,7 +280,7 @@ lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.libra
 | 5 | 60 s ramp-walk & Output 3 | ✅ delivered 22 Dec 2026 |
 | 6 | Server, storage, job queue & outfit gallery | ✅ delivered 22 Dec 2026 |
 | 7 | 360° video intake, segmentation & body fit from video | ✅ delivered 22 Dec 2026 (±1–2 cm accuracy clause open — see Sprint 7) |
-| 8 | Outfit image → 3D asset (Output 4) | pending |
+| 8 | Outfit image → 3D asset (Output 4) | ✅ delivered 22 Dec 2026 |
 | 9 | Local LLM agent & self-healing QC | pending |
 | 10 | Thin mobile client & E2E hardening | pending |
 
