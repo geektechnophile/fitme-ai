@@ -140,6 +140,13 @@ class GarmentSpec(Strict):
 
         return sorted(self.pieces, key=rank)
 
+    def underneath(self) -> dict[str, bool]:
+        """Which halves of the plain suit stay on: every part of the trunk this outfit leaves bare."""
+        return {"vest": not any(p.kind == "top" and not p.front_only and p.opening != "open"
+                                for p in self.pieces),
+                "shorts": not any(p.kind == "trousers" and p.hem in ("brief", "thigh")
+                                  for p in self.pieces)}
+
     def with_(self, other: GarmentSpec) -> GarmentSpec:
         """Two outfits worn together, for example a shirt with jeans or a shawl over a dress."""
         return GarmentSpec(name=f"{self.name} + {other.name}"[:120], pieces=self.pieces + other.pieces)

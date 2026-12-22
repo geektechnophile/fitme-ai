@@ -215,6 +215,11 @@ class BodyFrame:
 
         neck_girth = measures.get("neck", 0.2 * st)
         neck_x = neck_girth / (2 * np.pi) * 1.12
+        # a baby's head sits so low that a tape round the neck catches it, so look for the narrowest level
+        no_arm = m.edges[~m.is_arm[m.edges].any(1)]
+        narrow = min(float(np.abs(m.slice_z(v, no_arm, neck[2] + t * st)[:, 0]).max())
+                     for t in np.linspace(-0.01, 0.04, 6))
+        neck_x = min(neck_x, max(narrow, 0.48 * tip_x))
         return cls(body, st, lm | {"neck": float(neck[2]), "ankle": float(bone("foot.L")[2]),
                                    "knee": float(bone("lowerleg01.L")[2])},
                    {k: float(x) for k, x in measures.items() if not k.startswith("z_")},

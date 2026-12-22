@@ -1,4 +1,4 @@
-"""Draws fitme/data/body_regions.png: which parts of the skin are suit, eye, iris and pupil.
+"""Draws fitme/data/body_regions.png: which parts of the skin are vest, shorts, eye, iris and pupil.
 
 The map is drawn once, on an average adult, in the body's texture space. Every body shares that
 texture space, so the suit sits on the same patch of skin whatever the wearer's size or age.
@@ -96,14 +96,15 @@ def main() -> None:
     angle = np.degrees(np.arccos(np.clip(-ray[..., 1], -1, 1)))
     iris, pupil = eye & (angle < 25), eye & (angle < 11)
 
-    layers = np.stack([suit, eye, iris, pupil], -1).astype(np.float32)
-    layers = layers.reshape(SIZE, OVER, SIZE, OVER, 4).mean((1, 3))
+    upper = z > m.landmarks(v)["waist"]
+    layers = np.stack([suit & upper, suit & ~upper, eye, iris, pupil], -1).astype(np.float32)
+    layers = layers.reshape(SIZE, OVER, SIZE, OVER, -1).mean((1, 3))
     path = Path(__file__).parent.parent / "fitme" / "data" / "body_regions.png"
-    # stored as four grey strips stacked in one picture, so no viewer can premultiply the channels
-    Image.fromarray((layers.transpose(2, 0, 1).reshape(4 * SIZE, SIZE) * 255).round().astype(np.uint8),
+    # stored as grey strips stacked in one picture, so no viewer can premultiply the channels
+    Image.fromarray((layers.transpose(2, 0, 1).reshape(-1, SIZE) * 255).round().astype(np.uint8),
                     "L").save(path, optimize=True)
     print("wrote", path, path.stat().st_size // 1024, "KB; suit covers",
-          f"{layers[..., 0].mean():.0%} of the texture")
+          f"{layers[..., :2].sum(-1).mean():.0%} of the texture")
 
 
 if __name__ == "__main__":

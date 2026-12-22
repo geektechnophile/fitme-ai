@@ -697,7 +697,8 @@ class TrouserPattern:
                 ids = np.concatenate([self.W[:, cols], self.L[side][1:, :2 * q + 1]])
                 z = out[ids, 2]
                 share = np.clip((hip_z + 0.02 * st - z) / (hip_z + 0.02 * st - z[-1]), 0, 1)
-                out[ids, 2] = z + 0.050 * st * np.sin(np.pi * np.arange(2 * q + 1) / (2 * q)) ** 1.5 * share
+                arch = np.abs(np.sin(np.linspace(0, np.pi, 2 * q + 1))) ** 1.5  # sin(pi) can round below 0
+                out[ids, 2] = z + 0.050 * st * arch * share
         return out
 
     def cloth(self, rest_frame, start_frame, clearance, collider) -> Cloth:
