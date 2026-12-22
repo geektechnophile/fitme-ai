@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- server_url is generated from gradle.properties (fitme.server) at build time. -->
+    <string name="app_name">FitMe AI</string>
+</resources>

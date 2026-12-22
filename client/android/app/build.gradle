@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'ai.fitme.client'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "ai.fitme.client"
+        minSdk 24          // Android 7.0 and up
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        // baked in from gradle.properties (fitme.server) at build time
+        resValue "string", "server_url",
+                (project.findProperty("fitme.server") ?: "http://192.168.1.100:8080/app")
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+// No third-party dependencies: a single system WebView is the whole app.
+dependencies {
+}

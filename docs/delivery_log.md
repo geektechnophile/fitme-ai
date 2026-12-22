@@ -395,6 +395,28 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
 
 ---
 
+## Docs + Android APK shell — 22 Dec 2026
+
+*Completes the install/build/run story for the two shipped front doors (browser + APK).*
+
+- **`docs/INSTALL.md`** — the complete step-by-step guide: prerequisites, server setup
+  (venv, pinned extras, mediapipe fallback, headless stubs), optional weights + Ollama,
+  probe/seed/run, the four browser end-to-end journeys, the APK build path (Android
+  Studio or CLI), APK install (adb or file), LAN/firewall notes, a smoke checklist and
+  troubleshooting.
+- **`client/android/`** — the APK shell the guide builds: a minimal Android project
+  (Gradle 8 / AGP 8.5, JDK 17, minSdk 24) with **one Activity, one system WebView, zero
+  third-party libraries**. The server URL is baked in from `gradle.properties`
+  (`fitme.server=…/app`); `gradle assembleDebug` (or Android Studio) produces
+  `app/build/outputs/apk/debug/app-debug.apk`. This is the v1 answer to the
+  Expo-vs-Capacitor question: a WebView shell wraps the shared web client with the
+  fewest moving parts; either framework can replace it later if store distribution or
+  native plugins become a requirement.
+- `client/app.js` — offline-LAN fallback: if the CDN `model-viewer` component did not
+  load, the 3D pane degrades to a hint + download link instead of a dead screen.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |

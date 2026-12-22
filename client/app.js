@@ -192,6 +192,19 @@ async function showJob(jobId) {
     <ul>${files}</ul>`;
 }
 
+/* ---------------------------------------------------------------- boot */
+// The 3D viewer is a CDN component. On a fully offline LAN it may not load —
+// fall back to plain downloads so nothing is ever a dead screen.
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    if (!customElements.get("model-viewer")) {
+      const v = $("glb-viewer");
+      if (v) v.outerHTML = '<p id="glb-viewer" class="hint">Interactive 3D preview needs ' +
+        'the model-viewer script (first load with internet). Use the Download link below.</p>';
+    }
+  }, 2500);
+});
+
 /* ---------------------------------------------------------------- 10.2: outputs */
 const showGlb = (url) => {
   $("mp4-player").style.display = "none";
