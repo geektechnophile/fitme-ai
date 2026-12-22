@@ -20,7 +20,7 @@ and shows results — **zero ML/3D compute happens on the phone**. Two front doo
 
 | Where | What |
 |---|---|
-| Ubuntu PC | 4+ CPU cores, 8 GB RAM, **Python 3.11** (`sudo apt install python3.11 python3.11-venv`), `git`. GPU optional (Cycles renders on CPU too; a CUDA card makes Outputs 3/4 much faster) |
+| Ubuntu PC | 4+ CPU cores, 8 GB RAM, **Python 3.11** (Ubuntu 24.04/WSL ships 3.12 only — install 3.11 from deadsnakes, see §2), `git`. GPU optional (Cycles renders on CPU too; a CUDA card makes Outputs 3/4 much faster) |
 | Network | PC and phone on the **same Wi-Fi** |
 | Android (APK path only) | JDK 17 + Android Studio (or the command-line Android SDK), an Android 7.0+ phone, a USB cable (or just a file manager) |
 | Nice to have | Internet on first loads (the 3D viewer script comes from a CDN; see §6) |
@@ -240,7 +240,7 @@ On first setup, tick these in order — each one exercises a whole pipeline:
 |---|---|
 | `pip` fails on `mediapipe` | `pip install --no-deps mediapipe==0.10.21`, then re-run the install |
 | `import bpy` fails with missing `libX11`/`libGL` | headless box: §2 stubs + `LD_LIBRARY_PATH` |
-| `Python 3.12` picked by venv | bpy 4.5 needs **3.11**: `python3.11 -m venv .venv` |
+| `ERROR: Package 'fitme' requires a different Python: 3.12.x not in '==3.11.*'` | the venv was created on the wrong interpreter. Recreate it with `python3.11 -m venv` (install 3.11 per §2 — deadsnakes on 24.04/WSL) and confirm `python --version` says 3.11.x before `pip install` |
 | Status dot red on the phone | PC firewall (§4), wrong IP in the URL, or the server is not running; try `curl http://<pc-ip>:8080/api/health` from the phone's browser |
 | APK: "There was a problem parsing the package" | Android 7+ required; allow *Install unknown apps*; re-download the APK |
 | 3D viewer blank in the APK/offline | the viewer script is a CDN module — first open with internet, or use the *Download* link (app falls back automatically) |

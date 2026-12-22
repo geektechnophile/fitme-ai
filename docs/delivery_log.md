@@ -414,6 +414,10 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   native plugins become a requirement.
 - `client/app.js` — offline-LAN fallback: if the CDN `model-viewer` component did not
   load, the 3D pane degrades to a hint + download link instead of a dead screen.
+- First-run fix (from the user's machine): Ubuntu 24.04/WSL ships Python 3.12 only and
+  the venv silently grabbed it — `pip` then refused the install (`bpy` 4.5 exists only for
+  CPython 3.11). §2 of the guide now installs 3.11 from deadsnakes first, checks
+  `python --version` before installing, and §8 quotes the exact error.
 
 ---
 
