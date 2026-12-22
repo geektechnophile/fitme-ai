@@ -444,6 +444,12 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   the default binding now passes the db and wraps the thread so it can never die
   silently. Two regression tests: an active worker queue never executes an agent run
   (while plain jobs still flow), and the default binding reaches `machine.serve`.
+- Client UX (user requirement): **live progress bar per agent job** on the Jobs screen —
+  the bar advances per pipeline stage from the SSE event stream (`stage X attempt N`),
+  with plain-language stage captions and red bars on failure; SSE replays history so a
+  page reload catches up, and the list polls every 5 s. **The created avatar leads the
+  Outputs screen** (photo, sex/age/height/chest/waist/hip, newest-first with a badge)
+  with "View body (Output 1)" and "Fit outfits on this avatar" shortcuts.
 
 ---
 
