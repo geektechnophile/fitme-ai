@@ -169,16 +169,82 @@ $("fit-start").addEventListener("click", async () => {
 });
 
 /* ---------------------------------------------------------------- 10.1: jobs */
+/* Live progress: agent pipelines run three stages; the bar advances as each stage
+   starts (the SSE stream replays history, so a reload catches up). */
+const STAGE_LABEL = {
+  sample_video: "sampling your capture",
+  video_measure: "measuring your body",
+  photo_to_asset: "reading the outfit photos",
+  multi_sample_fuse: "building the 3D garment",
+  fit_outfit: "fitting to your avatar",
+  walk_bake: "rendering the walk video",
+  job: "finalising outputs",
+};
+const AGENT_STAGES = 3;
+const TERMINAL = ["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE"];
+const jobState = {};   // job_id -> {started:Set, status, label}
+const watchers = {};   // job_id -> EventSource
+let lastJobs = [];
+
+function progressOf(j) {
+  const st = jobState[j.job_id];
+  const status = TERMINAL.includes(j.status) ? j.status : (st && st.status) || j.status;
+  if (status === "DONE") return [100, "done", ""];
+  if (status === "NEEDS_REVIEW") return [100, "needs review", ""];
+  if (status === "REFUSED" || status === "BROKE")
+    return [st ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
+            (st && st.label) || status.toLowerCase(), "fail"];
+  if (st && st.started.size)
+    return [Math.min(92, 6 + (st.started.size / AGENT_STAGES) * 86), st.label || "running", ""];
+  return status === "RUNNING" ? [50, "running", ""] : [4, "queued", ""];
+}
+
+function renderJobList(jobs) {
+  $("job-list").innerHTML = jobs.map((j) => {
+    const [pct, label, cls] = progressOf(j);
+    return `<li class="card" data-job="${j.job_id}"><b>${j.template}</b> — ${j.status}<br>
+      <div class="bar ${cls}"><div class="fill" style="width:${pct}%"></div></div>
+      <small class="stage">${label}</small><br><small>${j.job_id}</small></li>`;
+  }).join("") || "<li>nothing yet</li>";
+  $("job-list").querySelectorAll("[data-job]").forEach((el) =>
+    el.addEventListener("click", () => showJob(el.dataset.job)));
+}
+
+function ingest(jobId, ev) {
+  const st = jobState[jobId] || (jobState[jobId] = { started: new Set(), status: "QUEUED", label: "" });
+  st.status = ev.status;
+  const m = /stage (\S+) attempt (\d+)/.exec(ev.detail || "");
+  if (m) {
+    st.started.add(m[1]);
+    st.label = (STAGE_LABEL[m[1]] || m[1]) + (Number(m[2]) > 1 ? ` — attempt ${m[2]}` : "");
+  }
+  if ($("screen-jobs").classList.contains("active")) renderJobList(lastJobs);
+}
+
+function watchJob(j) {
+  if (watchers[j.job_id] || TERMINAL.includes(j.status)) return;
+  const es = new EventSource(`/api/jobs/${j.job_id}/events`);
+  watchers[j.job_id] = es;
+  es.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    ingest(j.job_id, ev);
+    if (TERMINAL.includes(ev.status)) { es.close(); delete watchers[j.job_id]; }
+  };
+  es.onerror = () => { es.close(); delete watchers[j.job_id]; }; // the poll re-opens it
+}
+
 async function refreshJobs() {
   try {
     const jobs = await api("/api/jobs");
-    $("job-list").innerHTML = jobs.map((j) =>
-      `<li class="card" data-job="${j.job_id}"><b>${j.template}</b> — ${j.status}<br>
-       <small>${j.job_id}</small></li>`).join("") || "<li>nothing yet</li>";
-    $("job-list").querySelectorAll("[data-job]").forEach((el) =>
-      el.addEventListener("click", () => showJob(el.dataset.job)));
+    lastJobs = jobs;
+    jobs.forEach((j) => {
+      if (!jobState[j.job_id]) jobState[j.job_id] = { started: new Set(), status: j.status, label: "" };
+      watchJob(j);
+    });
+    renderJobList(jobs);
   } catch (e) { $("job-list").innerHTML = `<li>${e.message}</li>`; }
 }
+setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
 async function showJob(jobId) {
   const j = await api(`/api/jobs/${jobId}`);
@@ -222,6 +288,33 @@ const showMp4 = (url) => {
 
 async function refreshOutputs() {
   try {
+    // the created avatar (Output 1) leads the section — newest first
+    const avatars = [...(await api("/api/avatars"))].reverse();
+    $("out-avatars").innerHTML = avatars.map((a) => {
+      const m = a.measurements || {};
+      return `<div class="avatar-card">
+        <img class="avatar-photo" alt="${a.avatar_id}"
+             src="/api/avatars/${a.avatar_id}/avatar.jpg"
+             onerror="this.onerror=null;this.src='/api/thumbs/${a.avatar_id}'">
+        <div>
+          <b>${a.avatar_id}</b>${a === avatars[0] ? ' <span class="badge">newest</span>' : ""}<br>
+          <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm ·
+            chest ${m.chest ?? "?"} · waist ${m.waist ?? "?"} · hip ${m.hip ?? "?"}</small>
+          <div>
+            <button class="link" data-av-glb="/api/avatars/${a.avatar_id}/avatar.glb">View body (Output 1)</button>
+            <button class="link" data-av-fit="${a.avatar_id}">Fit outfits on this avatar</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("") || '<p class="hint">no avatar yet — build one on the Base or Video tab</p>';
+    $("out-avatars").querySelectorAll("[data-av-glb]").forEach((b) =>
+      b.addEventListener("click", () => showGlb(b.dataset.avGlb)));
+    $("out-avatars").querySelectorAll("[data-av-fit]").forEach((b) =>
+      b.addEventListener("click", () => {
+        document.querySelector('[data-screen="fit"]').click();
+        setTimeout(() => { const s = $("fit-avatar"); if (s) s.value = b.dataset.avFit; }, 300);
+      }));
+
     const gallery = await api("/api/gallery?built=1");
     $("out-gallery").innerHTML = gallery.map((o) =>
       `<button class="link" data-glb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
