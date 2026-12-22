@@ -10,7 +10,7 @@
 
 ## Where the Project Stands
 
-Of 47 tasks, **8 are working**, **10 are partly built** and **29 are not started**. **Sprint 1 meets its Definition of Done.** The other nine don't yet.
+Of 47 tasks, **9 are working**, **9 are partly built** and **29 are not started**. **Sprint 1 and Sprint 2 meet their Definition of Done.** The other eight don't yet.
 
 "Working" means the code gave correct results in trial runs in the development sandbox. Sprint 1 and garment cutting have automated tests. The rest doesn't yet, and nothing has run on the Ubuntu PC.
 
@@ -19,7 +19,7 @@ Of 47 tasks, **8 are working**, **10 are partly built** and **29 are not started
 | Sprint | Was | Focus Area | Working | Partly | Not started | Mapped Requirements / HLD | Primary Milestone / Exit Deliverable |
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
 | **Sprint 1** | 3 (part) | Body Model & Output 1 Plain Avatar | 3 | 0 | 0 | FR-05, FR-06, NFR-03, NFR-04 (shared with 7) | **Output 1** from typed-in measurements: rigged `.glb` + measurements JSON |
-| **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 1 | 1 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
+| **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 2 | 0 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
 | **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 3 | 2 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
 | **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 0 | 2 | 2 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 | 1 | 1 | 3 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
@@ -87,7 +87,7 @@ The code differs from the original plan in three main places. The task wording b
 
 ### Sprint 2 — Garment Library & Fabric Presets
 
-*Was Sprint 5 (part). 1 working, 1 partly built, 0 not started.*
+*Was Sprint 5 (part). 2 working, 0 partly built, 0 not started.*
 
 * **Goal:** Build the parametric 3D garments and fabric settings that the Outfit Gallery will hold. The gallery itself comes in Sprint 6.
 
@@ -101,11 +101,11 @@ The code differs from the original plan in three main places. The task wording b
 
     * *Now:* All eight fabrics are set up, plus leather. The values are estimates, not measured on real cloth.
 
-  * [Partly built] Seed initial **Wave 1** `GarmentCode` templates (e.g., t-shirt, polo, formal shirt, kurta, trousers, jeans, skirt, A-line dress). *(was 5.3)*
+  * [Working] Seed initial **Wave 1** `GarmentCode` templates (e.g., t-shirt, polo, formal shirt, kurta, trousers, jeans, skirt, A-line dress). *(was 5.3)*
 
-    * *Now:* All 160 catalogue garments (waves 1–3) assemble without errors, though four start with a few points inside the skin. Collars, pockets, belts and prints aren't drawn yet, and few garments have been through cloth simulation. Uses our own pattern code (open decision A).
+    * *Now:* All 242 sizes across the 160 catalogue garments assemble from our own pattern code (open decision A), with collars, pockets, belts, buttons, zips and prints drawn on the cloth. Every wave-1 size (141) settles through cloth simulation and passes the automated eye check — no skin showing through, no missing details. `python -m fitme.library` photographs each finished garment and stores its thumbnail and pattern in `gallery/<outfit-id>/`, as the template for the Sprint 6 gallery. Four garments in waves 2–3 still start with a few points inside the skin.
 
-* **Definition of Done:** *(New, for this half of the old Sprint 5)* Every Wave 1 garment settles on its mannequin without clipping, with its collar, pockets and print visible.
+* **Definition of Done:** *(New, for this half of the old Sprint 5)* Every Wave 1 garment settles on its mannequin without clipping, with its collar, pockets and print visible. — *Met in the development sandbox on 22 December 2026; nothing has run on the Ubuntu PC yet.*
 
 ### Sprint 3 — Virtual Fitting, Dual Fit Modes & Output 2
 

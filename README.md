@@ -51,6 +51,32 @@ python tools/preview.py avatars/sample/avatar.glb --out preview.png
 
 `avatars/` holds people's bodies, so Git ignores it.
 
+## Make the garment library
+
+```bash
+cd server
+python -m fitme.library --list                 # 242 sizes across 160 garments
+python -m fitme.library young-adults-male-polo-shirt
+python -m fitme.library --wave 1 --workers 2   # a whole wave
+```
+
+Every garment is cut from our own patterns, settled on its mannequin through
+cloth simulation, checked (nothing clipped, no missing details) and
+photographed. Each outfit lands in `gallery/<outfit-id>/`:
+
+* `outfit.json` — the template file: status, faults, fit numbers, fingerprint.
+* `thumbnail.jpg` — front and back, with plain underwear drawn where the
+  garment would otherwise show bare skin.
+* `pattern.svg` — the real-size sewing pattern in millimetres.
+
+`gallery/library.json` indexes them all. A build whose code and size chart
+haven't changed is skipped, so a second run is instant. The command ends with
+code 0 when everything passed, 3 when some outfits need review (their `faults`
+say why), 2 when the input is refused, and 1 if something broke.
+
+`gallery/` is generated output, so Git ignores it. One garment takes about a
+minute; a wave of 141 sizes takes hours.
+
 ## Test
 
 ```bash
