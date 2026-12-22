@@ -99,6 +99,13 @@ def kill_children(job_id: str) -> int:
     return len(procs)
 
 
+def note(detail: str) -> None:
+    """Live progress from inside a stage: straight into the running job's log."""
+    emit = getattr(_LOCAL, "emit", None)
+    if emit is not None:
+        emit(detail)
+
+
 def _outcome_from_exit(code: int, out: str) -> dict:
     if code == 0:
         return {"outcome": "fitted", "faults": []}
@@ -267,6 +274,10 @@ def run_fit(req: dict) -> dict:
         report["outcome"] = "fitted"
     elif check:
         report["outcome"] = "needs_review" if code in (0, 3) else "broke"
+    # what the run actually used — the repair maths bumps these, so they must be truthful
+    report["sim"] = {k: v for k, v in
+                     (("cloth_substeps", req.get("cloth_substeps")),
+                      ("collision_margin", req.get("collision_margin"))) if v is not None}
     spec = req.get("spec")
     if spec is None and kind == "outfit":
         try:
@@ -326,7 +337,25 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
 
 def run_walk(req: dict, template: str) -> dict:
     job, folder = _walk_job(req, template)
-    code, out = _child(["-m", "fitme.worker", str(folder / "job.json")], folder)
+    stop = threading.Event()
+
+    def _watch():                       # the walk writes files as it goes — say so
+        seen = -1
+        while not stop.wait(15):
+            files = [p for p in folder.rglob("*") if p.is_file()]
+            if len(files) == seen:
+                continue
+            seen = len(files)
+            frames = folder / "frames"
+            n_frames = sum(1 for p in frames.glob("*.png")) if frames.is_dir() else 0
+            note(f"{template}: {seen} files written"
+                 + (f", {n_frames} frames rendered" if n_frames else ""))
+
+    threading.Thread(target=_watch, daemon=True).start()
+    try:
+        code, out = _child(["-m", "fitme.worker", str(folder / "job.json")], folder)
+    finally:
+        stop.set()
     report = _outcome_from_exit(code, out)
     check_file = folder / "check.json"
     check = json.loads(check_file.read_text()) if check_file.exists() else {}
@@ -487,6 +516,7 @@ class Orchestrator:
         stopped = False
         for stage in wf.stages:
             entry = {"stage": stage.name, "attempts": []}
+            stop_note = ""
             verdict, last = {}, {}
             for attempt in range(1 + self.max_retries):
                 if self.cancelled and self.cancelled():
@@ -495,11 +525,25 @@ class Orchestrator:
                 self._emit(stage=stage.name, status="RUNNING",
                            detail=f"attempt {attempt + 1}")
                 t0 = time.time()
+                _LOCAL.emit = lambda d, _s=stage.name: self._emit(
+                    stage=_s, status="PROGRESS", detail=str(d)[:200])
+                beat_stop = threading.Event()
+
+                def _beat(_s=stage.name, _a=attempt + 1, _t0=t0, _stop=beat_stop):
+                    while not _stop.wait(30):     # a long stage must still look alive
+                        self._emit(stage=_s, status="PROGRESS",
+                                   detail=f"attempt {_a} still working — "
+                                          f"{round(time.time() - _t0)}s")
+
+                threading.Thread(target=_beat, daemon=True).start()
                 try:
                     with self.gate.hold(*stage.slots):
                         last = stage.run(request)
                 except Exception as e:  # a broken stage must not break the agent
                     last = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"]}
+                finally:
+                    beat_stop.set()
+                    _LOCAL.emit = None
                 last.setdefault("seconds", round(time.time() - t0, 1))
                 if self.cancelled and self.cancelled():
                     stopped = True      # the user stopped us mid-attempt
@@ -528,8 +572,20 @@ class Orchestrator:
                 repair = {**(verdict.get("repair") or {}), **(diagnosis.get("fix") or {})}
                 if "frame_span" in repair and "frame_spans" not in repair:
                     repair["frame_spans"] = [repair.pop("frame_span")]
-                if stage.apply:
-                    request = stage.apply(request, repair)
+                if repair and stage.apply is None:
+                    stop_note = "a repair is needed but nothing can apply it"
+                    self._emit(stage=stage.name, status="REPAIR",
+                               detail=f"{stop_note} — stopping retries")
+                    break
+                if repair:
+                    new_request = stage.apply(request, repair)
+                    if new_request == request:
+                        # the repair changes nothing — rerunning would be the same job
+                        stop_note = "the repair would change nothing"
+                        self._emit(stage=stage.name, status="REPAIR",
+                                   detail=f"{stop_note} — stopping retries")
+                        break
+                    request = new_request
                 self._emit(stage=stage.name, status="REPAIR",
                            detail=json.dumps(repair, default=str)[:300])
             if stopped:
@@ -547,11 +603,12 @@ class Orchestrator:
                          passed=bool(verdict.get("passed")))
             report["stages"].append(entry)
             if (not entry["passed"] and verdict.get("repairable")
-                    and len(entry["attempts"]) >= 1 + self.max_retries):
+                    and (len(entry["attempts"]) >= 1 + self.max_retries or stop_note)):
                 report["escalations"].append(
                     {"stage": stage.name, "attempts": len(entry["attempts"]),
                      "faults": entry["faults"],
-                     "note": "exceeded the retry cap; a person should look"})
+                     "note": stop_note + "; a person should look" if stop_note
+                     else "exceeded the retry cap; a person should look"})
                 self._emit(stage=stage.name, status="ESCALATED",
                            detail="; ".join(entry["faults"])[:300])
             outcome = outcome if SEVERITY[last.get("outcome", "broke")] <= SEVERITY[outcome] \

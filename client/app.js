@@ -221,7 +221,8 @@ const STAGE_LABEL = {
   photo_to_asset: "reading the outfit photos",
   multi_sample_fuse: "building the 3D garment",
   fit_outfit: "fitting to your avatar",
-  walk_bake: "rendering the walk video",
+  walk_bake: "baking the cloth simulation",
+  walk_render: "rendering the walk video",
   job: "finalising outputs",
 };
 const AGENT_STAGES = 3;
@@ -247,13 +248,25 @@ function progressOf(j) {
 }
 
 function renderJobList(jobs) {
+  const fmtTime = (ts) => new Date(ts * 1000)
+    .toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const fmtDur = (s) => s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`
+    : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
+    : `${Math.max(0, Math.round(s))}s`;
   $("job-list").innerHTML = jobs.map((j) => {
     const [pct, label, cls] = progressOf(j);
     const active = !TERMINAL.includes(j.status);
+    const st = jobState[j.job_id];
+    const started = j.started_at || j.created_at;
+    const dur = (j.finished_at || Date.now() / 1000) - started;
+    const when = started
+      ? `started ${fmtTime(started)} · ${active ? "running " : "took "}${fmtDur(dur)}`
+      : "";
     return `<li class="card" data-job="${j.job_id}">
       <b>${j.template}</b> — ${j.status} <span class="pct">${Math.round(pct)}%</span>
       <div class="bar ${cls}"><div class="fill" style="width:${pct}%"></div></div>
-      <small class="stage">${label}</small><br><small>${j.job_id}</small>
+      <small class="stage">${label}${st && st.live ? ` — ${st.live}` : ""}</small><br>
+      <small>${j.job_id}</small><br><small class="stage">${when}</small>
       <div class="row">
         <button class="link" data-log>Log</button>
         ${active ? '<button class="link" data-cancel>Cancel</button>' : ""}
@@ -263,13 +276,15 @@ function renderJobList(jobs) {
 }
 
 function ingest(jobId, ev) {
-  const st = jobState[jobId] || (jobState[jobId] = { started: new Set(), status: "QUEUED", label: "" });
+  const st = jobState[jobId] || (jobState[jobId] = { started: new Set(), status: "QUEUED", label: "", live: "" });
   st.status = ev.status;
   const m = /stage (\S+) attempt (\d+)/.exec(ev.detail || "");
   if (m) {
     st.started.add(m[1]);
     st.label = (STAGE_LABEL[m[1]] || m[1]) + (Number(m[2]) > 1 ? ` — attempt ${m[2]}` : "");
+    st.live = "";
   }
+  if (ev.status === "PROGRESS" && ev.detail) st.live = ev.detail;   // heartbeats, frame counts
   if (!logLines[jobId]) logLines[jobId] = [];
   logLines[jobId].push({ status: ev.status, detail: ev.detail || "", at: ev.at });
   if (logView.jobId === jobId && !$("log-modal").classList.contains("hidden")) {

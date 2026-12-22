@@ -492,6 +492,19 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   server now seeds the 242-row catalogue itself whenever the data folder is fresh,
   prints the **absolute** data path at startup and on `--seed-gallery`, and
   `docs/INSTALL.md` carries a "the data folder is everything" note.
+- Job progress (user report: "every job stuck at 63%"): (a) 63% = two of three stages
+  started — the bar sat through `walk_bake`, a monolithic subprocess with zero events;
+  stages now heartbeat every 30 s ("attempt 2 still working — 90s") and `run_walk`
+  reports live file/frame counts through a `note()` channel, so the card caption moves
+  and hang-vs-slow is visible; stage labels corrected (`walk_bake` = baking the cloth
+  simulation, `walk_render` = rendering the walk video). (b) The self-healing loop ran
+  **bit-identical retries**: `run_fit` never reported the `sim` it used, so qc.py
+  recomputed the same `collision_margin 0.0039` every time and `apply_sim` set the
+  value it already had (user log shows the same REPAIR twice). `run_fit` now reports
+  the effective sim values so repairs compound (0.0039 → 0.00507 → …), and the
+  Orchestrator stops when a repair would change nothing (escalating instead of
+  rerunning the same job). (c) Every job card shows **start time and total duration**
+  ("started 04:38 · took 2m 13s" / "running 2m 13s").
 
 ---
 

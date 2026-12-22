@@ -197,8 +197,9 @@ def healing_stage():
 
     def check(report):
         if report["faults"]:
+            # a sim-aware repair bumps what the run used — it must compound (qc.py does)
             return {"passed": False, "repairable": True, "faults": report["faults"],
-                    "repair": {"collision_margin": 0.0039}}
+                    "repair": {"collision_margin": round(0.003 * 1.3 ** len(state["runs"]), 5)}}
         return {"passed": True, "repairable": False, "faults": [], "repair": {}}
 
     def apply(request, repair):
@@ -228,6 +229,7 @@ def test_the_machine_stops_after_two_retries_and_escalates(tmp_path):
     stage, state = healing_stage()
 
     def always(request):
+        state["runs"].append(dict(request))
         return {"outcome": "needs_review", "faults": ["still penetrating"]}
 
     stage = machine.Stage("fit_outfit", (3,), always, stage.qc, stage.apply)
@@ -245,6 +247,43 @@ def test_the_capture_contract_takes_a_weight():
     assert cap.weight == 72.5
     with pytest.raises(Exception):
         Capture(video="x.mp4", height=170, weight=0, body_base="male")
+
+
+def test_a_repair_that_changes_nothing_stops_the_retries(tmp_path):
+    """A repair that cannot change the job must not be 'retried' — identical reruns."""
+    runs = []
+
+    def run(request):
+        runs.append(dict(request))
+        return {"outcome": "needs_review",
+                "faults": ["64 vertices are inside the skin or another layer"]}
+
+    def check(report):
+        return {"passed": False, "repairable": True, "faults": report["faults"],
+                "repair": {"collision_margin": 0.0039}}
+
+    def apply(request, repair):
+        return dict(request)          # pretends to apply, changes nothing
+
+    stage = machine.Stage("fit_outfit", (3,), run, check, apply)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path)})
+    assert len(report["stages"][0]["attempts"]) == 1     # no identical rerun
+    assert any("change nothing" in (e.get("detail") or "") for e in report["events"])
+    assert report["escalations"]
+
+
+def test_the_fit_repair_compounds_over_attempts(tmp_path):
+    """qc.py bumps from what the run used — with run_fit now reporting it, the margin
+    grows (0.0039 -> 0.00507) instead of repeating."""
+    from fitme.agent import qc as qcpolicy
+
+    v1 = qcpolicy.pre_render_fit_qc(
+        {"attempts": [{"penetration_count": 64}]}, {"collision_margin": 0.003})
+    assert v1["repair"]["collision_margin"] == 0.0039
+    v2 = qcpolicy.pre_render_fit_qc(
+        {"attempts": [{"penetration_count": 64}]}, {"collision_margin": 0.0039})
+    assert v2["repair"]["collision_margin"] == 0.00507   # not the same fix again
 
 
 def test_a_cancelled_run_stops_at_the_next_checkpoint(tmp_path):
