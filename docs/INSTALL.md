@@ -239,7 +239,7 @@ On first setup, tick these in order — each one exercises a whole pipeline:
 | Symptom | Fix |
 |---|---|
 | `pip` fails on `mediapipe` | `pip install --no-deps mediapipe==0.10.21`, then re-run the install |
-| `import bpy` fails with missing `libX11`/`libGL` | headless box: §2 stubs + `LD_LIBRARY_PATH` |
+| `ImportError: libSM.so.6: cannot open shared object file` (or `libXext`/`libGL`/`libXi`) | the bpy wheel needs the X11/GL runtime: `sudo apt install libsm6 libice6 libxext6 libxrender1 libxi6 libgl1 libegl1 libxkbcommon0 libxxf86vm1 libglu1-mesa` (§2); true headless: §2 stubs + `LD_LIBRARY_PATH` |
 | `ERROR: Package 'fitme' requires a different Python: 3.12.x not in '==3.11.*'` | the venv was created on the wrong interpreter. Recreate it with `python3.11 -m venv` (install 3.11 per §2 — deadsnakes on 24.04/WSL) and confirm `python --version` says 3.11.x before `pip install` |
 | Status dot red on the phone | PC firewall (§4), wrong IP in the URL, or the server is not running; try `curl http://<pc-ip>:8080/api/health` from the phone's browser |
 | APK: "There was a problem parsing the package" | Android 7+ required; allow *Install unknown apps*; re-download the APK |

@@ -418,6 +418,11 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   the venv silently grabbed it — `pip` then refused the install (`bpy` 4.5 exists only for
   CPython 3.11). §2 of the guide now installs 3.11 from deadsnakes first, checks
   `python --version` before installing, and §8 quotes the exact error.
+- Second first-run fix: `import bpy` died on `libSM.so.6` — the bpy wheel is linked
+  against the X11/GL runtime a minimal WSL lacks. §2 now installs the real libraries
+  (`libsm6 libice6 libxext6 libxrender1 libxi6 libgl1 libegl1 libxkbcommon0 libxxf86vm1
+  libglu1-mesa`) on desktop/WSL first and keeps the `tools/make_stubs.py` stand-ins as the
+  true-headless fallback; §8 quotes the error.
 
 ---
 
