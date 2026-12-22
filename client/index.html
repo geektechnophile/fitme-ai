@@ -63,9 +63,14 @@
     <h2>Virtual fitting</h2>
     <label>Avatar
       <select id="fit-avatar"></select>
+      <small id="fit-avatar-note" class="hint"></small>
+    </label>
+    <label>Find an outfit
+      <input id="fit-filter" type="search" placeholder="type to filter — e.g. dress, bloomer">
     </label>
     <label>Outfit
       <select id="fit-outfit"></select>
+      <small id="fit-outfit-note" class="hint"></small>
     </label>
     <label>Fit mode
       <select id="fit-mode">
@@ -105,6 +110,7 @@
       <model-viewer id="glb-viewer" camera-controls touch-action="pan-y"
                     alt="3D preview" style="width:100%;height:45vh;background:#1a1d21"></model-viewer>
       <video id="mp4-player" controls playsinline style="width:100%;display:none"></video>
+      <p id="viewer-note" class="hint"></p>
       <a id="dl" class="button" download>Download</a>
     </div>
   </section>

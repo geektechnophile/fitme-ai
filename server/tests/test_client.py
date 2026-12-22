@@ -246,3 +246,34 @@ def test_the_avatar_takes_a_weight(world):
     bad = post(app, "/api/avatars",
                json.dumps({"sex": "female", "age": 25, "height": 165, "weight": 400}).encode())
     assert bad.status == 400                                     # the plausibility check
+
+
+def test_the_avatar_card_gets_the_fitted_measurements(tmp_path):
+    """Regression: the build's derived girths never reached the record -> 'chest ?'."""
+    import types
+
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+
+    def builder(person, out, avatar_id=None):
+        folder = root.avatar(avatar_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "avatar.glb").write_bytes(b"glTF")
+        (folder / "measurements.json").write_text(json.dumps(
+            {"measurements": {"height": 165.0, "chest": 88.5, "waist": 72.0, "hip": 96.3}}))
+        return types.SimpleNamespace(measurements={"height": 165.0, "chest": 88.5,
+                                                   "waist": 72.0, "hip": 96.3})
+
+    app = App(db, root, queue=None, builder=builder)
+    r = post(app, "/api/avatars",
+             json.dumps({"sex": "female", "age": 25, "height": 165}).encode())
+    assert r.status == 200
+    m = json.loads(r.body)["measurements"]
+    assert (m["chest"], m["waist"], m["hip"]) == (88.5, 72.0, 96.3)   # fitted values kept
+    # an avatar typed before the fix is healed from its folder's measurements.json
+    aid = json.loads(r.body)["avatar_id"]
+    db.conn.execute("UPDATE avatars SET measurements=? WHERE avatar_id=?",
+                    (json.dumps({"height": 165.0}), aid))
+    db.conn.commit()
+    m2 = json.loads(get(app, f"/api/avatars/{aid}").body)["measurements"]
+    assert m2["chest"] == 88.5

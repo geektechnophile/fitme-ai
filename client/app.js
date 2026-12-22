@@ -133,15 +133,51 @@ $("outfit-start").addEventListener("click", async () => {
 });
 
 /* ---------------------------------------------------------------- 10.1: fit */
-async function refreshFitSelectors() {
-  try {
-    const [avatars, gallery] = await Promise.all([api("/api/avatars"), api("/api/gallery")]);
-    $("fit-avatar").innerHTML = avatars.map((a) =>
-      `<option value="${a.avatar_id}">${a.avatar_id} — ${a.sex}, ${a.height} cm</option>`).join("");
-    $("fit-outfit").innerHTML = gallery.map((o) =>
-      `<option value="${o.outfit_id}">${o.name} (${o.category})</option>`).join("");
-  } catch (e) { say("fit-result", `cannot list: ${e.message}`); }
+/* Each selector loads on its own and always reports its state — a silent empty
+   dropdown is never acceptable. `fitPreset` (from "Fit outfits on this avatar")
+   selects the avatar once the list arrives. */
+let fitPreset = null;
+let fitGalleryCache = [];
+
+function fitAvatarOptions(avatars) {
+  const sel = $("fit-avatar");
+  sel.innerHTML = avatars.map((a) =>
+    `<option value="${a.avatar_id}">${a.avatar_id} — ${a.sex}, ${a.height} cm</option>`).join("")
+    || '<option value="">no avatar yet — build one on the Base or Video tab</option>';
+  $("fit-avatar-note").textContent = `${avatars.length} avatar(s)`;
+  if (fitPreset) {
+    if (avatars.some((a) => a.avatar_id === fitPreset)) sel.value = fitPreset;
+    else $("fit-avatar-note").textContent += ` — ${fitPreset} is not in the list`;
+    fitPreset = null;
+  }
 }
+
+function fitOutfitOptions(gallery) {
+  const q = ($("fit-filter").value || "").toLowerCase();
+  const rows = q ? gallery.filter((o) =>
+    `${o.name} ${o.category} ${o.outfit_id}`.toLowerCase().includes(q)) : gallery;
+  $("fit-outfit").innerHTML = rows.map((o) =>
+    `<option value="${o.outfit_id}">${o.name} (${o.category})</option>`).join("")
+    || '<option value="">no outfit matches — clear the filter or build the gallery</option>';
+  $("fit-outfit-note").textContent = `${rows.length} of ${gallery.length} outfits`;
+}
+
+async function refreshFitSelectors() {
+  $("fit-avatar-note").textContent = "loading…";
+  $("fit-outfit-note").textContent = "loading…";
+  api("/api/avatars").then(fitAvatarOptions).catch((e) => {
+    $("fit-avatar").innerHTML = '<option value="">cannot load avatars</option>';
+    $("fit-avatar-note").textContent = `cannot load avatars: ${e.message}`;
+  });
+  api("/api/gallery").then((list) => {
+    fitGalleryCache = list;
+    fitOutfitOptions(list);
+  }).catch((e) => {
+    $("fit-outfit").innerHTML = '<option value="">cannot load outfits</option>';
+    $("fit-outfit-note").textContent = `cannot load outfits: ${e.message}`;
+  });
+}
+$("fit-filter").addEventListener("input", () => fitOutfitOptions(fitGalleryCache));
 $("fit-mode").addEventListener("change", () => {
   $("fit-ease").style.display = $("fit-mode").value === "custom_tailored" ? "" : "none";
 });
@@ -369,24 +405,38 @@ async function showJob(jobId) {
 
 /* ---------------------------------------------------------------- boot */
 // The 3D viewer is a CDN component. On a fully offline LAN it may not load —
-// fall back to plain downloads so nothing is ever a dead screen.
+// say so plainly and lean on the Download link; never a silent dead button.
 window.addEventListener("load", () => {
   setTimeout(() => {
     if (!customElements.get("model-viewer")) {
       const v = $("glb-viewer");
-      if (v) v.outerHTML = '<p id="glb-viewer" class="hint">Interactive 3D preview needs ' +
-        'the model-viewer script (first load with internet). Use the Download link below.</p>';
+      if (v) v.style.display = "none";
+      viewerNote("the interactive 3D preview needs the model-viewer script " +
+        "(first load with internet). The Download link works regardless.");
     }
   }, 2500);
 });
 
 /* ---------------------------------------------------------------- 10.2: outputs */
+const viewerNote = (msg) => { $("viewer-note").textContent = msg; };
 const showGlb = (url) => {
   $("mp4-player").style.display = "none";
-  $("glb-viewer").style.display = "";
-  $("glb-viewer").src = url;
   $("dl").href = url;
   $("dl").textContent = `Download ${url.split("/").pop()}`;
+  $("viewer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  viewerNote("");
+  if (!customElements.get("model-viewer")) {
+    $("glb-viewer").style.display = "none";
+    viewerNote("the interactive 3D preview needs the model-viewer script " +
+      "(first load with internet). The Download link works regardless.");
+    return;
+  }
+  const v = $("glb-viewer");
+  v.style.display = "";
+  v.setAttribute("src", url);   // the attribute — upgrades pick it up too
+  v.addEventListener("error", () => {
+    viewerNote(`could not load ${url.split("/").pop()} — the file is missing or damaged`);
+  }, { once: true });
 };
 const showMp4 = (url) => {
   $("glb-viewer").style.display = "none";
@@ -394,6 +444,8 @@ const showMp4 = (url) => {
   $("mp4-player").src = url;
   $("dl").href = url;
   $("dl").textContent = `Download ${url.split("/").pop()}`;
+  $("viewer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  viewerNote("");
 };
 
 async function refreshOutputs() {
@@ -402,10 +454,14 @@ async function refreshOutputs() {
     const avatars = [...(await api("/api/avatars"))].reverse();
     $("out-avatars").innerHTML = avatars.map((a) => {
       const m = a.measurements || {};
+      // the builder writes no photo for base avatars — show a clean placeholder,
+      // never a broken image; video/photo avatars carry thumbnail/avatar images
+      const img = (a.artifacts || []).find((f) => /\.(jpe?g|png|webp)$/i.test(f));
+      const photo = img
+        ? `<img class="avatar-photo" alt="" src="/api/avatars/${a.avatar_id}/${img}">`
+        : `<div class="avatar-photo avatar-initials">${a.avatar_id.slice(0, 2).toUpperCase()}</div>`;
       return `<div class="avatar-card">
-        <img class="avatar-photo" alt="${a.avatar_id}"
-             src="/api/avatars/${a.avatar_id}/avatar.jpg"
-             onerror="this.onerror=null;this.src='/api/thumbs/${a.avatar_id}'">
+        ${photo}
         <div>
           <b>${a.avatar_id}</b>${a === avatars[0] ? ' <span class="badge">newest</span>' : ""}<br>
           <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm${m.weight ? ` · ${m.weight} kg` : ""} ·
@@ -422,8 +478,8 @@ async function refreshOutputs() {
       b.addEventListener("click", () => showGlb(b.dataset.avGlb)));
     $("out-avatars").querySelectorAll("[data-av-fit]").forEach((b) =>
       b.addEventListener("click", () => {
+        fitPreset = b.dataset.avFit;   // the select picks it up when the list lands
         document.querySelector('[data-screen="fit"]').click();
-        setTimeout(() => { const s = $("fit-avatar"); if (s) s.value = b.dataset.avFit; }, 300);
       }));
     $("out-avatars").querySelectorAll("[data-av-del]").forEach((b) =>
       b.addEventListener("click", async () => {

@@ -151,7 +151,7 @@ class App:
     def avatars(self, method: str, body: bytes) -> Response:
         if method == "GET":
             rows = self.db.conn.execute("SELECT * FROM avatars ORDER BY created_at").fetchall()
-            return ok([clean(dict(r), "measurements") for r in rows])
+            return ok([self._avatar_row(dict(r)) for r in rows])
         if method != "POST":
             return bad(405, "POST a person here")
         from fitme import avatar as av
@@ -167,25 +167,43 @@ class App:
         if folder.exists():
             return bad(409, f"{avatar_id} already exists")
         try:
-            self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
+            built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
         except FileExistsError as e:
             return bad(409, str(e))
         except Exception as e:
             return bad(422, f"the avatar could not be built: {e}")
         if user_id:
             self.db.add_user(user_id, user_id)
+        # the build takes measurements on the body (derived girths included) — keep those
+        measurements = dict(person.typed())
+        measurements.update(getattr(built, "measurements", None) or {})
         self.db.add_avatar(avatar_id, user_id, person.sex, person.age, person.height,
-                           person.typed(), str(folder))
+                           measurements, str(folder))
         return ok(self._avatar_record(avatar_id))
+
+    def _avatar_row(self, row: dict) -> dict:
+        """An avatar record: typed values plus the build's fitted measurements (the
+        folder's measurements.json knows the derived girths), plus the file list."""
+        row = clean(row, "measurements")
+        measurements = dict(row.get("measurements") or {})
+        folder = Path(row["folder"]) if row.get("folder") else None
+        report = folder / "measurements.json" if folder else None
+        if report and report.is_file():
+            try:
+                taken = json.loads(report.read_text()).get("measurements") or {}
+                measurements.update({k: v for k, v in taken.items() if v is not None})
+            except Exception:
+                pass
+        row["measurements"] = measurements
+        row["artifacts"] = sorted(p.name for p in folder.iterdir() if p.is_file()) \
+            if folder and folder.exists() else []
+        return row
 
     def _avatar_record(self, avatar_id: str) -> dict:
         row = self.db.avatar(avatar_id)
         if row is None:
             raise ValueError(f"no avatar {avatar_id}")
-        row = clean(row, "measurements")
-        folder = Path(row["folder"])
-        row["artifacts"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
-        return row
+        return self._avatar_row(dict(row))
 
     def avatar_one(self, method: str, avatar_id: str, name: str | None) -> Response:
         if method == "DELETE":

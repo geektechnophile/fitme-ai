@@ -111,6 +111,10 @@ button.link {
   width: 64px; height: 64px; border-radius: 10px; object-fit: cover;
   background: #26292e; flex: none;
 }
+.avatar-initials {
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; color: var(--muted); letter-spacing: .05em;
+}
 table { border-collapse: collapse; width: 100%; font-size: .8rem; }
 th, td { border: 1px solid #333; padding: .35rem .5rem; text-align: left; }
 a { color: var(--accent); }

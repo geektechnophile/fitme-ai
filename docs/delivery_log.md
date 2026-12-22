@@ -466,6 +466,21 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   up loads 10 more each time, Copy button (with clipboard fallback for plain-http LANs).
   Also fixed: `GET /api/jobs` now lists each job's artifacts (the Outputs "My jobs'
   artifacts" list was silently empty before).
+- First-run bug batch (user screenshot, Outputs screen): (a) avatar cards showed
+  `chest ? · waist ? · hip ?` and a broken photo — the build's derived girths were
+  discarded and base avatars carry no image at all; the record now keeps the build's
+  fitted measurements (folder `measurements.json` heals older rows) and the card shows
+  a clean initials placeholder when there is no photo. (b) "View body" was a silent
+  dead button when the model-viewer CDN didn't upgrade (`.src` on an unknown element)
+  and the viewer sat below the fold; it now sets the `src` attribute, scrolls to the
+  viewer, listens for the viewer's error event and states the situation in
+  `#viewer-note` (with the Download link always working). (c) the fit screen's outfit
+  dropdown could vanish silently (single Promise.all, no states) and the avatar preset
+  raced a blind 300 ms timeout; selectors now load independently with visible
+  loading/empty/error states and counts, a type-to-filter box narrows the 242-outfit
+  catalogue, and "Fit outfits on this avatar" presets through a queued value instead of
+  a timeout. Verified end-to-end with a jsdom harness (`lab/ui-check/`, gitignored)
+  driving the real index.html + app.js against a live server.
 
 ---
 
