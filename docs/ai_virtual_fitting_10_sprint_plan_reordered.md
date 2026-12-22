@@ -1,0 +1,348 @@
+# Autonomous AI Virtual Fitting Agent — 10-Sprint Delivery Plan (Re-ordered)
+
+**Source Baseline:** `ai_virtual_fitting_10_sprint_plan.md`, `ai_virtual_fitting_hld_notes.md` & `ai_virtual_fitting_requirements.md`
+
+**Order revised:** 22 December 2026, to match the code built so far
+
+**Constraint:** Single local server (**≤ 8 GB VRAM** hard ceiling, **16–32 GB System RAM**), Thin Mobile Client (iOS/Android), **No code in this document**
+
+**Suggested Cadence:** 1–2 weeks per sprint (adjustable to team size)
+
+## Where the Project Stands
+
+Of 47 tasks, **8 are working**, **10 are partly built** and **29 are not started**. **Sprint 1 meets its Definition of Done.** The other nine don't yet.
+
+"Working" means the code gave correct results in trial runs in the development sandbox. Sprint 1 and garment cutting have automated tests. The rest doesn't yet, and nothing has run on the Ubuntu PC.
+
+## Sprint Overview Matrix
+
+| Sprint | Was | Focus Area | Working | Partly | Not started | Mapped Requirements / HLD | Primary Milestone / Exit Deliverable |
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+| **Sprint 1** | 3 (part) | Body Model & Output 1 Plain Avatar | 3 | 0 | 0 | FR-05, FR-06, NFR-03, NFR-04 (shared with 7) | **Output 1** from typed-in measurements: rigged `.glb` + measurements JSON |
+| **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 1 | 1 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
+| **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 3 | 2 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
+| **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 0 | 2 | 2 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
+| **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 | 1 | 1 | 3 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
+| **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery | 0 | 1 | 5 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
+| **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 0 | 1 | 6 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people |
+| **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) | 0 | 1 | 4 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
+| **Sprint 9** | 9 | Local LLM Agent & Self-Healing QC | 0 | 1 | 4 | FR-15, FR-16, NFR-01, NFR-06, Slot 0 | Autonomous `Qwen 2.5 Q4_K_M` orchestrator with `keep_alive=0` and 2-retry QC |
+| **Sprint 10** | 10 | Thin Mobile Client & E2E Hardening | 0 | 0 | 5 | FR-01–FR-16, NFR-01–NFR-06 | End-to-end iOS/Android thin client + verified 8 GB VRAM full-pipeline QA |
+
+**Milestones**
+
+* **After Sprint 5:** Outputs 1, 2 and 3 can be made from typed-in measurements and a catalogue garment.
+* **After Sprint 8:** All four outputs can be made from a phone video and an outfit photo, through the server.
+* **After Sprint 10:** Version 1, used from the mobile app.
+
+## What Changed from the Original Order
+
+* **Moved up:** body, garments, fitting, Blender worker and walk video, because that is where the code already is.
+* **Moved down:** server and queue (1 → 6), video intake (2 → 7) and outfit photo (6 → 8).
+* **Four tasks changed sprint** so that each sprint only relies on earlier ones:
+  * 3.1 and 3.4 (body fit from video, accuracy check) now sit with video intake in Sprint 7.
+  * 5.1 and 5.4 (gallery schema and endpoints) now sit with the server in Sprint 6.
+* **Nothing was dropped.** All 47 tasks keep their original wording, with the old number shown in brackets. Every original Definition of Done is kept. The new Sprints 1 and 2 have their own goals and Definitions of Done, because the old sprints were split.
+* **Trade-off:** the accuracy of bodies made from video is now checked in Sprint 7 instead of Sprint 3, so a problem there would show up later. Bodies made from typed-in sizes were checked in Sprint 1.
+
+Requirement numbers marked "shared" appear in two sprints. How they divide can't be confirmed until `ai_virtual_fitting_requirements.md` is supplied.
+
+## Open Decisions
+
+The code differs from the original plan in three main places. The task wording below stays as it was until these are decided.
+
+| | Original plan | Built so far | Reason | Affects |
+| ----- | ----- | ----- | ----- | ----- |
+| **A** | `GarmentCode` / `Design2GarmentCode` patterns | Our own pattern code | No support found in `GarmentCode` for draped wear such as sarees, dupattas and veshtis | Sprints 2, 3, 8 |
+| **B** | Mixamo/BVH walk | Walk generated in code | Mixamo's licence terms couldn't be confirmed | Sprint 5 |
+| **C** | 4D-Humans (HMR 2.0) / Multi-HMR body fitting | Our own fitting on the Anny body model | 4D-Humans needs the SMPL body model, which is licensed for non-commercial use only. Multi-HMR hasn't been checked | Sprint 7 |
+
+## Detailed Sprint Breakdown
+
+### Sprint 1 — Body Model & Output 1 Plain Avatar
+
+*Was Sprint 3 (part). 3 working, 0 partly built, 0 not started.*
+
+* **Goal:** Turn typed-in height and body measurements into a metric, rigged plain 3D avatar and a measurements JSON. Building the same avatar from video comes in Sprint 7.
+
+* **HLD / Req Scope:** FR-05, FR-06, NFR-03, NFR-04 (shared with Sprint 7); Workflow A (Steps 4–5).
+
+* **Needs:** nothing earlier.
+
+* **Key Tasks:**
+
+  * [Working] Select and standardize commercial-friendly base model: **Anny** (Apache 2.0) and/or **MPFB 2** (Blender 4.2+, CC0 assets). *(was 3.2)*
+
+    * *Now:* Anny is in use.
+
+  * [Working] Define measurement extraction spec (`bmesh` cross-sections for chest, waist, hips, shoulders, inseam, sleeve). *(was 3.3)*
+
+    * *Now:* Chest, waist, hips, shoulders, inseam, sleeve and ten more are measured, in our own code instead of `bmesh`. `measurements.md` describes each one and compares the avatars with 80 real people.
+
+  * [Working] Export **Output 1** (`.glb` plain avatar + `measurements.json`) and confirm CUDA memory flush. *(was 3.5)*
+
+    * *Now:* One command writes both files, then opens the `.glb` again and measures it. The body is fitted on the CPU with the graphics card hidden, so it should hold no CUDA memory. `measurements.json` records the amount, which still has to be read on the Ubuntu PC.
+
+* **Definition of Done:** *(New, for this half of the old Sprint 3)* Typed-in measurements produce correctly scaled, rigged male and female `.glb` avatars with matching measurement JSONs.
+
+### Sprint 2 — Garment Library & Fabric Presets
+
+*Was Sprint 5 (part). 1 working, 1 partly built, 0 not started.*
+
+* **Goal:** Build the parametric 3D garments and fabric settings that the Outfit Gallery will hold. The gallery itself comes in Sprint 6.
+
+* **HLD / Req Scope:** FR-07, FR-09 (shared with Sprint 6); reference `garment_catalog_0_to_80.json`.
+
+* **Needs:** Sprint 1 (mannequins).
+
+* **Key Tasks:**
+
+  * [Working] Define physical fabric presets (cotton, linen, denim, wool, silk, jersey, polyester, fleece) mapped to Blender cloth parameters (stretch, stiffness, weight, friction). *(was 5.2)*
+
+    * *Now:* All eight fabrics are set up, plus leather. The values are estimates, not measured on real cloth.
+
+  * [Partly built] Seed initial **Wave 1** `GarmentCode` templates (e.g., t-shirt, polo, formal shirt, kurta, trousers, jeans, skirt, A-line dress). *(was 5.3)*
+
+    * *Now:* All 160 catalogue garments (waves 1–3) assemble without errors, though four start with a few points inside the skin. Collars, pockets, belts and prints aren't drawn yet, and few garments have been through cloth simulation. Uses our own pattern code (open decision A).
+
+* **Definition of Done:** *(New, for this half of the old Sprint 5)* Every Wave 1 garment settles on its mannequin without clipping, with its collar, pockets and print visible.
+
+### Sprint 3 — Virtual Fitting, Dual Fit Modes & Output 2
+
+*Was Sprint 7. 3 working, 2 partly built, 0 not started.*
+
+* **Goal:** Drape any gallery outfit onto Output 1 with both automatic size-tier and custom-tailored fit modes, exporting an interactive 360° dressed avatar.
+
+* **HLD / Req Scope:** FR-10, FR-11; Workflow C (Steps 1–4).
+
+* **Needs:** Sprints 1 and 2. Until the gallery exists (Sprint 6), outfits come straight from the garment library.
+
+* **Key Tasks:**
+
+  * [Working] Implement **Automatic Size-Tier Mode** (maps avatar measurements to closest standard size S/M/L/XL/etc.). *(was 7.1)*
+
+    * *Now:* Tried on one shopper with one shirt, S to XL. Waist and hip bands are placeholders until the retailer's own size chart is supplied.
+
+  * [Working] Implement **Custom-Tailored Pattern Mode** (updates `GarmentCode` parameters directly to exact body measurements with configurable ease). *(was 7.2)*
+
+    * *Now:* Garments are cut straight from body measurements, with our own pattern code (open decision A). Changing the ease by hand hasn't been tried.
+
+  * [Working] Run CPU-bound Blender cloth settling pass onto the Output 1 avatar. *(was 7.3)*
+
+    * *Now:* Six layered outfits settle on one test body, with at most one point per garment through the skin.
+
+  * [Partly built] Compute `bmesh` tension/clearance zones and produce `fit_reconciliation_report`. *(was 7.4)*
+
+    * *Now:* Stretch and clearance numbers exist. Zones and the report file don't.
+
+  * [Partly built] Detect clipping/penetration and export fitted **Output 2 (`.glb`)** for smooth 360° mobile rotation/zoom. *(was 7.5)*
+
+    * *Now:* Clipping is detected and tidied up. The `.glb` export isn't written.
+
+* **Definition of Done:** Both fit modes produce measurably distinct, non-clipping dressed `.glb` avatars with logged fit reconciliation reports.
+
+### Sprint 4 — Headless Blender Worker & JSON Contract
+
+*Was Sprint 4. 0 working, 2 partly built, 2 not started.*
+
+* **Goal:** Build the deterministic, template-driven headless Blender execution layer—removing any reliance on ad-hoc LLM `bpy` scripts.
+
+* **HLD / Req Scope:** FR-15 (worker contract), HLD §5.
+
+* **Needs:** Sprints 1–3 (the steps it runs).
+
+* **Key Tasks:**
+
+  * [Partly built] Lock canonical Blender studio scene template (`1 unit = 1 meter`, neutral ramp backdrop, consistent 3-point lighting). *(was 4.1)*
+
+    * *Now:* Scale is fixed at 1 unit = 1 m. No backdrop or lighting yet.
+
+  * [Not started] Finalize validated JSON job specification schema: `identifiers`, `geometry_inputs`, `fit_controls`, `simulation_controls`, `render_controls`, `outputs_and_telemetry`. *(was 4.2)*
+
+  * [Not started] Lock default render engine choice (**`EEVEE Next`** recommended default vs. **`Cycles OptiX`**) for 1080p HD on 8 GB VRAM. *(was 4.3)*
+
+    * *Now:* EEVEE doesn't start in the development sandbox, so this has to be checked on the Ubuntu PC.
+
+  * [Partly built] Standardize structured telemetry output (`clipping_vertex_count`, `bounding_box_check`, `keyframe_samples`, exit codes). *(was 4.4)*
+
+    * *Now:* Clipping counts and an exploding-cloth check exist. The bounding-box check, keyframe samples and exit codes don't.
+
+* **Definition of Done:** Passing a test JSON spec launches headless Blender (`--background`), renders a clean test frame, writes telemetry, and exits cleanly.
+
+### Sprint 5 — 60s Ramp-Walk & Output 3
+
+*Was Sprint 8. 1 working, 1 partly built, 3 not started.*
+
+* **Goal:** Deliver a deterministic, 60-second, 1080p HD sequential-cut ramp-walk video rendered from a single cached cloth simulation.
+
+* **HLD / Req Scope:** FR-12, FR-13, FR-14, NFR-05; Workflow C (Steps 5–7); Slots 5–7.
+
+* **Needs:** Sprints 3 and 4.
+
+* **Key Tasks:**
+
+  * [Working] Retarget standardized Mixamo/BVH ramp-walk animation onto the `Anny` / `MPFB 2` rig for **60 seconds**. *(was 8.1)*
+
+    * *Now:* The walk is generated in code instead of using a Mixamo/BVH clip (open decision B). It can run for any length.
+
+  * [Partly built] Bake cloth physics **once on CPU** to a reusable cache file (Slot 5) so every angle matches identically. *(was 8.2)*
+
+    * *Now:* Works for clips of up to 2.5 seconds. A full 60 seconds hasn't been run.
+
+  * [Not started] Configure **sequential camera cuts** (Front → 45° three-quarter → Side profile → Rear walk-away) totaling **60 seconds** at **1080p HD (`1920×1080`)** (Slot 6). *(was 8.3)*
+
+  * [Not started] Stitch cuts via **FFmpeg** into **Output 3 (`.mp4`)** (Slot 7). *(was 8.4)*
+
+  * [Not started] Add optional **RIFE** (`FP16` / `ncnn-vulkan`) post-step to interpolate 15–24 fps renders up to 30/60 fps to reduce GPU render time. *(was 8.5)*
+
+* **Definition of Done:** Output 3 renders cleanly at 1080p HD, 60 seconds total, with identical garment folds/motion across every angle cut and zero blank/corrupted frames.
+
+### Sprint 6 — Server, Storage, Job Queue & Outfit Gallery
+
+*Was Sprint 1 + 5 (part). 0 working, 1 partly built, 5 not started.*
+
+* **Goal:** Establish the local server foundation so all downstream AI and Blender workers plug into one deterministic job queue and storage layout. Then put the finished garments into a gallery that clients can browse.
+
+* **HLD / Req Scope:** HLD §1, §2, §7; NFR-01 (single active GPU job gate); FR-07, FR-09 (shared with Sprint 2).
+
+* **Needs:** Sprint 2 (gallery contents) and Sprint 4 (the worker the queue runs).
+
+* **Key Tasks:**
+
+  * [Not started] Confirm local server runtime setup (GPU driver/CUDA visibility, CPU threads, RAM, Blender 4.2+ headless installation, FFmpeg). *(was 1.1)*
+
+  * [Not started] Create logical artifact directories: `/avatars/<avatar_id>/`, `/gallery/<outfit_id>/`, `/jobs/<job_id>/`. *(was 1.2)*
+
+  * [Not started] Define metadata DB schema for Users/Avatars, Outfit Gallery assets, Jobs, Fit Reports, and QC telemetry. *(was 1.3)*
+
+  * [Not started] Define REST API contract (upload endpoints, job status polling/SSE, artifact download) and FIFO single-GPU job queue. *(was 1.4)*
+
+  * [Partly built] Define gallery schema: `outfit_id`, thumbnail, `.glb` preview, pattern source, age group, gender, `category`, `simulation_wave` (1–3), `default_fabric`, `view_coverage` (`front_only` | `front_back`). *(was 5.1)*
+
+    * *Now:* ID, age group, gender, category, wave and default fabric exist in code. Thumbnail, preview, pattern source, view coverage and the database don't.
+
+  * [Not started] Provide gallery browse/filter/select API endpoints for the mobile client. *(was 5.4)*
+
+* **Definition of Done:**
+
+  * *(Old Sprint 1)* Dummy job moves cleanly from `QUEUED → RUNNING → DONE`, logs to DB, and writes artifacts under `/jobs/<job_id>/`.
+
+  * *(Old Sprint 5)* Mobile/test client can browse, filter, and retrieve metadata + 3D previews for seeded Wave 1 gallery garments.
+
+### Sprint 7 — 360° Video Intake, Segmentation & Body Fit from Video
+
+*Was Sprint 2 + 3 (part). 0 working, 1 partly built, 6 not started.*
+
+* **Goal:** Accept standard 360° RGB video from any smartphone and produce validated, background-free keyframe silhouettes. Then fit the Sprint 1 body to those silhouettes.
+
+* **HLD / Req Scope:** FR-01, FR-02, FR-03, FR-04; FR-05, FR-06, NFR-03, NFR-04 (shared with Sprint 1); Workflow A; Slots 1–3.
+
+* **Needs:** Sprints 1 and 6.
+
+* **Key Tasks:**
+
+  * [Not started] Define mobile input contract: 360° MP4/MOV video, user height (cm/in), male/female body-base confirmation. *(was 2.1)*
+
+  * [Not started] Specify **Stage 1 Video QC** rules (`FFmpeg`/`OpenCV` + `YOLO11n-pose` / MediaPipe Pose): blur score, exposure, head-to-toe framing, single person, full 360° coverage. *(was 2.2)*
+
+  * [Not started] Design actionable re-capture feedback messages for rejected videos. *(was 2.3)*
+
+  * [Not started] Integrate **Stage 2 Segmentation** (`RobustVideoMatting` or `SAM 2 Tiny`) to sample front, 45°, side, and rear silhouette masks. *(was 2.4)*
+
+  * [Not started] Verify VRAM release after Slot 1 and Slot 2 exit. *(was 2.5)*
+
+  * [Partly built] Configure **4D-Humans (HMR 2.0) / Multi-HMR** multi-view fitting locked to user-supplied height scale anchor. *(was 3.1)*
+
+    * *Now:* Fitting a body to given measurements at a fixed height works. Fitting to video silhouettes isn't written. Uses our own fitting on Anny (open decision C).
+
+  * [Not started] Validate metric accuracy tolerance target (**±1–2 cm** with snug clothing + height input). *(was 3.4)*
+
+    * *Now:* Needs videos of real people who have also been measured by tape.
+
+* **Definition of Done:**
+
+  * *(Old Sprint 2)* Good test videos yield clean multi-angle masks with GPU memory fully freed; poor videos are rejected early with clear user guidance.
+
+  * *(Old Sprint 3)* Both male and female test captures produce correctly scaled, rigged `.glb` avatars and measurement JSONs within agreed tolerance.
+
+### Sprint 8 — Outfit Image → 3D Asset (Output 4)
+
+*Was Sprint 6. 0 working, 1 partly built, 4 not started.*
+
+* **Goal:** Allow users to upload an outfit photo (front required + optional back) and automatically save a reusable 3D garment asset into the Outfit Gallery.
+
+* **HLD / Req Scope:** FR-08, FR-09; Workflow B; Slot 4.
+
+* **Needs:** Sprints 2, 4 and 6.
+
+* **Key Tasks:**
+
+  * [Not started] Add image QC check (garment clarity, low occlusion, resolution threshold). *(was 6.1)*
+
+  * [Not started] Integrate **`Design2GarmentCode`** pattern synthesis handling both: *(was 6.2)*
+
+    * **Front only:** Symmetric/default back panel + inferred default fabric properties.
+
+    * **Front + Back:** Back silhouette, neckline, seams, and back panel texture mapping.
+
+    * *Now:* The approach depends on open decision A.
+
+  * [Not started] Implement texture projection from uploaded image(s) onto garment panels. *(was 6.3)*
+
+  * [Partly built] Validate manifold geometry and settle on a neutral mannequin in headless Blender; generate thumbnail + **Output 4 (`.glb`)**. *(was 6.4)*
+
+    * *Now:* Settling a garment on a body works. The manifold check, thumbnail and export don't exist.
+
+  * [Not started] Register the validated asset permanently in `/gallery/<outfit_id>/` and flush VRAM after Slot 4. *(was 6.5)*
+
+* **Definition of Done:** Uploading a front-only or front+back garment photo produces an inspectable 3D `.glb` outfit asset persisted in the gallery and selectable for fitting.
+
+### Sprint 9 — Local LLM Agent & Self-Healing QC
+
+*Was Sprint 9. 0 working, 1 partly built, 4 not started.*
+
+* **Goal:** Wrap all workers inside the bounded autonomous AI agent with strict 8 GB VRAM handoffs and capped self-healing retries.
+
+* **HLD / Req Scope:** FR-15, FR-16, NFR-01, NFR-06; HLD §4, §6; Slot 0.
+
+* **Needs:** Sprints 3–8.
+
+* **Key Tasks:**
+
+  * [Not started] Stand up **local quantized orchestrator LLM** (`Qwen 2.5 3B/7B Q4_K_M` via Ollama / llama.cpp) with strict **`keep_alive=0`** unload before any GPU worker starts. *(was 9.1)*
+
+  * [Not started] Wire agent state machine across Workflows A, B, and C (routing, sequential slot locking, status updates, error handling). *(was 9.2)*
+
+  * [Partly built] Implement **Pre-Render Fit QC** (vertex penetration / exploding cloth check → bump collision margin/substeps and re-bake). *(was 9.3)*
+
+    * *Now:* Clipping and exploding cloth are detected. Nothing re-bakes automatically yet.
+
+  * [Not started] Implement **Post-Render Video QC** (head/feet framing, exposure, black/corrupted frames → adjust camera distance/exposure and re-render affected cut). *(was 9.4)*
+
+  * [Not started] Enforce hard **max 2 automated retries** per failing stage with diagnostic escalation logs. *(was 9.5)*
+
+* **Definition of Done:** Induced failures (blurry clip, minor clipping, bad framing) trigger autonomous diagnosis, bounded retry, and clean recovery or graceful failure without OOM crashes.
+
+### Sprint 10 — Thin Mobile Client & E2E Hardening
+
+*Was Sprint 10. 0 working, 0 partly built, 5 not started.*
+
+* **Goal:** Connect the iOS/Android thin client to the autonomous local server, verify all 4 outputs end-to-end, and stress-test the 8 GB VRAM ceiling.
+
+* **HLD / Req Scope:** Full FR-01–FR-16 & NFR-01–NFR-06 verification.
+
+* **Needs:** all earlier sprints.
+
+* **Key Tasks:**
+
+  * [Not started] Wire mobile UI screens: 360° video capture/upload, height & gender base confirmation, fit mode selector (Auto Size-Tier / Custom-Tailored), Outfit Image upload (front + opt. back), Outfit Gallery browser, job progress view. *(was 10.1)*
+
+  * [Not started] Wire mobile viewers: Output 1 `.glb` + measurements summary, Output 2 360° interactive viewer, Output 3 60s 1080p `.mp4` player, Output 4 standalone 3D outfit viewer. *(was 10.2)*
+
+  * [Not started] Execute full E2E runs on **both iOS and Android** devices against the local server (confirming zero ML/3D compute on mobile). *(was 10.3)*
+
+  * [Not started] Profile peak VRAM & RAM across concurrent queued jobs to verify **≤ 8 GB VRAM** holds across all slots (0–7). *(was 10.4)*
+
+  * [Not started] Finalize operational runbook, backup/retention rules for `/avatars`, `/gallery`, `/jobs`, and sign off v1 baseline. *(was 10.5)*
+
+* **Definition of Done:** End-to-end user journeys pass on both iOS and Android with verified Outputs 1–4, zero OOM errors, and documented accuracy/latency benchmarks.
