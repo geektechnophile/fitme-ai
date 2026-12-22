@@ -270,7 +270,7 @@ def sets(c: Ctx) -> dict[str, dict[str, list]]:
         # infants and toddlers
         "Romper": {"": [tee(MINT, tucked=True, opening="buttons", open_from=0.05),
                         legs("Shorts", MINT, hem="thigh", fit="relaxed", layer=2,
-                             waistband="elastic")]},
+                             waistband="joined")]},
         "Dungaree": {"": [tee(look=lk(WHITE, "stripe", NAVY), colour=WHITE),
                           bodice(INDIGO, "denim", pockets=["chest"]),
                           jeans(fit="relaxed", layer=3)]},
@@ -295,15 +295,15 @@ def sets(c: Ctx) -> dict[str, dict[str, list]]:
                               waist_shape=0.8, flare=0.5, pockets=["chest"])]},
         "Bodysuit": {"": [tee(IVORY, tucked=True, fit="slim", sleeve="short"),
                           legs("Brief", IVORY, hem="brief", fit="slim", layer=2,
-                               waistband="elastic")]},
+                               waistband="joined")]},
         "Sleepsuit / Footie": {"Footie": [
             tee(SKY, sleeve="long", tucked=True, opening="buttons", open_from=0.05, cuff="rib",
                 look=lk(SKY, "dots", WHITE)),
-            legs("Legs", SKY, look=lk(SKY, "dots", WHITE), layer=2, waistband="elastic",
+            legs("Legs", SKY, look=lk(SKY, "dots", WHITE), layer=2, waistband="joined",
                  leg="tapered", footed=True)],
             "Sleepsuit": [
             tee(LILAC, sleeve="long", tucked=True, opening="zip", open_from=0.05, cuff="rib"),
-            legs("Legs", LILAC, layer=2, waistband="elastic", leg="tapered", cuff="rib")]},
+            legs("Legs", LILAC, layer=2, waistband="joined", leg="tapered", cuff="rib")]},
         "Cardigan": {"": [tee(WHITE) if c.small else (top("Top", IVORY, fit="slim") if women else
                                                      shirt(SKY, pockets=[])), cardigan(
             ROSE if c.small else CAMEL, fit="relaxed" if c.group == "seniors" else "regular")]},
@@ -374,7 +374,7 @@ def sets(c: Ctx) -> dict[str, dict[str, list]]:
                      "One-piece": [top("Swimsuit", NAVY, f, fit="skin", neckline="straps",
                                        sleeve="none", tucked=True, waist_shape=1.0),
                                    legs("Swim brief", NAVY, f, fit="skin", hem="brief", leg="fitted",
-                                        rise="high", waistband="elastic", layer=2)]},
+                                        rise="high", waistband="joined", layer=2)]},
         # teens
         "Oversized Tee": {"": [tee(INK, fit="oversized", sleeve="elbow", hem="thigh",
                                    look=lk(INK, "print", WHITE))]},
@@ -408,7 +408,7 @@ def sets(c: Ctx) -> dict[str, dict[str, list]]:
                               neck_depth=0.08, sleeve="short", tucked=True, waist_shape=0.8,
                               opening="buttons" if f == "linen" else "none", open_from=0.05),
                           legs("Legs", LEAF if f == "linen" else INK, f, layer=2, rise="high",
-                               leg="wide", fit="regular", pockets=["side"])]},
+                               leg="wide", fit="regular", pockets=["side"], waistband="joined")]},
         "Sundress": {"": [dress(MARIGOLD, look=lk(MARIGOLD, "floral", WHITE), neckline="straps",
                                 sleeve="none", flare=0.9)]},
         "Kurti and Leggings / Palazzo": {

@@ -601,6 +601,8 @@ def trouser_dims(p: Trousers, s: Sizer) -> dict[str, float]:
         hem = max(thigh + (knee - thigh) * t * 0.5, at(min(hem_z, crotch)) + 0.02 * s.k)
         if p.fit == Fit.skin or p.leg == "fitted":
             hem = at(min(hem_z, crotch - 0.01 * st)) + ec * 0.5
+        elif p.cuff == "rib" or p.hem == "brief":  # elastic round the leg
+            hem = at(min(hem_z, crotch - 0.02 * st)) + 0.012 * s.k
     waist = girth_near(f, top) + (0.012 if p.waistband == "plain" else -0.01) * s.k
     seat_drop = 0.004 * st + {Fit.skin: 0.0, Fit.slim: 0.004, Fit.regular: 0.010, Fit.relaxed: 0.018,
                               Fit.oversized: 0.030}[p.fit] * s.h
@@ -634,6 +636,9 @@ class TrouserPattern:
         if d["length"] <= d["knee_drop"]:
             x, y = [d["rise"], d["length"]], [d["thigh_girth"], d["hem_girth"]]
         g = np.interp(drop, x, y)
+        if self.p.cuff == "rib" and self.p.hem in ("thigh", "knee"):  # bloomers stay full to the elastic
+            t = (drop - d["rise"]) / (d["length"] - d["rise"])
+            g = d["thigh_girth"] * 1.06 if t < 0.72 else d["hem_girth"]
         if self.p.cuff == "rib" and self.p.hem == "ankle":
             t = (drop - d["rise"]) / (d["length"] - d["rise"])
             full = np.interp(t, [0, 0.55, 1.0], [d["thigh_girth"], d["knee_girth"], d["knee_girth"] * 0.92])
@@ -652,7 +657,7 @@ class TrouserPattern:
             z = z0 + (zc - z0) * t
             seat = d["hip_girth"] + 0.06 * d["hip_girth"] * np.clip((hip_z - z) / max(hip_z - zc, 1e-6), 0, 1)
             g = np.interp(z0 - z, [0, d["hip_drop"], d["rise"]], [d["waist_girth"], d["hip_girth"], seat])
-            if self.p.waistband == "elastic" and j == 1:
+            if self.p.waistband != "plain" and j == 1:
                 g = d["waist_girth"]
             ring = tube_ring(f.trunk, float(f.trunk_station(max(z, f.z["crotch"] - 0.02 * st))), g, clearance)
             ring = quarter_ring(ring, q)
@@ -687,6 +692,12 @@ class TrouserPattern:
                 pts[:, 2] = pts[:, 2] * min(w * 1.5, 1) + np.minimum(pts[:, 2], z + (loop[:, 2] - zc)) * (
                     1 - min(w * 1.5, 1))
                 out[grid[k]] = pts
+        if self.p.hem == "brief":  # cut away over the hips
+            for side, cols in ((".L", np.arange(0, 2 * q + 1)), (".R", np.arange(2 * q, 4 * q + 1) % (4 * q))):
+                ids = np.concatenate([self.W[:, cols], self.L[side][1:, :2 * q + 1]])
+                z = out[ids, 2]
+                share = np.clip((hip_z + 0.02 * st - z) / (hip_z + 0.02 * st - z[-1]), 0, 1)
+                out[ids, 2] = z + 0.050 * st * np.sin(np.pi * np.arange(2 * q + 1) / (2 * q)) ** 1.5 * share
         return out
 
     def cloth(self, rest_frame, start_frame, clearance, collider) -> Cloth:

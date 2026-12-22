@@ -19,6 +19,7 @@ from fitme.garment.spec import Fabric
 
 
 GOAL_STIFFNESS = 10.0  # turns pin weights into useful spring strength at garment scale
+SKIN_MARGIN = 0.0025  # collision distance of the skin of an adult, metres
 
 
 def collision_shell(body: Body) -> tuple[np.ndarray, list]:
@@ -52,13 +53,21 @@ def collision_shell(body: Body) -> tuple[np.ndarray, list]:
     return used, inverse.reshape(-1, 3)
 
 
-def add_body(body: Body, rig: Rig, margin: float, sim: dict) -> bpy.types.Object:
+def gap(body: Body, metres: float) -> float:
+    """A collision distance chosen on an adult, made smaller for children.
+
+    The same few millimetres that vanish on an adult would stretch a baby's sleeve by a quarter.
+    """
+    return metres * float(np.clip(body.stature / 1.6, 0.4, 1.0))
+
+
+def add_body(body: Body, rig: Rig, sim: dict) -> bpy.types.Object:
     used, tris = collision_shell(body)
     o = new_mesh("body", body.vertices[used], tris)
     rig.attach(o, body.weight_idx[used], body.weight_val[used])
     o.modifiers.new("Collision", "COLLISION")
     c = o.collision
-    c.thickness_outer = margin
+    c.thickness_outer = gap(body, SKIN_MARGIN)
     c.thickness_inner = 0.02
     c.cloth_friction = sim.get("skin_friction", 3.0)
     c.damping = 0.6
@@ -94,7 +103,7 @@ def add_cloth(c: Cloth, fabric: str, body: Body, rig: Rig, colliders: list, sim:
     k = m.collision_settings
     k.use_collision = True
     k.collision_quality = sim.get("collision_quality", 2)
-    k.distance_min = sim["collision_margin"]
+    k.distance_min = gap(body, sim["collision_margin"])
     k.impulse_clamp = 0.0
     k.use_self_collision = False
     group = bpy.data.collections.new(f"{c.name} touches")
@@ -102,7 +111,7 @@ def add_cloth(c: Cloth, fabric: str, body: Body, rig: Rig, colliders: list, sim:
         group.objects.link(x)
     k.collection = group
     o.modifiers.new("Collision", "COLLISION")
-    o.collision.thickness_outer = sim["collision_margin"]
+    o.collision.thickness_outer = gap(body, sim["collision_margin"])
     o.collision.thickness_inner = 0.004
     o.collision.cloth_friction = f.friction * sim.get("friction", 0.3)
     m.point_cache.frame_start = 1
@@ -132,7 +141,7 @@ def fit(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict, stand: b
     sim = sim | {"frames": frames}
     scene = reset(24)
     rig = Rig(body)
-    skin_o = add_body(body, rig, 0.0025, sim)
+    skin_o = add_body(body, rig, sim)
     ground = floor(0.002)
     objs = []
     for c, fab in zip(cloths, fabrics, strict=True):
@@ -175,7 +184,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     sim = sim | {"frames": frames}
     scene = reset(fps)
     rig = Rig(body)
-    skin_o = add_body(body, rig, 0.0025, sim)
+    skin_o = add_body(body, rig, sim)
     ground = floor(0.002)
     objs = []
     for c, fab, base in zip(cloths, fabrics, settled, strict=True):

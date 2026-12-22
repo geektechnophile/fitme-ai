@@ -102,7 +102,7 @@ class Trousers(Piece):
     hem: Literal["brief", "thigh", "knee", "calf", "ankle", "floor"] = "ankle"
     fit: Fit = Fit.regular
     leg: Literal["fitted", "tapered", "straight", "wide", "flared", "churidar", "salwar"] = "straight"
-    waistband: Literal["plain", "elastic"] = "plain"
+    waistband: Literal["plain", "elastic", "joined"] = "plain"  # joined: sewn to the top, as in a romper
     cuff: Literal["plain", "rib"] = "plain"
     crease: bool = False
     pockets: list[Literal["side", "back", "cargo"]] = []

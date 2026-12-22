@@ -22,11 +22,20 @@ def mix(a, b, t):
 # ---------------------------------------------------------------- collars
 
 
-def standing(t: Tailor, e: Path, high, lean, gap, rows: int = 5) -> np.ndarray:
-    """Rows of points that rise from the neckline and turn up along the neck."""
-    high = np.broadcast_to(np.asarray(high, float), len(e.p))
-    q = e.p + e.out * 0.0012
-    out = [q + e.into * 0.004 * t.k, q]
+def standing(t: Tailor, e: Path, high, lean, gap, rows: int = 5, lift=0.0010) -> np.ndarray:
+    """Rows of points that rise from the neckline and turn up along the neck.
+
+    `gap` is the least and greatest distance from the neck and `lift` the height above the cloth,
+    each one number or one for every point.
+    """
+    high, lift = (np.broadcast_to(np.asarray(x, float), len(e.p)) for x in (high, lift))
+    raw = t.v[e.ids]
+    own = e.extra == 0
+    base = np.where(own[:, None], raw, e.p) + e.into * 0.004 * t.k
+    base[own] = t.flush(base[own], 0.0)  # sewn flat onto the cloth
+    base += e.out * lift[:, None]
+    q = np.where(own[:, None], mix(raw, e.p, 0.5), e.p) + e.out * lift[:, None]
+    out = [base, q]
     for i in range(1, rows + 1):
         way = unit(mix(-e.into, t.up, lean * smoothstep(i / rows * 1.4)))
         q = t.near(q + way * (high / rows)[:, None], *gap, e.closed)
@@ -47,16 +56,46 @@ def rib_collar(t: Tailor, high: float) -> None:
     ids, closed = t.neckline()
     e = t.path(ids, closed, 2.0)
     tall = high > 0.03
-    rows = standing(t, e, rounded(e, high * t.k, 0.012 * t.k), 0.85 if tall else 0.45,
-                    (0.0035, 0.012), 6 if tall else 4)
-    t.wall("collar", rows, e, 0.0026, "rib", "trim")
+    thick = 0.0014 + 0.0012 * t.k
+    rows = standing(t, e, rounded(e, high * t.k, 0.012 * t.k), 0.85 if tall else 0.30,
+                    (0.0035, 0.012), 6 if tall else 4, lift=0.0003)
+    t.wall("collar", rows, e, thick, "rib", "trim")
+
+
+def band(t: Tailor) -> float:
+    """Half the width of the strip that carries the buttons."""
+    return (0.0135 if t.p.opening == "placket" else 0.0160) * t.k
+
+
+def fold(t: Tailor) -> float:
+    return t.t + 0.0008
+
+
+def over_band(t: Tailor, e: Path):
+    """The edge of a collar that reaches across the button band, and how its two ends overlap.
+
+    Returns the longer edge, its height above the cloth, and its distances from the neck.
+    """
+    low, high = 0.0040, 0.0095
+    if e.closed or t.p.opening not in ("placket", "buttons") or "front_left" not in t.c.grids:
+        return e, 0.0010, (low, high)
+    f, a = t.sheets["front"], band(t)
+    x, top = a * np.array([1, 2 / 3, 1 / 3]), np.full(3, f.y[-1])
+    e = e.longer(t.spots(f, np.stack([-x, top], 1), lead=".L"),
+                 t.spots(f, np.stack([x[::-1], top], 1), lead=".R"))
+    upper = 1 - smoothstep((e.s - 2 * a) / (0.6 * a))  # the wearer's left end lies on top
+    under = 1 - smoothstep((e.length - e.s - 2 * a) / (0.6 * a))
+    lift = 0.0010 + fold(t) * upper - 0.0007 * under
+    return e, lift, (low + 0.0022 * upper - 0.0004 * under, high + 0.0016 * upper - 0.0026 * under)
 
 
 def mandarin(t: Tailor) -> None:
     ids, closed = t.neckline()
-    e = t.path(ids, closed, 2.0)
-    rows = standing(t, e, rounded(e, 0.033 * t.k, 0.016 * t.k), 0.9, (0.004, 0.010))
-    t.wall("collar", rows, e, 0.0024, "fabric", "collar")
+    if closed:
+        ids = np.append(ids, ids[0])
+    e, lift, gap = over_band(t, t.path(ids, False, 2.0))
+    rows = standing(t, e, rounded(e, 0.033 * t.k, 0.016 * t.k), 0.9, gap, lift=lift)
+    t.wall("collar", rows, e, 0.0022, "fabric", "collar")
     t.mark("collar", "stitch", [(0, 0.012 * t.k), (e.length, 0.012 * t.k)])
 
 
@@ -73,12 +112,15 @@ def shirt_collar(t: Tailor, knit: bool) -> None:
     b = back_of_neck(e)
     front = np.where(e.s < e.s[b], 1 - e.s / e.s[b], (e.s - e.s[b]) / (e.length - e.s[b]))
     kind, k = ("rib" if knit else "fabric"), t.k
-    high = rounded(e, 0.027 * k, 0.010 * k) * (1 - 0.18 * smoothstep(front))
-    base = standing(t, e, high, 0.92, (0.004, 0.009))
-    outer, faces = t.wall("collar stand", base, e, 0.0020, kind, "stand")
+    whole, lift, gap = (e, 0.0010, (0.0040, 0.0090)) if knit else over_band(t, e)
+    more = (len(whole.p) - len(e.p)) // 2
+    high = rounded(whole, 0.027 * k, 0.010 * k) * (1 - 0.18 * smoothstep(np.pad(front, more, mode="edge")))
+    base = standing(t, whole, high, 0.92, gap, lift=lift)
+    outer, faces = t.wall("collar stand", base, whole, 0.0020, kind, "stand")
+    own = slice(more, len(whole.p) - more)
     solid = t.outer.plus(outer.reshape(-1, 3), faces)
-    away = unit(outer[-1] - base[-1])
-    ridge = base[-1] + t.up * 0.0015 + away * 0.001
+    away = unit(outer[-1] - base[-1])[own]
+    ridge = base[-1][own] + t.up * 0.0015 + away * 0.001
 
     point = smoothstep((front - 0.45) / 0.55) ** 1.5
     far = mix(0.013, 0.043 if knit else 0.050, point) * k
@@ -98,6 +140,20 @@ def shirt_collar(t: Tailor, knit: bool) -> None:
         t.mark("collar", "stitch", np.stack([e.s, drop - 0.005 * k], 1)[1:-1],
                [(0.005 * k, 0.004), (0.005 * k, drop[0] - 0.005 * k)],
                [(e.length - 0.005 * k, 0.004), (e.length - 0.005 * k, drop[-1] - 0.005 * k)])
+
+
+def straight(e: Path, way: np.ndarray, wide: float, share: np.ndarray) -> np.ndarray:
+    """Widths that give a lapel a straight outer edge from its tip to the top button."""
+    tip, foot = int(np.argmax(share)), int(np.argmin(share))
+    a, b = e.p[foot][[0, 2]], (e.p[tip] + way[tip] * wide)[[0, 2]]
+    line = b - a
+    cross = lambda u, v: u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]  # noqa: E731
+    d = way[:, [0, 2]]
+    turn = cross(d, line)
+    r = cross(a - e.p[:, [0, 2]], line) / np.where(np.abs(turn) < 1e-9, 1e-9, turn)
+    x = np.linalg.norm(e.p[:, [0, 2]] + d * r[:, None] - a, axis=1) / np.linalg.norm(line)
+    r = np.where((r < 0) | (r > 1.15 * wide), wide * np.clip(share, 0, 1) ** 0.8, r)
+    return r + 0.007 * wide / 0.078 * np.sin(np.pi * np.clip(x, 0, 1))
 
 
 def lapels(t: Tailor, wide: float, notch: float | None, tilt: float) -> None:
@@ -129,17 +185,32 @@ def lapels(t: Tailor, wide: float, notch: float | None, tilt: float) -> None:
     for name, keep, far, lift in parts:
         p = e.cut(np.flatnonzero(keep))
         up = lift * smoothstep((front[keep] / split - 0.55) / 0.45)
-        way = unit(p.into + t.up * up[:, None])
+        way = p.into
+        if notch is not None:  # a lapel folds along one line, so all of it turns the same way
+            line = p.p[np.argmax(front[keep])] - p.p[np.argmin(front[keep])]
+            aside = p.into.mean(0) - (p.into.mean(0) @ line) * line / (line @ line)
+            way = unit(aside - (p.out @ aside)[:, None] * p.out)
+        way = unit(way + t.up * up[:, None])
+        if notch is not None:
+            far = far.copy()
+            far[keep] = straight(p, way, wide * k, front[keep] / split)
         walked = t.walk(p.p + p.out * 0.0035, way, np.maximum(far[keep], 1e-4),
                         [0.0062, 0.0056, 0.0048, 0.0042, 0.0038, 0.0034], solid, False)
+        n_rows = len(walked)
+        for r in range(n_rows):  # an even outer edge, but keep the tip sharp
+            soft = even(walked[r], 2.5, False)
+            keep_tip = smoothstep((front[keep] / split - 0.80) / 0.2)[:, None]
+            walked[r] = mix(soft, walked[r], keep_tip)
         rows = np.concatenate([(p.p + p.out * 0.0030)[None], walked])
-        t.wall(name, rows, p, 0.0024, "fabric", name)
+        outer, faces = t.wall(name, rows, p, 0.0024, "fabric", name)
+        solid = solid.plus(outer.reshape(-1, 3), faces, -0.0022)
     if notch is None:
         return
-    p = e.cut(np.flatnonzero(front > split))
+    lap = 0.011 * k / e.s[i]  # the collar starts a little below the end of the lapel and covers the seam
+    p = e.cut(np.flatnonzero(front > split - lap))
     m = len(p.p)
     rise = smoothstep(np.minimum(np.arange(m), np.arange(m)[::-1]) / max(0.22 * m, 1))
-    base = standing(t, p, 0.004 + 0.022 * k * rise, 0.92, (0.004, 0.013))
+    base = standing(t, p, 0.004 + 0.015 * k * rise, 0.80, (0.004, 0.016))
     outer, faces = t.wall("collar stand", base, p, 0.0020, "fabric", "stand")
     solid = solid.plus(outer.reshape(-1, 3), faces)
     away = unit(outer[-1] - base[-1])
@@ -207,7 +278,7 @@ def opening(t: Tailor) -> None:
     low, top = float(y[0]) + 0.001, float(y[-1])
     first = float(y[shut[0]]) if len(shut) else low
     meet = float(y[shut[-1]]) if len(shut) else low  # the fronts are closed up to here
-    fold = t.t + 0.0008
+    up = fold(t)
     if p.opening == "zip":
         zip_up(t, f, low, meet, top)
     elif p.opening == "wrap":
@@ -215,27 +286,28 @@ def opening(t: Tailor) -> None:
     elif p.opening == "double" or (p.opening == "buttons" and p.collar in ("notch", "peak") and p.layer >= 3):
         # a jacket front laps over the other by a few centimetres
         lap = (0.075 if p.opening == "double" else 0.022) * k
-        t.ribbon("front lap", f, [(0, low), (0, top)], [-lap, -lap * 0.6, 0, 0.02 * k, 0.035 * k],
-                 [fold, fold, fold * 0.8, fold * 0.4, 0.0001], lead=".L", rim=(True, True))
+        t.ribbon("front lap", f, [(0, low), (0, meet - 0.001)], [-lap, -lap * 0.6, 0, 0.02 * k, 0.035 * k],
+                 [up, up, up * 0.8, up * 0.4, 0.0001], lead=".L")
         t.mark("front", "edge", [(-lap, low), (-lap, meet)])
         spots = [meet - 0.008 * k - 0.105 * k * i for i in range(3 if p.opening == "double" else 2)]
         for s in spots:
             if s > first + 0.01 * k:
-                t.button(f, (0.0 if p.opening == "buttons" else -lap * 0.75, s), 0.0100, lift=fold)
+                t.button(f, (0.0 if p.opening == "buttons" else -lap * 0.75, s), 0.0100, lift=up)
                 if p.opening == "double":
                     t.button(f, (lap * 0.75, s), 0.0100, lift=0.0008)
     elif p.opening in ("buttons", "placket"):
-        a = (0.0135 if p.opening == "placket" else 0.0160) * k
-        start = low if p.opening == "buttons" else max(meet - 0.022 * k, low)
+        a = band(t)
+        long = 0.24 if p.collar == "mandarin" else 0.150  # kurta or polo
+        start = low if p.opening == "buttons" else max(min(meet - 0.022 * k, top - long * k), low)
         kind = "rib" if t.p.rib_hem and t.p.fabric in (Fabric.wool, Fabric.jersey) else "fabric"
-        t.ribbon("placket", f, [(0, start), (0, top)], [-a, -a * 0.5, 0, a * 0.5, a], fold, kind, lead=".L")
+        t.ribbon("placket", f, [(0, start), (0, top)], [-a, -a * 0.5, 0, a * 0.5, a], up, kind, lead=".L")
         t.mark("front", "stitch", *([(x, start), (x, top)] for x in (-a + 0.004 * k, a - 0.004 * k)))
         t.mark("front", "edge", *([(x, start), (x, top)] for x in (-a, a)))
         if p.opening == "placket":
             t.mark("front", "stitch", [(-a, start + 0.003), (a, start + 0.003)],
                    [(-a, start + 0.018 * k), (a, start + 0.018 * k)])
-            count = 3 if top - meet < 0.12 * k else 4
-            spots = np.linspace(meet + 0.004 * k, top - 0.012 * k, count)
+            count = 3 if top - start < 0.18 * k else 4
+            spots = np.linspace(start + 0.032 * k, top - 0.016 * k, count)
         else:
             end = low + (0.045 if p.tucked else 0.075) * k
             count = max(int(round((meet - end) / (0.088 * k))), 1)
@@ -243,7 +315,7 @@ def opening(t: Tailor) -> None:
         metal = t.denim or (p.layer >= 2 and p.fabric == Fabric.leather)
         for s in spots:
             t.button(f, (0.0, float(s)), 0.0070 if metal else 0.0056, "metal" if metal else "button",
-                     lift=fold, lead=".L")
+                     lift=up, lead=".L")
             t.mark("front", "hole", [(0, s - 0.008 * t.small), (0, s + 0.008 * t.small)])
 
 
@@ -335,13 +407,17 @@ def flap(t: Tailor, sheet, cx: float, top: float, w: float, h: float, point=0.0,
 
 
 def welt(t: Tailor, sheet, a, b, wide: float) -> None:
-    """A narrow strip beside a slit."""
+    """A narrow strip beside a slit that runs from a to b on the pattern."""
     a, b = np.asarray(a, float), np.asarray(b, float)
-    t.ribbon("pocket welt", sheet, [a, b], [-wide / 2, 0, wide / 2], t.t + 0.0010)
-    d = unit(b - a)
+    long = float(np.linalg.norm(b - a))
+    board = t.square_to(sheet, (a + b) / 2, 0.6 * long)
+    d = (b - a) / long
     side = np.array([d[1], -d[0]]) * wide / 2
-    t.mark(sheet.name, "slot", [a - side, b - side])
-    t.mark(sheet.name, "edge", [a + side, b + side])
+    line = d * np.linspace(-long / 2, long / 2, max(int(long / 0.006), 3) + 1)[:, None]
+    xy = board(line[:, None] + side * np.array([-1, 0, 1.0])[:, None])
+    t.lay("pocket welt", sheet, xy, t.t + 0.0010)
+    t.mark(sheet.name, "slot", board(line - side))
+    t.mark(sheet.name, "edge", board(line + side))
 
 
 def top_pockets(t: Tailor) -> None:
@@ -426,9 +502,14 @@ def leg_pockets(t: Tailor) -> None:
                 d = unit(path[1] - path[0])
                 t.mark(leg.name, "stitch", path + np.array([d[1], -d[0]]) * s * 0.008 * k)
             elif kind == "back" and t.denim:
+                x = np.linspace(0, 1, 12)  # the yoke dips towards the centre back
+                y = top - (0.028 + 0.036 * x) * k
+                line = np.stack([x * t.sides(leg, y)[1 if s < 0 else 0], y], 1)
+                t.mark(leg.name, "seam", line)
+                t.mark(leg.name, "stitch", line - [0, 0.004 * k], line - [0, 0.0095 * k])
                 x = -s * 0.52 * rear
                 w, h = 0.140 * k, 0.150 * k
-                patch(t, leg, x, top - 0.055 * k, w, h, point=0.022 * k, corner=0.003, lines=2, arcs=True)
+                patch(t, leg, x, top - 0.072 * k, w, h, point=0.022 * k, corner=0.003, lines=2, arcs=True)
             elif kind == "back":
                 x, y = -s * 0.52 * rear, top - 0.070 * k
                 welt(t, leg, (x - 0.062 * k, y), (x + 0.062 * k, y), 0.012 * k)
@@ -454,6 +535,11 @@ def waistband(t: Tailor) -> None:
             t.level(s, 0.028 * k, "stitch", True)
         return
     legs = [t.sheets["leg" + s] for s in SIDES]
+    if p.waistband == "joined":  # sewn to the top
+        for s in legs:
+            t.level(s, 0.0, "seam", True)
+            t.level(s, 0.004 * k, "stitch", True)
+        return
     if p.waistband == "elastic":
         deep = (0.050 if p.rise == "high" and p.fit == "skin" else 0.036) * k
         for s in legs:
@@ -479,8 +565,10 @@ def waistband(t: Tailor) -> None:
         lo, hi = t.sides(s, top - 0.01)
         front, rear = (lo, hi) if side == ".L" else (hi, lo)
         for x in (0.52 * front, 0.12 * rear, 0.80 * rear):
-            t.ribbon("belt loop", s, [(x, top - deep - 0.006 * k), (x, top - 0.001)],
-                     [-0.0050 * k, 0, 0.0050 * k], t.t + 0.0042)
+            board = t.square_to(s, (x, top - deep / 2 - 0.003 * k), 0.75 * deep)
+            y = np.linspace(-0.5, 0.5, 9)[:, None] * (deep + 0.004 * k)
+            xy = np.stack(np.broadcast_arrays(np.array([-0.0050, 0, 0.0050]) * k, y), -1)
+            t.lay("belt loop", s, board(xy), t.t + 0.0042)
         if side == ".L":  # fly: a curved line of stitching, and the waist button
             a = np.linspace(0, np.pi / 2, 9)
             y = np.concatenate([np.linspace(0, 0.115, 8), 0.115 + 0.040 * np.sin(a)]) * -k + top - deep
@@ -533,6 +621,8 @@ def cuffs(t: Tailor) -> None:
         elif t.denim:
             t.level(s, 0.013 * k, "stitch")
         else:
+            if getattr(p, "footed", False):
+                continue
             d = (0.028 if p.kind == "trousers" else 0.020 if p.collar != "shirt" else 0.012) * k
             t.level(s, d, "stitch")
             t.level(s, d, "seam", size=0.35)
@@ -625,10 +715,10 @@ def belt(t: Tailor) -> None:
     along = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
     out = np.concatenate([way, np.zeros((n, 1))], 1)
     e = Path(ids[j[:, 0]], True, rows[0], along, np.tile([0, 0, -1.0], (n, 1)), out,
-             a * float(low.mean()), at)
+             a * float(low.mean()), at, np.zeros(n))
     t.wall("belt", rows, e, 0.0026, "fabric", "belt")
     t.mark("belt", "stitch", *([(0, x), (e.s[-1], x)] for x in (0.004 * k, wide - 0.004 * k)))
-    front = Path(e.ids[:1], False, e.p[:1], along[:1], e.into[:1], out[:1], np.zeros(1), at[:1])
+    front = Path(e.ids[:1], False, e.p[:1], along[:1], e.into[:1], out[:1], np.zeros(1), at[:1], np.zeros(1))
     if tie:
         bow(t, front if t.p.opening != "wrap" else spot(e, 0.78), rows[2], out, k)
     else:
@@ -638,7 +728,7 @@ def belt(t: Tailor) -> None:
 def spot(e: Path, share: float) -> Path:
     i = int(share * len(e.p)) % len(e.p)
     keep = np.array([i])
-    return Path(e.ids[keep], False, e.p[keep], e.along[keep], e.into[keep], e.out[keep], np.zeros(1), e.at[keep])
+    return Path(e.ids[keep], False, e.p[keep], e.along[keep], e.into[keep], e.out[keep], np.zeros(1), e.at[keep], np.zeros(1))
 
 
 def solid(t: Tailor, name: str, p: np.ndarray, faces, kind: str, at, panel="plain", flat=None) -> None:
@@ -714,7 +804,6 @@ def feet(t: Tailor) -> None:
         first = int(np.argmin(ring[:, 1]))
         ring = np.roll(ring, -first, 0)
         ids = np.roll(ids, -first)
-        spin = np.sign(np.cross(ring[n // 4] - ring.mean(0), ring[n // 2] - ring.mean(0))[2])
         toe = foot[:, 1].min()
         pivot = np.array([ring[:, 0].mean(), ring[:, 1].min() + 0.004, ring[:, 2].mean() + 0.004])
         # planes turn round the front of the ankle, then slide forward to the toes
@@ -736,13 +825,13 @@ def feet(t: Tailor) -> None:
             hull = np.concatenate([hull, hull[:1]])
             loop = polyline(hull, 4 * n + 1)[:-1]
             loop = gaussian_filter1d(loop, 5, axis=0, mode="wrap")
-            loop = loop[int(np.argmin(loop[:, 1])):].tolist() + loop[:int(np.argmin(loop[:, 1]))].tolist()
-            loop = np.array(loop)[::4]
+            loop = np.roll(loop, -int(np.argmin(loop[:, 1])), 0)[::4]
             p = origin + np.outer(loop[:, 0], [1, 0, 0]) + np.outer(loop[:, 1], fall)
-            turned = np.sign(np.cross(np.append(loop[n // 4] - mid, 0), np.append(loop[n // 2] - mid, 0))[2])
-            if turned == spin:  # the plane's own axes are mirrored
-                p = np.roll(p[::-1], 1, 0)
-            rings.append(p)
+            other = np.roll(p[::-1], 1, 0)  # the same ring the other way round
+            last = rings[-1]
+            rings.append(p if np.linalg.norm(p - last) < np.linalg.norm(other - last) else other)
+        for i, w in ((1, 0.55), (2, 0.20)):  # the leg narrows into the foot
+            rings[i] = mix(rings[i], ring + (rings[i].mean(0) - ring.mean(0)), w)
         tip = rings[-1].mean(0) + [0, -0.007 * k, 0]
         rings += [mix(rings[-1], tip, 0.55) + [0, -0.004 * k, 0], np.tile(tip + [0, -0.004 * k, 0], (n, 1))]
         p = np.array(rings)
@@ -779,7 +868,7 @@ def bib_strap(t: Tailor) -> None:
     along = unit(np.gradient(line, axis=0))
     out = unit(line - neck - ((line - neck) @ t.up)[:, None] * t.up)
     e = Path(ids, False, p[0], along, np.tile(-t.up, (n, 1)), out,
-             np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]), at)
+             np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]), at, np.zeros(n))
     t.wall("strap", p, e, 0.002, "fabric", "trim")
 
 

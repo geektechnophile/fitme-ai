@@ -70,6 +70,7 @@ class Path:
     out: np.ndarray
     s: np.ndarray  # (C,) distance from the start
     at: csr_matrix  # (C, fine points) soft fastening to the edge
+    extra: np.ndarray  # (C,) 1 for points added beyond the ends, else 0
 
     @property
     def length(self) -> float:
@@ -78,7 +79,16 @@ class Path:
     def cut(self, keep: np.ndarray) -> Path:
         """Some of the points, in the same order, as an open edge."""
         return Path(self.ids[keep], False, self.p[keep], self.along[keep], self.into[keep],
-                    self.out[keep], self.s[keep] - self.s[keep][0], self.at[keep])
+                    self.out[keep], self.s[keep] - self.s[keep][0], self.at[keep], self.extra[keep])
+
+    def longer(self, start: np.ndarray, end: np.ndarray) -> Path:
+        """The same edge carried on through the given points before its start and after its end."""
+        n = len(start)
+        rows = np.concatenate([np.zeros(n, int), np.arange(len(self.p)), np.full(n, len(self.p) - 1)])
+        q = np.concatenate([start, self.p, end])
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+        return Path(self.ids[rows], False, q, self.along[rows], self.into[rows], self.out[rows], s,
+                    self.at[rows], np.pad(self.extra, n, constant_values=1.0))
 
 
 @dataclass
@@ -102,6 +112,7 @@ class Tailor:
         self.t = max(PRESETS[p.fabric].thickness, 0.0011)
         self.inner = inner  # skin and everything worn underneath
         self.outer = inner.plus(v, cloth.faces)
+        self.face = Collider().add(v, cloth.faces)
         self.up = unit(body.bone("head") - body.bone("neck01"))
         self.denim = p.fabric == Fabric.denim
         self.parts: list[Part] = []
@@ -308,6 +319,12 @@ class Tailor:
 
     # ------------------------------------------------------------ free edges
 
+    def spots(self, sheet: Sheet, xy: np.ndarray, **where) -> np.ndarray:
+        """Where points of a pattern piece are in space."""
+        at, shift = sheet.fix(np.asarray(xy, float), **where)
+        return at @ self.v + np.einsum(
+            "ij,ijk->ik", shift, square((at @ self.axes.reshape(len(self.axes), 9)).reshape(-1, 3, 3)))
+
     def path(self, ids: np.ndarray, closed: bool, smooth: float = 1.5) -> Path:
         p = even(self.v[ids], smooth, closed)
         if not closed:
@@ -331,7 +348,7 @@ class Tailor:
         w /= w.sum(1, keepdims=True)
         at = coo_matrix((w.ravel(), (np.repeat(np.arange(n), 11), ids[j].ravel())),
                         (n, len(self.v))).tocsr()
-        return Path(ids, closed, p, along, into, out, s, at)
+        return Path(ids, closed, p, along, into, out, s, at, np.zeros(n))
 
     def neckline(self) -> tuple[np.ndarray, bool]:
         """Edge points from the centre front over the wearer's left shoulder and back round."""
@@ -379,7 +396,14 @@ class Tailor:
         skin = grid_faces(r, n, closed=e.closed)
         return p + nor * h, skin[:, ::-1] if turned else skin
 
-    def near(self, q: np.ndarray, low: float, high: float, closed: bool) -> np.ndarray:
+    def flush(self, q: np.ndarray, lift: float) -> np.ndarray:
+        """Bring points onto the outside of this cloth, `lift` above it."""
+        for _ in range(2):
+            d, n, near = self.face.distance(q)
+            q = q - n * np.where(near < 0.02, d - lift, 0)[:, None]
+        return q
+
+    def near(self, q: np.ndarray, low, high, closed: bool) -> np.ndarray:
         """Keep a row of points between two distances from the skin and what is worn below."""
         d, n, _ = self.inner.distance(q)
         move = np.clip(low - d, 0, None) - np.clip(d - high, 0, 0.0025)

@@ -13,10 +13,10 @@ from fitme.body.model import Body
 from fitme.garment import details
 from fitme.garment.check import Checker, Surface, border_vertices
 from fitme.garment.fabrics import PRESETS
-from fitme.garment.mesh import Cloth, Collider
+from fitme.garment.mesh import Cloth, Collider, smoothstep
 from fitme.garment.paint import Canvas, Layout, emblem, hexa, light, mix, rgb, weave
 from fitme.garment.spec import Fabric, Piece
-from fitme.garment.surface import Part, frames, refine
+from fitme.garment.surface import Part, frames, refine, stiffen
 from fitme.garment.trims import Mark, Tailor
 
 PRINTED = ("fabric", "rib", "gather")  # materials that show the garment's own picture
@@ -154,12 +154,34 @@ def covered(p: np.ndarray, outer: Surface, rim: cKDTree | None, k: float) -> np.
     return under
 
 
+def join_waist(v: np.ndarray, c: Cloth, top: np.ndarray, top_cloth: Cloth, k: float) -> np.ndarray:
+    """Bring the waist of a one-piece suit onto the top it is sewn to, so that only a seam shows."""
+    on = Collider().add(top, top_cloth.faces)
+    away = cKDTree(v[c.loops["waist"]]).query(v)[0]
+    near = np.flatnonzero(away < 0.035 * k)
+    d, n, _ = on.distance(v[near])
+    w = 1 - smoothstep(away[near] / (0.035 * k))
+    out = v.copy()
+    out[near] -= n * (np.clip(d - 0.0004, 0, 0.02) * w)[:, None]
+    return out
+
+
 def finish(ordered: list[Piece], piece_of: list[int], cloths: list[Cloth], settled: list[np.ndarray],
            body: Body) -> Outfit:
     """`settled` holds the simulated points of every cloth, from the skin outwards."""
     fine = [refine(c) for c in cloths]
+    for i, (c, m) in enumerate(fine):
+        firm = stiffen(c, body.stature / 1.7)
+        if firm is not None:
+            fine[i] = c, firm @ m
     check = Checker([f for f, _ in fine], body.faces, body.stature)
     v = check.tidy([m @ s for (_, m), s in zip(fine, settled, strict=True)], body.vertices)
+    for i, c in enumerate(cloths):
+        p = ordered[piece_of[i]]
+        if p.kind == "trousers" and p.waistband == "joined":
+            for j in range(i):
+                if ordered[piece_of[j]].kind == "top":
+                    v[i] = join_waist(v[i], fine[i][0], v[j], fine[j][0], body.stature / 1.7)
     report = check.measure(v, body.vertices)
     inner = Collider().add(body.vertices, body.faces)
     pieces, points = [], []

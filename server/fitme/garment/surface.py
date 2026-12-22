@@ -14,7 +14,7 @@ from scipy.interpolate import LinearNDInterpolator
 from scipy.sparse import coo_matrix, csr_matrix, diags, identity, vstack
 from scipy.spatial import cKDTree
 
-from fitme.garment.mesh import Cloth, vertex_normals
+from fitme.garment.mesh import Cloth, smoothstep, vertex_normals
 
 
 def _pairs(faces: np.ndarray) -> np.ndarray:
@@ -102,6 +102,44 @@ def refine(c: Cloth) -> tuple[Cloth, csr_matrix]:
                    rest=mix @ c.rest, start=mix @ c.start, pin=mix @ c.pin, loops=loops, grids=grids,
                    flats=flats, edge=c.edge / 2)
     return fine, mix
+
+
+def stiffen(c: Cloth, k: float) -> csr_matrix | None:
+    """Keeps the cloth beside an open neck smooth, as the interfacing in a real button band does.
+
+    The simulated corners tend to fold over. The result multiplies the fine points and replaces
+    those near the opening by a weighted fit of the cloth around them, so it works in every frame.
+    """
+    if "front_left" not in c.grids:
+        return None
+    halves = ((c.grids["front_left"], c.flats["front_left"], 0),
+              (c.grids["front_right"], c.flats["front_right"], -1))
+    shut = np.flatnonzero(halves[0][0][:, 0] == halves[1][0][:, -1])
+    if not len(shut) or shut[-1] > len(halves[0][0]) - 3:
+        return None
+    n = len(c.rest)
+    change = csr_matrix((n, n))
+    for ids, xy, centre in halves:
+        x = np.abs(xy[..., 0] - xy[shut[-1], centre, 0])
+        y = xy[..., 1] - xy[shut[-1], centre, 1]
+        length = float(y[-1, centre])
+        use = (x < 0.075 * k) & (y > -0.04 * k) & (ids >= 0)
+        free = np.minimum(x, y[-1] - y)[use]  # distance from the two free edges
+        x, y, at = x[use], y[use], ids[use]
+        weight = 0.1 + smoothstep(free / (0.022 * k))
+        a, b = 2 * x / (0.075 * k) - 1, 2 * y / length - 1
+        terms = [np.ones(len(x)), a, b, a * a, a * b, b * b]
+        if length > 0.12 * k:  # a long opening also follows the curve of the chest
+            terms += [b**3, a * b * b]
+        terms = np.stack(terms, 1)
+        left = terms.T * weight
+        fit = terms @ np.linalg.solve(left @ terms + 1e-6 * np.eye(terms.shape[1]) * weight.sum(), left)
+        share = (1 - smoothstep((x - 0.018 * k) / (0.035 * k))) \
+            * smoothstep(y / min(0.025 * k, 0.6 * length))
+        rows, cols = np.nonzero(np.broadcast_to(share[:, None] > 1e-3, fit.shape))
+        moved = (fit - np.eye(len(x))) * share[:, None]
+        change = change + coo_matrix((moved[rows, cols], (at[rows], at[cols])), (n, n)).tocsr()
+    return (identity(n) + change).tocsr()
 
 
 def frames(c: Cloth, v: np.ndarray) -> np.ndarray:

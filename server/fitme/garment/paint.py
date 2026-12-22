@@ -195,8 +195,8 @@ def pattern(look: Look, x: np.ndarray, y: np.ndarray, across: bool, k: float) ->
         for s in (-1, 1):
             lay(np.clip((0.0016 * k - np.hypot(u, v - s * 1.75 * a)) / soft + 0.5, 0, 1), second)
     elif look.pattern == "heather":
-        n = _noise(out.shape[:2], (0.7, 2.2), 3) + 0.6 * _noise(out.shape[:2], (0.6, 5.0), 4)
-        lay(np.clip(0.20 + 0.17 * n, 0, 0.75), second)
+        n = _noise(out.shape[:2], (0.5, 1.3), 3) + 0.7 * _noise(out.shape[:2], (0.5, 3.0), 4)
+        lay(np.clip(0.16 + 0.10 * n, 0, 0.45), second)
     return out
 
 
