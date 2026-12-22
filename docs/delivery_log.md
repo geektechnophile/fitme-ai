@@ -423,6 +423,14 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   (`libsm6 libice6 libxext6 libxrender1 libxi6 libgl1 libegl1 libxkbcommon0 libxxf86vm1
   libglu1-mesa`) on desktop/WSL first and keeps the `tools/make_stubs.py` stand-ins as the
   true-headless fallback; §8 quotes the error.
+- First user-journey bug (Workflow C "Fit it"): `"[object Object]" is not valid JSON` —
+  the client `JSON.parse`ed `outfit.spec`, but `GET /api/gallery` already returns `spec`
+  parsed, and seeded catalogue rows carry `status: "pending"` plus a spec, so every row
+  took the photo-outfit branch. Fixed on both sides: `app.js` parses only strings and
+  sends `outfit` + `spec` together; `machine._fit_target` resolves the target properly —
+  catalogue id when `find_outfit` resolves it (entry size categories intact), otherwise
+  the row's spec (photo-built assets). Regression test added. User machine report at this
+  point: WSL2, RTX 4070 Laptop 8 GB, CUDA + EEVEE green (chosen), 32 threads, 16.6 GB RAM.
 
 ---
 

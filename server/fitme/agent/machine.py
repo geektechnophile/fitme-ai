@@ -179,17 +179,42 @@ def _sim_flags(req: dict) -> list[str]:
     return args
 
 
-def run_fit(req: dict) -> dict:
-    args = ["-m", "fitme.fitting", "--avatar", req["avatar"], "--out", req["out"]]
+def _fit_target(req: dict) -> tuple[str, str] | None:
+    """What the fitting CLI should take.
+
+    A gallery row can name a catalogue outfit (fit by id, with the entry's size
+    categories) or a photo-built outfit (fit from its spec). The catalogue wins when the
+    id resolves there; otherwise the spec is written down and passed instead.
+    """
     if req.get("outfit"):
-        args += ["--outfit", req["outfit"]]
-    elif req.get("spec"):  # a photo-built gallery outfit
+        try:
+            from fitme.fitting import find_outfit
+
+            find_outfit(req["outfit"], req.get("variant", ""))
+            return "outfit", req["outfit"]
+        except Exception:
+            pass  # not a catalogue outfit — a photo-built gallery asset
+    if req.get("spec"):
         spec_file = Path(req["out"]) / "spec.json"
         spec_file.parent.mkdir(parents=True, exist_ok=True)
         spec_file.write_text(json.dumps(req["spec"]))
-        args += ["--spec", str(spec_file)]
-    if req.get("variant"):
-        args += ["--variant", req["variant"]]
+        return "spec", str(spec_file)
+    return None
+
+
+def run_fit(req: dict) -> dict:
+    args = ["-m", "fitme.fitting", "--avatar", req["avatar"], "--out", req["out"]]
+    target = _fit_target(req)
+    if target is None:
+        return {"outcome": "broke",
+                "faults": ["nothing to fit: give a catalogue --outfit or a gallery spec"]}
+    kind, value = target
+    if kind == "outfit":
+        args += ["--outfit", value]
+        if req.get("variant"):
+            args += ["--variant", req["variant"]]
+    else:
+        args += ["--spec", value]
     args += ["--mode", req.get("mode", "auto_size_tier")]
     for part, cm in (req.get("ease") or {}).items():
         args += ["--ease", f"{part}={cm}"]
@@ -205,7 +230,7 @@ def run_fit(req: dict) -> dict:
     elif check:
         report["outcome"] = "needs_review" if code in (0, 3) else "broke"
     spec = req.get("spec")
-    if spec is None and req.get("outfit"):
+    if spec is None and kind == "outfit":
         try:
             from fitme.fitting import find_outfit
 

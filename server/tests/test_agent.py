@@ -285,6 +285,25 @@ def test_routing_picks_a_b_and_c():
         machine.build_workflow("Z", {})
 
 
+# ------------------------------------------------------------------ fit routing (gallery rows)
+
+def test_fit_target_prefers_the_catalogue_and_falls_back_to_the_spec(tmp_path):
+    from fitme.garment.catalogue import entries
+
+    entry = entries()[0]
+    _, spec = entry.variants[0]
+    dump = spec.model_dump(mode="json")
+    # a seeded catalogue row: id resolves in the catalogue → fit by id
+    assert machine._fit_target({"outfit": entry.id, "spec": dump,
+                                "out": str(tmp_path)}) == ("outfit", entry.id)
+    # a photo-built row: unknown id → fit from the row's spec, written to disk
+    kind, path = machine._fit_target({"outfit": "photo-female-demo", "spec": dump,
+                                      "out": str(tmp_path)})
+    assert kind == "spec" and json.loads(Path(path).read_text())["name"] == dump["name"]
+    # nothing usable at all → the stage will refuse cleanly
+    assert machine._fit_target({"outfit": "photo-female-demo", "out": str(tmp_path)}) is None
+
+
 # ------------------------------------------------------------------ the VRAM profile (10.4)
 
 def test_profile_reports_peaks_against_the_ceiling(tmp_path, monkeypatch):

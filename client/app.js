@@ -151,13 +151,12 @@ $("fit-start").addEventListener("click", async () => {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
       seconds: 60, video: $("fit-walk").checked,
     };
-    if (outfit.spec && outfit.status !== "catalogue") {
-      req.spec = JSON.parse(outfit.spec);        // photo-built or gallery outfit
-      req.name = outfit.name;
-    } else {
-      req.outfit = outfit.outfit_id;             // catalogue outfit
-      req.variant = outfit.variant || "";
-    }
+    // The API may hand `spec` back already parsed — never assume a string.
+    const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;
+    if (spec) req.spec = spec;
+    req.outfit = outfit.outfit_id;   // the agent fits by catalogue id when it exists
+    req.variant = outfit.variant || ""; // there, and falls back to the spec otherwise
+    req.name = outfit.name;
     if ($("fit-mode").value === "custom_tailored") {
       req.ease = { chest: Number($("ease-chest").value), waist: Number($("ease-waist").value) };
     }
