@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fitme"
+description = "Virtual fitting agent: avatars, garments and ramp-walk videos on one local server."
+dynamic = ["version"]
+# Blender 4.5 is built for Python 3.11 and loads in no other version.
+requires-python = "==3.11.*"
+dependencies = [
+    "anny==0.6.2",
+    "bpy==4.5.18",
+    "numpy==1.26.4",
+    "pillow==13.0.0",
+    "pydantic==2.14.4",
+    "scipy==1.17.1",
+    "torch==2.16.0",
+    "warp-lang==1.20.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+fitme-avatar = "fitme.avatar:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "fitme.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["fitme*"]
+
+[tool.setuptools.package-data]
+fitme = ["data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
