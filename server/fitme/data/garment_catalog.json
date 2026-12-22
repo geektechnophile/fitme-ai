@@ -1,0 +1,1052 @@
+{
+  "schema_version": "1.0.0",
+  "title": "Garment Catalog for Virtual Fitting (Ages 0-80)",
+  "age_range": {
+    "min": 0,
+    "max": 80,
+    "unit": "years"
+  },
+  "supported_fit_modes": [
+    "auto_size_tier",
+    "custom_tailored"
+  ],
+  "age_groups": [
+    {
+      "id": "infant_toddler",
+      "label": "Infant / Toddler",
+      "min_age": 0,
+      "max_age": 2,
+      "male": [
+        {
+          "name": "Romper",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Dungaree",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Miniature Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Bib Set",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Polo and Shorts",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        }
+      ],
+      "female": [
+        {
+          "name": "Frock",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Bloomer Set",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Onesie Dress",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Infant Pattu Pavadai / Lehenga",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Pinafore",
+          "category": "dress",
+          "simulation_wave": 2,
+          "default_fabric": "denim"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Bodysuit",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Sleepsuit / Footie",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Cardigan",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Hoodie Set",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Soft Knit Pants",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Swaddle / Wrapper",
+          "category": "accessory",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        }
+      ]
+    },
+    {
+      "id": "kids",
+      "label": "Kids",
+      "min_age": 3,
+      "max_age": 12,
+      "male": [
+        {
+          "name": "Graphic Tee",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "School Shirt and Shorts",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "School Shirt and Trousers",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Polo Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Denim Jeans",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Cargo Pants",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Nehru Jacket Set",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Kids Blazer",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        }
+      ],
+      "female": [
+        {
+          "name": "A-Line / Party Frock",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Skirt and Top",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Leggings and Tunic",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Salwar / Churidar Set",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Pattu Pavadai",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Denim Jacket and Dress",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "School Pinafore",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Tracksuit",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Joggers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Sweatshirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Hoodie",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Raincoat",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Sweater",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Pyjama Set",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Swimwear",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        }
+      ]
+    },
+    {
+      "id": "teens",
+      "label": "Teens",
+      "min_age": 13,
+      "max_age": 19,
+      "male": [
+        {
+          "name": "Oversized Tee",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Shirt and Chinos",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Slim / Baggy Jeans",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Hoodie",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Bomber / Varsity Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Joggers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Shorts",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Sherwani / Bandhgala",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        }
+      ],
+      "female": [
+        {
+          "name": "Crop Top",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Camisole",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Blouse",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "High-Waist Jeans",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Skater / Mini / Midi Skirt",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Jumpsuit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Sundress",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kurti and Leggings / Palazzo",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Lehenga-Choli",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Half-Saree",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Denim Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Puffer Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Co-ord Set",
+          "category": "full_body",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Tracksuit",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Windbreaker",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Athleisure Set",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Bathrobe",
+          "category": "lounge",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        }
+      ]
+    },
+    {
+      "id": "young_adults",
+      "label": "Young Adults",
+      "min_age": 20,
+      "max_age": 40,
+      "male": [
+        {
+          "name": "Dress Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Casual Button-Down",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Polo Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "T-Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Chinos",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Formal Trousers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Denim Jeans",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "2-Piece / 3-Piece Suit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Blazer",
+          "category": "outerwear",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Tuxedo",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Trench / Overcoat",
+          "category": "outerwear",
+          "simulation_wave": 3,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Sherwani",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Dhoti / Veshti and Shirt",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        }
+      ],
+      "female": [
+        {
+          "name": "Blouse",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Tunic",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Formal Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Wrap / Shift / Bodycon / Maxi Dress",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Pencil / Pleated / Wrap Skirt",
+          "category": "bottom",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Trousers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Palazzo Pants",
+          "category": "bottom",
+          "simulation_wave": 2,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Jumpsuit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Blazer / Pantsuit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Saree",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Salwar Kameez",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Anarkali",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Kurti",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Lehenga-Choli",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Sharara",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Hoodie",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Sweatshirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Denim / Leather Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Activewear / Gym Set",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Yoga / Track Pants",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "jersey"
+        },
+        {
+          "name": "Trench Coat",
+          "category": "outerwear",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Knit Sweater",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Swimwear",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Lounge / Nightwear",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        }
+      ]
+    },
+    {
+      "id": "middle_aged",
+      "label": "Middle-Aged",
+      "min_age": 41,
+      "max_age": 60,
+      "male": [
+        {
+          "name": "Formal / Linen Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Polo Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Tailored Trousers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Chinos",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Pleated Pants",
+          "category": "bottom",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Business Suit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Nehru Jacket",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Safari Suit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Dhoti / Veshti",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Cardigan",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Wool Overcoat",
+          "category": "outerwear",
+          "simulation_wave": 3,
+          "default_fabric": "wool"
+        }
+      ],
+      "female": [
+        {
+          "name": "Structured Blouse",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Tunic",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Maxi / A-Line / Wrap Dress",
+          "category": "dress",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Formal Pantsuit",
+          "category": "full_body",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Silk / Cotton Saree",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "silk"
+        },
+        {
+          "name": "Salwar / Churidar Suit",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Straight Kurti and Palazzo",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kaftan",
+          "category": "dress",
+          "simulation_wave": 2,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Shawl / Stole",
+          "category": "accessory",
+          "simulation_wave": 3,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Cardigan",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Rain Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Knit Pullover",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Fleece Vest",
+          "category": "outerwear",
+          "simulation_wave": 1,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Relaxed-Fit Jeans",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "denim"
+        },
+        {
+          "name": "Loungewear",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Tracksuit",
+          "category": "activewear",
+          "simulation_wave": 1,
+          "default_fabric": "polyester"
+        },
+        {
+          "name": "Pyjama Set",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Thermal Innerwear",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        }
+      ]
+    },
+    {
+      "id": "seniors",
+      "label": "Seniors",
+      "min_age": 61,
+      "max_age": 80,
+      "male": [
+        {
+          "name": "Loose Cotton / Linen Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Collarless Shirt",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Elasticated Trousers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Relaxed Chinos",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Light Blazer",
+          "category": "outerwear",
+          "simulation_wave": 1,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Sweater-Vest",
+          "category": "outerwear",
+          "simulation_wave": 1,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Kurta-Pajama",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Dhoti / Veshti",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Nightshirt",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Bathrobe",
+          "category": "lounge",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        }
+      ],
+      "female": [
+        {
+          "name": "Loose Cotton Blouse",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Button-Front Tunic",
+          "category": "top",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Draped Cotton / Soft Silk Saree",
+          "category": "ethnic",
+          "simulation_wave": 3,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Relaxed Salwar Kameez",
+          "category": "ethnic",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Straight Kurti",
+          "category": "ethnic",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "A-Line Nighty / Maxi Gown",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Kaftan",
+          "category": "dress",
+          "simulation_wave": 2,
+          "default_fabric": "linen"
+        },
+        {
+          "name": "Cardigan",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Wool Shawl",
+          "category": "accessory",
+          "simulation_wave": 3,
+          "default_fabric": "wool"
+        }
+      ],
+      "unisex": [
+        {
+          "name": "Soft Elastic-Waist Joggers",
+          "category": "bottom",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Fleece Jacket",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "fleece"
+        },
+        {
+          "name": "Zip-Up Cardigan",
+          "category": "outerwear",
+          "simulation_wave": 2,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Shawl / Wrap",
+          "category": "accessory",
+          "simulation_wave": 3,
+          "default_fabric": "wool"
+        },
+        {
+          "name": "Thermal Wear",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Dressing Gown",
+          "category": "lounge",
+          "simulation_wave": 2,
+          "default_fabric": "cotton"
+        },
+        {
+          "name": "Comfortable Loungewear",
+          "category": "lounge",
+          "simulation_wave": 1,
+          "default_fabric": "cotton"
+        }
+      ]
+    }
+  ],
+  "simulation_waves": {
+    "1": "Easy - fast CPU cloth bake, high fit accuracy (single-layer structured garments)",
+    "2": "Medium - requires extra collision/layer tuning (layered or structured multi-piece garments)",
+    "3": "Hard - heavy multi-layer cloth drape (sarees, dupattas, heavy pleats, flowing drapes)"
+  }
+}
