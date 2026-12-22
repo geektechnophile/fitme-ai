@@ -95,9 +95,15 @@ class Database:
         return [dict(r) for r in rows]
 
     def next_queued(self) -> dict | None:
-        """The oldest job still waiting — the queue is first in, first out."""
+        """The oldest job still waiting — the queue is first in, first out.
+
+        Agent runs (template `agent_*`) are excluded: they borrow the jobs table for
+        progress tracking but manage their own lifecycle — the FIFO queue runs worker
+        jobs only.
+        """
         row = self.conn.execute(
-            "SELECT * FROM jobs WHERE status='QUEUED' ORDER BY created_at, rowid LIMIT 1"
+            "SELECT * FROM jobs WHERE status='QUEUED' AND template NOT LIKE 'agent_%'"
+            " ORDER BY created_at, rowid LIMIT 1"
         ).fetchone()
         return dict(row) if row else None
 

@@ -93,7 +93,14 @@ class App:
         self.builder = builder
         if agent is None:
             from fitme.agent.machine import serve as agent_serve
-            agent = agent_serve
+
+            def run_agent(request, job_id, folder):
+                # the thread convention is (request, job_id, folder); bind the db here
+                try:
+                    agent_serve(db, request, job_id, folder)
+                except Exception as e:  # a thread must never die silently
+                    db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
+            agent = run_agent
         self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
 
     # ---- dispatch
@@ -259,6 +266,7 @@ class App:
         folder = self.root.job(job_id)
         folder.mkdir(parents=True, exist_ok=True)
         self.db.submit_job(job_id, f"agent_{workflow}", request, str(folder))
+        self.db.mark_running(job_id)  # the agent starts immediately; the worker queue skips it
         threading.Thread(target=self.agent, args=(request, job_id, str(folder)),
                          daemon=True).start()
         return Response(202, json.dumps(

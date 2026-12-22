@@ -434,6 +434,16 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
 - Install FAQ: **no Blender app is ever installed** — the `bpy` pip wheel is Blender 4.5
   LTS as a Python library (stated at the top of `docs/INSTALL.md` so nobody installs the
   desktop app expecting the workers to use it).
+- First live-server bug (Workflow C "Fit it" → job **REFUSED** with only `job.json`):
+  two integration defects the unit tests' fakes masked. (1) `db.submit_job` puts agent
+  runs in `QUEUED` and the FIFO queue's `next_queued` grabbed any queued row — the
+  worker's job-spec validator refused the agent request (exit 2 = REFUSED).
+  `next_queued` now excludes `agent_*` templates and `agent_run` marks the row RUNNING
+  at once. (2) The API thread called `agent(request, job_id, folder)` but production
+  `serve(db, request, job_id, folder)` needs the db — the thread died with a TypeError;
+  the default binding now passes the db and wraps the thread so it can never die
+  silently. Two regression tests: an active worker queue never executes an agent run
+  (while plain jobs still flow), and the default binding reaches `machine.serve`.
 
 ---
 
