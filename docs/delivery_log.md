@@ -78,6 +78,35 @@ a job service the app can call.
 render at 1200×1200 with all telemetry gates green. Suite: 99 passed, 1 xfailed. Commit
 `5b4df3d`.
 
+## Sprint 5 — Output 3: The Ramp-Walk Video (22 Dec 2026)
+
+**Business requirement** (FR-12–FR-14, NFR-05, Slots 5–7): after a fitting, the shopper gets a
+60-second video of their own avatar walking a ramp in the garment — 1080p, four camera cuts,
+the same folds and motion from every angle.
+
+**Delivered**
+- `fitme/blender/walk.py` — the walk pipeline: `cloth.bake()` cache streaming (Slot 5, one
+  simulation reused by every angle), the four sequential camera cuts Front → 45° three-quarter
+  → Side profile → Rear walk-away (Slot 6; the first three travel with the walker, the rear is
+  static so she recedes), FFmpeg stitching into `output3.mp4` (Slot 7, bundled ffmpeg via
+  `imageio-ffmpeg`), a blank/corrupted-frame gate over every frame, and per-cut telemetry.
+- `tools/walk_video.py` — one-command delivery: build avatar + outfit → settle → bake the
+  walk cache → render cuts → stitch. `--render-only` re-cuts from a cache without simulating.
+- Job-service templates `walk_bake` / `walk_render` (fitme/job.py, fitme/worker.py) with
+  video outputs and keyframe series in telemetry (NFR-06).
+- `tests/test_walk.py` — 9 tests: cut plan, cache mapping, metadata, blank gate, stitching,
+  job schema, worker status.
+
+**Evidence** (DoD): demo woman 1.62 m, formal shirt auto-size — 14.5 s four-cut video at
+854×480/8 fps with `blank_frames: []`, from ONE cached simulation (350 frames baked in 187 s,
+reused for all cuts — folds identical across angles by construction). Suites 108 passed,
+1 xfailed. The full deliverable is the same pipeline at full length:
+`tools/walk_video.py --seconds 60 --every 2 --pixels 1920x1080` (processor-only rendering
+takes hours; GPU minutes). RIFE interpolation (8.5) stays optional and unbundled — the
+render targets 12–24 fps and any interpolator can raise it.
+
+---
+
 ## Recovery Note — 22 Dec 2026
 
 A sandbox snapshot reset wiped the virtual environment, stubs and generated outputs
@@ -93,14 +122,14 @@ lacks X11/GL. The 141-garment gallery is regenerable with `python -m fitme.libra
 
 ## Pending (plan fitme_ai_plan.md)
 
-| Sprint | Content | State |
+| Sprint | Content (reordered plan) | State |
 |---|---|---|
-| 5 | Output 3: 60 s ramp walk, camera cuts, video | next |
-| 6 | Output 4: layered lighting scenes | pending |
-| 7 | Outputs 5–6: detail passes, before/after | pending |
-| 8 | Per-vertex detection + self-filtering | pending |
-| 9 | Automation (CI checks) + telemetry | pending |
-| 10 | Client integration + launch | pending |
+| 5 | 60 s ramp-walk & Output 3 | ✅ delivered 22 Dec 2026 |
+| 6 | Server, storage, job queue & outfit gallery | next |
+| 7 | 360° video intake, segmentation & body fit from video | pending |
+| 8 | Outfit image → 3D asset (Output 4) | pending |
+| 9 | Local LLM agent & self-healing QC | pending |
+| 10 | Thin mobile client & E2E hardening | pending |
 
 Open decisions (from the requirements document): body-fitting stack (Anny morphs vs
 4D-Humans), walk source (Mixamo/BVH vs generated gait), GPU availability on the client

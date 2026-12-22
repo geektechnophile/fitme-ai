@@ -7,8 +7,10 @@ __pycache__/
 /avatars/
 /gallery/
 /jobs/
+/lab/
 /server/avatars/
 /server/gallery/
 /server/jobs/
+/server/lab/
 /fits/
 /server/fits/

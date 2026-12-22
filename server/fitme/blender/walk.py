@@ -1,0 +1,348 @@
+"""Output 3: the ramp walk.
+
+One cloth simulation is baked to disk once (Slot 5); the camera cuts (Slot 6) all play that
+same cache, so the folds and motion are identical from every angle; the frames are stitched
+into the Output 3 video with FFmpeg (Slot 7). Optional frame interpolation (RIFE and friends)
+is left to the caller — the walk renders at 12-24 fps and any interpolator can raise it.
+
+Camera cuts follow the plan: front, 45-degree three-quarter, side profile, then the rear
+walk-away. The first three travel alongside the walker; the last one is static so she recedes
+into the ramp.
+
+Run under a Blender Python (or the pip `bpy`): `import fitme.blender.walk`.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from fitme.body.gait import Gait
+from fitme.body.model import Body
+from fitme.body import pose as posemod
+
+MM = 1000.0  # garments are drafted in millimetres, bodies and scenes in metres
+SCENE_FPS = 240  # physics frames per second, cloth.py
+VIDEO_DEFAULT = 12  # fps to render when frames are sampled every other cache frame
+
+
+@dataclass(frozen=True)
+class Cut:
+    """One camera setup on the ramp. Offsets are metres from the walker's root, in the
+    studio frame she walks along +X: positive x is ahead of her, negative y is her right."""
+
+    name: str
+    share: float  # fraction of the video
+    mode: str  # "dolly" travels with her; "static" stays where the cut starts
+    offset: tuple[float, float, float]
+
+
+CUTS: tuple[Cut, ...] = (
+    Cut("front", 0.25, "dolly", (5.5, 0.0, 1.25)),
+    Cut("three_quarter", 0.25, "dolly", (4.2, -4.2, 1.35)),
+    Cut("side_profile", 0.25, "dolly", (0.4, -5.2, 1.20)),
+    Cut("rear_walk_away", 0.25, "static", (-5.0, 1.5, 1.35)),
+)
+
+
+@dataclass(frozen=True)
+class Segment:
+    cut: Cut
+    first: int  # video frame, inclusive
+    last: int  # video frame, exclusive
+
+
+def cut_plan(frames: int, cuts: tuple[Cut, ...] = CUTS) -> list[Segment]:
+    """Partition video frames over the cuts in order, by share."""
+    if frames < len(cuts):
+        raise ValueError(f"{frames} frames cannot hold {len(cuts)} cuts")
+    out, first = [], 0
+    for i, cut in enumerate(cuts):
+        last = frames if i == len(cuts) - 1 else first + round(cut.share * frames)
+        out.append(Segment(cut, first, min(last, frames)))
+        first = min(last, frames)
+    return out
+
+
+def save_meta(cache_dir, cloths, gait: Gait, bake_report: dict) -> Path:
+    """Cache folders carry their topology and timing: the render rebuilds everything from
+    cache + this file alone."""
+    import json
+
+    folder = Path(cache_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(folder / "faces.npz", **{c.name: c.faces for c in cloths})
+    path = folder / "walk.json"
+    path.write_text(json.dumps({
+        "schema_version": "1.0",
+        "first_time": bake_report["first_time"],
+        "gait_fps": gait.fps,
+        "gait_preset": "ramp_walk",
+        "frames": bake_report["frames"],
+        "complete": bool(bake_report["complete"]),
+        "names": [c.name for c in cloths],
+    }, indent=1))
+    return path
+
+
+def load_faces(cache_dir) -> dict[str, np.ndarray]:
+    data = np.load(Path(cache_dir) / "faces.npz")
+    return {name: data[name] for name in data.files}
+
+
+def load_meta(cache_dir) -> dict:
+    import json
+
+    return json.loads((Path(cache_dir) / "walk.json").read_text())
+
+
+def cache_frame(video_frame: int, every: int, fps: int) -> int:
+    """Video frame to cache frame; the cache runs at gait fps (24)."""
+    return video_frame * every
+
+
+def _flat(o, colour: tuple[float, float, float], roughness: float = 0.85):
+    import bpy
+
+    m = bpy.data.materials.new(o.name)
+    m.use_nodes = True
+    shader = m.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Base Color"].default_value = (*colour, 1)
+    shader.inputs["Roughness"].default_value = roughness
+    o.data.materials.append(m)
+
+
+def _scene():
+    """A long grey ramp with sun lighting — directional light works at any distance."""
+    import bpy
+
+    from fitme.blender import studio
+    from fitme.blender.common import reset
+
+    scene = reset(24)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(40, 0, 0))
+    floor = bpy.context.object
+    floor.name = "ramp"
+    floor.scale = (120, 12, 1)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    _flat(floor, (0.42, 0.43, 0.45), 0.9)
+    studio.three_point()
+    world = bpy.data.worlds.new("studio")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.43, 0.45, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
+    scene.world = world
+    scene.render.film_transparent = False
+    cam_data = bpy.data.cameras.new("camera")
+    cam_data.lens = 50
+    cam = bpy.data.objects.new("camera", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    return scene, cam
+
+
+def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
+                pixels: tuple[int, int] = (1920, 1080), every: int = 2,
+                cuts: tuple[Cut, ...] = CUTS, samples: int = 8,
+                engine: str | None = None, progress=None) -> dict:
+    """Render the cached walk as sequential camera cuts. Returns the telemetry report."""
+    import bpy
+    from mathutils import Vector
+
+    from fitme.blender.common import new_mesh
+
+    t0 = time.time()
+    folder = Path(cache_dir)
+    faces = load_faces(folder)
+    arrays = {name: np.load(folder / f"cloth_{i:02d}.npy", mmap_mode="r")
+              for i, name in enumerate(faces)}
+    if not arrays:
+        raise ValueError(f"no cloth caches in {folder}")
+    cached = min(a.shape[0] for a in arrays.values())
+    frames = cached // every  # video frames
+    if frames < 1:
+        raise ValueError("cache is shorter than one video frame")
+    fps = gait.fps // every
+    plan = cut_plan(frames, cuts)
+
+    scene, cam = _scene()
+    scene.render.resolution_x, scene.render.resolution_y = pixels
+    scene.render.engine = engine or "CYCLES"
+    if scene.render.engine == "CYCLES":
+        scene.cycles.samples = samples
+        scene.cycles.device = "CPU"
+
+    body_o = new_mesh("body", body.vertices.copy(), body.faces)
+    _flat(body_o, (0.55, 0.42, 0.34), 0.75)  # skin-toned matte
+    cloth_os = []
+    for name, f in faces.items():
+        o = new_mesh(name, np.asarray(arrays[name][0]) / MM, f)
+        _flat(o, (0.85, 0.85, 0.88), 0.6)  # the garment reads light grey in motion
+        cloth_os.append((o, arrays[name]))
+
+    meta = load_meta(folder)
+    first_time = float(meta.get("first_time", 0.0))
+    height = 0.37 * body.stature  # chest height to aim at
+
+    def root_at(step: int) -> Vector:
+        return Vector(gait.pose(first_time + step / gait.fps)[1])
+
+    written = []
+    for seg in plan:
+        static_at = root_at(cache_frame(seg.first, every, gait.fps)) if seg.cut.mode == "static" else None
+        for f in range(seg.first, seg.last):
+            step = cache_frame(f, every, gait.fps)
+            t = first_time + step / gait.fps
+            pose, root = gait.pose(t)
+            q, p = posemod.transforms(body, pose, root)
+            verts = posemod.skin(body, q, p)
+            body_o.data.vertices.foreach_set("co", verts.ravel())
+            body_o.data.update()
+            for o, arr in cloth_os:
+                o.data.vertices.foreach_set("co", (np.asarray(arr[step]) / MM).ravel())
+                o.data.update()
+            base = static_at if static_at is not None else root
+            cam.location = Vector(base) + Vector(seg.cut.offset)
+            target = Vector(root) + Vector((0, 0, height))
+            cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+            out = Path(out_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            scene.render.filepath = str(out / f"f_{f:06d}.png")
+            bpy.ops.render.render(write_still=True)
+            written.append(Path(scene.render.filepath))
+            if progress:
+                progress(f, frames, seg.cut.name)
+    return {
+        "schema_version": "1.0",
+        "cache": str(folder),
+        "cache_frames": int(cached),
+        "frames": frames,
+        "fps": fps,
+        "seconds": round(frames / fps, 3),
+        "resolution": list(pixels),
+        "engine": scene.render.engine,
+        "samples": samples if scene.render.engine == "CYCLES" else None,
+        "cuts": [{"name": s.cut.name, "first": s.first, "last": s.last - 1,
+                  "mode": s.cut.mode} for s in plan],
+        "blank_frames": blank_check(written),
+        "seconds_taken": round(time.time() - t0, 1),
+    }
+
+
+def blank_check(frames, threshold: float = 1.5) -> list[str]:
+    """Frames that are blank or corrupted: near-uniform or black."""
+    from PIL import Image
+
+    bad = []
+    for path in frames:
+        try:
+            a = np.asarray(Image.open(path).convert("L"), dtype=float)
+        except Exception:
+            bad.append(str(path))
+            continue
+        if float(a.std()) < threshold or float(a.mean()) < 3.0:
+            bad.append(str(path))
+    return bad
+
+
+def stitch(out_dir, fps: int, out, pattern: str = "f_%06d.png") -> Path:
+    """Slot 7: stitch the cut frames into the Output 3 video with FFmpeg."""
+    import imageio_ffmpeg
+
+    exe = imageio_ffmpeg.get_ffmpeg_exe()
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([exe, "-y", "-framerate", str(fps), "-start_number", "0",
+                        "-i", str(Path(out_dir) / pattern), "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-crf", "18", str(out)],
+                       capture_output=True, text=True)
+    if r.returncode or not out.exists() or out.stat().st_size < 1024:
+        raise RuntimeError(f"ffmpeg failed: {r.stderr[-400:]}")
+    return out
+
+
+def series(body: Body, gait: Gait, cache_dir, every: int) -> list[dict]:
+    """One telemetry sample per camera cut: bounding box of body + cloth at the cut's
+    first frame, in metres."""
+    folder = Path(cache_dir)
+    meta = load_meta(folder)
+    first_time = float(meta.get("first_time", 0.0))
+    arrays = [np.load(folder / f"cloth_{i:02d}.npy", mmap_mode="r")
+              for i in range(len(load_faces(folder)))]
+    cached = min(a.shape[0] for a in arrays)
+    out = []
+    for seg in cut_plan(cached // every, CUTS):
+        step = cache_frame(seg.first, every, gait.fps)
+        t = first_time + step / gait.fps
+        pose, root = gait.pose(t)
+        q, p = posemod.transforms(body, pose, root)
+        pts = [posemod.skin(body, q, p)] + [np.asarray(a[step]) / MM for a in arrays]
+        all_pts = np.concatenate(pts)
+        out.append({"time_s": round(t, 2), "cut": seg.cut.name,
+                    "bbox_m": {"min": all_pts.min(0).tolist(), "max": all_pts.max(0).tolist()}})
+    return out
+
+
+def main(job_file: str) -> int:
+    """Job-service entry: `phase` "bake" simulates the walk to a cache; "render" cuts the
+    cache into Output 3. Writes the legacy report the worker reads."""
+    import json
+
+    from fitme.body.model import Body
+    from fitme.body.gait import Gait
+    from fitme.blender.cloth import bake, fit as cloth_fit
+    from fitme.garment.outfit import assemble, frame_for
+    from fitme.garment.spec import GarmentSpec
+
+    job = json.loads(Path(job_file).read_text())
+    folder = Path(job["folder"])
+    folder.mkdir(parents=True, exist_ok=True)
+    report_path = Path(job.get("report") or folder / "check.json")
+    body = Body.load(job["body"])
+    gait = Gait(body, "ramp_walk", 24)
+    cache = Path(job.get("cache") or folder / "cache")
+    faults: list[str] = []
+    check: dict = {"faults": faults, "blender": None}
+
+    if job.get("phase", "render") == "bake":
+        spec = GarmentSpec.model_validate(job["spec"])
+        worn = frame_for(body)
+        frames = [frame_for(Body.load(p)) for p in (job.get("cut") or [])] or worn
+        built = assemble(spec, frames, worn)
+        cloths, fabrics = built.cloths, built.fabrics
+        sim = {"cloth_substeps": job.get("cloth_substeps", 10),
+               "collision_margin": job.get("collision_margin", 0.003),
+               "max_retries": job.get("max_retries", 2)}
+        settle = cloth_fit(body, cloths, fabrics, sim)
+        exploded = [r["piece"] for r in settle["report"] if r["exploded"]]
+        if exploded:
+            faults.append("the cloth exploded: " + ", ".join(exploded))
+        else:
+            report = bake(body, cloths, fabrics, settle["settled"], gait, sim,
+                          float(job.get("seconds", 60)) + 2.6, cache)
+            save_meta(cache, cloths, gait, report)
+            check["baked"] = {"frames": report["frames"], "complete": bool(report["complete"]),
+                              "seconds": report["seconds"], "cache": str(cache)}
+            if not report["complete"]:
+                faults.append("the walk bake did not complete every frame")
+    else:
+        every = int(job.get("every", 2))
+        frames_dir = folder / "frames"
+        rep = walk_render(body, gait, cache, frames_dir,
+                          pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
+                          every=every, samples=int(job.get("samples", 8)),
+                          engine=None if job.get("engine", "auto") == "auto" else
+                          {"eevee": "BLENDER_EEVEE_NEXT", "cycles": "CYCLES",
+                           "cycles_optix": "CYCLES"}.get(job.get("engine")))
+        video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
+        rep["video"] = str(video)
+        rep["series"] = series(body, gait, cache, every)
+        check |= rep
+        if rep["blank_frames"]:
+            faults.append(f"{len(rep['blank_frames'])} blank frames")
+    report_path.write_text(json.dumps(check, indent=1))
+    return 3 if faults else 0

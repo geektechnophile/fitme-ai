@@ -25,7 +25,8 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 JOB_SCHEMA = "1.0"
-TEMPLATES = ("avatar_build", "garment_validate", "outfit_fit", "studio_render")
+TEMPLATES = ("avatar_build", "garment_validate", "outfit_fit", "studio_render",
+             "walk_bake", "walk_render")
 
 
 class Strict(BaseModel):
@@ -88,6 +89,12 @@ class RenderControls(Strict):
         return v
 
 
+class WalkControls(Strict):
+    seconds: float = Field(60.0, gt=0, le=600)  # video length; the bake adds its lead-in
+    every: int = Field(2, ge=1, le=24)  # render every Nth cache frame (cache runs at 24 fps)
+    cache: str | None = None  # walk_bake writes here, walk_render reads; default <folder>/cache
+
+
 class OutputsAndTelemetry(Strict):
     folder: str  # everything is written inside this folder
     output: str | None = None  # the dressed avatar .glb
@@ -96,6 +103,7 @@ class OutputsAndTelemetry(Strict):
     pattern: str | None = None
     report: str | None = None  # the template's own check.json
     fit_report: str | None = None  # fit_reconciliation_report.json
+    video: str | None = None  # Output 3, the stitched walk .mp4
     telemetry: str | None = None  # where the worker writes telemetry.json
 
 
@@ -106,6 +114,7 @@ class Job(Strict):
     fit_controls: FitControls = FitControls()
     simulation_controls: SimulationControls = SimulationControls()
     render_controls: RenderControls = RenderControls()
+    walk_controls: WalkControls = WalkControls()
     outputs_and_telemetry: OutputsAndTelemetry
 
     @field_validator("schema_version")
@@ -144,6 +153,18 @@ def split(job: Job) -> tuple[str, dict]:
             "fit_report": o.fit_report, "output": o.output,
             "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
             "max_retries": s.max_retries, "pixels": f.pixels, "samples": f.samples}
+    w = job.walk_controls
+    if name == "walk_bake":
+        return "fitme.blender.walk", common | {
+            "phase": "bake", "spec": g.spec, "cut": g.cut,
+            "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
+            "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
+            "max_retries": s.max_retries}
+    if name == "walk_render":
+        return "fitme.blender.walk", common | {
+            "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),
+            "every": w.every, "video": o.video, "engine": f.engine,
+            "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples}
     return "fitme.blender.render", common | {
         "frame": o.frame, "engine": f.engine, "width": f.resolution[0],
         "height": f.resolution[1], "samples": f.samples}

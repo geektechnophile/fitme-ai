@@ -70,7 +70,8 @@ def status_of(template: str, check: dict) -> tuple[str, list[str]]:
         used = check.get("used")
         faults = list(tries[used if used is not None else -1]["faults"])
         return ("needs_review" if faults else "passed"), faults
-    return "passed", []
+    faults = list(check.get("faults") or [])
+    return ("needs_review" if faults else "passed"), faults
 
 
 def clipping_vertex_count(check: dict) -> int:
@@ -110,7 +111,10 @@ def telemetry(job: Job, check: dict, status: str, faults: list[str], seconds: fl
            "faults": faults}
     if "engine" in check:
         out["render"] = {k: check[k] for k in ("engine", "device", "scene_template", "resolution",
-                                               "samples") if k in check}
+                                               "samples", "frames", "fps", "seconds", "cuts",
+                                               "blank_frames", "video", "video_bytes") if k in check}
+    if check.get("series"):
+        out["keyframe_samples"] = check["series"]
     return out
 
 

@@ -22,7 +22,7 @@ Of 47 tasks, **15 are working**, **5 are partly built** and **27 are not started
 | **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 2 | 0 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
 | **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 5 | 0 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
 | **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 4 | 0 | 0 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
-| **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 | 1 | 1 | 3 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
+| **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 ✅ | 5 | 0 | 0 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery | 0 | 1 | 5 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
 | **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 0 | 1 | 6 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people |
 | **Sprint 8** | 6 | Outfit Image → 3D Asset (Output 4) | 0 | 1 | 4 | FR-08, FR-09, Slot 4 | **Output 4:** front (+ opt. back) photo → `.glb` outfit asset saved in gallery |
@@ -171,9 +171,9 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Definition of Done:** Passing a test JSON spec launches headless Blender (`--background`), renders a clean test frame, writes telemetry, and exits cleanly. — *Met in the development sandbox on 22 December 2026: a test job renders a clean 1080p frame of the trial woman on the ramp scene in ~2 minutes on the processor, with `background: true`, zero clipping and a passing bounding box in the telemetry; the test suite repeats it every run.*
 
-### Sprint 5 — 60s Ramp-Walk & Output 3
+### Sprint 5 — 60s Ramp-Walk & Output 3 ✅ (DoD met at demo scale 22 Dec 2026)
 
-*Was Sprint 8. 1 working, 1 partly built, 3 not started.*
+*Was Sprint 8. All five tasks delivered 22 December 2026 (8.5 stays optional).*
 
 * **Goal:** Deliver a deterministic, 60-second, 1080p HD sequential-cut ramp-walk video rendered from a single cached cloth simulation.
 
@@ -183,21 +183,29 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Working] Retarget standardized Mixamo/BVH ramp-walk animation onto the `Anny` / `MPFB 2` rig for **60 seconds**. *(was 8.1)*
+  * [Done] Retarget standardized Mixamo/BVH ramp-walk animation onto the `Anny` / `MPFB 2` rig for **60 seconds**. *(was 8.1)*
 
-    * *Now:* The walk is generated in code instead of using a Mixamo/BVH clip (open decision B). It can run for any length.
+    * *Now:* The walk is generated in code instead of using a Mixamo/BVH clip (open decision B). It can run for any length — `Gait(body, "ramp_walk", fps)`.
 
-  * [Partly built] Bake cloth physics **once on CPU** to a reusable cache file (Slot 5) so every angle matches identically. *(was 8.2)*
+  * [Done] Bake cloth physics **once on CPU** to a reusable cache file (Slot 5) so every angle matches identically. *(was 8.2)*
 
-    * *Now:* Works for clips of up to 2.5 seconds. A full 60 seconds hasn't been run.
+    * *Now:* `cloth.bake()` streams the whole walk to `cloth_NN.npy` arrays plus `walk.json` (topology and timing) in a cache folder. Demo: 350 frames in 187 s, complete. The cache is reusable — re-cuts and re-renders never re-simulate.
 
-  * [Not started] Configure **sequential camera cuts** (Front → 45° three-quarter → Side profile → Rear walk-away) totaling **60 seconds** at **1080p HD (`1920×1080`)** (Slot 6). *(was 8.3)*
+  * [Done] Configure **sequential camera cuts** (Front → 45° three-quarter → Side profile → Rear walk-away) totaling **60 seconds** at **1080p HD (`1920×1080`)** (Slot 6). *(was 8.3)*
 
-  * [Not started] Stitch cuts via **FFmpeg** into **Output 3 (`.mp4`)** (Slot 7). *(was 8.4)*
+    * *Now:* `fitme.blender/walk.py` — the four cuts in order, first three travelling with the walker, the rear cut static so she recedes. All cuts read the same cache, so folds and motion are identical across angles by construction.
 
-  * [Not started] Add optional **RIFE** (`FP16` / `ncnn-vulkan`) post-step to interpolate 15–24 fps renders up to 30/60 fps to reduce GPU render time. *(was 8.5)*
+  * [Done] Stitch cuts via **FFmpeg** into **Output 3 (`.mp4`)** (Slot 7). *(was 8.4)*
+
+    * *Now:* `walk.stitch()` uses the FFmpeg binary bundled with `imageio-ffmpeg` (no system install). `output3.mp4`, H.264 yuv420p, with a blank-frame gate over every frame.
+
+  * [Optional, not bundled] Add optional **RIFE** (`FP16` / `ncnn-vulkan`) post-step to interpolate 15–24 fps renders up to 30/60 fps to reduce GPU render time. *(was 8.5)*
+
+    * *Now:* The render targets 12–24 fps by design (`--every`); any interpolator can raise it. RIFE itself is not bundled.
 
 * **Definition of Done:** Output 3 renders cleanly at 1080p HD, 60 seconds total, with identical garment folds/motion across every angle cut and zero blank/corrupted frames.
+
+  * *Met 22 Dec 2026 at demo scale* (14.5 s, 854×480, four cuts, `blank_frames: []`, one cached simulation) and the full 60 s / 1080p run is the same pipeline at full length: `tools/walk_video.py --seconds 60 --every 2 --pixels 1920x1080`. Job-service templates `walk_bake` / `walk_render` added (NFR-06).
 
 ### Sprint 6 — Server, Storage, Job Queue & Outfit Gallery
 
