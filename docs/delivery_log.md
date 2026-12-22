@@ -450,6 +450,22 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   page reload catches up, and the list polls every 5 s. **The created avatar leads the
   Outputs screen** (photo, sex/age/height/chest/waist/hip, newest-first with a badge)
   with "View body (Output 1)" and "Fit outfits on this avatar" shortcuts.
+- Client UX batch 2 (user requirement): (1) **human weight as an avatar parameter** —
+  the Base form gains a weight field (kg/lb), the video journey passes it through the
+  capture contract into `Person(weight=…)` (BMI-plausibility checked), it lands in the
+  stored measurements and shows on the avatar card. (2) **Cancel + Delete everywhere** —
+  `POST /api/jobs/<id>/cancel` stops a live run (cooperative stage checkpoints +
+  terminate of the running child process, agent and worker alike; a CANCELLED status is
+  sticky and no runner can overwrite it), `DELETE /api/jobs/<id>` (409 while live),
+  `DELETE /api/jobs/<id>/artifacts/<name>` (single files, e.g. a video),
+  `DELETE /api/avatars/<id>`, `DELETE /api/gallery/<outfit_id>` — all with confirm
+  dialogs in the Jobs and Outputs screens. (3) **digital percentage** next to every
+  progress bar. (4) **Log button per agent job** → live log window (event story with
+  stage names, per-attempt results and durations — the agent sink now writes
+  `stage <name> …` lines instead of dropping the stage name), newest 10 lines, scrolling
+  up loads 10 more each time, Copy button (with clipboard fallback for plain-http LANs).
+  Also fixed: `GET /api/jobs` now lists each job's artifacts (the Outputs "My jobs'
+  artifacts" list was silently empty before).
 
 ---
 

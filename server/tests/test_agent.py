@@ -217,7 +217,8 @@ def test_the_machine_heals_a_repairable_failure_then_passes(tmp_path):
     assert report["outcome"] == "fitted"
     assert len(report["stages"][0]["attempts"]) == 2       # one repair, then clean
     assert state["runs"][1]["collision_margin"] == 0.0039  # the repair reached the job
-    assert [e["status"] for e in events if e.get("status")] == ["RUNNING", "REPAIR", "RUNNING"]
+    assert [e["status"] for e in events if e.get("status")] == \
+        ["RUNNING", "RESULT", "REPAIR", "RUNNING", "RESULT"]  # log per attempt
     assert not report["escalations"]
     log = json.loads((tmp_path / "agent_log.json").read_text())
     assert log["outcome"] == "fitted" and log["stages"][0]["passed"]
@@ -235,6 +236,62 @@ def test_the_machine_stops_after_two_retries_and_escalates(tmp_path):
     assert len(report["stages"][0]["attempts"]) == 3        # 1 + the hard cap of 2
     assert report["escalations"] and report["outcome"] == "needs_review"
     assert "retry cap" in report["escalations"][0]["note"]
+
+
+def test_the_capture_contract_takes_a_weight():
+    from fitme.video.contract import Capture
+
+    cap = Capture(video="x.mp4", height=170, weight=72.5, body_base="male")
+    assert cap.weight == 72.5
+    with pytest.raises(Exception):
+        Capture(video="x.mp4", height=170, weight=0, body_base="male")
+
+
+def test_a_cancelled_run_stops_at_the_next_checkpoint(tmp_path):
+    """A user cancel ends the run at once — no stage starts, the report says so."""
+    calls = []
+
+    def run(request):
+        calls.append(1)
+        return {"outcome": "fitted", "faults": []}
+
+    stage = machine.Stage("fit_outfit", (3,), run,
+                          lambda r: {"passed": True, "faults": []}, None)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate(),
+                                 cancelled=lambda: True)
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path)})
+    assert report["outcome"] == "cancelled"
+    assert calls == []                       # not one stage ran
+    assert report["stages"][0]["outcome"] == "cancelled"
+    assert (tmp_path / "agent_log.json").exists()   # the log still lands
+
+
+def test_serve_keeps_a_cancelled_job_cancelled(tmp_path):
+    """serve() ends a cancelled job as cancelled, with the stage name in the log lines."""
+    from fitme.server.db import Database
+
+    db = Database(tmp_path / "app.db")
+    db.submit_job("jx", "agent_C", {"workflow": "C"}, str(tmp_path / "jx"))
+    db.mark_running("jx")
+    db.mark_cancelled("jx", "user stopped it")
+
+    def run(request):
+        return {"outcome": "fitted", "faults": []}
+
+    stage = machine.Stage("fit_outfit", (3,), run,
+                          lambda r: {"passed": True, "faults": []}, None)
+
+    monkey_workflow = machine.Workflow("C", [stage])
+    old = machine.route
+    machine.route = lambda request: monkey_workflow
+    try:
+        report = machine.serve(db, {"workflow": "C"}, "jx", str(tmp_path / "jx"))
+    finally:
+        machine.route = old
+    assert report["outcome"] == "cancelled"
+    assert db.job("jx")["status"] == "CANCELLED"          # mark_done never overwrote it
+    details = [e["detail"] for e in db.events("jx")]
+    assert any(d.startswith("stage fit_outfit") for d in details)  # the log names the stage
 
 
 def test_a_rejected_capture_fails_gracefully_without_retries(tmp_path):

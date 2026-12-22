@@ -26,6 +26,7 @@ class Capture(BaseModel):
     video: str  # the 360° turn capture: MP4 or MOV
     height: float = Field(gt=0, le=250)  # how tall the shopper says they are
     height_unit: str = "cm"  # "cm" or "in"
+    weight: float | None = Field(None, gt=0, le=300)  # kilograms; shapes the body when given
     body_base: str  # "male" or "female": which body family to fit
     age: float | None = Field(None, ge=0, le=80)
     user_id: str | None = None

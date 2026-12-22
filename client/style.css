@@ -65,10 +65,41 @@ button.link {
   transition: width .45s ease;
 }
 .bar.fail .fill { background: #e5484d; }
+.bar.stop .fill { background: #8a8f98; }
 .stage { color: var(--muted); }
+.pct {
+  float: right; color: var(--accent); font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.row {
+  display: flex; gap: .45rem; flex-wrap: wrap; align-items: center;
+  margin-top: .45rem;
+}
+.row button { margin: 0; }
+.danger { border-color: #7a2b2e !important; color: #e5484d !important; }
 .badge {
   background: var(--accent); color: #fff; border-radius: 999px;
   font-size: .62rem; padding: .1rem .45rem; vertical-align: middle;
+}
+
+/* the live log window */
+.modal {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 20;
+  display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.modal.hidden { display: none; }
+.modal-card {
+  background: var(--panel); border-radius: 14px; padding: 1rem;
+  width: min(560px, 94vw); max-height: 80vh; display: flex; flex-direction: column;
+}
+.log-lines {
+  overflow-y: auto; background: #101216; border-radius: 10px; padding: .55rem;
+  font: .68rem/1.55 ui-monospace, Menlo, Consolas, monospace;
+  min-height: 180px; max-height: 52vh;
+}
+.log-line {
+  padding: .12rem 0; border-bottom: 1px solid #1c1f24; color: #c9d1d9;
+  white-space: pre-wrap; word-break: break-word;
 }
 
 /* avatar card (Outputs) */

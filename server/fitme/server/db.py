@@ -115,7 +115,11 @@ class Database:
         self.conn.commit()
 
     def mark_done(self, job_id: str, exit_code: int, error: str = "") -> str:
-        """The worker's exit code becomes the job's final status."""
+        """The worker's exit code becomes the job's final status — a cancelled job stays
+        cancelled whatever the runner reports when it finally stops."""
+        row = self.conn.execute("SELECT status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        if row is not None and row["status"] == "CANCELLED":
+            return "CANCELLED"
         status = EXIT_STATUS.get(exit_code, "BROKE")
         t = now()
         self.conn.execute(
@@ -125,6 +129,52 @@ class Database:
                           (job_id, status, error, t))
         self.conn.commit()
         return status
+
+    def mark_cancelled(self, job_id: str, note: str = "") -> str:
+        """The user stopped this job: it ends here. Only live jobs can be cancelled."""
+        row = self.conn.execute("SELECT status FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        if row is None:
+            return "MISSING"
+        if row["status"] in ("QUEUED", "RUNNING"):
+            t = now()
+            self.conn.execute(
+                "UPDATE jobs SET status='CANCELLED', finished_at=?, error=? WHERE job_id=?",
+                (t, note, job_id))
+            self.conn.execute(
+                "INSERT INTO job_events (job_id, status, detail, at) VALUES (?, 'CANCELLED', ?, ?)",
+                (job_id, note, t))
+            self.conn.commit()
+        return "CANCELLED"
+
+    def delete_job(self, job_id: str) -> dict:
+        """Remove a job and its events; the caller removes the folder. Refused while live."""
+        row = self.job(job_id)
+        if row is None:
+            raise KeyError(f"no job {job_id}")
+        if row["status"] in ("QUEUED", "RUNNING"):
+            raise ValueError(f"{job_id} is still {row['status'].lower()} — cancel it first")
+        self.conn.execute("DELETE FROM job_events WHERE job_id=?", (job_id,))
+        self.conn.execute("DELETE FROM jobs WHERE job_id=?", (job_id,))
+        self.conn.commit()
+        return row
+
+    def delete_avatar(self, avatar_id: str) -> dict:
+        """Remove an avatar record; the caller removes the folder."""
+        row = self.avatar(avatar_id)
+        if row is None:
+            raise KeyError(f"no avatar {avatar_id}")
+        self.conn.execute("DELETE FROM avatars WHERE avatar_id=?", (avatar_id,))
+        self.conn.commit()
+        return row
+
+    def delete_gallery(self, outfit_id: str) -> dict:
+        """Remove a gallery outfit record; the caller removes the folder."""
+        row = self.outfit(outfit_id)
+        if row is None:
+            raise KeyError(f"no gallery outfit {outfit_id}")
+        self.conn.execute("DELETE FROM outfits WHERE outfit_id=?", (outfit_id,))
+        self.conn.commit()
+        return row
 
     def events(self, job_id: str) -> list[dict]:
         rows = self.conn.execute(

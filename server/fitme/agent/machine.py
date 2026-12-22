@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,9 @@ from fitme.agent.slots import default_gate
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
 LIMIT = 3600
 SEVERITY = {"fitted": 0, "needs_review": 1, "rejected": 2, "broke": 3}
+_LOCAL = threading.local()                 # which job this thread is running
+_CHILDREN: dict[str, list] = {}            # job_id -> live stage processes (for cancel)
+_CHILD_LOCK = threading.Lock()
 
 
 @dataclass
@@ -49,18 +53,50 @@ class Workflow:
 
 
 def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
-    """Run one worker CLI in its own process — VRAM is returned to the pool when it exits."""
+    """Run one worker CLI in its own process — VRAM is returned to the pool when it exits.
+
+    The process is registered under the running job so `kill_children` can stop it the
+    moment the user cancels."""
     import os
 
     env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
                         "PYTHONPATH": os.pathsep.join(
                             [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
+    job_id = getattr(_LOCAL, "job_id", None)
     try:
-        run = subprocess.run([sys.executable, *args], capture_output=True, text=True,
-                             timeout=LIMIT, env=env)
-        return run.returncode, run.stdout or run.stderr[-1500:]
+        proc = subprocess.Popen([sys.executable, *args], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=env)
+    except Exception as e:
+        return 1, f"{type(e).__name__}: {e}"
+    if job_id:
+        with _CHILD_LOCK:
+            _CHILDREN.setdefault(job_id, []).append(proc)
+    try:
+        out, err = proc.communicate(timeout=LIMIT)
+        return proc.returncode, out or (err or "")[-1500:]
     except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
         return 1, f"the stage took longer than {LIMIT} seconds"
+    finally:
+        if job_id:
+            with _CHILD_LOCK:
+                try:
+                    _CHILDREN.get(job_id, []).remove(proc)
+                except ValueError:
+                    pass
+
+
+def kill_children(job_id: str) -> int:
+    """Cancel path: stop whatever this job's stages are running right now."""
+    with _CHILD_LOCK:
+        procs = list(_CHILDREN.get(job_id, []))
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+    return len(procs)
 
 
 def _outcome_from_exit(code: int, out: str) -> dict:
@@ -83,6 +119,8 @@ def run_video(req: dict) -> dict:
                "body_base": req.get("body_base") or req.get("sex", "female")}
     if req.get("age") is not None:
         capture["age"] = float(req["age"])
+    if req.get("weight") is not None:
+        capture["weight"] = float(req["weight"])
     if req.get("user_id"):
         capture["user_id"] = req["user_id"]
     capture_file = folder / "capture.json"
@@ -384,8 +422,17 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     """
     folder_path = Path(folder)
     request = {**request, "out": str(folder_path), "job_id": job_id}
-    agent = Orchestrator(sink=lambda e: db.add_event(
-        job_id, str(e.get("status", "RUNNING")), str(e.get("detail", ""))[:200]))
+
+    def _sink(e: dict) -> None:
+        # the phone's log reads "stage <name> <detail>" — the stage name must survive
+        detail = str(e.get("detail", ""))[:200]
+        if e.get("stage"):
+            detail = f"stage {e['stage']} {detail}".strip()[:200]
+        db.add_event(job_id, str(e.get("status", "RUNNING")), detail)
+
+    agent = Orchestrator(sink=_sink,
+                         cancelled=lambda: (db.job(job_id) or {}).get("status") == "CANCELLED")
+    _LOCAL.job_id = job_id
     try:
         report = agent.run(route(request), request)
     except Exception as e:  # the run must end gracefully whatever happens
@@ -396,6 +443,11 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
             (folder_path / "agent_log.json").write_text(json.dumps(report, indent=1))
         except Exception:
             pass
+    finally:
+        _LOCAL.job_id = None
+    if report.get("outcome") == "cancelled":
+        db.mark_cancelled(job_id, "stopped on request")   # sticky; never overwritten
+        return report
     code = {"fitted": 0, "needs_review": 3, "rejected": 3}.get(report.get("outcome"), 1)
     db.mark_done(job_id, code, "; ".join(report.get("faults") or [])[:200])
     return report
@@ -409,6 +461,7 @@ class Orchestrator:
     llm: object = None
     gate: object = None
     sink: Callable[[dict], None] | None = None
+    cancelled: Callable[[], bool] | None = None   # the user stopped this job
 
     def __post_init__(self):
         if self.llm is None:
@@ -431,10 +484,14 @@ class Orchestrator:
                   "agent": {"model": getattr(self.llm, "name", "?"),
                             "max_retries": self.max_retries}}
         outcome = "fitted"
+        stopped = False
         for stage in wf.stages:
             entry = {"stage": stage.name, "attempts": []}
             verdict, last = {}, {}
             for attempt in range(1 + self.max_retries):
+                if self.cancelled and self.cancelled():
+                    stopped = True
+                    break
                 self._emit(stage=stage.name, status="RUNNING",
                            detail=f"attempt {attempt + 1}")
                 t0 = time.time()
@@ -444,7 +501,14 @@ class Orchestrator:
                 except Exception as e:  # a broken stage must not break the agent
                     last = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"]}
                 last.setdefault("seconds", round(time.time() - t0, 1))
+                if self.cancelled and self.cancelled():
+                    stopped = True      # the user stopped us mid-attempt
+                    break
                 verdict = stage.qc(last)
+                self._emit(stage=stage.name, status="RESULT",
+                           detail=f"attempt {attempt + 1} {last.get('outcome', '?')} "
+                                  f"in {last.get('seconds', '?')}s — "
+                                  f"{'; '.join(verdict.get('faults') or last.get('faults') or []) or 'clean'}")
                 entry["attempts"].append(
                     {"attempt": attempt + 1, "outcome": last.get("outcome"),
                      "seconds": last.get("seconds"),
@@ -468,6 +532,13 @@ class Orchestrator:
                     request = stage.apply(request, repair)
                 self._emit(stage=stage.name, status="REPAIR",
                            detail=json.dumps(repair, default=str)[:300])
+            if stopped:
+                entry.update(seconds=round(sum(a.get("seconds") or 0 for a in entry["attempts"]), 1),
+                             outcome="cancelled", faults=[], passed=False)
+                report["stages"].append(entry)
+                self._emit(stage=stage.name, status="CANCELLED", detail="stopped on request")
+                outcome = "cancelled"
+                break
             request = {**request, **{k: v for k, v in (last.get("inputs") or {}).items()
                                      if v is not None}}
             entry.update(seconds=round(sum(a.get("seconds") or 0 for a in entry["attempts"]), 1),
@@ -487,7 +558,7 @@ class Orchestrator:
                 else last.get("outcome", "broke")
         report["outcome"] = outcome
         report["seconds"] = round(time.time() - started, 1)
-        if report["escalations"]:
+        if report["escalations"] and report["outcome"] != "cancelled":
             report["outcome"] = "needs_review" if report["outcome"] == "fitted" else report["outcome"]
         folder = request.get("out")
         if folder:

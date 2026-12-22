@@ -98,12 +98,14 @@ def silhouette_measurements(views: dict[int, dict], stature_m: float,
 
 
 def fit_avatar(measurements: dict[str, float], out, avatar_id: str, *,
-               sex: str, age: float = 25, skin: str | None = None):
+               sex: str, age: float = 25, weight: float | None = None,
+               skin: str | None = None):
     """Measurements in metres to a built, checked, exported avatar folder."""
     from fitme import avatar as av
 
     cm = lambda x: round(x * 100, 1)  # noqa: E731
     person = av.Person(sex=sex, age=age, height=cm(measurements["stature"]),
+                       weight=weight,
                        chest=cm(measurements.get("chest", 0)) or None,
                        waist=cm(measurements.get("waist", 0)) or None,
                        hip=cm(measurements.get("hip", 0)) or None,

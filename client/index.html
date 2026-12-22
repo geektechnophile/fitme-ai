@@ -24,6 +24,10 @@
     <label>Unit
       <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select>
     </label>
+    <label>Weight <input id="base-weight" type="number" min="2" max="300" step="0.1" placeholder="optional"></label>
+    <label>Weight unit
+      <select id="base-weight-unit"><option value="kg">kg</option><option value="lb">lb</option></select>
+    </label>
     <label>Body base
       <select id="base-sex"><option value="female">female</option><option value="male">male</option></select>
     </label>
@@ -114,6 +118,18 @@
   <button data-screen="jobs">Jobs</button>
   <button data-screen="outputs">Outputs</button>
 </nav>
+
+<!-- the live log window (Jobs → Log) -->
+<div id="log-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3 id="log-title">log</h3>
+    <div id="log-lines" class="log-lines"></div>
+    <div class="row">
+      <button id="log-copy">Copy</button>
+      <button id="log-close">Close</button>
+    </div>
+  </div>
+</div>
 
 <script src="/app/app.js"></script>
 </body>

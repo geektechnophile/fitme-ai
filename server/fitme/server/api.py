@@ -33,6 +33,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -53,7 +54,7 @@ CLIENT = Path(__file__).resolve().parents[3] / "client"
 CLIENT_FILES = {"index.html", "app.js", "style.css"}
 
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
-JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events)?$")
+JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events|/cancel)?$")
 GALLERY_ROUTE = re.compile(r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 
 
@@ -187,6 +188,15 @@ class App:
         return row
 
     def avatar_one(self, method: str, avatar_id: str, name: str | None) -> Response:
+        if method == "DELETE":
+            if name:
+                return bad(405, "delete the whole avatar")
+            try:
+                removed = self.db.delete_avatar(avatar_id)
+            except KeyError as e:
+                return bad(404, e.args[0])
+            shutil.rmtree(removed["folder"], ignore_errors=True)
+            return ok({"deleted": avatar_id})
         if name:
             return self._file(self.root.avatar(avatar_id), name, "avatar")
         return ok(self._avatar_record(avatar_id))
@@ -196,7 +206,14 @@ class App:
     def jobs(self, method: str, body: bytes, query: dict) -> Response:
         if method == "GET":
             status = (query.get("status") or [None])[0]
-            return ok([clean(r, "payload") for r in self.db.jobs(status)])
+            rows = []
+            for r in self.db.jobs(status):
+                row = clean(r, "payload")
+                folder = Path(row["folder"]) if row.get("folder") else None
+                row["artifacts"] = sorted(p.name for p in folder.iterdir()
+                                          if p.is_file()) if folder and folder.exists() else []
+                rows.append(row)
+            return ok(rows)
         if method != "POST":
             return bad(405, "POST a job spec here")
         from fitme.job import Job
@@ -220,16 +237,46 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f"no job {job_id}")
+        if marker == "/cancel":
+            if method != "POST":
+                return bad(405, "POST to cancel a job")
+            return self._cancel(job_id, row)
         if marker == "/events":
             return self._events(job_id)
         if name:
+            if method == "DELETE":
+                file = Path(row["folder"]) / name
+                if not file.is_file():
+                    return bad(404, f"no artifact {name}")
+                file.unlink()
+                return ok({"deleted": name})
             return self._file(Path(row["folder"]), name, "job")
+        if method == "DELETE":
+            try:
+                removed = self.db.delete_job(job_id)
+            except ValueError as e:
+                return bad(409, str(e))
+            shutil.rmtree(removed["folder"], ignore_errors=True)
+            return ok({"deleted": job_id})
+        if method != "GET":
+            return bad(405, "GET, DELETE or POST /cancel")
         row = clean(row, "payload")
         row["events"] = self.db.events(job_id)
         folder = Path(row["folder"])
         row["artifacts"] = sorted(p.name for p in folder.iterdir()
                                   if p.is_file()) if folder.exists() else []
         return ok(row)
+
+    def _cancel(self, job_id: str, row: dict) -> Response:
+        """Stop a live job now: the status sticks, its children get the word."""
+        if row["status"] not in ("QUEUED", "RUNNING"):
+            return ok({"job_id": job_id, "status": row["status"], "note": "already finished"})
+        self.db.mark_cancelled(job_id, "cancelled from the client")
+        from fitme.agent import machine
+        machine.kill_children(job_id)
+        if self.queue is not None:
+            self.queue.kill(job_id)
+        return ok({"job_id": job_id, "status": "CANCELLED"})
 
     # ---- uploads and the agent (Sprint 10: what the thin client calls)
 
@@ -311,6 +358,12 @@ class App:
         row = self.db.outfit(outfit_id)
         if row is None:
             return bad(404, f"no gallery outfit {outfit_id}")
+        if method == "DELETE":
+            if name:
+                return bad(405, "delete the whole outfit")
+            self.db.delete_gallery(outfit_id)
+            shutil.rmtree(self.root.outfit(outfit_id), ignore_errors=True)
+            return ok({"deleted": outfit_id})
         if name:
             return self._file(self.root.outfit(outfit_id), name, "outfit")
         row = clean(row, "faults", "spec")

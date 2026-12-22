@@ -62,7 +62,8 @@ def run(capture: dict | str | Path, out: Path | str, *, expected: dict | None = 
 
             avatar_id = avatar_id or f"video-{uuid.uuid4().hex[:10]}"
             built = fitting.fit_avatar(measurements, out / "avatars", avatar_id,
-                                       sex=cap.body_base, age=cap.age or 25)
+                                       sex=cap.body_base, age=cap.age or 25,
+                                       weight=cap.weight)
             report["avatar"] = {"avatar_id": avatar_id, "folder": str(out / "avatars" / avatar_id),
                                 "fitted_cm": built.measurements, "typed_cm": built.typed,
                                 "estimated": built.estimated}

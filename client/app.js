@@ -48,6 +48,12 @@ async function upload(file) {
   return r.upload;
 }
 
+/* the API takes kilograms; the form may show pounds */
+function weightKg() {
+  const w = Number($("base-weight").value);
+  return $("base-weight-unit").value === "lb" ? w * 0.45359237 : w;
+}
+
 function follow(jobId, outId) {
   say(outId, `job ${jobId} started — watching events…`);
   const es = new EventSource(`/api/jobs/${jobId}/events`);
@@ -72,6 +78,7 @@ $("base-confirm").addEventListener("click", async () => {
     height: Number($("base-height").value),
   };
   if ($("base-unit").value === "in") body.height = body.height * 2.54; // the API takes cm
+  if ($("base-weight").value) body.weight = Math.round(weightKg() * 10) / 10;
   try {
     say("base-result", "building Output 1 …");
     const a = await api("/api/avatars", {
@@ -96,6 +103,7 @@ $("video-start").addEventListener("click", async () => {
       body_base: $("base-sex").value,
       age: Number($("base-age").value),
     };
+    if ($("base-weight").value) req.weight = Math.round(weightKg() * 10) / 10;
     const run = await api("/api/agent/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
@@ -181,7 +189,7 @@ const STAGE_LABEL = {
   job: "finalising outputs",
 };
 const AGENT_STAGES = 3;
-const TERMINAL = ["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE"];
+const TERMINAL = ["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE", "CANCELLED"];
 const jobState = {};   // job_id -> {started:Set, status, label}
 const watchers = {};   // job_id -> EventSource
 let lastJobs = [];
@@ -191,8 +199,11 @@ function progressOf(j) {
   const status = TERMINAL.includes(j.status) ? j.status : (st && st.status) || j.status;
   if (status === "DONE") return [100, "done", ""];
   if (status === "NEEDS_REVIEW") return [100, "needs review", ""];
+  if (status === "CANCELLED")
+    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
+            "stopped", "stop"];
   if (status === "REFUSED" || status === "BROKE")
-    return [st ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
+    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
             (st && st.label) || status.toLowerCase(), "fail"];
   if (st && st.started.size)
     return [Math.min(92, 6 + (st.started.size / AGENT_STAGES) * 86), st.label || "running", ""];
@@ -202,12 +213,17 @@ function progressOf(j) {
 function renderJobList(jobs) {
   $("job-list").innerHTML = jobs.map((j) => {
     const [pct, label, cls] = progressOf(j);
-    return `<li class="card" data-job="${j.job_id}"><b>${j.template}</b> — ${j.status}<br>
+    const active = !TERMINAL.includes(j.status);
+    return `<li class="card" data-job="${j.job_id}">
+      <b>${j.template}</b> — ${j.status} <span class="pct">${Math.round(pct)}%</span>
       <div class="bar ${cls}"><div class="fill" style="width:${pct}%"></div></div>
-      <small class="stage">${label}</small><br><small>${j.job_id}</small></li>`;
+      <small class="stage">${label}</small><br><small>${j.job_id}</small>
+      <div class="row">
+        <button class="link" data-log>Log</button>
+        ${active ? '<button class="link" data-cancel>Cancel</button>' : ""}
+        <button class="link danger" data-del>Delete</button>
+      </div></li>`;
   }).join("") || "<li>nothing yet</li>";
-  $("job-list").querySelectorAll("[data-job]").forEach((el) =>
-    el.addEventListener("click", () => showJob(el.dataset.job)));
 }
 
 function ingest(jobId, ev) {
@@ -218,8 +234,102 @@ function ingest(jobId, ev) {
     st.started.add(m[1]);
     st.label = (STAGE_LABEL[m[1]] || m[1]) + (Number(m[2]) > 1 ? ` — attempt ${m[2]}` : "");
   }
+  if (!logLines[jobId]) logLines[jobId] = [];
+  logLines[jobId].push({ status: ev.status, detail: ev.detail || "", at: ev.at });
+  if (logView.jobId === jobId && !$("log-modal").classList.contains("hidden")) {
+    const box = $("log-lines");
+    const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    logView.shown += 1;
+    renderLog(stick);
+  }
   if ($("screen-jobs").classList.contains("active")) renderJobList(lastJobs);
 }
+
+/* ---------------------------------------------------------------- log window */
+/* The log is the job's event story: stage starts, results, repairs, the end.
+   It opens on the latest 10 lines; scrolling to the top loads 10 more each time. */
+const logLines = {};   // job_id -> [{status, detail, at}]
+const logView = { jobId: null, shown: 10 };
+const fmtLog = (e) => `${e.at ?? ""}  ${e.status}  ${e.detail || ""}`;
+
+function renderLog(stick = false) {
+  const lines = logLines[logView.jobId] || [];
+  const box = $("log-lines");
+  const visible = lines.slice(Math.max(0, lines.length - logView.shown));
+  box.innerHTML = visible.map((e) => `<div class="log-line">${fmtLog(e)}</div>`).join("")
+    || '<div class="log-line">no log yet</div>';
+  if (stick) box.scrollTop = box.scrollHeight;
+}
+
+async function openLog(jobId) {
+  if (!logLines[jobId] || !logLines[jobId].length) {
+    const j = await api(`/api/jobs/${jobId}`);
+    logLines[jobId] = j.events || [];
+  }
+  logView.jobId = jobId;
+  logView.shown = 10;
+  $("log-title").textContent = jobId;
+  $("log-modal").classList.remove("hidden");
+  renderLog(true);
+}
+
+$("log-lines").addEventListener("scroll", () => {
+  const box = $("log-lines");
+  if (box.scrollTop > 0) return;
+  const lines = logLines[logView.jobId] || [];
+  if (logView.shown >= lines.length) return;
+  logView.shown += 10;
+  const before = box.scrollHeight;
+  renderLog(false);
+  box.scrollTop = box.scrollHeight - before; // keep the reader's place
+});
+
+function copyText(text) {
+  const fallback = () => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch { /* clipboard unavailable */ }
+    ta.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(fallback);
+  } else fallback();
+}
+
+$("log-copy").addEventListener("click", () => {
+  const lines = logLines[logView.jobId] || [];
+  copyText(lines.map(fmtLog).join("\n"));
+  $("log-copy").textContent = "copied";
+  setTimeout(() => { $("log-copy").textContent = "Copy"; }, 1200);
+});
+$("log-close").addEventListener("click", () => {
+  $("log-modal").classList.add("hidden");
+  logView.jobId = null;
+});
+
+/* one delegated listener — the list re-renders every poll */
+$("job-list").addEventListener("click", async (e) => {
+  const li = e.target.closest("[data-job]");
+  if (!li) return;
+  const id = li.dataset.job;
+  const btn = e.target.closest("button");
+  if (btn && btn.dataset.log !== undefined) return openLog(id);
+  if (btn && btn.dataset.cancel !== undefined) {
+    btn.disabled = true;
+    try { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); }
+    catch (err) { alert(err.message); }
+    return refreshJobs();
+  }
+  if (btn && btn.dataset.del !== undefined) {
+    if (!confirm(`Delete ${id} and all its files?`)) return;
+    try { await api(`/api/jobs/${id}`, { method: "DELETE" }); }
+    catch (err) { alert(err.message); }
+    return refreshJobs();
+  }
+  showJob(id);
+});
 
 function watchJob(j) {
   if (watchers[j.job_id] || TERMINAL.includes(j.status)) return;
@@ -298,11 +408,12 @@ async function refreshOutputs() {
              onerror="this.onerror=null;this.src='/api/thumbs/${a.avatar_id}'">
         <div>
           <b>${a.avatar_id}</b>${a === avatars[0] ? ' <span class="badge">newest</span>' : ""}<br>
-          <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm ·
+          <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm${m.weight ? ` · ${m.weight} kg` : ""} ·
             chest ${m.chest ?? "?"} · waist ${m.waist ?? "?"} · hip ${m.hip ?? "?"}</small>
-          <div>
+          <div class="row">
             <button class="link" data-av-glb="/api/avatars/${a.avatar_id}/avatar.glb">View body (Output 1)</button>
             <button class="link" data-av-fit="${a.avatar_id}">Fit outfits on this avatar</button>
+            <button class="link danger" data-av-del="${a.avatar_id}">Delete</button>
           </div>
         </div>
       </div>`;
@@ -314,13 +425,30 @@ async function refreshOutputs() {
         document.querySelector('[data-screen="fit"]').click();
         setTimeout(() => { const s = $("fit-avatar"); if (s) s.value = b.dataset.avFit; }, 300);
       }));
+    $("out-avatars").querySelectorAll("[data-av-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!confirm(`Delete avatar ${b.dataset.avDel} and its files?`)) return;
+        try { await api(`/api/avatars/${b.dataset.avDel}`, { method: "DELETE" }); }
+        catch (e) { alert(e.message); }
+        refreshOutputs();
+      }));
 
     const gallery = await api("/api/gallery?built=1");
     $("out-gallery").innerHTML = gallery.map((o) =>
-      `<button class="link" data-glb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
-         ${o.name} — 3D outfit (Output 4)</button>`).join("") || "no built outfits yet";
+      `<div class="row">
+         <button class="link" data-glb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
+           ${o.name} — 3D outfit (Output 4)</button>
+         <button class="link danger" data-gal-del="${o.outfit_id}">Delete</button>
+       </div>`).join("") || "no built outfits yet";
     $("out-gallery").querySelectorAll("[data-glb]").forEach((b) =>
       b.addEventListener("click", () => showGlb(b.dataset.glb)));
+    $("out-gallery").querySelectorAll("[data-gal-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!confirm(`Delete outfit ${b.dataset.galDel} and its files?`)) return;
+        try { await api(`/api/gallery/${b.dataset.galDel}`, { method: "DELETE" }); }
+        catch (e) { alert(e.message); }
+        refreshOutputs();
+      }));
 
     const jobs = await api("/api/jobs");
     const done = jobs.filter((j) => j.status === "DONE" || j.status === "NEEDS_REVIEW");
@@ -328,10 +456,11 @@ async function refreshOutputs() {
     for (const j of done) {
       for (const f of j.artifacts || []) {
         const url = `/api/jobs/${j.job_id}/artifacts/${f}`;
-        if (f.endsWith(".glb")) rows.push(`<button class="link" data-glb="${url}">${j.job_id}/${f}</button>`);
-        if (f.endsWith(".mp4")) rows.push(`<button class="link" data-mp4="${url}">${j.job_id}/${f} (Output 3)</button>`);
+        const del = `<button class="link danger" data-file-del="${j.job_id}|${f}">Delete</button>`;
+        if (f.endsWith(".glb")) rows.push(`<div class="row"><button class="link" data-glb="${url}">${j.job_id}/${f}</button>${del}</div>`);
+        if (f.endsWith(".mp4")) rows.push(`<div class="row"><button class="link" data-mp4="${url}">${j.job_id}/${f} (Output 3)</button>${del}</div>`);
         if (f === "measurements.json") rows.push(
-          `<button class="link" data-json="${url}">${j.job_id}/measurements.json</button>`);
+          `<div class="row"><button class="link" data-json="${url}">${j.job_id}/measurements.json</button>${del}</div>`);
       }
     }
     $("out-jobs").innerHTML = rows.join("") || "no artifacts yet";
@@ -344,6 +473,15 @@ async function refreshOutputs() {
         const d = await api(b.dataset.json);
         say("base-result", "measurements", d);
         document.querySelector('[data-screen="base"]').click();
+      }));
+    $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const [jobId, name] = b.dataset.fileDel.split("|");
+        if (!confirm(`Delete ${name} from ${jobId}?`)) return;
+        try {
+          await api(`/api/jobs/${jobId}/artifacts/${encodeURIComponent(name)}`, { method: "DELETE" });
+        } catch (e) { alert(e.message); }
+        refreshOutputs();
       }));
   } catch (e) { $("out-jobs").innerHTML = e.message; }
 }

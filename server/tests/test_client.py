@@ -55,6 +55,10 @@ def post(app, path, body: bytes, query=None):
     return app.dispatch("POST", path, query or {}, body)
 
 
+def delete(app, path):
+    return app.dispatch("DELETE", path, {}, b"")
+
+
 def test_the_client_screens_are_served(world):
     app, *_ = world
     page = get(app, "/app")
@@ -177,3 +181,68 @@ def test_the_default_agent_binding_reaches_the_machine(tmp_path, monkeypatch):
     while time.time() < end and not seen:
         time.sleep(0.05)
     assert seen == [(db, job_id)]                 # the db reached the machine
+
+
+def test_cancel_sticks_and_jobs_delete(tmp_path):
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+    app = App(db, root, queue=None, builder=lambda *a, **k: {"ok": True}, agent=FakeAgent(db))
+    folder = root.job("j-live")
+    folder.mkdir(parents=True)
+    (folder / "output2.glb").write_bytes(b"x")
+    db.submit_job("j-live", "agent_C", {"workflow": "C"}, str(folder))
+    db.mark_running("j-live")
+    assert post(app, "/api/jobs/j-live/cancel", b"").status == 200
+    assert db.job("j-live")["status"] == "CANCELLED"
+    db.mark_done("j-live", 0, "")                        # a slow runner reports back …
+    assert db.job("j-live")["status"] == "CANCELLED"     # … and never overwrites the cancel
+    assert delete(app, "/api/jobs/j-live").status == 200
+    assert db.job("j-live") is None and not folder.exists()
+    db.submit_job("j-run", "agent_C", {}, str(root.job("j-run")))
+    db.mark_running("j-run")
+    assert delete(app, "/api/jobs/j-run").status == 409   # cancel a live job first
+    assert delete(app, "/api/jobs/ghost").status == 404
+
+
+def test_delete_artifacts_avatars_and_gallery(tmp_path):
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+    app = App(db, root, queue=None, builder=lambda *a, **k: {"ok": True}, agent=FakeAgent(db))
+    folder = root.job("j1")
+    folder.mkdir(parents=True)
+    (folder / "output3.mp4").write_bytes(b"v")
+    (folder / "output2.glb").write_bytes(b"g")
+    db.submit_job("j1", "agent_C", {}, str(folder))
+    assert delete(app, "/api/jobs/j1/artifacts/output3.mp4").status == 200
+    assert (folder / "output2.glb").exists() and not (folder / "output3.mp4").exists()
+    assert delete(app, "/api/jobs/j1/artifacts/nope.bin").status == 404
+    af = root.avatar("av1")
+    af.mkdir(parents=True)
+    (af / "avatar.glb").write_bytes(b"a")
+    db.add_avatar("av1", None, "female", 25, 165.0, {"height": 165}, str(af))
+    assert delete(app, "/api/avatars/av1").status == 200
+    assert db.avatar("av1") is None and not af.exists()
+    assert delete(app, "/api/avatars/ghost").status == 404
+    gf = root.outfit("o1")
+    gf.mkdir(parents=True)
+    (gf / "outfit.glb").write_bytes(b"o")
+    db.upsert_outfit({"outfit_id": "o1", "name": "dress", "variant": "", "category": "dress",
+                      "sex": "female", "age_group": "adult", "min_age": 18, "max_age": 80,
+                      "simulation_wave": 1, "default_fabric": "jersey", "view_coverage": "full",
+                      "built": 1, "status": "built", "faults": [], "folder": str(gf),
+                      "thumbnail": "thumbnail.jpg", "preview": "outfit.glb",
+                      "pattern": "pattern.svg", "spec": None})
+    assert delete(app, "/api/gallery/o1").status == 200
+    assert db.outfit("o1") is None and not gf.exists()
+    assert delete(app, "/api/gallery/ghost").status == 404
+
+
+def test_the_avatar_takes_a_weight(world):
+    app, *_ = world
+    r = post(app, "/api/avatars",
+             json.dumps({"sex": "female", "age": 25, "height": 165, "weight": 62}).encode())
+    assert r.status == 200
+    assert json.loads(r.body)["measurements"]["weight"] == 62   # stored, in kilograms
+    bad = post(app, "/api/avatars",
+               json.dumps({"sex": "female", "age": 25, "height": 165, "weight": 400}).encode())
+    assert bad.status == 400                                     # the plausibility check

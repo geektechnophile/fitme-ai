@@ -24,6 +24,22 @@ SERVER = Path(__file__).resolve().parent.parent.parent
 LIMIT = 3600  # the worker enforces its own limits; this is the outer fence
 
 
+_PROCS: dict[str, list] = {}          # job_id -> live worker processes (for cancel)
+_LOCK = threading.Lock()
+
+
+def kill_worker(job_id: str) -> int:
+    """Stop the worker process a cancelled job is running. Returns how many were told."""
+    with _LOCK:
+        procs = list(_PROCS.get(job_id, []))
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+    return len(procs)
+
+
 def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
     """The default runner: write the job down and run the worker on it. Artifacts always
     land in the job's own folder, whatever the payload asked for."""
@@ -34,12 +50,30 @@ def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
     env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
                         "PYTHONPATH": os.pathsep.join(
                             [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
+    job_id = (payload.get("identifiers") or {}).get("job_id")
     try:
-        run = subprocess.run([sys.executable, "-m", "fitme.worker", str(job_file)],
-                             capture_output=True, text=True, timeout=LIMIT, env=env)
-        return run.returncode, run.stderr[-1500:]
+        proc = subprocess.Popen([sys.executable, "-m", "fitme.worker", str(job_file)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, env=env)
+    except Exception as e:
+        return 1, f"{type(e).__name__}: {e}"
+    if job_id:
+        with _LOCK:
+            _PROCS.setdefault(job_id, []).append(proc)
+    try:
+        out, err = proc.communicate(timeout=LIMIT)
+        return proc.returncode, (err or out or "")[-1500:]
     except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
         return 1, f"the job took longer than {LIMIT} seconds"
+    finally:
+        if job_id:
+            with _LOCK:
+                try:
+                    _PROCS.get(job_id, []).remove(proc)
+                except ValueError:
+                    pass
 
 
 class JobQueue:
@@ -73,6 +107,10 @@ class JobQueue:
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=5)
+
+    def kill(self, job_id: str) -> int:
+        """Cancel path: stop this job's worker process if it is running one."""
+        return kill_worker(job_id)
 
     def drain(self, timeout: float = 30.0) -> None:
         """Wait until nothing is queued or running — for scripts and tests."""
