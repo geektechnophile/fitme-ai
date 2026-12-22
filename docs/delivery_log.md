@@ -431,6 +431,9 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   catalogue id when `find_outfit` resolves it (entry size categories intact), otherwise
   the row's spec (photo-built assets). Regression test added. User machine report at this
   point: WSL2, RTX 4070 Laptop 8 GB, CUDA + EEVEE green (chosen), 32 threads, 16.6 GB RAM.
+- Install FAQ: **no Blender app is ever installed** — the `bpy` pip wheel is Blender 4.5
+  LTS as a Python library (stated at the top of `docs/INSTALL.md` so nobody installs the
+  desktop app expecting the workers to use it).
 
 ---
 

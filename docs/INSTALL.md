@@ -16,6 +16,11 @@ and shows results — **zero ML/3D compute happens on the phone**. Two front doo
 
 ---
 
+**No Blender installation needed.** The `bpy==4.5.18` pip package *is* Blender 4.5 LTS as a
+Python library — every 3D stage runs `import bpy` inside the venv, never a `blender`
+executable. (This is why Python 3.11 is mandatory.) A Blender app installed from before is
+simply unused.
+
 ## 0. What you need
 
 | Where | What |
