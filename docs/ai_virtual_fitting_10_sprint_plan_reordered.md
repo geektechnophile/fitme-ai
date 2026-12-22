@@ -10,7 +10,7 @@
 
 ## Where the Project Stands
 
-Of 47 tasks, **11 are working**, **7 are partly built** and **29 are not started**. **Sprints 1–3 meet their Definition of Done.** The other seven don't yet.
+Of 47 tasks, **15 are working**, **5 are partly built** and **27 are not started**. **Sprints 1–4 meet their Definition of Done.** The other six don't yet.
 
 "Working" means the code gave correct results in trial runs in the development sandbox. Sprint 1 and garment cutting have automated tests. The rest doesn't yet, and nothing has run on the Ubuntu PC.
 
@@ -21,7 +21,7 @@ Of 47 tasks, **11 are working**, **7 are partly built** and **29 are not started
 | **Sprint 1** | 3 (part) | Body Model & Output 1 Plain Avatar | 3 | 0 | 0 | FR-05, FR-06, NFR-03, NFR-04 (shared with 7) | **Output 1** from typed-in measurements: rigged `.glb` + measurements JSON |
 | **Sprint 2** | 5 (part) | Garment Library & Fabric Presets | 2 | 0 | 0 | FR-07, FR-09 (partial, shared with 6) | Wave 1 garments simulated and fully detailed, with fabric presets |
 | **Sprint 3** | 7 | Virtual Fitting, Dual Fit Modes & Output 2 | 5 | 0 | 0 | FR-10, FR-11 | **Output 2:** fitted `.glb` avatar in Auto Size-Tier and Custom-Tailored modes |
-| **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 0 | 2 | 2 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
+| **Sprint 4** | 4 | Headless Blender Worker & JSON Contract | 4 | 0 | 0 | FR-15 (partial), HLD §5 | Versioned studio scene templates (`1 unit = 1 m`) + JSON job runner |
 | **Sprint 5** | 8 | 60s Ramp-Walk & Output 3 | 1 | 1 | 3 | FR-12–FR-14, NFR-05, Slots 5–7 | **Output 3:** 60s 1080p sequential-cut `.mp4` (+ optional RIFE smoothing) |
 | **Sprint 6** | 1 + 5 (part) | Server, Storage, Job Queue & Outfit Gallery | 0 | 1 | 5 | NFR-01, HLD §1–2, §7; FR-07, FR-09 (partial, shared with 2) | Local server, FIFO job queue, DB, artifact store and a browsable gallery |
 | **Sprint 7** | 2 + 3 (part) | 360° Video Intake, Segmentation & Body Fit from Video | 0 | 1 | 6 | FR-01–FR-04, Slots 1–3; FR-05, FR-06, NFR-03, NFR-04 (shared with 1) | **Output 1** from a phone video, with accuracy checked on real people |
@@ -143,7 +143,7 @@ The code differs from the original plan in three main places. The task wording b
 
 ### Sprint 4 — Headless Blender Worker & JSON Contract
 
-*Was Sprint 4. 0 working, 2 partly built, 2 not started.*
+*Was Sprint 4. 4 working, 0 partly built, 0 not started.*
 
 * **Goal:** Build the deterministic, template-driven headless Blender execution layer—removing any reliance on ad-hoc LLM `bpy` scripts.
 
@@ -153,21 +153,23 @@ The code differs from the original plan in three main places. The task wording b
 
 * **Key Tasks:**
 
-  * [Partly built] Lock canonical Blender studio scene template (`1 unit = 1 meter`, neutral ramp backdrop, consistent 3-point lighting). *(was 4.1)*
+  * [Working] Lock canonical Blender studio scene template (`1 unit = 1 meter`, neutral ramp backdrop, consistent 3-point lighting). *(was 4.1)*
 
-    * *Now:* Scale is fixed at 1 unit = 1 m. No backdrop or lighting yet.
+    * *Now:* `studio_ramp_1m 1.0`: metres, a neutral grey cyclorama that curves up behind the subject, key/fill/rim suns at fixed directions, and a camera framed on the body. The garment library's plain studio is unchanged so its wave-1 thumbnails stay consistent.
 
-  * [Not started] Finalize validated JSON job specification schema: `identifiers`, `geometry_inputs`, `fit_controls`, `simulation_controls`, `render_controls`, `outputs_and_telemetry`. *(was 4.2)*
+  * [Working] Finalize validated JSON job specification schema: `identifiers`, `geometry_inputs`, `fit_controls`, `simulation_controls`, `render_controls`, `outputs_and_telemetry`. *(was 4.2)*
 
-  * [Not started] Lock default render engine choice (**`EEVEE Next`** recommended default vs. **`Cycles OptiX`**) for 1080p HD on 8 GB VRAM. *(was 4.3)*
+    * *Now:* `fitme/job.py` speaks schema 1.0 with exactly those six sections, strict (a field it doesn't know refuses the job). `python -m fitme.worker --check` validates without running. `split()` hands each of the four templates exactly the arguments it reads.
 
-    * *Now:* EEVEE doesn't start in the development sandbox, so this has to be checked on the Ubuntu PC.
+  * [Working] Lock default render engine choice (**`EEVEE Next`** recommended default vs. **`Cycles OptiX`**) for 1080p HD on 8 GB VRAM. *(was 4.3)*
 
-  * [Partly built] Standardize structured telemetry output (`clipping_vertex_count`, `bounding_box_check`, `keyframe_samples`, exit codes). *(was 4.4)*
+    * *Now:* The policy is locked: EEVEE when `FITME_EEVEE=1` says it runs on this machine, else Cycles on OptiX when a card offers it, else Cycles on the processor; the choice and the reason land in every job's telemetry. `python -m fitme.worker --probe` tests EEVEE in a child process (so an abort can't take the worker with it) and lists the devices — run it once on the Ubuntu PC; here it reports no EEVEE, no OptiX, so the sandbox renders on the processor.
 
-    * *Now:* Clipping counts and an exploding-cloth check exist. The bounding-box check, keyframe samples and exit codes don't.
+  * [Working] Standardize structured telemetry output (`clipping_vertex_count`, `bounding_box_check`, `keyframe_samples`, exit codes). *(was 4.4)*
 
-* **Definition of Done:** Passing a test JSON spec launches headless Blender (`--background`), renders a clean test frame, writes telemetry, and exits cleanly.
+    * *Now:* Every job writes `telemetry.json`: status and exit code (0 passed, 3 look at it, 2 refused, 1 broke), clipping vertex counts from the settle, a bounding-box check (on the floor, not flying, around the body) and keyframe samples — one for a static job, the walk will add the series.
+
+* **Definition of Done:** Passing a test JSON spec launches headless Blender (`--background`), renders a clean test frame, writes telemetry, and exits cleanly. — *Met in the development sandbox on 22 December 2026: a test job renders a clean 1080p frame of the trial woman on the ramp scene in ~2 minutes on the processor, with `background: true`, zero clipping and a passing bounding box in the telemetry; the test suite repeats it every run.*
 
 ### Sprint 5 — 60s Ramp-Walk & Output 3
 

@@ -1,0 +1,149 @@
+"""The job specification: one validated JSON document per worker run.
+
+Everything the server, the phone app and the language-model agent ever ask Blender to do goes
+through this schema — identifiers, geometry inputs, fit controls, simulation controls, render
+controls, and where to write outputs and telemetry. `split()` turns a job into the module to run
+and the arguments that module's template expects.
+
+Example, a studio test frame:
+
+    {
+      "schema_version": "1.0",
+      "identifiers": {"job_id": "test-1", "template": "studio_render"},
+      "geometry_inputs": {"body": "avatars/sample/body.npz"},
+      "render_controls": {"engine": "auto", "resolution": [1920, 1080], "samples": 12},
+      "outputs_and_telemetry": {"folder": "jobs/test-1", "frame": "frame.png",
+                                "report": "check.json", "telemetry": "telemetry.json"}
+    }
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+JOB_SCHEMA = "1.0"
+TEMPLATES = ("avatar_build", "garment_validate", "outfit_fit", "studio_render")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Identifiers(Strict):
+    job_id: str = Field(min_length=1, max_length=120)
+    template: str
+    avatar_id: str | None = None
+    outfit_id: str | None = None
+    variant: str = ""
+
+    @field_validator("template")
+    @classmethod
+    def known(cls, v: str) -> str:
+        if v not in TEMPLATES:
+            raise ValueError(f"template must be one of {', '.join(TEMPLATES)}")
+        return v
+
+
+class GeometryInputs(Strict):
+    body: str  # the body.npz every job dresses, poses or measures
+    cut: list[str] = []  # what each piece is cut for: the size mannequin or the wearer, again
+    spec: dict | None = None  # a GarmentSpec, for jobs that dress
+    levels: dict[str, float] | None = None  # where the tape measurements sit, for avatar_build
+    textures: dict[str, str] | None = None  # skin pictures for avatar_build: colour and surface
+
+
+class FitControls(Strict):
+    mode: str = "auto_size_tier"  # or custom_tailored
+    ease: dict[str, float] | None = None  # metres per part, for custom tailoring
+    plan: dict | None = None  # FitPlan.to_dict(), the sizes already chosen
+
+    @field_validator("mode")
+    @classmethod
+    def known(cls, v: str) -> str:
+        if v not in ("auto_size_tier", "custom_tailored"):
+            raise ValueError("mode must be auto_size_tier or custom_tailored")
+        return v
+
+
+class SimulationControls(Strict):
+    cloth_substeps: int = Field(10, ge=4, le=40)
+    collision_margin: float = Field(0.003, gt=0, le=0.02)
+    max_retries: int = Field(2, ge=0, le=2)
+
+
+class RenderControls(Strict):
+    engine: str = "auto"  # auto | eevee | cycles_optix | cycles
+    resolution: tuple[int, int] = (1920, 1080)  # for full frames
+    pixels: int = Field(900, ge=16, le=8192)  # width of gallery-style pictures
+    samples: int = Field(12, ge=1, le=4096)
+
+    @field_validator("engine")
+    @classmethod
+    def known(cls, v: str) -> str:
+        if v not in ("auto", "eevee", "cycles_optix", "cycles"):
+            raise ValueError("engine must be auto, eevee, cycles_optix or cycles")
+        return v
+
+
+class OutputsAndTelemetry(Strict):
+    folder: str  # everything is written inside this folder
+    output: str | None = None  # the dressed avatar .glb
+    frame: str | None = None  # a rendered picture
+    thumbnail: str | None = None
+    pattern: str | None = None
+    report: str | None = None  # the template's own check.json
+    fit_report: str | None = None  # fit_reconciliation_report.json
+    telemetry: str | None = None  # where the worker writes telemetry.json
+
+
+class Job(Strict):
+    schema_version: str = JOB_SCHEMA
+    identifiers: Identifiers
+    geometry_inputs: GeometryInputs
+    fit_controls: FitControls = FitControls()
+    simulation_controls: SimulationControls = SimulationControls()
+    render_controls: RenderControls = RenderControls()
+    outputs_and_telemetry: OutputsAndTelemetry
+
+    @field_validator("schema_version")
+    @classmethod
+    def this_version(cls, v: str) -> str:
+        if v != JOB_SCHEMA:
+            raise ValueError(f"this worker speaks schema {JOB_SCHEMA}, not {v}")
+        return v
+
+    @classmethod
+    def load(cls, path: Path | str) -> Job:
+        return cls.model_validate(json.loads(Path(path).read_text()))
+
+
+def split(job: Job) -> tuple[str, dict]:
+    """The module to run and the arguments its template expects."""
+    g, s, f, o = (job.geometry_inputs, job.simulation_controls, job.render_controls,
+                  job.outputs_and_telemetry)
+    name = job.identifiers.template
+    common = {"body": g.body, "folder": o.folder, "report": o.report}
+    if name == "avatar_build":
+        return "fitme.blender.avatar", {
+            "avatar_id": job.identifiers.avatar_id or job.identifiers.job_id, "body": g.body,
+            "levels": g.levels, "colour": (g.textures or {}).get("colour"),
+            "surface": (g.textures or {}).get("surface"), "output": o.output,
+            "report": o.report}
+    if name == "garment_validate":
+        return "fitme.blender.garment", common | {
+            "spec": g.spec, "cloth_substeps": s.cloth_substeps,
+            "collision_margin": s.collision_margin, "max_retries": s.max_retries,
+            "pixels": f.pixels, "samples": f.samples}
+    if name == "outfit_fit":
+        return "fitme.blender.fitting", common | {
+            "spec": g.spec, "cut": g.cut, "ease": job.fit_controls.ease,
+            "plan": job.fit_controls.plan or {"mode": job.fit_controls.mode, "sizes": []},
+            "fit_report": o.fit_report, "output": o.output,
+            "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
+            "max_retries": s.max_retries, "pixels": f.pixels, "samples": f.samples}
+    return "fitme.blender.render", common | {
+        "frame": o.frame, "engine": f.engine, "width": f.resolution[0],
+        "height": f.resolution[1], "samples": f.samples}

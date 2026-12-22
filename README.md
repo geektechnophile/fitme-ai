@@ -99,6 +99,29 @@ fitting writes into `fits/`:
 The same exit codes as `fitme.library`: 0 passed, 3 a person should look, 2 bad input, 1 broke.
 A fitting takes one to two minutes.
 
+## Run Blender as a service
+
+Everything Blender does goes through one JSON job specification and one worker:
+
+```bash
+cd server
+python -m fitme.worker job.json          # run one job, write telemetry.json
+python -m fitme.worker --check job.json  # validate the job and stop
+python -m fitme.worker --probe           # which render engine this machine can use
+```
+
+A job names its template (`avatar_build`, `garment_validate`, `outfit_fit`, `studio_render`)
+and fills in the sections it needs: identifiers, geometry inputs, fit controls, simulation
+controls, render controls, and outputs and telemetry. The worker validates it, runs the
+template in headless Blender and writes `telemetry.json` — status, clipping vertex count, a
+bounding-box check, keyframe samples and the render settings used. Exit codes: 0 passed,
+3 a person should look, 2 the job was refused, 1 it broke.
+
+`studio_render` uses the canonical studio scene (1 unit = 1 m, neutral ramp backdrop,
+three-point light). The render engine resolves per machine: EEVEE when `FITME_EEVEE=1` says it
+runs here (`--probe` tests that for you), otherwise Cycles on an OptiX card, otherwise Cycles
+on the processor — and the choice lands in the telemetry.
+
 ## Test
 
 ```bash

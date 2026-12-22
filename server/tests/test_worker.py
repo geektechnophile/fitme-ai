@@ -1,0 +1,122 @@
+"""The JSON job contract and the headless worker.
+
+The last test is the definition of done: a test job.json launches headless Blender, renders a
+clean frame, writes telemetry and exits cleanly. It takes about half a minute.
+"""
+
+import json
+
+import pytest
+from pydantic import ValidationError
+
+from fitme.job import JOB_SCHEMA, Job, split
+from fitme.worker import bounding_box_check, main
+
+
+def job(**over):
+    out = {"schema_version": "1.0",
+           "identifiers": {"job_id": "test-1", "template": "studio_render"},
+           "geometry_inputs": {"body": "body.npz"},
+           "render_controls": {"engine": "auto", "resolution": [640, 480], "samples": 4},
+           "outputs_and_telemetry": {"folder": "jobs/test-1", "frame": "frame.png",
+                                     "report": "check.json", "telemetry": "telemetry.json"}}
+    for k, v in over.items():
+        out[k] = v
+    return out
+
+
+def test_schema_takes_the_six_sections_and_round_trips():
+    j = Job.model_validate(job())
+    assert j.schema_version == JOB_SCHEMA
+    assert Job.model_validate(j.model_dump()) == j
+
+
+def test_schema_refuses_what_it_does_not_speak():
+    with pytest.raises(ValidationError):
+        Job.model_validate(job(surprise=1))  # extra="forbid"
+    with pytest.raises(ValidationError):
+        Job.model_validate(job(identifiers={"job_id": "x", "template": "dance"}))
+    with pytest.raises(ValidationError):
+        Job.model_validate(job(schema_version="0.9"))
+    with pytest.raises(ValidationError):
+        Job.model_validate(job(render_controls={"engine": "unreal"}))
+    with pytest.raises(ValidationError):
+        Job.model_validate({"schema_version": "1.0",
+                            "identifiers": {"job_id": "x", "template": "studio_render"}})
+
+
+def test_split_hands_each_template_what_it_reads():
+    module, legacy = split(Job.model_validate(job()))
+    assert module == "fitme.blender.render"
+    assert set(legacy) == {"body", "folder", "report", "frame", "engine", "width", "height",
+                           "samples"}
+    module, legacy = split(Job.model_validate(job(
+        identifiers={"job_id": "x", "template": "garment_validate"},
+        geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}})))
+    assert module == "fitme.blender.garment"
+    assert set(legacy) == {"spec", "body", "folder", "report", "cloth_substeps",
+                           "collision_margin", "max_retries", "pixels", "samples"}
+    module, legacy = split(Job.model_validate(job(
+        identifiers={"job_id": "x", "template": "outfit_fit"},
+        geometry_inputs={"body": "b.npz", "cut": ["c.npz"], "spec": {"name": "T", "pieces": []}},
+        fit_controls={"mode": "custom_tailored", "ease": {"chest": 0.02}, "plan": {"sizes": []}},
+        outputs_and_telemetry={"folder": "f", "report": "r.json", "fit_report": "fr.json",
+                               "output": "o.glb"})))
+    assert module == "fitme.blender.fitting"
+    assert set(legacy) == {"spec", "body", "cut", "ease", "plan", "folder", "report",
+                           "fit_report", "output", "cloth_substeps", "collision_margin",
+                           "max_retries", "pixels", "samples"}
+    module, legacy = split(Job.model_validate(job(
+        identifiers={"job_id": "x", "template": "avatar_build"},
+        geometry_inputs={"body": "b.npz", "levels": {"chest": 1.2},
+                         "textures": {"colour": "c.png", "surface": "s.png"}},
+        outputs_and_telemetry={"folder": "f", "report": "r.json", "output": "a.glb"})))
+    assert module == "fitme.blender.avatar"
+    assert set(legacy) == {"avatar_id", "body", "levels", "colour", "surface", "output", "report"}
+
+
+def test_bounding_box_check():
+    standing = bounding_box_check([0, 0, 0], [1.6, 0.4, 1.62], 1.62)
+    assert standing["passed"]
+    assert not bounding_box_check([0, 0, -2.0], [1.6, 0.4, 1.62], 1.62)["passed"]  # underground
+    assert not bounding_box_check([0, 0, 5.0], [1.6, 0.4, 6.6], 1.62)["passed"]  # flying
+    assert not bounding_box_check([-30, -2, 0], [30, 2, 1.62], 1.62)["passed"]  # a mile wide
+
+
+def test_worker_refuses_a_bad_job(tmp_path, capsys):
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"schema_version": "1.0"}))
+    assert main([str(bad)]) == 2
+    assert "refused" in capsys.readouterr().err
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(job(outputs_and_telemetry={"folder": str(tmp_path / "j")})))
+    assert main(["--check", str(good)]) == 0
+    assert "fitme.blender.render" in capsys.readouterr().out
+
+
+def test_studio_render_writes_a_clean_frame_and_telemetry(tmp_path):
+    """The definition of done: a test job launches headless Blender, renders, telemeters."""
+    import numpy as np
+
+    from fitme.body.sizes import mannequin
+    body_path = tmp_path / "body.npz"
+    mannequin("young_adults", "male", "M").save(body_path)
+    folder = tmp_path / "jobs/test-1"
+    job_path = tmp_path / "job.json"
+    job_path.write_text(json.dumps(job(
+        geometry_inputs={"body": str(body_path)},
+        outputs_and_telemetry={"folder": str(folder), "frame": "frame.png",
+                               "report": "check.json", "telemetry": "telemetry.json"})))
+    assert main([str(job_path)]) == 0
+    assert (folder / "frame.png").read_bytes()[:4] == b"\x89PNG"
+    t = json.loads((folder / "telemetry.json").read_text())
+    assert t["status"] == "passed" and t["exit_code"] == 0
+    assert t["background"] is True  # headless Blender, as the contract asks
+    assert t["clipping_vertex_count"] == 0
+    assert t["bounding_box_check"]["passed"]
+    assert len(t["keyframe_samples"]) == 1
+    assert t["render"]["engine"] == "CYCLES" and t["render"]["device"] == "CPU"  # no card here
+    check = json.loads((folder / "check.json").read_text())
+    assert check["scene_template"].startswith("studio_ramp_1m")
+    assert 1.5 < check["bbox"]["max"][2] < 2.05  # a mannequin stands about this tall
+    assert np.all(np.array(check["bbox"]["max"]) > np.array(check["bbox"]["min"]))
