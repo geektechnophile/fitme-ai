@@ -141,3 +141,8 @@ nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
 .thumb.placeholder { display: inline-flex; align-items: center; justify-content: center;
                       font-size: 0.65rem; color: #8a93a0; text-align: center; }
 .badge.dim { background: #3a3f46; color: #aab2bd; }
+
+/* the owner's verbatim walk & cloth spec under each ramp-walk category */
+details.spec { margin-top: 2px; }
+details.spec summary { cursor: pointer; font-size: 12px; opacity: 0.75; }
+.spec-text { white-space: pre-line; max-width: 60ch; line-height: 1.45; }

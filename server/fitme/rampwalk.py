@@ -21,7 +21,7 @@ import re
 import time
 from pathlib import Path
 
-from fitme.body.gait import STYLES, Style, adapted, preset_for
+from fitme.body.gait import STYLES, Style
 
 DEFAULT_STAGE_ID = "default"
 SAFE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
@@ -44,10 +44,231 @@ DEFAULT_STAGE_PARAMS = {
     ],
 }
 
-# The walk types of the ramp, by sex and age band — the same bands the size charts use.
-# Each resolves to one gait preset from `fitme.body.gait`, adapted to the sex.
-AGE_BANDS = ("kids", "teens", "young_adults", "middle_aged", "seniors")
+# --------------------------------------------------------------- the eight walk categories
+# The owner's 24 Dec spec names eight ramp-walk categories and spells out the avatar
+# motion and the cloth kinematics of each (the text below is stored verbatim and shown
+# in the Assets tab). Each category resolves to one gait preset from fitme.body.gait
+# and one cloth dynamics profile for the walk bake.
 SEXES = ("female", "male")
+
+WALK_CATEGORIES: tuple[dict, ...] = (
+    {
+        "type_id": "infant_unisex",
+        "name": "Infant Unisex",
+        "sex": None,
+        "min_age": 0.0,
+        "max_age": 1.24,
+        "preset": "infant_walk",
+        "mannequin_group": "infant_toddler",
+        "mannequin_sex": "female",
+        "description":
+            "Avatar Motion: Very short, rapid, unsteady steps with wide stance; slight "
+            "forward torso lean; arms held high and out slightly for balance; noticeable "
+            "head bobbing; minimal hip counter-rotation.\n"
+            "Cloth Kinematics: Short-amplitude, high-frequency jiggle synced to choppy "
+            "footsteps; loose fabric bunches softly around the lower belly and thighs due "
+            "to forward tilt; very light inertia with quick, damped settling on stops.",
+        # very light inertia, quick damped settling, soft bunching
+        "cloth_profile": {"mass": 0.62, "bend": 0.80, "damping": 1.70, "air": 1.60,
+                          "tension": 0.90},
+    },
+    {
+        "type_id": "toddler_unisex",
+        "name": "Toddler Unisex",
+        "sex": None,
+        "min_age": 1.25,
+        "max_age": 3.99,
+        "preset": "toddler_unisex_walk",
+        "mannequin_group": "infant_toddler",
+        "mannequin_sex": "male",
+        "description":
+            "Avatar Motion: Energetic, bouncy flat-footed gait; wide leg swing; slight "
+            "knee bounce on every landing; playful upper-body sway and expressive, "
+            "uncoordinated arm swing.\n"
+            "Cloth Kinematics: Bouncy vertical oscillation on loose hems; soft radial "
+            "creases form rapidly at hips and knees from high leg lift; fabric trails "
+            "slightly behind sudden hops or pivots before settling gently.",
+        # bouncy hems, rapid creases (low bending), gentle settle
+        "cloth_profile": {"mass": 0.80, "bend": 0.70, "damping": 0.80, "air": 1.00,
+                          "tension": 0.95},
+    },
+    {
+        "type_id": "kids_girl",
+        "name": "Kids Girl",
+        "sex": "female",
+        "min_age": 4.0,
+        "max_age": 12.99,
+        "preset": "kids_girl_walk",
+        "mannequin_group": "kids",
+        "mannequin_sex": "female",
+        "description":
+            "Avatar Motion: Light, brisk runway stride; slight bounce on the balls of the "
+            "feet; relaxed upright posture; natural, lively arm swing with occasional "
+            "playful hip pivot or gentle end-pose turn.\n"
+            "Cloth Kinematics: Crisp trailing motion during brisk strides; loose sections "
+            "flare smoothly outward on pivots and twirls; clean, rapid rebound with "
+            "minimal lag and soft air-drag ripple along lower edges.",
+        # crisp trailing with air ripple, clean rapid rebound
+        "cloth_profile": {"mass": 0.85, "bend": 1.00, "damping": 1.15, "air": 1.25,
+                          "tension": 1.00},
+    },
+    {
+        "type_id": "kids_boy",
+        "name": "Kids Boy",
+        "sex": "male",
+        "min_age": 4.0,
+        "max_age": 12.99,
+        "preset": "kids_boy_walk",
+        "mannequin_group": "kids",
+        "mannequin_sex": "male",
+        "description":
+            "Avatar Motion: Straight-line, energetic stride with slightly longer steps; "
+            "grounded heel-to-midfoot strikes; minimal hip sway; confident, slightly "
+            "wider arm swing and firm shoulder stance.\n"
+            "Cloth Kinematics: Directional forward-and-back pendular swing synced to leg "
+            "drive; sharp momentary tension creases across the thighs and elbows during "
+            "wider arm/leg swings; fast settling with clean collision at the knees.",
+        # pendular swing (low air), tension creases, fast clean settling
+        "cloth_profile": {"mass": 1.05, "bend": 1.10, "damping": 1.35, "air": 0.90,
+                          "tension": 1.25},
+    },
+    {
+        "type_id": "teens_female",
+        "name": "Teens / Juniors (Female)",
+        "sex": "female",
+        "min_age": 13.0,
+        "max_age": 19.99,
+        "preset": "teens_female_walk",
+        "mannequin_group": "teens",
+        "mannequin_sex": "female",
+        "description":
+            "Avatar Motion: Smooth, confident heel-to-toe runway walk; developing linear "
+            "foot placement; subtle rhythmic hip sway; upright shoulders with gentle "
+            "torso counter-rotation and poised, slightly trailing wrist follow-through.\n"
+            "Cloth Kinematics: Fluid secondary lag behind the stride; smooth wave "
+            "propagation from hip anchor points down to lower hems; graceful outward "
+            "centrifugal flare on end-of-ramp turns followed by soft, damped settling.",
+        # smooth wave propagation, graceful flare, soft damped settling
+        "cloth_profile": {"mass": 0.90, "bend": 0.85, "damping": 1.05, "air": 1.10,
+                          "tension": 1.00},
+    },
+    {
+        "type_id": "young_men_male",
+        "name": "Young Men (Male)",
+        "sex": "male",
+        "min_age": 13.0,
+        "max_age": 29.99,
+        "preset": "young_men_walk",
+        "mannequin_group": "young_adults",
+        "mannequin_sex": "male",
+        "description":
+            "Avatar Motion: Assertive, athletic stride with longer reach; firm "
+            "heel-to-toe strike; square, relaxed shoulders; minimal lateral hip sway; "
+            "controlled, rhythmic arm swing with steady head gaze.\n"
+            "Cloth Kinematics: Strong directional inertia trailing behind fast leg "
+            "extension; crisp diagonal tension folds radiating from shoulder and waist "
+            "anchor points; controlled hem sway with minimal excess bounce on sharp "
+            "stops.",
+        # strong directional inertia, tension folds, controlled stops
+        "cloth_profile": {"mass": 1.18, "bend": 1.20, "damping": 1.40, "air": 1.15,
+                          "tension": 1.30},
+    },
+    {
+        "type_id": "adult_female",
+        "name": "Adult Female",
+        "sex": "female",
+        "min_age": 20.0,
+        "max_age": 120.0,
+        "preset": "adult_female_walk",
+        "mannequin_group": "young_adults",
+        "mannequin_sex": "female",
+        "description":
+            "Avatar Motion: Classic linear runway walk (one foot placed closely in front "
+            "of the other); pronounced yet fluid figure-eight hip sway; smooth spine "
+            "counter-rotation; tall, poised posture; relaxed, symmetrical arm swing; "
+            "sharp, balanced pivot turn at the end.\n"
+            "Cloth Kinematics: High-contrast primary anchor stability at the "
+            "waist/shoulders with elongated secondary sway across loose areas; smooth, "
+            "rippling fabric lag synchronized to hip rotation; dramatic outward "
+            "billowing on the end-ramp pivot with slow, graceful gravity damping.",
+        # elongated sway, dramatic billow on the pivot, slow graceful damping
+        "cloth_profile": {"mass": 1.00, "bend": 1.00, "damping": 0.80, "air": 0.85,
+                          "tension": 1.05},
+    },
+    {
+        "type_id": "adult_male",
+        "name": "Adult Male",
+        "sex": "male",
+        "min_age": 30.0,
+        "max_age": 120.0,
+        "preset": "adult_male_walk",
+        "mannequin_group": "middle_aged",
+        "mannequin_sex": "male",
+        "description":
+            "Avatar Motion: Commanding, heavy-grounded stride with long, measured steps; "
+            "strong heel-to-toe transfer; broad, stationary shoulder line; subtle vertical "
+            "rise-and-fall; deliberate, slightly slower arm swing; crisp weight shift "
+            "into a firm final pause.\n"
+            "Cloth Kinematics: Weighted, deliberate inertia with deeper, slower-moving "
+            "folds; pronounced tension creases at bending elbows and knees on stride "
+            "peaks; disciplined hem pendulum movement that dampens smoothly and cleanly "
+            "to a halt without lingering flutter.",
+        # weighted inertia, deeper slower folds, dampens cleanly to a halt
+        "cloth_profile": {"mass": 1.32, "bend": 1.25, "damping": 1.55, "air": 1.35,
+                          "tension": 1.25},
+    },
+)
+CATEGORY_BY_ID: dict[str, dict] = {c["type_id"]: c for c in WALK_CATEGORIES}
+
+
+def category_for(sex: str, age: float) -> str:
+    """The walk category for a person, by the owner's eight-category spec."""
+    male = str(sex).lower().startswith("m")
+    age = float(age)
+    if age < 1.25:
+        return "infant_unisex"
+    if age < 4:
+        return "toddler_unisex"
+    if age < 13:
+        return "kids_boy" if male else "kids_girl"
+    if not male:
+        return "teens_female" if age < 20 else "adult_female"
+    return "young_men_male" if age < 30 else "adult_male"
+
+
+def style_for_body(sex: str, age: float):
+    """(Style, preset label) for a person: their category's walk, seniorised past 68.
+
+    The owner's spec names eight categories; an older body keeps the age adaptation
+    asked for earlier — past 68 the adult category is taken shorter, gentler and more
+    careful, the way the old senior walk was."""
+    from dataclasses import replace
+
+    from fitme.body.gait import STYLES
+
+    age = float(age)
+    entry = CATEGORY_BY_ID[category_for(sex, age)]
+    style = STYLES[entry["preset"]]
+    if age > 68:
+        style = replace(style, step=style.step * 0.82, tempo=style.tempo * 0.90,
+                        sway=style.sway * 0.65, arms=style.arms * 0.62,
+                        lift=style.lift * 0.72, posture=style.posture - 1.2,
+                        variance=style.variance * 0.6, shoulder=style.shoulder * 0.6,
+                        turn_speed=min(style.turn_speed, 0.7))
+        return style, "senior_walk"
+    return style, entry["preset"]
+
+
+def cloth_profile(type_id: str | None = None, sex: str | None = None,
+                  age: float | None = None) -> dict:
+    """The cloth dynamics profile (scales on the fabric's own numbers) for a walk
+    category — by type id when one is selected, otherwise by the body's sex and age."""
+    if type_id:
+        entry = CATEGORY_BY_ID.get(str(type_id))
+        return dict(entry["cloth_profile"]) if entry else {}
+    if sex is not None and age is not None:
+        return dict(CATEGORY_BY_ID[category_for(sex, age)]["cloth_profile"])
+    return {}
 
 
 def _check(name: str) -> str:
@@ -56,38 +277,11 @@ def _check(name: str) -> str:
     return str(name)
 
 
-def _band_ages(group: str) -> tuple[float, float]:
-    """The age range of a size-chart band, from the bands `fitme.body.sizes` defines."""
-    from fitme.body.sizes import group_of
-
-    # the bands are (min, max) pairs in sizes; recover them by probing group_of
-    ages = [a for a in range(0, 121) if group_of(float(a)) == group]
-    return (float(min(ages)), float(max(ages))) if ages else (25.0, 30.0)
-
-
-def walk_type_id(sex: str, group: str) -> str:
-    """The stable, reusable name of one walk type, e.g. 'female_young_adults_ramp_walk'."""
-    low, high = _band_ages(group)
-    preset = preset_for((low + high) / 2)
-    return f"{sex}_{group}_{preset}"
-
-
 def walk_catalogue() -> list[dict]:
-    """Every walk type the ramp knows: sex × age band, each with its gait preset."""
-    out = []
-    for sex in SEXES:
-        for group in AGE_BANDS:
-            low, high = _band_ages(group)
-            preset = preset_for((low + high) / 2)
-            out.append({
-                "type_id": walk_type_id(sex, group),
-                "sex": sex,
-                "age_group": group,
-                "min_age": low,
-                "max_age": high,
-                "preset": preset,
-            })
-    return out
+    """Every walk type the ramp knows: the owner's eight categories, each with its
+    gait preset, its age range, its verbatim spec and its cloth profile."""
+    return [{k: (dict(v) if isinstance(v, dict) else v) for k, v in entry.items()}
+            for entry in WALK_CATEGORIES]
 
 
 class WalkAssets:
@@ -197,21 +391,30 @@ class WalkAssets:
         return out
 
     def build_walk(self, type_id: str) -> dict:
-        """Create one walk type once and cache it: the resolved, sex-adapted style that
-        every later job reuses instead of creating the walk again."""
-        entry = next((w for w in walk_catalogue() if w["type_id"] == type_id), None)
+        """Create one walk type once and cache it: the resolved gait style AND the
+        cloth dynamics profile that every later job reuses instead of creating the
+        walk again."""
+        entry = CATEGORY_BY_ID.get(str(type_id))
         if entry is None:
             raise ValueError(f"no walk type {type_id!r} — build one of the listed types")
-        style = adapted(STYLES[entry["preset"]], entry["sex"])
+        style = STYLES[entry["preset"]]  # category presets are written for their exact walk
         folder = self.walk_folder(type_id)
         folder.mkdir(parents=True, exist_ok=True)
-        record = entry | {
+        record = {k: (dict(v) if isinstance(v, dict) else v) for k, v in entry.items()} | {
             "schema_version": "1.0",
             "built_at": time.time(),
             "style": {k: getattr(style, k) for k in Style.__dataclass_fields__},
         }
         (folder / "walk.json").write_text(json.dumps(record, indent=1))
         return self.walk_record(type_id)
+
+    def walk_cloth_profile(self, type_id: str) -> dict:
+        """The cached cloth dynamics profile of a built walk type, or the catalogue's
+        profile when it was never built — the category decides the cloth behaviour."""
+        record = self.walk_record(type_id)
+        if record and record.get("cloth_profile"):
+            return dict(record["cloth_profile"])
+        return cloth_profile(type_id)
 
     def walk_style(self, type_id: str) -> Style | None:
         """The cached style of a built walk type, or None when it was never built."""

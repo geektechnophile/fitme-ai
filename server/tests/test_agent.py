@@ -674,3 +674,15 @@ def test_walk_jobs_carry_the_cached_stage_and_walk_type_from_the_request(tmp_pat
     job, _ = machine._walk_job(req, "walk_bake")
     assert job["walk_controls"]["walk_type"] == "female_young_adults_ramp_walk"
     assert "stage" not in job["walk_controls"]      # the bake needs the walk, not the stage
+
+
+def test_walk_bake_jobs_carry_the_cloth_profile_from_the_request(tmp_path):
+    """cloth_profile resolved by the API arrives in the bake job's walk controls."""
+    req = {"out": str(tmp_path), "job_id": "j2", "body": "b.npz",
+           "walk_type": "adult_male", "walk_style": {"step": 0.42},
+           "cloth_profile": {"mass": 1.32, "damping": 1.55}}
+    job, _ = machine._walk_job(req, "walk_bake")
+    assert job["walk_controls"]["cloth_profile"]["mass"] == 1.32
+    job, _ = machine._walk_job(req, "walk_render")
+    assert "cloth_profile" not in job["walk_controls"] or \
+        job["walk_controls"].get("cloth_profile") is None

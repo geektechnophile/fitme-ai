@@ -37,3 +37,22 @@ def test_garment_is_cut_and_placed_outside_the_skin(entry, sex):
     for cloth in dressed.cloths:
         assert np.isfinite(cloth.rest).all()
         assert (skin.depth(cloth.start)[0] > -0.002).all(), cloth.name
+
+
+def test_the_walk_cloth_profile_scales_the_fabric_numbers():
+    """The owner's per-category cloth kinematics are scales on the fabric's own
+    dynamics — silk stays silk, but an adult male's walk weighs it down."""
+    from fitme.garment.fabrics import PRESETS, effective
+    from fitme.garment.spec import Fabric
+
+    silk = PRESETS[Fabric.silk]
+    same = effective(silk, None)
+    assert same["mass"] == silk.mass and same["air"] == 1.0     # no profile: untouched
+    heavy = effective(silk, {"mass": 1.32, "bend": 1.25, "damping": 1.55, "air": 1.35,
+                             "tension": 1.25})
+    assert heavy["mass"] > silk.mass and heavy["bending"] > silk.bending
+    assert heavy["damping"] > silk.damping and heavy["air"] == 1.35
+    light = effective(silk, {"mass": 0.62, "damping": 1.7, "air": 1.6})
+    assert light["mass"] < silk.mass and light["air"] == 1.6
+    # a broken profile never breaks the sim
+    assert effective(silk, {"mass": "x", "bend": None})["mass"] == silk.mass

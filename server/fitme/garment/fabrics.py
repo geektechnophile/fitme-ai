@@ -42,3 +42,36 @@ PRESETS: dict[Fabric, FabricPreset] = {
     Fabric.polyester: FabricPreset(0.22, 15, 15, 12, 0.5, 4, 8, 0.0010, 0.55, 0.15, "plain", 800, 0.15),
     Fabric.leather: FabricPreset(0.70, 45, 45, 40, 5.0, 20, 12, 0.0018, 0.42, 0.05, "grain", 300, 0.35),
 }
+
+
+# ---------------------------------------------------------------- walk cloth dynamics
+# The owner's 24 Dec spec defines the cloth kinematics of each walk category. Those
+# are SIMULATION dynamics (inertia, fold depth, settling), layered on top of the
+# fabric's own character — silk still flows like silk on an adult male's heavy walk.
+
+# scale keys a profile may use, and the fabric number each one multiplies
+PROFILE_KEYS = ("mass", "tension", "bend", "damping", "air")
+
+
+def effective(preset: FabricPreset, profile: dict | None) -> dict:
+    """The fabric's numbers after the walk category's dynamics profile is applied.
+
+    Returns mass, tension (tension/compression/shear), bending, damping and air
+    (air damping multiplier — the sim's own base air value is scaled by it)."""
+    p = profile or {}
+
+    def scale(key: str) -> float:
+        try:
+            return max(float(p.get(key, 1.0)), 0.05)
+        except (TypeError, ValueError):
+            return 1.0
+
+    return {
+        "mass": preset.mass * scale("mass"),
+        "tension": preset.tension * scale("tension"),
+        "compression": preset.compression * scale("tension"),
+        "shear": preset.shear * scale("tension"),
+        "bending": preset.bending * scale("bend"),
+        "damping": preset.damping * scale("damping"),
+        "air": scale("air"),
+    }

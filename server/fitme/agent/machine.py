@@ -362,7 +362,8 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "time_budget_s": float(req.get("time_budget_s") or 0),
                                 "walk_type": req.get("walk_type"),
-                                "walk_style": req.get("walk_style")}
+                                "walk_style": req.get("walk_style"),
+                                "cloth_profile": req.get("cloth_profile")}
     else:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "every": int(req.get("every", 2)),

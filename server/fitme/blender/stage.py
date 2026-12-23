@@ -53,7 +53,11 @@ def render_walk_preview(type_record: dict, out: Path) -> None:
     from fitme.blender.common import new_mesh
     from fitme.blender.walk import _flat, _scene
 
-    body = mannequin(type_record["age_group"], type_record["sex"], "M")
+    # the eight-category records carry their own mannequin; older records used
+    # age_group/sex — both keep working
+    group = type_record.get("mannequin_group") or type_record.get("age_group") or "young_adults"
+    sex = type_record.get("mannequin_sex") or type_record.get("sex") or "female"
+    body = mannequin(group, sex, "M")
     gait = Gait(body, type_record["preset"], 24, style=Style(**type_record["style"]))
     pose, root = gait.pose(0.35 * gait.period)
     q, p = transforms(body, pose, root)

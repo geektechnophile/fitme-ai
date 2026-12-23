@@ -284,6 +284,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
 
     meta = load_meta(folder)
     first_time = float(meta.get("first_time", 0.0))
+    gait.clip = (first_time, first_time + (cached - 1) / gait.fps)  # the ending plays here
     height = 0.37 * body.stature  # chest height to aim at
     # The cameras frame the avatar, not a fixed height: a tall body needs the same
     # shot from further away, otherwise the head or feet land outside the frame and
@@ -410,6 +411,7 @@ def series(body: Body, gait: Gait, cache_dir, every: int, cuts: tuple[Cut, ...] 
     arrays = [np.load(folder / f"cloth_{i:02d}.npy", mmap_mode="r")
               for i in range(len(load_faces(folder)))]
     cached = min(a.shape[0] for a in arrays)
+    gait.clip = (first_time, first_time + (cached - 1) / gait.fps)  # the ending plays here
     out = []
     for seg in cut_plan(cached // every, cuts):
         if seg.last <= seg.first:
@@ -449,6 +451,16 @@ def main(job_file: str) -> int:
     cached_style = job.get("walk_style")
     gait = Gait(body, job.get("walk_type") or "auto", 24,
                 style=Style(**cached_style) if isinstance(cached_style, dict) else None)
+    # the cloth kinematics of the walk's category (owner's 24 Dec spec): the profile
+    # scales the fabric's own dynamics during the bake
+    from fitme.rampwalk import cloth_profile as cloth_profile_for
+
+    profile = job.get("cloth_profile")
+    if profile is None:
+        shape = getattr(body, "shape", None)
+        profile = cloth_profile_for(job.get("walk_type"),
+                                    str(getattr(shape, "sex", "female")),
+                                    float(getattr(shape, "age", 30.0)))
     if isinstance(cached_style, dict):
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": job.get("phase", "walk_render"),
@@ -487,7 +499,8 @@ def main(job_file: str) -> int:
                "collision_quality": job.get("collision_quality", 2),
                "air": job.get("air", 2.0),
                "ramp_scale": job.get("ramp_scale", 1.0),
-               "max_retries": job.get("max_retries", 2)}
+               "max_retries": job.get("max_retries", 2),
+               "profile": profile or {}}
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
             "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']} "

@@ -101,15 +101,23 @@ def _walk_probe(gait, n=48):
 
 
 def test_auto_preset_follows_the_age_band():
-    """A 70-year-old does not stride like a 25-year-old — the preset follows the age."""
+    """The owner's eight categories by sex and age — and past 68 the adult walk is
+    seniorised, so a 70-year-old still does not stride like a 25-year-old."""
     from fitme.body.gait import Gait
 
     young = sizes.mannequin("young_adults", "female", "M")
     old = sizes.mannequin("seniors", "female", "M")
     kid = sizes.mannequin("kids", "female", "M")
-    assert Gait(young, "auto", 24).preset == "ramp_walk"
+    assert Gait(young, "auto", 24).preset == "adult_female_walk"
     assert Gait(old, "auto", 24).preset == "senior_walk"
-    assert Gait(kid, "auto", 24).preset == "child_walk"
+    assert Gait(kid, "auto", 24).preset == "kids_girl_walk"
+    # the seniorised walk is the adult category, taken shorter and gentler
+    from fitme.body.gait import STYLES
+
+    adult = Gait(young, "auto", 24).style
+    senior = Gait(old, "auto", 24).style
+    assert senior.step < adult.step and senior.tempo < adult.tempo
+    assert senior.variance < adult.variance and senior.turn_speed <= 0.7
 
 
 def test_female_and_male_walk_the_same_runway_differently():
@@ -177,10 +185,98 @@ def test_no_two_steps_are_identical_but_they_repeat_smoothly():
 
 
 def test_walk_type_names_sex_age_and_preset():
-    """The reusable walk identity: what the Assets tab will list and reuse."""
+    """The reusable walk identity: the owner's eight categories, by sex and age."""
     from fitme.body.gait import walk_type
 
     f = sizes.mannequin("young_adults", "female", "M")
     m = sizes.mannequin("middle_aged", "male", "M")
-    assert walk_type(f) == "female_young_adults_ramp_walk"
-    assert walk_type(m) == "male_middle_aged_ramp_walk"
+    girl = sizes.mannequin("kids", "female", "M")
+    baby = sizes.mannequin("infant_toddler", "male", "M")   # a nine-month-old
+    assert walk_type(f) == "adult_female"
+    assert walk_type(m) == "adult_male"
+    assert walk_type(girl) == "kids_girl"
+    assert walk_type(baby) == "infant_unisex"
+
+
+def test_the_eight_categories_map_from_sex_and_age():
+    """Every person lands in exactly one of the owner's eight walk categories."""
+    from fitme.rampwalk import category_for, walk_catalogue
+
+    assert category_for("female", 0.8) == "infant_unisex"
+    assert category_for("male", 2.0) == "toddler_unisex"
+    assert category_for("female", 9) == "kids_girl"
+    assert category_for("male", 9) == "kids_boy"
+    assert category_for("female", 16) == "teens_female"
+    assert category_for("male", 16) == "young_men_male"   # no 'Teens (Male)' in the spec
+    assert category_for("male", 25) == "young_men_male"
+    assert category_for("female", 25) == "adult_female"
+    assert category_for("male", 45) == "adult_male"
+    assert category_for("female", 70) == "adult_female"   # seniors take the adult category
+    assert [w["type_id"] for w in walk_catalogue()] == [
+        "infant_unisex", "toddler_unisex", "kids_girl", "kids_boy",
+        "teens_female", "young_men_male", "adult_female", "adult_male"]
+
+
+def test_each_category_walks_the_way_the_spec_says():
+    """The owner's motion lines are concrete style values, per category."""
+    from fitme.body.gait import Gait, STYLES
+
+    s = STYLES
+    # infant: short rapid unsteady steps, wide stance, arms high and out, head bobbing
+    assert s["infant_walk"].step < 0.20 and s["infant_walk"].tempo > 1.4
+    assert s["infant_walk"].base > 0.06 and s["infant_walk"].arm_raise > 30
+    assert s["infant_walk"].head_bob > 0 and s["infant_walk"].unsteady > 1
+    assert s["infant_walk"].counter < 0.5
+    # toddler: bouncy, flat-footed, wide
+    assert s["toddler_unisex_walk"].bounce >= 1.0 and s["toddler_unisex_walk"].heel < 0.5
+    # kids girl vs kids boy: playful bounce vs grounded straight stride
+    assert s["kids_girl_walk"].playful > 0 and s["kids_girl_walk"].ending == "pivot_turn"
+    assert s["kids_boy_walk"].sway < s["kids_girl_walk"].sway
+    assert s["kids_boy_walk"].heel > 1.0 and s["kids_boy_walk"].line > 0
+    # adult female: the line and the figure eight; adult male: measured and heavy
+    assert s["adult_female_walk"].line == 1.0 and s["adult_female_walk"].hip8 == 1.0
+    assert s["adult_female_walk"].ending == "pivot_turn"
+    assert s["adult_male_walk"].tempo < s["adult_female_walk"].tempo
+    assert s["adult_male_walk"].shoulder < s["adult_female_walk"].shoulder
+    assert s["adult_male_walk"].ending == "final_pause"
+    # the differences are in the motion, not just the numbers
+    female = Gait(sizes.mannequin("young_adults", "female", "M"), "auto", 24)
+    assert female.style.hip8 == 1.0
+
+
+def test_the_walk_ends_the_way_the_spec_says():
+    """A pivot turn really turns the body around; a final pause really stops the steps."""
+    from fitme.body.gait import Gait
+
+    female = Gait(sizes.mannequin("young_adults", "female", "M"), "auto", 24, clip=(0.0, 15.0))
+    fade_start, yaw_start, _, _ = female._ending_state(2.0)
+    _, yaw_mid, _, _ = female._ending_state(13.5)
+    fade_end, yaw_end, _, settled = female._ending_state(15.0)
+    assert (fade_start, yaw_start) == (1.0, 0.0)          # mid-walk: nothing yet
+    assert 0 < yaw_mid < 180                              # turning
+    assert yaw_end == 180.0 and fade_end == 0.0 and settled
+
+    male = Gait(sizes.mannequin("middle_aged", "male", "M"), "auto", 24, clip=(0.0, 15.0))
+    assert male._ending_state(14.9)[0] == 0.0             # the steps have ceased
+    assert male._ending_state(14.9)[2] > 0                # the weight has shifted
+
+    # and without a clip nothing changes for anyone
+    free = Gait(sizes.mannequin("young_adults", "female", "M"), "auto", 24)
+    assert free._ending_state(14.9) == (1.0, 0.0, 0.0, False)
+
+
+def test_the_ending_is_in_the_real_geometry():
+    """The whole body turns with the pivot — the chest really faces back at the end."""
+    from fitme.body.gait import Gait
+    from fitme.body.pose import transforms
+
+    g = Gait(sizes.mannequin("young_adults", "female", "M"), "auto", 24, clip=(0.0, 15.0))
+
+    def chest_yaw(t):
+        pose, root = g.pose(t)
+        q, _ = transforms(g.body, pose, root)
+        r = q[g.body.bones.index("spine01")]
+        return np.degrees(np.arctan2(r[1, 0], r[0, 0]))
+
+    assert abs(abs(chest_yaw(14.9)) - 180.0) < 25          # turned around, not twisted
+    assert abs(chest_yaw(2.0)) < 25                       # straight down the ramp mid-walk

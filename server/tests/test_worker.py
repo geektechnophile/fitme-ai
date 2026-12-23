@@ -185,3 +185,28 @@ def test_walk_jobs_carry_the_cached_stage_and_walk_type():
     assert legacy["stage"]["stage_id"] == "default"
     assert legacy["walk_type"] == "female_young_adults_ramp_walk"
     assert legacy["walk_style"]["sway"] == 1.22
+
+
+def test_walk_bake_jobs_carry_the_cloth_profile():
+    """The category's cloth kinematics (owner's 24 Dec spec) ride in the bake job."""
+    profile = {"mass": 1.32, "bend": 1.25, "damping": 1.55, "air": 1.35, "tension": 1.25}
+    walk_job = dict(identifiers={"job_id": "x", "template": "walk_bake"},
+                    geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}},
+                    walk_controls={"seconds": 15, "walk_type": "adult_male",
+                                   "walk_style": {"step": 0.42, "tempo": 0.94, "base": 0.03,
+                                                  "sway": 0.75, "arms": 22, "abduct": 13,
+                                                  "lift": 0.026, "ending": "final_pause"},
+                                   "cloth_profile": profile},
+                    outputs_and_telemetry={"folder": "f", "report": "r.json"})
+    module, legacy = split(Job.model_validate(job(**walk_job)))
+    assert module == "fitme.blender.walk" and legacy["phase"] == "bake"
+    assert legacy["cloth_profile"]["mass"] == 1.32
+    assert legacy["walk_style"]["ending"] == "final_pause"
+    # and the render job may omit it entirely
+    render = dict(identifiers={"job_id": "y", "template": "walk_render"},
+                  geometry_inputs={"body": "b.npz"},
+                  walk_controls={"seconds": 15},
+                  outputs_and_telemetry={"folder": "f", "report": "r.json",
+                                         "video": "v.mp4"})
+    module, legacy = split(Job.model_validate(job(**render)))
+    assert legacy["stage"] is None and legacy["walk_style"] is None

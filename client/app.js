@@ -204,7 +204,7 @@ async function loadWalkAssetsIntoFit() {
     fitWalksCache = await api("/api/walks");
     $("fit-walk-type").innerHTML = '<option value="">Automatic — match this avatar\'s sex and age</option>'
       + fitWalksCache.map((w) =>
-        `<option value="${w.type_id}">${w.sex} ${w.age_group.replace("_", " ")} — ${w.built ? "cached, reused" : "not built yet"}</option>`).join("");
+        `<option value="${w.type_id}">${w.name || w.type_id} — ${w.built ? "cached, reused" : "not built yet"}</option>`).join("");
     suggestWalkType();
   } catch (e) {
     $("fit-walk-type").innerHTML = '<option value="">Automatic</option>';
@@ -213,20 +213,25 @@ async function loadWalkAssetsIntoFit() {
 }
 
 function suggestWalkType() {
-  // When the avatar changes, preselect its matching walk type if it is already built.
+  // When the avatar changes, preselect its matching walk category if it is already
+  // built. Each category carries its own sex (null = unisex) and age range.
   const avatar = fitAvatarsCache.find((a) => a.avatar_id === $("fit-avatar").value);
   const sel = $("fit-walk-type");
   if (!avatar || !fitWalksCache.length) return;
   const age = Number(avatar.age || 30);
-  const band = age < 4 ? "kids" : age < 13 ? "kids" : age < 18 ? "teens"
-    : age < 41 ? "young_adults" : age < 61 ? "middle_aged" : "seniors";
-  const match = fitWalksCache.find((w) => w.sex === avatar.sex && w.age_group === band && w.built);
+  const sex = String(avatar.sex || "female");
+  const fits = (w) => (!w.sex || w.sex === sex)
+    && age >= w.min_age && age <= w.max_age;
+  const category = fitWalksCache.find(fits);
+  const match = category && category.built ? category : null;
   if (match) {
     sel.value = match.type_id;
-    $("fit-walk-type-note").textContent = `${match.type_id} is built — it will be reused`;
+    $("fit-walk-type-note").textContent = `${match.name || match.type_id} is built — it will be reused`;
   } else {
     sel.value = "";
-    $("fit-walk-type-note").textContent = "no cached walk for this avatar yet — it is created on first use, or build one in Assets → Ramp walks";
+    $("fit-walk-type-note").textContent = category
+      ? `${category.name || category.type_id} matches this avatar — it is created on first use, or build it in Assets → Ramp walks`
+      : "no cached walk for this avatar yet — it is created on first use, or build one in Assets → Ramp walks";
   }
 }
 $("fit-filter").addEventListener("input", () => fitOutfitOptions(fitGalleryCache));
@@ -656,10 +661,12 @@ async function refreshAssets() {
       `<div class="row asset-row">
          ${w.preview ? `<img class="thumb" src="/api/walks/${w.type_id}/artifacts/${w.preview}" alt="">`
                      : '<span class="thumb placeholder">no picture yet</span>'}
-         <div><b>${w.sex} ${w.age_group.replace("_", " ")}</b>
+         <div><b>${w.name || w.type_id}</b>
            ${w.built ? '<span class="badge">built — cached, reused by jobs</span>'
                      : '<span class="badge dim">not built</span>'}
-           <div class="hint">${w.type_id} · ${w.preset.replace("_", " ")} · ages ${Math.round(w.min_age)}–${Math.round(w.max_age)}</div>
+           <div class="hint">${w.type_id} · ${w.preset.replace(/_/g, " ")} · ages ${Math.floor(w.min_age)}–${Math.floor(w.max_age)}</div>
+           ${w.description ? `<details class="spec"><summary>the walk &amp; cloth behaviour</summary>
+             <div class="hint spec-text">${w.description}</div></details>` : ""}
          </div>
          ${w.built ? "" : `<button class="link" data-build-walk="${w.type_id}">Build &amp; cache</button>`}
        </div>`).join("");

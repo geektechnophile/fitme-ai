@@ -353,6 +353,10 @@ class App:
                     if style is not None:
                         request["walk_style"] = {k: getattr(style, k)
                                                  for k in type(style).__dataclass_fields__}
+                    # the category's cloth kinematics ride along to the bake
+                    profile = assets.walk_cloth_profile(str(walk_type))
+                    if profile:
+                        request["cloth_profile"] = profile
             except ValueError as e:
                 return bad(400, str(e))
         job_id = str(request.pop("job_id", "") or f"agent-{uuid.uuid4().hex[:10]}")

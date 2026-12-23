@@ -689,6 +689,33 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   fetches the View-body address and asserts the plain avatar file loads — it used to
   click the button without verifying the file, which is how this slipped through.
   Regression test pins both address shapes plus the unchanged record route.
+- **The owner's eight ramp-walk categories, biomechanics and cloth kinematics**
+  (owner's 24 Dec item 2, verbatim spec recorded in `docs/ramp_walk_spec.md` and stored
+  word for word in each asset's description). The walk catalogue is reshaped from ten
+  generic age-band walks to the eight named categories — Infant Unisex, Toddler
+  Unisex, Kids Girl, Kids Boy, Teens / Juniors (Female), Young Men (Male), Adult
+  Female, Adult Male — and every line of the spec became a concrete part of the
+  motion: the infant's short rapid unsteady wide steps with arms held high and head
+  bobbing, the toddler's bouncy flat-footed knee-bounce, kids girl vs kids boy as
+  genuinely different walks, the teens' trailing wrist, the young men's square steady
+  stride, the adult female's catwalk line and figure-eight hips, the adult male's
+  grounded measured stride. Two new abilities the spec requires: **walks now end** —
+  Kids Girl / Teens Female / Adult Female finish with a real pivot turn (the body
+  turns a full 180° in the rendered video, verified frame by frame with the cloth
+  simulated through the turn) and Young Men / Adult Male decelerate into a firm
+  weight-shifted final pause (step amplitude 46 cm → 0.2 cm, measured) — and every
+  category carries a **cloth dynamics profile** (inertia, fold depth, settling, air,
+  tension scales taken from the spec's Cloth Kinematics lines) applied in the bake on
+  top of the fabric's own character, so silk stays silk but an adult male's walk weighs
+  it down and an infant's settles instantly. Bodies past 68 keep the earlier age
+  adaptation (the adult category taken shorter and gentler). Old walk-type labels no
+  longer crash a job — an unknown label falls back to the body's own sex and age. The
+  Assets tab shows the eight categories with the owner's verbatim text under each, and
+  the Fit screen auto-matches the avatar's sex and age to its category. Verified live
+  in Blender: 5-second adult-female bake (pivot turn + profile) completed in 69 s on
+  the sandbox CPU with zero explosions, the cached walk was reused (`reused: true`),
+  the turn was viewed in rendered frames, and the infant/adult previews render their
+  own mannequins. Suites 226 passed (11 new).
 
 ---
 

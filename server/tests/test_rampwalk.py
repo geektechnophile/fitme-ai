@@ -13,8 +13,8 @@ SERVER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVER))
 
 from fitme.body.gait import STYLES, Style  # noqa: E402
-from fitme.rampwalk import (DEFAULT_STAGE_ID, WalkAssets, walk_catalogue,  # noqa: E402
-                            walk_type_id)
+from fitme.rampwalk import (DEFAULT_STAGE_ID, WalkAssets, category_for,  # noqa: E402
+                            cloth_profile, style_for_body, walk_catalogue)
 
 
 @pytest.fixture(autouse=True)
@@ -74,36 +74,59 @@ def test_an_unknown_stage_falls_back_to_the_default_with_a_note(assets):
 
 # ------------------------------------------------------------------ walk types
 
-def test_the_walk_catalogue_covers_sex_and_age_with_stable_names():
+def test_the_walk_catalogue_holds_the_owners_eight_categories():
     cat = walk_catalogue()
-    assert len(cat) == 10                                   # 5 age bands × 2 sexes
+    assert len(cat) == 8
     ids = [w["type_id"] for w in cat]
-    assert len(set(ids)) == 10
-    assert "female_young_adults_ramp_walk" in ids           # matches gait.walk_type(body)
-    assert "male_seniors_senior_walk" in ids
-    assert "female_kids_child_walk" in ids
-    assert walk_type_id("male", "teens") == "male_teens_ramp_walk"
+    assert len(set(ids)) == 8
+    assert ids == ["infant_unisex", "toddler_unisex", "kids_girl", "kids_boy",
+                   "teens_female", "young_men_male", "adult_female", "adult_male"]
+    names = [w["name"] for w in cat]
+    assert names == ["Infant Unisex", "Toddler Unisex", "Kids Girl", "Kids Boy",
+                     "Teens / Juniors (Female)", "Young Men (Male)", "Adult Female",
+                     "Adult Male"]
+
+
+def test_every_category_carries_the_owners_spec_verbatim():
+    """The structured breakdown the owner wrote is the asset's description, word for
+    word — both the Avatar Motion and the Cloth Kinematics lines."""
+    for w in walk_catalogue():
+        assert w["description"].startswith("Avatar Motion:")
+        assert "Cloth Kinematics:" in w["description"]
+    by_id = {w["type_id"]: w["description"] for w in walk_catalogue()}
+    assert by_id["adult_female"].startswith(
+        "Avatar Motion: Classic linear runway walk (one foot placed closely in front of "
+        "the other); pronounced yet fluid figure-eight hip sway;")
+    assert "dramatic outward billowing on the end-ramp pivot with slow, graceful " \
+        "gravity damping." in by_id["adult_female"]
+    assert "Very short, rapid, unsteady steps with wide stance" in by_id["infant_unisex"]
+    assert "disciplined hem pendulum movement that dampens smoothly and cleanly to a " \
+        "halt without lingering flutter." in by_id["adult_male"]
 
 
 def test_a_built_walk_type_is_cached_and_reusable(assets):
     assert all(not w["built"] for w in assets.walks())
-    record = assets.build_walk("female_young_adults_ramp_walk")
-    assert record["style"]["step"] == STYLES["ramp_walk"].step
-    assert record["style"]["sway"] > STYLES["ramp_walk"].sway   # the sex adaptation
+    record = assets.build_walk("adult_female")
+    assert record["style"]["step"] == STYLES["adult_female_walk"].step
+    assert record["style"]["line"] == 1.0 and record["style"]["hip8"] == 1.0
+    assert record["cloth_profile"]["damping"] == 0.80    # her cloth kinematics too
     assert record["built_at"] > 0
-    assert (assets.walk_folder("female_young_adults_ramp_walk") / "walk.json").exists()
+    assert record["description"].startswith("Avatar Motion:")
+    assert (assets.walk_folder("adult_female") / "walk.json").exists()
     built = {w["type_id"]: w["built"] for w in assets.walks()}
-    assert built["female_young_adults_ramp_walk"] is True
+    assert built["adult_female"] is True
     assert sum(built.values()) == 1
 
 
 def test_a_cached_style_round_trips_into_a_real_gait_style(assets):
-    assets.build_walk("male_seniors_senior_walk")
-    style = assets.walk_style("male_seniors_senior_walk")
+    assets.build_walk("adult_male")
+    style = assets.walk_style("adult_male")
     assert isinstance(style, Style)
-    assert style.step == STYLES["senior_walk"].step
-    assert style.posture < 0                              # the senior stoop
-    assert assets.walk_style("female_kids_child_walk") is None   # never built
+    assert style.step == STYLES["adult_male_walk"].step
+    assert style.ending == "final_pause"
+    assert assets.walk_style("kids_girl") is None   # never built
+    assert assets.walk_cloth_profile("adult_male")["mass"] == 1.32
+    assert assets.walk_cloth_profile("kids_girl")["mass"] == 0.85   # from the catalogue
 
 
 def test_building_an_unknown_walk_type_is_refused(assets):
@@ -111,11 +134,30 @@ def test_building_an_unknown_walk_type_is_refused(assets):
         assets.build_walk("female_space_walk")
 
 
+def test_the_cloth_profile_follows_the_category():
+    """The cloth kinematics scales of each category, and by body when no type is picked."""
+    assert cloth_profile("infant_unisex")["damping"] > 1.5      # quick damped settling
+    assert cloth_profile("adult_male")["mass"] > 1.2            # weighted inertia
+    assert cloth_profile("adult_female")["air"] < 1.0           # dramatic billowing
+    assert cloth_profile(None, "female", 25)["air"] == 0.85     # resolved by the body
+    assert cloth_profile(None, "male", 45)["mass"] == 1.32
+    assert cloth_profile("not-a-type") == {}
+
+
+def test_the_style_for_a_body_is_its_category_and_seniorised_past_68():
+    young, label = style_for_body("female", 25)
+    assert label == "adult_female_walk" and young.ending == "pivot_turn"
+    senior, label = style_for_body("female", 75)
+    assert label == "senior_walk" and senior.step < young.step
+    kid, label = style_for_body("male", 9)
+    assert label == "kids_boy_walk" and kid.heel > 1.0
+
+
 def test_reuse_is_described_for_the_job_card(assets):
-    assets.build_walk("female_young_adults_ramp_walk")
-    line = assets.describe_reuse("default", "female_young_adults_ramp_walk")
+    assets.build_walk("adult_female")
+    line = assets.describe_reuse("default", "adult_female")
     assert "ramp stage" in line and "cached" in line and "walk" in line
-    assert assets.describe_reuse(None, "male_kids_child_walk") == ""   # nothing cached
+    assert assets.describe_reuse(None, "kids_boy") == ""   # nothing cached
 
 
 # ------------------------------------------------------------------ through the API
@@ -166,13 +208,13 @@ def test_api_lists_and_builds_walk_types(app_and_db):
     app, db, root, seen, done = app_and_db
     resp = app.dispatch("GET", "/api/walks", {}, b"")
     walks = json.loads(resp.body)
-    assert len(walks) == 10 and not any(w["built"] for w in walks)
+    assert len(walks) == 8 and not any(w["built"] for w in walks)
 
-    resp = _post(app, "/api/walks/female_young_adults_ramp_walk/build")
+    resp = _post(app, "/api/walks/adult_female/build")
     assert resp.status == 200 and json.loads(resp.body)["built"] is True
     resp = app.dispatch("GET", "/api/walks", {}, b"")
     built = [w for w in json.loads(resp.body) if w["built"]]
-    assert [w["type_id"] for w in built] == ["female_young_adults_ramp_walk"]
+    assert [w["type_id"] for w in built] == ["adult_female"]
 
     resp = _post(app, "/api/walks/not-a-real-type/build")
     assert resp.status == 400
@@ -183,18 +225,19 @@ def test_api_lists_and_builds_walk_types(app_and_db):
 def test_agent_run_resolves_stage_and_walk_type_so_the_job_reuses_them(app_and_db):
     app, db, root, seen, done = app_and_db
     assets = WalkAssets(root.root)
-    assets.build_walk("female_young_adults_ramp_walk")
+    assets.build_walk("adult_female")
 
     resp = _post(app, "/api/agent/run", {
         "workflow": "C", "avatar": "a1", "outfit": "polo", "video": True,
-        "stage_id": "default", "walk_type": "female_young_adults_ramp_walk"})
+        "stage_id": "default", "walk_type": "adult_female"})
     assert resp.status == 202
     assert done.wait(5)
     # the resolved, cached records ride along with the request to the agent
     assert seen["stage"]["stage_id"] == "default"
     assert seen["stage"]["cached"] is True
-    assert seen["walk_type"] == "female_young_adults_ramp_walk"
-    assert seen["walk_style"]["sway"] > STYLES["ramp_walk"].sway
+    assert seen["walk_type"] == "adult_female"
+    assert seen["walk_style"]["line"] == 1.0
+    assert seen["cloth_profile"]["damping"] == 0.80    # her cloth kinematics ride along
     row = db.job(json.loads(resp.body)["job_id"])
     payload = json.loads(row["payload"])
     assert payload["stage"]["stage_id"] == "default"       # stored on the job too

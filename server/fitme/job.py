@@ -103,8 +103,9 @@ class WalkControls(Strict):
     time_budget_s: float = Field(0.0, ge=0, le=7200)  # whole-stage bake budget; 0 = auto by length
     render_budget_s: float = Field(0.0, ge=0, le=3600)  # walk render wall-clock budget; 0 = 3 minutes
     stage: dict | None = None  # the cached ramp-walk stage: id, name, params (fitme.rampwalk)
-    walk_type: str | None = None  # the selected walk type, e.g. 'female_young_adults_ramp_walk'
+    walk_type: str | None = None  # the selected walk category, e.g. 'adult_female'
     walk_style: dict | None = None  # the cached, resolved gait style of a built walk type
+    cloth_profile: dict | None = None  # the category's cloth dynamics scales (fitme.rampwalk)
 
 
 class OutputsAndTelemetry(Strict):
@@ -172,6 +173,7 @@ def split(job: Job) -> tuple[str, dict]:
             "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
             "time_budget_s": w.time_budget_s,
             "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
+            "cloth_profile": w.cloth_profile,
             "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
             "collision_quality": s.collision_quality, "air": s.air,
             "ramp_scale": s.ramp_scale, "max_retries": s.max_retries}

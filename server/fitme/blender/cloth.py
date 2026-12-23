@@ -14,7 +14,7 @@ from fitme.body.gait import Gait, smooth
 from fitme.body.model import Body
 from fitme.body.pose import posed, skin, transforms
 from fitme.garment.check import Checker, Guard, failed, worst
-from fitme.garment.fabrics import PRESETS
+from fitme.garment.fabrics import PRESETS, effective
 from fitme.garment.mesh import Cloth
 from fitme.garment.spec import Fabric
 
@@ -89,15 +89,19 @@ def add_cloth(c: Cloth, fabric: str, body: Body, rig: Rig, colliders: list, sim:
     for w in np.unique(level[level > 0]):
         pin.add(np.flatnonzero(level == w).tolist(), float(w), "REPLACE")
     f = PRESETS[Fabric(fabric)]
+    # the walk category's cloth kinematics (owner's 24 Dec spec): scales on the fabric's
+    # own dynamics — weighted inertia for the adult male, quick damped settling for the
+    # infant — so the garment keeps its character but moves the way the walk moves
+    dyn = effective(f, sim.get("profile"))
     m = o.modifiers.new("Cloth", "CLOTH")
     s = m.settings
     s.quality = sim["cloth_substeps"]
-    s.mass = f.mass
-    s.tension_stiffness, s.compression_stiffness = f.tension, f.compression
-    s.shear_stiffness, s.bending_stiffness = f.shear, f.bending
-    s.tension_damping = s.compression_damping = s.shear_damping = f.damping
-    s.bending_damping = 0.5
-    s.air_damping = sim.get("air", 2.0)
+    s.mass = dyn["mass"]
+    s.tension_stiffness, s.compression_stiffness = dyn["tension"], dyn["compression"]
+    s.shear_stiffness, s.bending_stiffness = dyn["shear"], dyn["bending"]
+    s.tension_damping = s.compression_damping = s.shear_damping = dyn["damping"]
+    s.bending_damping = 0.5 * dyn["air"]
+    s.air_damping = sim.get("air", 2.0) * dyn["air"]
     s.vertex_group_mass = "pin"
     s.pin_stiffness = GOAL_STIFFNESS * sim.get("hold", 3.0)
     s.rest_shape_key = rest
@@ -192,6 +196,9 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     lead = ramp + gait.frames  # one clean cycle before recording starts
     keep = int(round(seconds * fps))
     frames = lead + keep
+    # the recorded window in gait time: an ending (the pivot turn, the final pause)
+    # plays inside its last seconds, so the cloth reacts to it for real
+    gait.clip = (lead / fps, (lead + keep - 1) / fps)
     sim = sim | {"frames": frames}
     scene = reset(fps)
     rig = Rig(body)
