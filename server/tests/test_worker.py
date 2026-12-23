@@ -120,3 +120,27 @@ def test_studio_render_writes_a_clean_frame_and_telemetry(tmp_path):
     assert check["scene_template"].startswith("studio_ramp_1m")
     assert 1.5 < check["bbox"]["max"][2] < 2.05  # a mannequin stands about this tall
     assert np.all(np.array(check["bbox"]["max"]) > np.array(check["bbox"]["min"]))
+
+
+def test_worker_forwards_template_events_live(tmp_path, capsys, monkeypatch):
+    """The template prints `EVENT {…}` progress; the worker must pass it on as it
+    arrives — before this, frame-level progress was printed and then thrown away."""
+    import fitme.worker as worker_mod
+
+    (tmp_path / "fake_tpl.py").write_text(
+        "import json\n"
+        "from pathlib import Path\n"
+        "print('not an event')\n"
+        "print('EVENT ' + json.dumps({'status': 'PROGRESS', 'stage': 'walk_render',"
+        " 'detail': 'rendering frame 3 of 9 (front)'}))\n"
+        "Path(r'" + str(tmp_path / "check.json") + "').write_text(json.dumps({'faults': []}))\n")
+    monkeypatch.setattr(worker_mod, "SERVER", str(tmp_path))  # so `python -m fake_tpl` finds it
+    monkeypatch.setattr(worker_mod, "split",
+                        lambda j: ("fake_tpl", {"body": "b.npz", "folder": str(tmp_path),
+                                              "report": str(tmp_path / "check.json")}))
+    job_path = tmp_path / "job.json"
+    job_path.write_text(json.dumps(job(outputs_and_telemetry={"folder": str(tmp_path)})))
+    assert worker_mod.main([str(job_path)]) == 0
+    out = capsys.readouterr().out
+    assert "rendering frame 3 of 9 (front)" in out   # forwarded as the template printed it
+    assert "not an event" not in out                  # ordinary output stays internal

@@ -5,7 +5,7 @@ template in headless Blender, folds what the template reported into telemetry.js
 a code a queue can act on: 0 passed, 1 broke, 2 the job was refused, 3 a person should look.
 
 `--check` validates a job without running it. `--probe` says which render engine this machine can
-use (run it once on a new PC; if it reports EEVEE works, set FITME_EEVEE=1 to let jobs use it).
+use (run it once on a new PC; `auto` already follows its answer).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -135,13 +136,43 @@ def run(job: Job) -> int:
                         os.pathsep.join([str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
     start = time.time()
     code = 1
+    stderr = ""
+    proc = None
     try:
-        proc = subprocess.run([sys.executable, "-m", module, str(adapted)],
-                              capture_output=True, text=True, timeout=LIMIT, env=env)
-        code = proc.returncode
-        stderr = proc.stderr[-1500:]
-    except subprocess.TimeoutExpired:
-        stderr = f"the job took longer than {LIMIT} seconds"
+        proc = subprocess.Popen([sys.executable, "-m", module, str(adapted)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, env=env)
+    except Exception as e:
+        stderr = f"{type(e).__name__}: {e}"
+    if proc is not None:
+        # The template's stdout is streamed, not swallowed: its `EVENT {…}` lines are
+        # live progress (frame counts) and are passed straight on to whoever called us.
+        err_lines: list[str] = []
+        err_reader = threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True)
+        err_reader.start()
+        timed_out = threading.Event()
+
+        def _expire():
+            timed_out.set()
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+        killer = threading.Timer(LIMIT, _expire)
+        killer.start()
+        try:
+            for line in proc.stdout:
+                if line.startswith("EVENT "):
+                    print(line.rstrip("\n"), flush=True)
+            proc.wait()
+        finally:
+            killer.cancel()
+        code = proc.returncode if proc.returncode is not None else 1
+        err_reader.join(timeout=10)
+        stderr = "".join(err_lines)[-1500:]
+        if timed_out.is_set():
+            stderr = f"the job took longer than {LIMIT} seconds"
     seconds = time.time() - start
     check = {}
     report_path = Path(legacy["report"])
@@ -159,7 +190,10 @@ def run(job: Job) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    os.environ["CUDA_VISIBLE_DEVICES"] = os.environ.get("CUDA_VISIBLE_DEVICES", "-1")
+    # CUDA_VISIBLE_DEVICES is deliberately NOT forced here. It used to default to
+    # "-1" (hide every CUDA card), which made the Cycles/CUDA path unreachable on
+    # machines that have one; an explicitly set value from the environment is still
+    # honoured because the child process simply inherits it.
     p = argparse.ArgumentParser(prog="fitme.worker", description="Run one JSON job in headless "
                                 "Blender and write telemetry.")
     p.add_argument("job", nargs="?", help="the job.json to run")

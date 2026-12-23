@@ -258,11 +258,102 @@ def test_auto_engine_follows_the_probe_not_a_stuck_default(monkeypatch):
     assert render.resolve("auto")[:2] == ("CYCLES", "OPTIX")     # GPU via OptiX
 
     monkeypatch.setattr(render, "devices",
+                        lambda: {"devices": [], "optix": False, "cuda": True})
+    assert render.resolve("auto")[:2] == ("CYCLES", "CUDA")      # CUDA is a real path
+    assert render.resolve("cycles_optix")[:2] == ("CYCLES", "CUDA")  # OptiX → CUDA fallback
+
+    monkeypatch.setattr(render, "devices",
                         lambda: {"devices": [], "optix": False, "cuda": False})
     assert render.resolve("auto")[:2] == ("CYCLES", "CPU")
 
     monkeypatch.setenv("FITME_CYCLES", "1")                      # a way back is kept
     assert render.resolve("auto")[0] == "CYCLES"
+    monkeypatch.setattr(render, "devices",
+                        lambda: {"devices": [], "optix": False, "cuda": True})
+    assert render.resolve("auto")[:2] == ("CYCLES", "CUDA")      # forced Cycles → best card
+
+
+def test_the_eevee_probe_rejects_software_rendering(monkeypatch, tmp_path):
+    """EEVEE that renders on llvmpipe renders on the PROCESSOR — `auto` must never
+    choose it. This is what sent a 4070 laptop's walk render to a 40-minute crawl."""
+    from fitme.blender import render
+
+    cache = tmp_path / "fitme_eevee_probe.json"
+    monkeypatch.setattr(render.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(render, "_eevee_child", lambda folder=None: {
+        "ok": True, "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)", "seconds": 4.9})
+    assert render.eevee_info()["ok"] is False          # it rendered, but not on the card
+    assert render.probe_eevee() is False
+    saved = json.loads(cache.read_text())
+    assert saved["ok"] is False and saved["v"] == render.EEVEE_PROBE_VERSION
+    assert "llvmpipe" in saved["renderer"]
+
+    calls = []
+    monkeypatch.setattr(render, "_eevee_child", lambda folder=None: (
+        calls.append(1), {"ok": True, "renderer": "NVIDIA GeForce RTX 4070/PCIe/SSE2",
+                          "seconds": 0.4})[1])
+    cache.unlink()
+    assert render.eevee_info()["ok"] is True           # a real graphics card passes
+    assert render.probe_eevee() is True
+    render.eevee_info()
+    assert len(calls) == 1                             # the answer is cached on disk
+
+
+def test_software_gl_names_are_recognised():
+    from fitme.blender.render import software_gl
+
+    assert software_gl("llvmpipe (LLVM 20.1.2, 256 bits)")
+    assert software_gl("softpipe") and software_gl("Software Rasterizer")
+    assert not software_gl("NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2")
+    assert not software_gl("AMD Radeon RX 7800 XT") and not software_gl("")
+
+
+def test_template_event_lines_reach_the_job_card(monkeypatch):
+    """Templates print `EVENT {…}` progress; the agent must put the detail on the card.
+    This channel existed in prints but was never connected to anything."""
+    seen = []
+    monkeypatch.setattr(machine._LOCAL, "emit", lambda d: seen.append(d), raising=False)
+    code, out = machine._child(["-c",
+                                 "print('noise'); print('EVENT {\"status\": \"PROGRESS\", "
+                                 "\"detail\": \"rendering frame 2 of 9 (front)\"}')"])
+    assert code == 0
+    assert seen == ["rendering frame 2 of 9 (front)"]
+    assert "noise" in out and "EVENT" not in out       # events are progress, not output
+
+
+def test_note_reaches_the_card_from_a_helper_thread():
+    """The file watcher runs on its own thread and must still find the job's hook."""
+    got = []
+    machine._EMIT["job-7"] = got.append
+    try:
+        t = threading.Thread(target=lambda: machine.note("12 files written", "job-7"))
+        t.start()
+        t.join()
+        assert got == ["12 files written"]
+        assert "job-7" in machine._LAST_NOTE
+    finally:
+        machine._EMIT.pop("job-7", None)
+        machine._LAST_NOTE.pop("job-7", None)
+
+
+def test_stage_progress_flows_from_the_template_to_the_job_log(tmp_path):
+    """End to end: a stage that notes and prints EVENT lines feeds the job's events."""
+    def stage_run(request):
+        machine.note("direct note")
+        machine._child(["-c", "print('EVENT {\"detail\": \"rendering frame 1 of 3 (front)\"}')"])
+        return {"outcome": "fitted", "faults": []}
+
+    def check(report):
+        return {"passed": True, "repairable": False, "faults": [], "repair": {}}
+
+    stage = machine.Stage("walk_render", (6,), stage_run, check)
+    events = []
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate(), sink=events.append)
+    agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path), "job_id": "job-9"})
+    progress = [e["detail"] for e in events if e["status"] == "PROGRESS"]
+    assert any("direct note" in d for d in progress)
+    assert any("rendering frame 1 of 3 (front)" in d for d in progress)
+    assert "job-9" not in machine._EMIT                 # the hook is gone when the stage ends
 
 
 def test_the_capture_contract_takes_a_weight():

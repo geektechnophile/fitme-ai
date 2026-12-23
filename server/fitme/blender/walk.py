@@ -14,6 +14,7 @@ Run under a Blender Python (or the pip `bpy`): `import fitme.blender.walk`.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from dataclasses import dataclass
@@ -28,6 +29,9 @@ from fitme.body import pose as posemod
 MM = 1000.0  # garments are drafted in millimetres, bodies and scenes in metres
 SCENE_FPS = 240  # physics frames per second, cloth.py
 VIDEO_DEFAULT = 12  # fps to render when frames are sampled every other cache frame
+RENDER_BUDGET_S = 180.0  # a whole walk render should fit three minutes (local deploy)
+MIN_SAMPLES = 2  # the adaptive render budget never goes below this
+BUDGET_CHECKS = (4, 8, 16)  # rendered frames at which the render may re-budget itself
 
 
 @dataclass(frozen=True)
@@ -145,12 +149,40 @@ def _scene():
     return scene, cam
 
 
+def rebudget(samples: int, times: list[float], done: int, total: int,
+             elapsed: float, budget: float) -> int:
+    """The sample count for the rest of a render that must fit its wall-clock budget.
+
+    `times` are per-frame seconds so far (the first frame pays the one-off warm-up, so
+    it is dropped once there is something better). When the projection would overrun,
+    the count halves — never below MIN_SAMPLES and never when too few frames remain for
+    the change to matter."""
+    if not budget or samples <= MIN_SAMPLES or total - done <= 4 or not times:
+        return samples
+    steady = times[-3:] if len(times) >= 4 else times[-2:]
+    per = sorted(steady)[len(steady) // 2]
+    if elapsed + per * (total - done) <= budget:
+        return samples
+    return max(MIN_SAMPLES, samples // 2)
+
+
+def _set_render_samples(scene, n: int) -> None:
+    if scene.render.engine == "CYCLES":
+        scene.cycles.samples = n
+    else:
+        try:
+            scene.eevee.taa_render_samples = n
+        except Exception:
+            pass
+
+
 def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 pixels: tuple[int, int] = (1920, 1080), every: int = 2,
                 cuts: tuple[Cut, ...] = CUTS, samples: int = 8,
                 engine: str | None = None, device: str = "CPU", progress=None,
                 frame_spans: list[tuple[int, int]] | None = None,
-                distance_scale: float = 1.0, exposure_ev: float = 0.0) -> dict:
+                distance_scale: float = 1.0, exposure_ev: float = 0.0,
+                budget_s: float = 0.0) -> dict:
     """Render the cached walk as sequential camera cuts. Returns the telemetry report.
 
     `frame_spans` (video-frame ranges) re-render only those frames — the self-healing
@@ -180,9 +212,19 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     scene, cam = _scene()
     scene.render.resolution_x, scene.render.resolution_y = pixels
     scene.render.engine = engine or "CYCLES"
+    # Keep the render session (and its loaded kernels + denoiser) alive across the
+    # frame loop: restarting it per frame cost ~3.5 s of every frame on WSL.
+    scene.render.use_persistent_data = True
+    scene.render.image_settings.compression = 0  # frames are transient — save time, not disk
+    scene.render.image_settings.color_mode = "RGB"  # the video has no alpha channel
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = samples
-        scene.cycles.device = device if device in ("CPU", "OPTIX", "CUDA") else "CPU"
+        try:
+            from fitme.blender.render import enable_cycles_device
+            scene.cycles.device = enable_cycles_device(
+                device if device in ("CPU", "OPTIX", "CUDA") else "CPU")
+        except Exception:
+            scene.cycles.device = "CPU"
     else:                       # EEVEE: keep the sample budget the job asked for
         try:
             scene.eevee.taa_render_samples = samples
@@ -190,6 +232,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
             pass
     if exposure_ev:
         scene.view_settings.exposure = exposure_ev
+    budget = float(budget_s) if budget_s else RENDER_BUDGET_S
 
     body_o = new_mesh("body", body.vertices.copy(), body.faces)
     _flat(body_o, (0.55, 0.42, 0.34), 0.75)  # skin-toned matte
@@ -209,6 +252,9 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     written = []
     wanted = (None if frame_spans is None
               else [(int(a), int(b)) for a, b in frame_spans])
+    samples_used = samples
+    frame_times: list[float] = []
+    t_render0 = time.time()
     for seg in plan:
         static_at = root_at(cache_frame(seg.first, every, gait.fps)) if seg.cut.mode == "static" else None
         for f in range(seg.first, seg.last):
@@ -224,6 +270,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
             for o, arr in cloth_os:
                 o.data.vertices.foreach_set("co", (np.asarray(arr[step]) / MM).ravel())
                 o.data.update()
+            bpy.context.view_layer.update()  # deformed meshes must reach the session
             base = static_at if static_at is not None else root
             cam.location = Vector(base) + Vector(seg.cut.offset) * float(distance_scale)
             target = Vector(root) + Vector((0, 0, height))
@@ -231,8 +278,24 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
             scene.render.filepath = str(out / f"f_{f:06d}.png")
+            t_frame = time.time()
             bpy.ops.render.render(write_still=True)
+            frame_times.append(time.time() - t_frame)
             written.append(Path(scene.render.filepath))
+            # Keep the whole render inside its budget: measure the real machine, and
+            # if the projection would overrun, halve the samples (with a note on the
+            # job card) instead of silently running for minutes.
+            if budget and wanted is None and len(frame_times) in BUDGET_CHECKS:
+                new = rebudget(samples_used, frame_times, len(frame_times), frames,
+                               time.time() - t_render0, budget)
+                if new != samples_used:
+                    print("EVENT " + json.dumps({
+                        "status": "PROGRESS", "stage": "walk_render",
+                        "detail": f"render budget: samples lowered to {new} "
+                                  f"(was {samples_used}) to stay inside the "
+                                  f"{budget / 60:.0f}-minute budget"}), flush=True)
+                    samples_used = new
+                    _set_render_samples(scene, new)
             if progress:
                 progress(f, frames, seg.cut.name)
     return {
@@ -244,7 +307,9 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
         "seconds": round(frames / fps, 3),
         "resolution": list(pixels),
         "engine": scene.render.engine,
-        "samples": samples if scene.render.engine == "CYCLES" else None,
+        "samples": samples_used if scene.render.engine == "CYCLES" else None,
+        **({"samples_requested": samples} if samples_used != samples else {}),
+        "budget_s": budget,
         "cuts": [{"name": s.cut.name, "first": s.first, "last": s.last - 1,
                   "mode": s.cut.mode} for s in plan],
         "repair": {"frame_spans": wanted, "distance_scale": distance_scale,
@@ -419,14 +484,27 @@ def main(job_file: str) -> int:
         repair = job.get("render_repair") or {}
         from fitme.blender.render import resolve
         engine_name, device, notes = resolve(job.get("engine", "auto"))
+        note_at = [0.0]
+
+        def progress(f: int, total: int, cut: str) -> None:
+            # Frame counts on the job card: first frame, last frame, and about one
+            # every 2.5 seconds in between — visible progress without event spam.
+            now = time.time()
+            if f == 0 or f >= total - 1 or now - note_at[0] >= 2.5:
+                note_at[0] = now
+                print("EVENT " + json.dumps({
+                    "status": "PROGRESS", "stage": "walk_render",
+                    "detail": f"rendering frame {f + 1} of {total} ({cut})"}), flush=True)
+
         rep = walk_render(body, gait, cache, frames_dir,
                           pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
                           every=every, samples=int(job.get("samples", 8)),
-                          engine=engine_name, device=device,
+                          engine=engine_name, device=device, progress=progress,
                           frame_spans=[tuple(s) for s in repair["frame_spans"]]
                           if repair.get("frame_spans") else None,
                           distance_scale=float(repair.get("distance_scale", 1.0)),
-                          exposure_ev=float(repair.get("exposure_ev", 0.0)))
+                          exposure_ev=float(repair.get("exposure_ev", 0.0)),
+                          budget_s=float(job.get("render_budget_s") or 0.0))
         video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
         rep["video"] = str(video)
         rep["series"] = series(body, gait, cache, every)

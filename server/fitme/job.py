@@ -98,6 +98,7 @@ class WalkControls(Strict):
     cache: str | None = None  # walk_bake writes here, walk_render reads; default <folder>/cache
     repair: dict | None = None  # agent self-heal: frame_spans to re-render + distance_scale/exposure_ev
     time_budget_s: float = Field(0.0, ge=0, le=7200)  # whole-stage bake budget; 0 = auto by length
+    render_budget_s: float = Field(0.0, ge=0, le=3600)  # walk render wall-clock budget; 0 = 3 minutes
 
 
 class OutputsAndTelemetry(Strict):
@@ -172,7 +173,7 @@ def split(job: Job) -> tuple[str, dict]:
             "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),
             "every": w.every, "video": o.video, "engine": f.engine,
             "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples,
-            "render_repair": w.repair}
+            "render_repair": w.repair, "render_budget_s": w.render_budget_s}
     return "fitme.blender.render", common | {
         "frame": o.frame, "engine": f.engine, "width": f.resolution[0],
         "height": f.resolution[1], "samples": f.samples}

@@ -100,7 +100,8 @@ def walk_job(template: str, folder: Path) -> dict:
                                 "max_retries": 2},
         "render_controls": {"engine": "auto", "resolution": [1920, 1080], "pixels": 900,
                             "samples": 8},
-        "walk_controls": {"seconds": 60, "every": 2, "cache": str(folder / "cache")},
+        "walk_controls": {"seconds": 60, "every": 2, "cache": str(folder / "cache"),
+                          "render_budget_s": 90},
         "outputs_and_telemetry": {"folder": str(folder), "video": "output3.mp4",
                                   "telemetry": "telemetry.json"},
     }
@@ -117,6 +118,7 @@ def test_walk_jobs_validate_and_split(tmp_path):
             assert legacy["seconds"] == 60
         else:
             assert legacy["video"] == "output3.mp4" and legacy["every"] == 2
+            assert legacy["render_budget_s"] == 90  # the render's wall-clock budget travels
 
 
 def test_walk_faults_mark_the_job(tmp_path):
@@ -139,3 +141,91 @@ def test_walk_video_cli_help():
     r = subprocess.run([sys.executable, str(SERVER / "tools" / "walk_video.py"), "--help"],
                        capture_output=True, text=True, cwd=SERVER)
     assert r.returncode == 0 and "--seconds" in r.stdout and "--render-only" in r.stdout
+
+
+def test_rebudget_halves_samples_only_when_the_projection_overruns():
+    """The render budget (3 minutes by default) adapts quality, never runs unbounded."""
+    slow = [4.0, 2.0, 2.0, 2.0]    # warm-up frame, then steady 2 s frames
+    fast = [1.0, 0.5, 0.5, 0.5]    # steady half-second frames
+    assert walk.rebudget(8, slow, 4, 200, 10.0, 180) == 4    # would overrun → halved
+    assert walk.rebudget(8, fast, 4, 200, 1.0, 180) == 8     # comfortably inside → unchanged
+    assert walk.rebudget(2, slow, 4, 200, 100.0, 180) == 2   # the floor is respected
+    assert walk.rebudget(8, slow, 197, 200, 10.0, 180) == 8  # too few frames left to matter
+    assert walk.rebudget(8, [], 0, 200, 0.0, 180) == 8      # nothing measured yet
+    assert walk.rebudget(8, slow, 4, 200, 10.0, 0) == 8      # no budget → never touches it
+
+
+def test_walk_render_keeps_its_session_and_still_redraws(tmp_path):
+    """The walk render holds one render session across the frame loop (the fix that
+    took a 4 s/frame stall to 0.5 s on WSL). Each frame must still show the mesh as
+    it is NOW — persistent data must never freeze the first render."""
+    bpy = pytest.importorskip("bpy")
+    from PIL import Image
+
+    scene = bpy.context.scene
+    was = (scene.render.engine, scene.render.use_persistent_data,
+           scene.render.resolution_x, scene.render.resolution_y, scene.camera,
+           scene.render.filepath)
+    objs_before = set(bpy.data.objects)
+    try:
+        scene.render.engine = "CYCLES"
+        scene.cycles.samples = 2
+        scene.cycles.use_denoising = False
+        scene.render.use_persistent_data = True
+        scene.render.resolution_x = scene.render.resolution_y = 64
+        cam = bpy.data.objects.new("t_cam", bpy.data.cameras.new("t_cam"))
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+        cam.location = (0, -6, 0)
+        cam.rotation_euler = (1.5708, 0, 0)
+        bpy.ops.mesh.primitive_cube_add(location=(-1.0, 0, 0))
+        cube = bpy.context.object
+        cube.scale = (1.0, 1.0, 1.0)
+        scene.render.filepath = str(tmp_path / "a.png")
+        bpy.ops.render.render(write_still=True)
+        cube.location = (1.0, 0, 0)  # move it across the frame
+        bpy.context.view_layer.update()
+        scene.render.filepath = str(tmp_path / "b.png")
+        bpy.ops.render.render(write_still=True)
+        a = np.asarray(Image.open(tmp_path / "a.png").convert("L"), dtype=float)
+        b = np.asarray(Image.open(tmp_path / "b.png").convert("L"), dtype=float)
+        assert abs(a - b).mean() > 2  # the second frame shows the cube where it is now
+    finally:
+        (scene.render.engine, scene.render.use_persistent_data,
+         scene.render.resolution_x, scene.render.resolution_y,
+         scene.camera, scene.render.filepath) = was
+        for o in list(bpy.data.objects):
+            if o not in objs_before:
+                bpy.data.objects.remove(o, do_unlink=True)
+
+
+def test_walk_render_runs_end_to_end_on_a_tiny_cache(tmp_path):
+    """The real walk renderer, exercised on a six-frame cache: frames land on disk,
+    the progress callback fires per frame, the report carries engine/samples/budget,
+    and no frame is blank."""
+    from fitme.body.gait import Gait
+    from fitme.body.sizes import mannequin
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    body = mannequin("young_adults", "male", "M")
+    gait = Gait(body, "ramp_walk", 24)
+    n = 12
+    np.savez_compressed(cache / "faces.npz", cloth=np.array([[0, 1, 2, 3]], dtype=np.int32))
+    verts = np.array([[[0.0, 0.0, 1.0], [0.3, 0.0, 1.0],
+                       [0.3, 0.0, 1.3], [0.0, 0.0, 1.3]]] * n, dtype=np.float32)
+    np.save(cache / "cloth_00.npy", verts)
+    (cache / "walk.json").write_text(json.dumps(
+        {"schema_version": "1.0", "first_time": 0.0, "gait_fps": 24,
+         "gait_preset": "ramp_walk", "frames": n, "complete": True, "names": ["cloth"]}))
+
+    events = []
+    rep = walk.walk_render(body, gait, cache, tmp_path / "frames", pixels=(160, 90),
+                           every=2, samples=2, engine="CYCLES", device="CPU",
+                           progress=lambda f, t, c: events.append((f, t, c)),
+                           budget_s=120)
+    assert rep["frames"] == 6 and rep["fps"] == 12 and rep["engine"] == "CYCLES"
+    assert rep["samples"] == 2 and rep["budget_s"] == 120.0
+    assert len(list((tmp_path / "frames").glob("f_*.png"))) == 6
+    assert [e[0] for e in events] == list(range(6))          # every frame reported
+    assert rep["blank_frames"] == []

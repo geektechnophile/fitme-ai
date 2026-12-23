@@ -122,3 +122,5 @@ Run these on the target PC before calling v1 done:
 | Video intake rejected | follow the guidance codes (`BLURRY`, `UNDEREXPOSED`, `NO_PERSON`, …) and recapture |
 | OOM on the card | run the profile (§3); if a single stage peaks above budget, lower `render_samples`/`pixels` or `cloth_substeps` in the request |
 | EEVEE exits 134 | driver issue; `auto` falls back to Cycles — check `--probe` (`FITME_CYCLES=1` forces Cycles, `FITME_EEVEE=1` forces EEVEE) |
+| EEVEE renders but the job is slow | check `--probe`'s `eevee_renderer`: llvmpipe/softpipe means EEVEE runs on the processor — `auto` rejects it and takes Cycles on OptiX/CUDA when the card offers one; `chosen` in the probe is what jobs will use |
+| Walk render takes minutes per frame | `auto` should pick `cycles_cuda`/`cycles_optix`; if `chosen` is `cycles` the card is hidden from Blender — check `nvidia-smi`, and that nothing sets `CUDA_VISIBLE_DEVICES=-1` |

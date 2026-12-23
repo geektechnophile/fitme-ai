@@ -35,6 +35,9 @@ SEVERITY = {"fitted": 0, "needs_review": 1, "rejected": 2, "broke": 3}
 _LOCAL = threading.local()                 # which job this thread is running
 _CHILDREN: dict[str, list] = {}            # job_id -> live stage processes (for cancel)
 _CHILD_LOCK = threading.Lock()
+_EMIT: dict[str, Callable[[str], None]] = {}   # job_id -> live-progress hook, any thread
+_LAST_NOTE: dict[str, float] = {}              # job_id -> when the card last heard real progress
+_EMIT_LOCK = threading.Lock()
 
 
 @dataclass
@@ -72,20 +75,35 @@ def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
     if job_id:
         with _CHILD_LOCK:
             _CHILDREN.setdefault(job_id, []).append(proc)
+    # Stream the child's stdout: its `EVENT {…}` lines are the stage's own progress
+    # ("rendering frame 12 of 180") and go straight onto the running job's card.
+    lines: list[str] = []
+    timed_out = threading.Event()
+    killer = threading.Timer(LIMIT, lambda: (timed_out.set(), proc.kill()))
+    killer.start()
     try:
-        out, err = proc.communicate(timeout=LIMIT)
-        return proc.returncode, out or (err or "")[-1500:]
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.communicate()
-        return 1, f"the stage took longer than {LIMIT} seconds"
+        for line in proc.stdout:
+            detail = _event_detail(line)
+            if detail is not None:
+                note(detail, job_id)
+            else:
+                lines.append(line)
+        proc.wait()
+        err = proc.stderr.read()
+    except Exception as e:
+        return 1, f"{type(e).__name__}: {e}"
     finally:
+        killer.cancel()
         if job_id:
             with _CHILD_LOCK:
                 try:
                     _CHILDREN.get(job_id, []).remove(proc)
                 except ValueError:
                     pass
+    if timed_out.is_set():
+        return 1, f"the stage took longer than {LIMIT} seconds"
+    out = "".join(lines)
+    return proc.returncode, out or (err or "")[-1500:]
 
 
 def kill_children(job_id: str) -> int:
@@ -100,11 +118,31 @@ def kill_children(job_id: str) -> int:
     return len(procs)
 
 
-def note(detail: str) -> None:
-    """Live progress from inside a stage: straight into the running job's log."""
+def note(detail: str, job_id: str | None = None) -> None:
+    """Live progress from inside a stage: straight into the running job's log.
+
+    Works from any thread: on the stage thread the hook comes from thread-local, and
+    helper threads (the file watcher) pass `job_id` to find the hook the agent
+    registered for their job."""
     emit = getattr(_LOCAL, "emit", None)
+    job_id = job_id or getattr(_LOCAL, "job_id", None)
+    if emit is None and job_id is not None:
+        with _EMIT_LOCK:
+            emit = _EMIT.get(job_id)
     if emit is not None:
+        if job_id is not None:
+            _LAST_NOTE[job_id] = time.time()
         emit(detail)
+
+
+def _event_detail(line: str) -> str | None:
+    """The detail of an `EVENT {…}` line printed by a template, else None."""
+    if not line.startswith("EVENT "):
+        return None
+    try:
+        return str(json.loads(line[6:]).get("detail") or "")[:200] or None
+    except Exception:
+        return None
 
 
 def _outcome_from_exit(code: int, out: str) -> dict:
@@ -327,7 +365,8 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "every": int(req.get("every", 2)),
                                 "cache": req.get("cache"),
-                                "repair": req.get("render_repair")}
+                                "repair": req.get("render_repair"),
+                                "render_budget_s": float(req.get("render_budget_s") or 0)}
         job["render_controls"] = {"engine": req.get("engine", "auto"),
                                   "resolution": [int(req.get("render_width", 1920)),
                                                  int(req.get("render_height", 1080))],
@@ -341,10 +380,13 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
 def run_walk(req: dict, template: str) -> dict:
     job, folder = _walk_job(req, template)
     stop = threading.Event()
+    job_id = req.get("job_id")
 
     def _watch():                       # the walk writes files as it goes — say so
         seen = -1
         while not stop.wait(15):
+            if job_id and time.time() - _LAST_NOTE.get(job_id, 0.0) < 25:
+                continue  # the stage is already reporting real progress — do not talk over it
             files = [p for p in folder.rglob("*") if p.is_file()]
             if len(files) == seen:
                 continue
@@ -352,7 +394,7 @@ def run_walk(req: dict, template: str) -> dict:
             frames = folder / "frames"
             n_frames = sum(1 for p in frames.glob("*.png")) if frames.is_dir() else 0
             note(f"{template}: {seen} files written"
-                 + (f", {n_frames} frames rendered" if n_frames else ""))
+                 + (f", {n_frames} frames rendered" if n_frames else ""), job_id)
 
     threading.Thread(target=_watch, daemon=True).start()
     try:
@@ -551,8 +593,14 @@ class Orchestrator:
                            detail=f"attempt {attempt + 1}")
                 sig = json.dumps(request, sort_keys=True, default=str)
                 t0 = time.time()
-                _LOCAL.emit = lambda d, _s=stage.name: self._emit(
+                emit_hook = lambda d, _s=stage.name: self._emit(
                     stage=_s, status="PROGRESS", detail=str(d)[:200])
+                _LOCAL.emit = emit_hook
+                jid = request.get("job_id")
+                if jid is not None:   # helper threads (the file watcher) find it by id
+                    with _EMIT_LOCK:
+                        _EMIT[jid] = emit_hook
+                    _LAST_NOTE.pop(jid, None)
                 beat_stop = threading.Event()
 
                 def _beat(_s=stage.name, _a=attempt + 1, _t0=t0, _stop=beat_stop):
@@ -570,6 +618,9 @@ class Orchestrator:
                 finally:
                     beat_stop.set()
                     _LOCAL.emit = None
+                    if jid is not None:
+                        with _EMIT_LOCK:
+                            _EMIT.pop(jid, None)
                 last.setdefault("seconds", round(time.time() - t0, 1))
                 if self.cancelled and self.cancelled():
                     stopped = True      # the user stopped us mid-attempt

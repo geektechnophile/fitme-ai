@@ -561,6 +561,48 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   a spent clock) instead of re-running. Also, agent repairs now compound from the
   **last sim the bake actually tried** (`check.baked.attempts[-1].sim`), so a retry
   never repeats settings the in-job ladder already disproved.
+- The walk video renders on the real GPU, in minutes, with visible frame counts
+  (user: "its still damn slow to generate… video generation", requirement: **video
+  rendering ≤ 3 minutes locally**, no stage without visible progress). Measured on
+  the user's machine (ASUS Vivobook Pro 16X OLED, RTX 4070 Laptop, WSL2) a 15 s walk
+  video took **40+ minutes** — three stacked causes, each now fixed and proven:
+  (a) **EEVEE was secretly software rendering** — on WSL, EEVEE falls back to llvmpipe
+  (the processor) at ~11 s/frame, but the 48×48 probe only asked "did it render" and
+  said OK. The probe child now reports the GL renderer string and **rejects software
+  rasterizers** (llvmpipe/softpipe/swrast); probe caches carry a version so the old
+  "ok: true" answer is re-probed, and `--probe` shows `eevee_renderer` and
+  `eevee_probe_seconds`. (b) **CUDA was unreachable in jobs**: the worker forced
+  `CUDA_VISIBLE_DEVICES=-1` (hiding the card from every template since the worker was
+  written), `devices()` enumerated without ever setting `compute_device_type`, and
+  `resolve()` had no CUDA branch. Now the worker leaves the environment alone,
+  devices() asks OptiX and CUDA for by name, `auto` falls EEVEE → OptiX → **CUDA** →
+  CPU (`cycles_optix` falls back to CUDA, `FITME_CYCLES=1` takes the best card), and
+  `enable_cycles_device()` really switches the backend and enables the card in the
+  preferences before rendering. (c) **every frame started a fresh render session**
+  and re-loaded the denoiser (~3.5 s of every frame on WSL — measured 4.1 s → 0.5 s
+  per frame on the user's own test); the render now keeps one session alive across
+  the frame loop (`use_persistent_data`), writes transient PNGs uncompressed RGB and
+  updates the depsgraph per frame.
+- Frame progress is finally visible on the job card (user: "taking too much time"
+  with a bare "still working — Ns"): the templates' `EVENT` lines had **no consumer**
+  — the worker captured and discarded template stdout, and the file-count watcher
+  called `note()` from a thread where the emit hook was not set (thread-local), so
+  only 30-second heartbeats ever reached the card. The worker now streams and forwards
+  `EVENT` lines as they are printed, the agent routes them onto the running job's
+  card (helper threads find the hook by job id, the watcher defers to real events),
+  and `walk_render` emits **"rendering frame N of M (cut)"** (first/last frame and
+  ~2.5 s cadence) — the bake's "baking frame N of M" reaches the card too.
+- The render keeps its own clock too (same 3-minute requirement): `walk_render`
+  measures the first real frames and, if the projection would overrun, **halves the
+  samples (8 → 4 → 2, never below 2)** with a visible note ("render budget: samples
+  lowered to 4…") instead of silently running for minutes; `render_budget_s` in the
+  request overrides (default 180 s). The report records the samples actually used and
+  the budget. On the user's machine a 15 s walk ≈ 180 frames ≈ **1.5–3 minutes**;
+  30 s fits with adapted samples, a 60 s walk (~880 frames) is the known exception —
+  it can take ~4–6 minutes even adapted, with the progress visible on the card.
+  Suites 183 passed (13 new): CUDA resolution, software-GL rejection, EVENT channel
+  end to end, persistent-data redraw, rebudget maths, worker live forwarding, and
+  walk_render executed end to end on a tiny cache.
 
 ---
 
