@@ -146,13 +146,19 @@ def probe_eevee(folder: Path | None = None) -> bool:
     return bool(eevee_info(folder)["ok"])
 
 
-def enable_cycles_device(device: str) -> str:
-    """Switch the wanted Cycles backend on in the preferences and return the device
-    actually usable ("CPU" when the card turns out not to be there after all)."""
+def enable_cycles_device(device: str, prefs=None) -> str:
+    """Switch the wanted Cycles backend on in the preferences and return what
+    `scene.cycles.device` must be set to: "GPU" when the card is there and enabled,
+    "CPU" when it turns out not to be. Blender's scene property only accepts those
+    two words — "CUDA" or "OPTIX" belong in the preferences, not on the scene — and
+    setting them there raised a TypeError that used to be swallowed into a silent
+    CPU fallback (a whole video rendered on the processor while the card sat idle).
+    `prefs` is injectable so the mapping is testable without a graphics card."""
     if device not in ("OPTIX", "CUDA"):
         return "CPU"
     try:
-        prefs = bpy.context.preferences.addons["cycles"].preferences
+        if prefs is None:
+            prefs = bpy.context.preferences.addons["cycles"].preferences
         prefs.compute_device_type = device
         prefs.get_devices()
     except Exception:
@@ -161,7 +167,7 @@ def enable_cycles_device(device: str) -> str:
         return "CPU"
     for d in prefs.devices:
         d.use = (d.type == device)
-    return device
+    return "GPU"
 
 
 def probe() -> dict:
@@ -237,13 +243,16 @@ def main(job_file: str) -> None:
     s = bpy.context.scene
     scene(body.stature, job["width"], job["height"], job["samples"])
     s.render.engine = name
+    device_actual = None
     if name == "CYCLES":
-        s.cycles.device = enable_cycles_device(device)
+        device_actual = enable_cycles_device(device)
+        s.cycles.device = device_actual
     folder = Path(job["folder"])
     (folder / "materials").mkdir(parents=True, exist_ok=True)
     mannequin(body, folder / "materials", np.ones(len(body.faces), bool))
     shoot(Path(job["frame"]))
-    report = {"scene_template": SCENE_TEMPLATE, "engine": name, "device": device, "notes": notes,
+    report = {"scene_template": SCENE_TEMPLATE, "engine": name, "device": device,
+              "device_actual": device_actual, "notes": notes,
               "resolution": [job["width"], job["height"]], "samples": job["samples"],
               "bbox": {"min": body.vertices.min(0).round(4).tolist(),
                        "max": body.vertices.max(0).round(4).tolist()},

@@ -70,7 +70,10 @@ class FitControls(Strict):
 
 
 class SimulationControls(Strict):
-    cloth_substeps: int = Field(10, ge=4, le=40)
+    # None = "the template decides": the walk bakes previews at quality 5 and full
+    # walks at 10 (the agent's ladder still bumps it when a bake explodes). An
+    # explicit value always wins.
+    cloth_substeps: int | None = Field(None, ge=4, le=40)
     collision_margin: float = Field(0.003, gt=0, le=0.02)
     collision_quality: int = Field(2, ge=2, le=8)   # contact solves per step
     air: float = Field(2.0, gt=0, le=6)             # thick air damps tight garments
@@ -149,7 +152,7 @@ def split(job: Job) -> tuple[str, dict]:
             "report": o.report}
     if name == "garment_validate":
         return "fitme.blender.garment", common | {
-            "spec": g.spec, "cloth_substeps": s.cloth_substeps,
+            "spec": g.spec, "cloth_substeps": s.cloth_substeps or 10,
             "collision_margin": s.collision_margin, "max_retries": s.max_retries,
             "pixels": f.pixels, "samples": f.samples}
     if name == "outfit_fit":
@@ -157,7 +160,7 @@ def split(job: Job) -> tuple[str, dict]:
             "spec": g.spec, "cut": g.cut, "ease": job.fit_controls.ease,
             "plan": job.fit_controls.plan or {"mode": job.fit_controls.mode, "sizes": []},
             "fit_report": o.fit_report, "output": o.output,
-            "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
+            "cloth_substeps": s.cloth_substeps or 10, "collision_margin": s.collision_margin,
             "max_retries": s.max_retries, "pixels": f.pixels, "samples": f.samples}
     w = job.walk_controls
     if name == "walk_bake":

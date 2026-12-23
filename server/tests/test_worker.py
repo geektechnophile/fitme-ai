@@ -75,6 +75,26 @@ def test_split_hands_each_template_what_it_reads():
     assert set(legacy) == {"avatar_id", "body", "levels", "colour", "surface", "output", "report"}
 
 
+def test_walk_bake_chooses_its_own_cloth_quality():
+    """The schema used to fill in quality 10 for everyone, so a 15-second preview
+    baked at full quality and took twice as long as it needed to. Now only an
+    explicitly requested quality is passed on — otherwise the walk decides by
+    length (5 for previews, 10 for full walks)."""
+    walk_bake = dict(identifiers={"job_id": "x", "template": "walk_bake"},
+                     geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}},
+                     walk_controls={"seconds": 15},
+                     outputs_and_telemetry={"folder": "f", "report": "r.json"})
+    _, legacy = split(Job.model_validate(job(**walk_bake)))
+    assert legacy.get("cloth_substeps") is None     # the walk picks: 5 for 15 s
+    _, legacy = split(Job.model_validate(job(**walk_bake,
+                                             simulation_controls={"cloth_substeps": 6})))
+    assert legacy["cloth_substeps"] == 6            # an explicit value always wins
+    _, legacy = split(Job.model_validate(job(
+        identifiers={"job_id": "x", "template": "garment_validate"},
+        geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}})))
+    assert legacy["cloth_substeps"] == 10           # the fitting templates keep their default
+
+
 def test_bounding_box_check():
     standing = bounding_box_check([0, 0, 0], [1.6, 0.4, 1.62], 1.62)
     assert standing["passed"]

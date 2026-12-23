@@ -271,3 +271,78 @@ def test_cache_is_complete_refuses_unwritten_tails(tmp_path):
     (tmp_path / "walk.json").write_text(json.dumps({"complete": True}))
     assert walk.cache_is_complete(tmp_path)
     assert not walk.cache_is_complete(tmp_path / "missing")
+
+
+def _garment_cache(cache: Path, y: float):
+    """A one-piece garment cache in metres, exactly as the real bake writes them."""
+    from fitme.body.gait import Gait
+    from fitme.body.sizes import mannequin
+
+    cache.mkdir(parents=True, exist_ok=True)
+    body = mannequin("young_adults", "male", "M")
+    gait = Gait(body, "ramp_walk", 24)
+    n = 12
+    np.savez_compressed(cache / "faces.npz", cloth=np.array([[0, 1, 2, 3]], dtype=np.int32))
+    verts = np.array([[[0.0, y, 1.10], [0.30, y, 1.10], [0.30, y, 1.35], [0.0, y, 1.35]]] * n,
+                     dtype=np.float32)
+    np.save(cache / "cloth_00.npy", verts)
+    (cache / "walk.json").write_text(json.dumps(
+        {"schema_version": "1.0", "first_time": 0.0, "gait_fps": 24,
+         "gait_preset": "ramp_walk", "frames": n, "complete": True, "names": ["cloth"]}))
+    return body, gait, cache
+
+
+def test_garment_is_visible_in_the_rendered_walk(tmp_path):
+    """The walk video once came out with a naked avatar: the cache holds metres and
+    the render divided by 1000. Two renders — garment in shot and parked out of it —
+    must differ by a real patch of pixels."""
+    from PIL import Image
+
+    body, gait, cache = _garment_cache(tmp_path / "a" / "cache", -0.30)   # on the chest
+    rep = walk.walk_render(body, gait, cache, tmp_path / "fa", pixels=(240, 135), every=2,
+                           samples=4, engine="CYCLES", device="CPU", frame_spans=[(0, 1)])
+    assert rep["device_actual"] == "CPU"     # truthful telemetry on a machine without a card
+    body, gait, cache = _garment_cache(tmp_path / "b" / "cache", 8.0)     # out of the shot
+    walk.walk_render(body, gait, cache, tmp_path / "fb", pixels=(240, 135), every=2,
+                     samples=4, engine="CYCLES", device="CPU", frame_spans=[(0, 1)])
+    a = np.asarray(Image.open(tmp_path / "fa" / "f_000000.png").convert("L"), dtype=float)
+    b = np.asarray(Image.open(tmp_path / "fb" / "f_000000.png").convert("L"), dtype=float)
+    assert int((np.abs(a - b) > 10).sum()) > 40      # the garment really is in the picture
+
+
+def test_series_measures_the_garment_in_metres(tmp_path):
+    """The framing check must see the garment at its real size — divided by 1000 it
+    was a speck at the origin and the QC re-rendered whole cuts for nothing."""
+    body, gait, cache = _garment_cache(tmp_path / "cache", -0.30)
+    arr = np.load(cache / "cloth_00.npy")
+    arr[:, :, 2] += 1.0     # now reaching z ≈ 2.35, above the mannequin's head
+    np.save(cache / "cloth_00.npy", arr)
+    out = walk.series(body, gait, cache, every=2)
+    assert out and max(s["bbox_m"]["max"][2] for s in out) > 2.0
+
+
+def test_enable_cycles_device_speaks_the_scenes_language():
+    """scene.cycles.device accepts only 'GPU' or 'CPU' — 'CUDA' there raised a TypeError
+    that was swallowed, and every walk silently rendered on the processor while the
+    graphics card sat idle."""
+    class Dev:
+        def __init__(self, type_):
+            self.type, self.use = type_, False
+
+    class Prefs:
+        compute_device_type = None
+
+        def __init__(self):
+            self.devices = [Dev("CPU"), Dev("CUDA")]
+
+        def get_devices(self):
+            pass
+
+    from fitme.blender.render import enable_cycles_device
+
+    fake = Prefs()
+    assert enable_cycles_device("CUDA", prefs=fake) == "GPU"
+    assert fake.compute_device_type == "CUDA"
+    assert [d.use for d in fake.devices] == [False, True]   # only the card renders
+    assert enable_cycles_device("OPTIX", prefs=fake) == "CPU"  # no OptiX card here
+    assert enable_cycles_device("CPU", prefs=fake) == "CPU"

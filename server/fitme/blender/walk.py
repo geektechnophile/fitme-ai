@@ -26,7 +26,6 @@ from fitme.body.gait import Gait
 from fitme.body.model import Body
 from fitme.body import pose as posemod
 
-MM = 1000.0  # garments are drafted in millimetres, bodies and scenes in metres
 SCENE_FPS = 240  # physics frames per second, cloth.py
 VIDEO_DEFAULT = 12  # fps to render when frames are sampled every other cache frame
 RENDER_BUDGET_S = 180.0  # a whole walk render should fit three minutes (local deploy)
@@ -228,13 +227,23 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     scene.render.image_settings.color_mode = "RGB"  # the video has no alpha channel
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = samples
+        scene.cycles.use_denoising = True
         try:
             from fitme.blender.render import enable_cycles_device
-            scene.cycles.device = enable_cycles_device(
+            device_actual = enable_cycles_device(
                 device if device in ("CPU", "OPTIX", "CUDA") else "CPU")
         except Exception:
-            scene.cycles.device = "CPU"
+            device_actual = "CPU"
+        scene.cycles.device = device_actual
+        if device_actual == "GPU":
+            # The denoiser must run on the card too: re-initialising it on the
+            # processor every frame cost ~4 s of every frame on WSL (measured).
+            try:
+                scene.cycles.denoising_use_gpu = True
+            except Exception:
+                pass
     else:                       # EEVEE: keep the sample budget the job asked for
+        device_actual = "GPU" if device == "GPU" else device
         try:
             scene.eevee.taa_render_samples = samples
         except Exception:
@@ -247,13 +256,20 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     _flat(body_o, (0.55, 0.42, 0.34), 0.75)  # skin-toned matte
     cloth_os = []
     for name, f in faces.items():
-        o = new_mesh(name, np.asarray(arrays[name][0]) / MM, f)
+        # The cache holds garment positions in metres, exactly as the bake measured
+        # them — dividing by 1000 here once shrank every garment to 1/1000 size and
+        # the walk video came out with a naked avatar.
+        o = new_mesh(name, np.asarray(arrays[name][0]), f)
         _flat(o, (0.85, 0.85, 0.88), 0.6)  # the garment reads light grey in motion
         cloth_os.append((o, arrays[name]))
 
     meta = load_meta(folder)
     first_time = float(meta.get("first_time", 0.0))
     height = 0.37 * body.stature  # chest height to aim at
+    # The cameras frame the avatar, not a fixed height: a tall body needs the same
+    # shot from further away, otherwise the head or feet land outside the frame and
+    # the whole render runs a second time to fix it.
+    stature_scale = float(np.clip(body.stature / 1.72, 0.55, 1.6))
 
     def root_at(step: int) -> Vector:
         return Vector(gait.pose(first_time + step / gait.fps)[1])
@@ -277,11 +293,12 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
             body_o.data.vertices.foreach_set("co", verts.ravel())
             body_o.data.update()
             for o, arr in cloth_os:
-                o.data.vertices.foreach_set("co", (np.asarray(arr[step]) / MM).ravel())
+                o.data.vertices.foreach_set("co", np.asarray(arr[step]).ravel())
                 o.data.update()
             bpy.context.view_layer.update()  # deformed meshes must reach the session
             base = static_at if static_at is not None else root
-            cam.location = Vector(base) + Vector(seg.cut.offset) * float(distance_scale)
+            cam.location = (Vector(base)
+                           + Vector(seg.cut.offset) * float(distance_scale) * stature_scale)
             target = Vector(root) + Vector((0, 0, height))
             cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
             out = Path(out_dir)
@@ -316,6 +333,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
         "seconds": round(frames / fps, 3),
         "resolution": list(pixels),
         "engine": scene.render.engine,
+        "device_actual": device_actual if scene.render.engine == "CYCLES" else None,
         "samples": samples_used if scene.render.engine == "CYCLES" else None,
         **({"samples_requested": samples} if samples_used != samples else {}),
         "budget_s": budget,
@@ -372,11 +390,13 @@ def series(body: Body, gait: Gait, cache_dir, every: int) -> list[dict]:
     cached = min(a.shape[0] for a in arrays)
     out = []
     for seg in cut_plan(cached // every, CUTS):
+        if seg.last <= seg.first:
+            continue  # a walk too short to reach this camera angle
         step = cache_frame(seg.first, every, gait.fps)
         t = first_time + step / gait.fps
         pose, root = gait.pose(t)
         q, p = posemod.transforms(body, pose, root)
-        pts = [posemod.skin(body, q, p)] + [np.asarray(a[step]) / MM for a in arrays]
+        pts = [posemod.skin(body, q, p)] + [np.asarray(a[step]) for a in arrays]
         all_pts = np.concatenate(pts)
         out.append({"time_s": round(t, 2), "cut": seg.cut.name,
                     "bbox_m": {"min": all_pts.min(0).tolist(), "max": all_pts.max(0).tolist()}})

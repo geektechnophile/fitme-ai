@@ -618,6 +618,24 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   fault (e.g. "the cloth exploded — …") and the avatar, `output2.glb`, pattern and
   thumbnail all survive. Suites 188 passed (5 new, incl. the agent-dde956d36b
   scenario end to end: exploded ramp → ladder tried → render skipped → needs_review).
+- **The ramp-walk video is fixed: it shows the garment, and it renders on the graphics
+  card** (business requirement FR-07/NFR-01, and the owner's 23 Dec report). Their first
+  completed job had two faults, both root-caused and reproduced in the sandbox before the
+  fix: (1) the cloth cache is stored in metres but the render divided the garment by 1000,
+  so the garment was 1.6 mm tall and the avatar walked naked — the division is gone (it
+  was also distorting the framing check, which then re-rendered whole cuts for nothing);
+  (2) Blender's `scene.cycles.device` accepts only "GPU"/"CPU", our code set "CUDA", the
+  assignment raised and the error was swallowed into a silent CPU fallback — every walk
+  frame rendered on the processor (~8 s/frame) while their RTX 4070 sat idle, which is
+  why a 17-second video took 47 minutes. The device switch is corrected (the function now
+  returns what the scene property actually accepts, verified against Blender 4.5), GPU
+  denoising is enabled with it (their A/B measured ~4 s/frame of pure CPU-denoise stall),
+  the report now records `device_actual` so the truth is visible in check.json, cameras
+  frame the avatar's own stature (first pass lands clean instead of triggering a repair
+  re-render), and preview walks bake their cloth at preview quality (5) again — the job
+  schema had been silently forcing quality 10, doubling the bake. Regression tests render
+  real frames and prove the garment is visible in pixels, the framing bbox sees the
+  garment at metre scale, and the GPU/CPU device mapping is exact. Suites 192 passed.
 
 ---
 
