@@ -551,6 +551,16 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   (output2.glb, patterns, thumbnail) are delivered and served even when the walk
   bakes fail — unchecking "make the ramp-walk video" makes the job a ~1-minute
   asset run.
+- Walk bakes end on a clock, not on luck (user: "its taking more 30 mins stil not
+  completed"): one **wall-clock budget** now covers the whole walk_bake stage — every
+  in-job ladder try *and* the agent's retries, past time counted against it (auto:
+  6 min for a 15 s walk, 9 min for 30 s, 20 min for 60 s; `time_budget_s` in the
+  request overrides). When it expires the bake stops mid-walk and reports
+  "ran out of its N-minute budget (stopped at frame X of Y; T s spent across
+  retries)" — and the Agent treats a timeout as terminal (a slower retry cannot beat
+  a spent clock) instead of re-running. Also, agent repairs now compound from the
+  **last sim the bake actually tried** (`check.baked.attempts[-1].sim`), so a retry
+  never repeats settings the in-job ladder already disproved.
 
 ---
 

@@ -170,7 +170,8 @@ def fit(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict, stand: b
 
 
 def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.ndarray], gait: Gait,
-         sim: dict, seconds: float, out_dir, progress=None) -> dict:
+         sim: dict, seconds: float, out_dir, progress=None,
+         deadline: float | None = None) -> dict:
     """Simulate the whole walk once and stream every frame to disk.
 
     `body` must be the standing body the garments were settled on. The first frames bring the walk
@@ -202,10 +203,15 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     guards = [Guard(c, v, body) for c, v in zip(cloths, settled, strict=True)]
     seen: list[list[dict]] = [[] for _ in cloths]
     broken = False
+    timed_out = False
     stopped_at = 0
     scene.frame_start, scene.frame_end = 1, frames
     check = max(gait.frames // 4, 1)
     for f in range(1, frames + 1):
+        if deadline is not None and time.time() > deadline:
+            # the job must end predictably: stop mid-walk and say where
+            timed_out, stopped_at = True, max(f - lead - 1, 0)
+            break
         scene.frame_set(f)
         n = f - lead - 1
         if n < 0:
@@ -240,5 +246,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     for m in files:
         m.flush()
     report = [worst(r) | {"piece": c.name} for r, c in zip(seen, cloths, strict=True)]
-    return {"frames": keep, "first_time": lead / fps, "report": report, "complete": not broken,
-            "stopped_at": stopped_at, "seconds": round(time.time() - t0, 1)}
+    return {"frames": keep, "first_time": lead / fps, "report": report,
+            "complete": not broken and not timed_out,
+            "stopped_at": stopped_at, "timed_out": timed_out,
+            "seconds": round(time.time() - t0, 1)}

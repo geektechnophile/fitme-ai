@@ -360,6 +360,32 @@ def test_explosion_faults_name_the_pieces_not_the_sentence():
     assert v["faults"][-1] == "the cloth exploded: sleeve"
 
 
+def test_a_walk_bake_timeout_ends_the_stage_instead_of_rerunning():
+    """Regression: jobs ground 30+ minutes re-running bakes. A spent budget must stop
+    the stage with the story, not trigger another attempt."""
+    report = {"outcome": "broke",
+              "faults": ["the walk bake ran out of its 6-minute budget "
+                         "(stopped at frame 401 of 422; 372 s spent across retries)"],
+              "check": {"baked": {"stage_seconds": 372.0, "attempts": [
+                  {"try": 1, "complete": False, "timed_out": True, "stopped_at": 401,
+                   "sim": {"cloth_substeps": 10, "collision_margin": 0.003}}]}}}
+    verdict = machine.qc_walk_bake(report)
+    assert not verdict["passed"] and not verdict["repairable"]
+    assert not verdict["repair"]
+    assert "budget" in verdict["faults"][0]
+
+
+def test_repairs_compound_from_the_last_baked_sim_not_the_request():
+    """The in-job ladder already disproved its first settings — the agent's repair must
+    grow from the LAST try, or the retry repeats a known failure."""
+    check = {"baked": {"attempts": [
+        {"sim": {"cloth_substeps": 10, "collision_margin": 0.003}},
+        {"sim": {"cloth_substeps": 22, "collision_margin": 0.00585}}]}}
+    last = machine._last_sim(check, {"cloth_substeps": 10, "collision_margin": 0.003})
+    assert last == {"cloth_substeps": 22, "collision_margin": 0.00585}
+    assert machine._last_sim({}, {"cloth_substeps": 10}) == {"cloth_substeps": 10}
+
+
 def test_a_cancelled_run_stops_at_the_next_checkpoint(tmp_path):
     """A user cancel ends the run at once — no stage starts, the report says so."""
     calls = []

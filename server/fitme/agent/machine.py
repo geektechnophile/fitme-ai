@@ -321,7 +321,8 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
            "outputs_and_telemetry": {"folder": str(folder),
                                      "report": "check.json", "telemetry": "telemetry.json"}}
     if template == "walk_bake":
-        job["walk_controls"] = {"seconds": float(req.get("seconds", 60))}
+        job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
+                                "time_budget_s": float(req.get("time_budget_s") or 0)}
     else:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "every": int(req.get("every", 2)),
@@ -372,13 +373,28 @@ def run_walk(req: dict, template: str) -> dict:
         report["inputs"] = {"video_out": check["video"]}
     report["frames_dir"] = str(folder / "frames")
     report["sim"] = {k: v for k, v in
-                     ((k, job["simulation_controls"].get(k)) for k in
+                     ((k, _last_sim(check, job["simulation_controls"]).get(k)) for k in
                       ("cloth_substeps", "collision_margin", "collision_quality",
                        "air", "ramp_scale")) if v is not None}
     return report
 
 
+def _last_sim(check: dict, fallback: dict) -> dict:
+    """What the bake last actually tried. Repairs must compound from THIS — bumping the
+    original request would rerun settings the in-job ladder already disproved."""
+    attempts = ((check or {}).get("baked") or {}).get("attempts") or []
+    if attempts and isinstance(attempts[-1].get("sim"), dict):
+        return attempts[-1]["sim"]
+    return fallback
+
+
 def qc_walk_bake(report: dict) -> dict:
+    attempts = ((report.get("check") or {}).get("baked") or {}).get("attempts") or []
+    if report.get("outcome") == "broke" and attempts and attempts[-1].get("timed_out"):
+        # a slower retry cannot beat a spent clock: stop with the story, not a re-run
+        return {"passed": False, "repairable": False,
+                "faults": report.get("faults") or ["the walk bake ran out of time"],
+                "repair": {}}
     if report.get("outcome") == "broke":
         # an exploded bake knows a real repair (bigger margin, more substeps) — use it
         verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})

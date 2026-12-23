@@ -337,6 +337,19 @@ def main(job_file: str) -> int:
         built = assemble(spec, frames, worn)
         cloths, fabrics = built.cloths, built.fabrics
         seconds = float(job.get("seconds") or 60)
+        # One wall-clock budget covers every try AND the agent's retries of this
+        # stage (past time counts against it): the job must end predictably.
+        budget = float(job.get("time_budget_s") or
+                       (360 if seconds <= 15 else 540 if seconds <= 30 else 1200))
+        prior = 0.0
+        if report_path.exists():
+            try:
+                prior = float(json.loads(report_path.read_text())
+                              .get("baked", {}).get("stage_seconds", 0))
+            except Exception:
+                prior = 0.0
+        t_stage = time.time()
+        deadline = time.time() + max(20.0, budget - prior)
         # A short preview simulates at Blender's default quality (5) — about half the
         # cost of the full-length setting; the retry ladder raises it if it explodes.
         sim = {"cloth_substeps": job.get("cloth_substeps", 5 if seconds <= 30 else 10),
@@ -347,7 +360,8 @@ def main(job_file: str) -> int:
                "max_retries": job.get("max_retries", 2)}
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
-            "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']}"}),
+            "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']} "
+                      f"({(budget - prior) / 60:.0f}-minute budget)"}),
             flush=True)
         settle = cloth_fit(body, cloths, fabrics, sim)
         exploded = [r["piece"] for r in settle["report"] if r["exploded"]]
@@ -359,13 +373,15 @@ def main(job_file: str) -> int:
             attempts = []
             for try_no in range(3):
                 report = bake(body, cloths, fabrics, settle["settled"], gait, sim,
-                              float(job.get("seconds", 60)) + 2.6, cache)
+                              float(job.get("seconds", 60)) + 2.6, cache,
+                              deadline=deadline)
                 blew = [r["piece"] for r in report["report"] if r.get("exploded")]
                 attempts.append({"try": try_no + 1, "sim": dict(sim),
                                  "complete": bool(report["complete"]),
                                  "stopped_at": report.get("stopped_at", 0),
+                                 "timed_out": bool(report.get("timed_out")),
                                  "exploded": blew, "seconds": report["seconds"]})
-                if report["complete"]:
+                if report["complete"] or report.get("timed_out"):
                     break
                 # Cheapest stabilisers first (they cost no run time): a bigger
                 # collision gap and thicker air, then a gentler ramp and better
@@ -377,17 +393,26 @@ def main(job_file: str) -> int:
                        "ramp_scale": min(2.5, round(float(sim.get("ramp_scale", 1.0)) * 1.4, 2)),
                        "max_retries": sim.get("max_retries", 2)}
             save_meta(cache, cloths, gait, report)
+            stage_seconds = round(prior + (time.time() - t_stage), 1)
             check["baked"] = {"frames": report["frames"], "complete": bool(report["complete"]),
                               "seconds": report["seconds"], "cache": str(cache),
+                              "stage_seconds": stage_seconds,
+                              "timed_out": bool(report.get("timed_out")),
                               "attempts": attempts}
             if not report["complete"]:
                 last = attempts[-1]
-                faults.append(
-                    "the walk bake did not complete every frame (stopped at frame "
-                    f"{last['stopped_at']} of {report['frames']}"
-                    + (": the cloth exploded — " + ", ".join(last["exploded"])
-                       if last["exploded"] else "")
-                    + ")")
+                if last.get("timed_out"):
+                    faults.append(
+                        f"the walk bake ran out of its {budget / 60:.0f}-minute budget "
+                        f"(stopped at frame {last['stopped_at']} of {report['frames']}"
+                        f"; {stage_seconds:.0f} s spent across retries)")
+                else:
+                    faults.append(
+                        "the walk bake did not complete every frame (stopped at frame "
+                        f"{last['stopped_at']} of {report['frames']}"
+                        + (": the cloth exploded — " + ", ".join(last["exploded"])
+                           if last["exploded"] else "")
+                        + ")")
     else:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"
