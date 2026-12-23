@@ -228,6 +228,27 @@ def test_api_avatars(base):
     assert status == 200  # the HTML browse page answers too
 
 
+def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, root):
+    """Regression: the client's View body button once asked /api/avatars/<id>/avatar.glb
+    (no /artifacts/) and got 404 — the plain avatar never loaded. Both forms serve now."""
+    status, avatar, _ = call(base, "/api/avatars", "POST", {
+        "sex": "female", "age": 25, "height": 162, "avatar_id": "view-check"})
+    assert status == 200
+    (root.avatar("view-check") / "avatar.glb").write_bytes(b"glTF-plain-avatar")
+
+    for path in ("/api/avatars/view-check/artifacts/avatar.glb",
+                 "/api/avatars/view-check/avatar.glb"):        # the old client's shape
+        status, blob, headers = call(base, path)
+        assert status == 200 and blob == b"glTF-plain-avatar", path
+        assert headers["Content-Type"] == "model/gltf-binary"
+    status, record, _ = call(base, "/api/avatars/view-check")
+    assert status == 200 and record["avatar_id"] == "view-check"  # still the record
+    status, _, _ = call(base, "/api/avatars/view-check/no-such-file.glb")
+    assert status == 404
+    status, _, _ = call(base, "/api/avatars/view-check/..%2F..%2Fapp.db")
+    assert status == 404
+
+
 def test_web_page_lists_gallery(base, db):
     seed_catalogue(db)
     request = urllib.request.Request(base + "/?wave=1")

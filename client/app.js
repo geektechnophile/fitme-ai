@@ -528,7 +528,7 @@ async function refreshOutputs() {
       // never a broken image; video/photo avatars carry thumbnail/avatar images
       const img = (a.artifacts || []).find((f) => /\.(jpe?g|png|webp)$/i.test(f));
       const photo = img
-        ? `<img class="avatar-photo" alt="" src="/api/avatars/${a.avatar_id}/${img}">`
+        ? `<img class="avatar-photo" alt="" src="/api/avatars/${a.avatar_id}/artifacts/${img}">`
         : `<div class="avatar-photo avatar-initials">${a.avatar_id.slice(0, 2).toUpperCase()}</div>`;
       return `<div class="avatar-card">
         ${photo}
@@ -537,7 +537,7 @@ async function refreshOutputs() {
           <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm${m.weight ? ` · ${m.weight} kg` : ""} ·
             chest ${m.chest ?? "?"} · waist ${m.waist ?? "?"} · hip ${m.hip ?? "?"}</small>
           <div class="row">
-            <button class="link" data-av-glb="/api/avatars/${a.avatar_id}/avatar.glb">View body (Output 1)</button>
+            <button class="link" data-av-glb="/api/avatars/${a.avatar_id}/artifacts/avatar.glb">View body (Output 1)</button>
             <button class="link" data-av-fit="${a.avatar_id}">Fit outfits on this avatar</button>
             <button class="link danger" data-av-del="${a.avatar_id}">Delete</button>
           </div>

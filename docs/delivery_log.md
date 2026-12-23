@@ -674,6 +674,21 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   outfit — but stage, cameras and walk motion all come from the cache. Verified in the
   jsdom UI harness (default stage listed, walk built through the real button, Fit
   selectors populated, zero JS errors). Suites 215 passed (16 new).
+- **Fix: \"View body\" now shows the plain avatar** (owner's 24 Dec item 1: \"clicking
+  avatar in avatar output must show the plain avatar in output\"). The button asked the
+  server for `/api/avatars/<id>/avatar.glb` while the server only served avatar files
+  under `/api/avatars/<id>/artifacts/<name>` — a 404, so the client showed \"could not
+  load avatar.glb — the file is missing or damaged\" even though the file had been
+  written correctly all along (proved live against the real API: old URL 404, correct
+  URL 200 with the full file). This is also why the avatar only ever appeared *with* an
+  outfit: the job-artifacts list used the correct `/artifacts/` address. The client's
+  View-body button and the avatar photo thumbnail now use the correct address, and the
+  server additionally accepts the old address shape so no saved link can break again
+  (traversal still refused). A sweep of every other artifact link (jobs, gallery,
+  stages, walks) confirmed they were already correct. The UI harness now actually
+  fetches the View-body address and asserts the plain avatar file loads — it used to
+  click the button without verifying the file, which is how this slipped through.
+  Regression test pins both address shapes plus the unchanged record route.
 
 ---
 
