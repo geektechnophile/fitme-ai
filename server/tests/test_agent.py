@@ -105,16 +105,17 @@ def test_pre_render_fit_qc_bumps_the_sim_within_limits():
     v = qc.pre_render_fit_qc(_settle_check(exploded=True, pen=3),
                              {"cloth_substeps": 10, "collision_margin": 0.003})
     assert not v["passed"] and v["repairable"]
-    assert v["repair"] == {"cloth_substeps": 15, "collision_margin": 0.0039}
+    assert v["repair"] == {"cloth_substeps": 12, "collision_margin": 0.0045,
+                           "collision_quality": 4, "air": 3.5, "ramp_scale": 1.4}
     v = qc.pre_render_fit_qc(_settle_check(exploded=True),
-                             {"cloth_substeps": 30, "collision_margin": 0.02})
+                             {"cloth_substeps": 36, "collision_margin": 0.02})
     assert v["repair"]["cloth_substeps"] == 40      # the job schema's ceiling
     assert v["repair"]["collision_margin"] == 0.02  # never wider than the schema allows
     v = qc.pre_render_fit_qc(_settle_check())
     assert v["passed"] and not v["repairable"]
     # fault strings count as evidence when there is no structured data
     v = qc.pre_render_fit_qc({"faults": ["sleeve: the cloth exploded"]})
-    assert v["repairable"] and v["repair"]["cloth_substeps"] == 15
+    assert v["repairable"] and v["repair"]["cloth_substeps"] == 12
 
 
 # ------------------------------------------------------------------ post-render video QC (9.4)
@@ -199,7 +200,7 @@ def healing_stage():
         if report["faults"]:
             # a sim-aware repair bumps what the run used — it must compound (qc.py does)
             return {"passed": False, "repairable": True, "faults": report["faults"],
-                    "repair": {"collision_margin": round(0.003 * 1.3 ** len(state["runs"]), 5)}}
+                    "repair": {"collision_margin": round(0.003 * 1.5 ** len(state["runs"]), 5)}}
         return {"passed": True, "repairable": False, "faults": [], "repair": {}}
 
     def apply(request, repair):
@@ -217,7 +218,7 @@ def test_the_machine_heals_a_repairable_failure_then_passes(tmp_path):
     report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path), "avatar": "a"})
     assert report["outcome"] == "fitted"
     assert len(report["stages"][0]["attempts"]) == 2       # one repair, then clean
-    assert state["runs"][1]["collision_margin"] == 0.0039  # the repair reached the job
+    assert state["runs"][1]["collision_margin"] == 0.0045  # the repair reached the job
     assert [e["status"] for e in events if e.get("status")] == \
         ["RUNNING", "RESULT", "REPAIR", "RUNNING", "RESULT"]  # log per attempt
     assert not report["escalations"]
@@ -299,15 +300,15 @@ def test_a_repair_that_changes_nothing_stops_the_retries(tmp_path):
 
 def test_the_fit_repair_compounds_over_attempts(tmp_path):
     """qc.py bumps from what the run used — with run_fit now reporting it, the margin
-    grows (0.0039 -> 0.00507) instead of repeating."""
+    grows (0.0045 -> 0.00585) instead of repeating."""
     from fitme.agent import qc as qcpolicy
 
     v1 = qcpolicy.pre_render_fit_qc(
         {"attempts": [{"penetration_count": 64}]}, {"collision_margin": 0.003})
-    assert v1["repair"]["collision_margin"] == 0.0039
+    assert v1["repair"]["collision_margin"] == 0.0045
     v2 = qcpolicy.pre_render_fit_qc(
-        {"attempts": [{"penetration_count": 64}]}, {"collision_margin": 0.0039})
-    assert v2["repair"]["collision_margin"] == 0.00507   # not the same fix again
+        {"attempts": [{"penetration_count": 64}]}, {"collision_margin": 0.0045})
+    assert v2["repair"]["collision_margin"] == 0.00675   # not the same fix again
 
 
 def test_two_identical_failures_stop_the_retries(tmp_path):
@@ -332,7 +333,7 @@ def test_two_identical_failures_stop_the_retries(tmp_path):
 
 
 def test_qc_walk_bake_owns_the_explosion_repair():
-    """An exploded bake must yield the margin/substeps bump, not a blind retry."""
+    """An exploded bake must yield the ladder's bumps, not a blind retry."""
     report = {"outcome": "broke",
               "faults": ["the walk bake did not complete every frame "
                          "(stopped at frame 215 of 1502: the cloth exploded — Left Leg)"],
@@ -341,8 +342,22 @@ def test_qc_walk_bake_owns_the_explosion_repair():
               "sim": {"collision_margin": 0.003}}
     verdict = machine.qc_walk_bake(report)
     assert verdict["repairable"] and not verdict["passed"]
-    assert verdict["repair"]["collision_margin"] == 0.0039
-    assert verdict["repair"]["cloth_substeps"] == 15
+    assert verdict["repair"]["collision_margin"] == 0.0045
+    assert verdict["repair"]["cloth_substeps"] == 12
+    assert verdict["repair"]["collision_quality"] == 4   # cheap stabilisers come too
+    assert verdict["repair"]["air"] == 3.5
+    assert verdict["repair"]["ramp_scale"] == 1.4
+
+
+def test_explosion_faults_name_the_pieces_not_the_sentence():
+    from fitme.agent import qc as qcpolicy
+
+    v = qcpolicy.pre_render_fit_qc({"faults": [
+        "the walk bake did not complete every frame (stopped at frame 0 of 422:"
+        " the cloth exploded — 00 Sports top, 01 Leggings)"]})
+    assert v["faults"][-1] == "the cloth exploded: 00 Sports top, 01 Leggings"
+    v = qcpolicy.pre_render_fit_qc({"faults": ["sleeve: the cloth exploded"]})
+    assert v["faults"][-1] == "the cloth exploded: sleeve"
 
 
 def test_a_cancelled_run_stops_at_the_next_checkpoint(tmp_path):

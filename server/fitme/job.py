@@ -72,6 +72,9 @@ class FitControls(Strict):
 class SimulationControls(Strict):
     cloth_substeps: int = Field(10, ge=4, le=40)
     collision_margin: float = Field(0.003, gt=0, le=0.02)
+    collision_quality: int = Field(2, ge=2, le=8)   # contact solves per step
+    air: float = Field(2.0, gt=0, le=6)             # thick air damps tight garments
+    ramp_scale: float = Field(1.0, gt=0, le=2.5)    # gentler walk ramp-up
     max_retries: int = Field(2, ge=0, le=2)
 
 
@@ -160,7 +163,8 @@ def split(job: Job) -> tuple[str, dict]:
             "phase": "bake", "spec": g.spec, "cut": g.cut,
             "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
             "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
-            "max_retries": s.max_retries}
+            "collision_quality": s.collision_quality, "air": s.air,
+            "ramp_scale": s.ramp_scale, "max_retries": s.max_retries}
     if name == "walk_render":
         return "fitme.blender.walk", common | {
             "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),

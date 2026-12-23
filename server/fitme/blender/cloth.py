@@ -178,7 +178,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     """
     t0 = time.time()
     fps = gait.fps
-    ramp = gait.frames + (gait.frames // 2)
+    ramp = int(round((gait.frames + gait.frames // 2) * float(sim.get("ramp_scale", 1.0))))
     lead = ramp + gait.frames  # one clean cycle before recording starts
     keep = int(round(seconds * fps))
     frames = lead + keep
@@ -209,6 +209,14 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         scene.frame_set(f)
         n = f - lead - 1
         if n < 0:
+            # A doomed sim (tight garments blowing up during the ramp) must die in
+            # seconds, not after the whole lead-in: sample the cloth every 12 frames.
+            if f % 12 == 0:
+                early = [positions(o) for o in objs]
+                qe, pe = transforms(body, *gait.pose((f - 1) / fps))
+                if any(r["exploded"] for r in checker.measure(early, skin(body, qe, pe))):
+                    broken, stopped_at = True, 0
+                    break
             continue
         if n % 24 == 0 or n == keep - 1:
             print("EVENT " + json.dumps({

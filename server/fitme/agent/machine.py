@@ -315,7 +315,8 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
            "geometry_inputs": {"body": req["body"], "cut": req.get("cut") or [],
                                "spec": req.get("spec")},
            "simulation_controls": {k: req[k] for k in
-                                   ("cloth_substeps", "collision_margin", "max_retries")
+                                   ("cloth_substeps", "collision_margin", "collision_quality",
+                                    "air", "ramp_scale", "max_retries")
                                    if req.get(k) is not None},
            "outputs_and_telemetry": {"folder": str(folder),
                                      "report": "check.json", "telemetry": "telemetry.json"}}
@@ -372,7 +373,8 @@ def run_walk(req: dict, template: str) -> dict:
     report["frames_dir"] = str(folder / "frames")
     report["sim"] = {k: v for k, v in
                      ((k, job["simulation_controls"].get(k)) for k in
-                      ("cloth_substeps", "collision_margin")) if v is not None}
+                      ("cloth_substeps", "collision_margin", "collision_quality",
+                       "air", "ramp_scale")) if v is not None}
     return report
 
 

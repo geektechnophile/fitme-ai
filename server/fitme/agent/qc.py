@@ -19,9 +19,10 @@ from pathlib import Path
 import numpy as np
 
 # bounded repair steps (the same bump blender/garment.py applies between attempts)
-BUMP_SUBSTEPS = 1.5
-BUMP_MARGIN = 1.3
-SIM_CEIL = {"cloth_substeps": 40, "collision_margin": 0.02}
+BUMP_SUBSTEPS = 1.25
+BUMP_MARGIN = 1.5
+SIM_CEIL = {"cloth_substeps": 40, "collision_margin": 0.02,
+            "collision_quality": 8, "air": 6.0, "ramp_scale": 2.5}
 
 # framing and exposure bands for a rendered cut
 TOO_TIGHT = 0.94      # figure taller than this fraction of the frame → head/feet at risk
@@ -58,7 +59,18 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
     faults = list(check.get("faults") or [])
     # fault strings are evidence too: walk bakes and garment settles speak in words
     if not exploded and any("explod" in f.lower() for f in faults):
-        exploded = [f.split(":")[0] for f in faults if "explod" in f.lower()]
+        exploded = []
+        for f in faults:
+            if "explod" not in f.lower():
+                continue
+            if " — " in f:                       # bake faults: "...exploded — 00 Top, 01 Pants"
+                head, sep, tail = f.rpartition(" — ")
+            else:                                # settle faults: "the cloth exploded: 00 Top"
+                head, sep, tail = f.partition(": ")
+            if sep and "explod" not in tail.lower() and len(tail) <= 80:
+                exploded += [p.strip(" .)") for p in tail.split(",") if p.strip(" .)")]
+            else:
+                exploded.append(head.strip(" .(") or f)
     if not pen and any("inside the skin" in f or "points are up to" in f for f in faults):
         pen = 1
     manifold_faults = [f for f in faults
@@ -81,6 +93,12 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
         repair["collision_margin"] = round(
             min(SIM_CEIL["collision_margin"],
                 float(sim.get("collision_margin", 0.003)) * BUMP_MARGIN), 5)
+    if exploded:   # the walk ladder's cheap stabilisers first — they cost no run time
+        repair["collision_quality"] = min(SIM_CEIL["collision_quality"],
+                                          int(sim.get("collision_quality", 2)) + 2)
+        repair["air"] = min(SIM_CEIL["air"], round(float(sim.get("air", 2.0)) + 1.5, 1))
+        repair["ramp_scale"] = min(SIM_CEIL["ramp_scale"],
+                                   round(float(sim.get("ramp_scale", 1.0)) * 1.4, 2))
     return base | {"passed": False, "repairable": True, "repair": repair}
 
 

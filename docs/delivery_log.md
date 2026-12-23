@@ -537,6 +537,20 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   escalating quality if the sim explodes. The Fit screen now defaults to the 15 s
   preview. Honest budgets: 15 s ≈ 2.5–3.5 min bake, 30 s ≈ 4–5 min, 60 s ≈ 11–13 min
   (physics scales with length; the render stays ~1–2 min on the GPU).
+- Tight outfits no longer waste minutes on doomed bakes (user: "still its taking more
+  then 3 mins. even though all the necessary assets are created", job `agent-214ede3869`
+  died at **frame 0** of a 422-frame preview on a sports top + leggings): (a) the bake
+  now samples the cloth during the ramp every 12 frames, so a sim that is going to
+  explode dies in seconds instead of after the whole lead-in; (b) the retry ladder
+  reaches for the free stabilisers first — collision gap ×1.5, thicker air (+1.5), a
+  gentler walk ramp (×1.4) — and only then better collision solves (+2) and quality
+  steps (×1.25), so a retry does not simply cost more time; (c) the machine's repair
+  carries the same five knobs (`collision_quality`, `air`, `ramp_scale` are now first-
+  class simulation controls in the job schema); (d) explosion faults name the real
+  pieces ("00 Sports top, 01 Leggings") instead of a mangled sentence. The fit assets
+  (output2.glb, patterns, thumbnail) are delivered and served even when the walk
+  bakes fail — unchecking "make the ramp-walk video" makes the job a ~1-minute
+  asset run.
 
 ---
 

@@ -341,6 +341,9 @@ def main(job_file: str) -> int:
         # cost of the full-length setting; the retry ladder raises it if it explodes.
         sim = {"cloth_substeps": job.get("cloth_substeps", 5 if seconds <= 30 else 10),
                "collision_margin": job.get("collision_margin", 0.003),
+               "collision_quality": job.get("collision_quality", 2),
+               "air": job.get("air", 2.0),
+               "ramp_scale": job.get("ramp_scale", 1.0),
                "max_retries": job.get("max_retries", 2)}
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
@@ -364,8 +367,14 @@ def main(job_file: str) -> int:
                                  "exploded": blew, "seconds": report["seconds"]})
                 if report["complete"]:
                     break
-                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.5)),
-                       "collision_margin": min(0.02, round(sim["collision_margin"] * 1.3, 5)),
+                # Cheapest stabilisers first (they cost no run time): a bigger
+                # collision gap and thicker air, then a gentler ramp and better
+                # collision solves, and only last more quality steps.
+                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
+                       "collision_margin": min(0.02, round(sim["collision_margin"] * 1.5, 5)),
+                       "collision_quality": min(8, int(sim.get("collision_quality", 2)) + 2),
+                       "air": min(6.0, round(float(sim.get("air", 2.0)) + 1.5, 1)),
+                       "ramp_scale": min(2.5, round(float(sim.get("ramp_scale", 1.0)) * 1.4, 2)),
                        "max_retries": sim.get("max_retries", 2)}
             save_meta(cache, cloths, gait, report)
             check["baked"] = {"frames": report["frames"], "complete": bool(report["complete"]),
