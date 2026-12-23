@@ -310,6 +310,41 @@ def test_the_fit_repair_compounds_over_attempts(tmp_path):
     assert v2["repair"]["collision_margin"] == 0.00507   # not the same fix again
 
 
+def test_two_identical_failures_stop_the_retries(tmp_path):
+    """Regression: a bare 'retry' with an empty repair reran the identical job three
+    times ('REPAIR {}' loops). One transient retry at most."""
+    runs = []
+
+    def run(request):
+        runs.append(dict(request))
+        return {"outcome": "broke", "faults": ["still penetrating"]}
+
+    def check(report):
+        return {"passed": False, "repairable": True, "faults": report["faults"],
+                "repair": {}}
+
+    stage = machine.Stage("walk_bake", (5,), run, check, None)
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", [stage]), {"out": str(tmp_path)})
+    assert len(runs) == 2                    # one transient retry, then stop
+    assert report["escalations"]
+    assert "failed twice" in report["escalations"][0]["note"]
+
+
+def test_qc_walk_bake_owns_the_explosion_repair():
+    """An exploded bake must yield the margin/substeps bump, not a blind retry."""
+    report = {"outcome": "broke",
+              "faults": ["the walk bake did not complete every frame "
+                         "(stopped at frame 215 of 1502: the cloth exploded — Left Leg)"],
+              "check": {"faults": ["the walk bake did not complete every frame "
+                                   "(stopped at frame 215 of 1502: the cloth exploded — Left Leg)"]},
+              "sim": {"collision_margin": 0.003}}
+    verdict = machine.qc_walk_bake(report)
+    assert verdict["repairable"] and not verdict["passed"]
+    assert verdict["repair"]["collision_margin"] == 0.0039
+    assert verdict["repair"]["cloth_substeps"] == 15
+
+
 def test_a_cancelled_run_stops_at_the_next_checkpoint(tmp_path):
     """A user cancel ends the run at once — no stage starts, the report says so."""
     calls = []

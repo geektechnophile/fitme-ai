@@ -370,13 +370,18 @@ def run_walk(req: dict, template: str) -> dict:
     if template == "walk_render" and check.get("video"):
         report["inputs"] = {"video_out": check["video"]}
     report["frames_dir"] = str(folder / "frames")
-    report["sim"] = {k: job["simulation_controls"].get(k) for k in
-                     ("cloth_substeps", "collision_margin")}
+    report["sim"] = {k: v for k, v in
+                     ((k, job["simulation_controls"].get(k)) for k in
+                      ("cloth_substeps", "collision_margin")) if v is not None}
     return report
 
 
 def qc_walk_bake(report: dict) -> dict:
     if report.get("outcome") == "broke":
+        # an exploded bake knows a real repair (bigger margin, more substeps) — use it
+        verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
+        if verdict.get("repairable") and verdict.get("repair"):
+            return verdict
         return {"passed": False, "repairable": True,
                 "faults": report.get("faults") or [], "repair": {}}
     verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
@@ -518,6 +523,7 @@ class Orchestrator:
         for stage in wf.stages:
             entry = {"stage": stage.name, "attempts": []}
             stop_note = ""
+            prev_sig, repeats = "", 0
             verdict, last = {}, {}
             for attempt in range(1 + self.max_retries):
                 if self.cancelled and self.cancelled():
@@ -525,6 +531,7 @@ class Orchestrator:
                     break
                 self._emit(stage=stage.name, status="RUNNING",
                            detail=f"attempt {attempt + 1}")
+                sig = json.dumps(request, sort_keys=True, default=str)
                 t0 = time.time()
                 _LOCAL.emit = lambda d, _s=stage.name: self._emit(
                     stage=_s, status="PROGRESS", detail=str(d)[:200])
@@ -563,6 +570,15 @@ class Orchestrator:
                     break
                 if attempt >= self.max_retries:
                     break
+                if sig == prev_sig:
+                    repeats += 1
+                    if repeats >= 1:    # the identical job already failed once
+                        stop_note = "the same job failed twice"
+                        self._emit(stage=stage.name, status="REPAIR",
+                                   detail=f"{stop_note} — stopping retries")
+                        break
+                else:
+                    prev_sig, repeats = sig, 0
                 diagnosis = self.llm.diagnose(
                     verdict.get("faults") or last.get("faults") or [],
                     {"stage": stage.name, "repairable": True,

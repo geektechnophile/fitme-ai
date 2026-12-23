@@ -193,7 +193,7 @@ $("fit-start").addEventListener("click", async () => {
     const outfit = gallery.find((o) => o.outfit_id === outfitId);
     const req = {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
-      seconds: 60, video: $("fit-walk").checked,
+      seconds: Number($("fit-seconds").value), video: $("fit-walk").checked,
     };
     // The API may hand `spec` back already parsed — never assume a string.
     const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;

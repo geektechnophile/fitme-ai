@@ -83,7 +83,14 @@
       <label>chest <input id="ease-chest" type="number" value="2" step="0.5"></label>
       <label>waist <input id="ease-waist" type="number" value="2" step="0.5"></label>
     </fieldset>
-    <label><input id="fit-walk" type="checkbox"> Also make the 60s ramp-walk video (Output 3)</label>
+    <label><input id="fit-walk" type="checkbox"> Also make the ramp-walk video (Output 3)</label>
+    <label>Walk video length
+      <select id="fit-seconds">
+        <option value="15">15 s — quick preview (bakes fastest)</option>
+        <option value="30">30 s</option>
+        <option value="60" selected>60 s — full Output 3</option>
+      </select>
+    </label>
     <button id="fit-start">Fit it (Workflow C)</button>
     <pre id="fit-result" class="result"></pre>
   </section>

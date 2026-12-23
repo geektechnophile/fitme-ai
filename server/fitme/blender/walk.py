@@ -344,13 +344,34 @@ def main(job_file: str) -> int:
         if exploded:
             faults.append("the cloth exploded: " + ", ".join(exploded))
         else:
-            report = bake(body, cloths, fabrics, settle["settled"], gait, sim,
-                          float(job.get("seconds", 60)) + 2.6, cache)
+            # the walk sim is marginal: a bake that blows up mid-walk is re-baked
+            # harder (the same bumps the QC policy prescribes) before giving up
+            attempts = []
+            for try_no in range(3):
+                report = bake(body, cloths, fabrics, settle["settled"], gait, sim,
+                              float(job.get("seconds", 60)) + 2.6, cache)
+                blew = [r["piece"] for r in report["report"] if r.get("exploded")]
+                attempts.append({"try": try_no + 1, "sim": dict(sim),
+                                 "complete": bool(report["complete"]),
+                                 "stopped_at": report.get("stopped_at", 0),
+                                 "exploded": blew, "seconds": report["seconds"]})
+                if report["complete"]:
+                    break
+                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.5)),
+                       "collision_margin": min(0.02, round(sim["collision_margin"] * 1.3, 5)),
+                       "max_retries": sim.get("max_retries", 2)}
             save_meta(cache, cloths, gait, report)
             check["baked"] = {"frames": report["frames"], "complete": bool(report["complete"]),
-                              "seconds": report["seconds"], "cache": str(cache)}
+                              "seconds": report["seconds"], "cache": str(cache),
+                              "attempts": attempts}
             if not report["complete"]:
-                faults.append("the walk bake did not complete every frame")
+                last = attempts[-1]
+                faults.append(
+                    "the walk bake did not complete every frame (stopped at frame "
+                    f"{last['stopped_at']} of {report['frames']}"
+                    + (": the cloth exploded — " + ", ".join(last["exploded"])
+                       if last["exploded"] else "")
+                    + ")")
     else:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"

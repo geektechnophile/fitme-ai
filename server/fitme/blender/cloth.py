@@ -201,6 +201,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     guards = [Guard(c, v, body) for c, v in zip(cloths, settled, strict=True)]
     seen: list[list[dict]] = [[] for _ in cloths]
     broken = False
+    stopped_at = 0
     scene.frame_start, scene.frame_end = 1, frames
     check = max(gait.frames // 4, 1)
     for f in range(1, frames + 1):
@@ -216,6 +217,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
                 seen[i].append(r | {"escaped": 0 if r["exploded"] else guards[i].escaped(now[i], p)})
                 broken |= r["exploded"]
             if broken:
+                stopped_at = n
                 break
         for i, v in enumerate(checker.tidy(now, bv)):
             files[i][n] = v
@@ -225,4 +227,4 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         m.flush()
     report = [worst(r) | {"piece": c.name} for r, c in zip(seen, cloths, strict=True)]
     return {"frames": keep, "first_time": lead / fps, "report": report, "complete": not broken,
-            "seconds": round(time.time() - t0, 1)}
+            "stopped_at": stopped_at, "seconds": round(time.time() - t0, 1)}

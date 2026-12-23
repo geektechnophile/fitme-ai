@@ -516,6 +516,19 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   workers were pinned to one core (`OMP_NUM_THREADS=1`) on a 32-thread machine — now
   bounded at 16. `FITME_CYCLES=1` forces the old path. Expected on the RTX 4070:
   ~720 frames EEVEE 1080p ≈ 1–2 min (inside the 3-minute budget).
+- Walk-bake reliability + honest waits (user: "everything created still it in
+  progressing mode. and taking more then 3 mins"): the 1502-frame cloth bake explodes
+  mid-walk at default quality (marginal sim — same settings both completed in 999 s and
+  broke three times at ~frame 215), and the Agent's broke-verdict carried an *empty*
+  repair, so the Orchestrator reran the identical job three times ("REPAIR {}" loops,
+  142 s each). Now (a) the cloth bake reports exactly where it stopped and which pieces
+  exploded; (b) the bake retried in-job with harder sim settings (substeps 10→15→22,
+  margin 0.003→0.0039→…) and logs every attempt; (c) `qc_walk_bake`'s broke verdict now
+  carries the same compound bump as the fit policy instead of a blind retry; (d) the
+  Orchestrator stops after **two identical failures** and escalates — no more
+  re-running the same job; (e) the Fit screen offers **walk video length 15/30/60 s**
+  (bake time scales with it: ≈5 min / 10 min / 16 min at default quality — the *render*
+  stays ~1–2 min on the GPU), so the wait is chosen up front instead of discovered.
 
 ---
 
