@@ -14,14 +14,15 @@ const api = async (path, options) => {
 };
 
 /* ---------------------------------------------------------------- screens */
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach((x) => x.classList.remove("active"));
+document.querySelectorAll("body > nav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("body > nav button").forEach((x) => x.classList.remove("active"));
   document.querySelectorAll(".screen").forEach((x) => x.classList.remove("active"));
   b.classList.add("active");
   $(`screen-${b.dataset.screen}`).classList.add("active");
   if (b.dataset.screen === "jobs") refreshJobs();
   if (b.dataset.screen === "outputs") refreshOutputs();
   if (b.dataset.screen === "fit") refreshFitSelectors();
+  if (b.dataset.screen === "assets") refreshAssets();
 }));
 
 async function health() {
@@ -139,7 +140,10 @@ $("outfit-start").addEventListener("click", async () => {
 let fitPreset = null;
 let fitGalleryCache = [];
 
+let fitAvatarsCache = [];
+
 function fitAvatarOptions(avatars) {
+  fitAvatarsCache = avatars;
   const sel = $("fit-avatar");
   sel.innerHTML = avatars.map((a) =>
     `<option value="${a.avatar_id}">${a.avatar_id} — ${a.sex}, ${a.height} cm</option>`).join("")
@@ -150,6 +154,7 @@ function fitAvatarOptions(avatars) {
     else $("fit-avatar-note").textContent += ` — ${fitPreset} is not in the list`;
     fitPreset = null;
   }
+  suggestWalkType();
 }
 
 function fitOutfitOptions(gallery) {
@@ -176,8 +181,56 @@ async function refreshFitSelectors() {
     $("fit-outfit").innerHTML = '<option value="">cannot load outfits</option>';
     $("fit-outfit-note").textContent = `cannot load outfits: ${e.message}`;
   });
+  loadWalkAssetsIntoFit();
+}
+
+/* Ramp walk assets in the Fit screen: a cached stage and a reusable walk type. */
+let fitStagesCache = [];
+let fitWalksCache = [];
+
+async function loadWalkAssetsIntoFit() {
+  try {
+    fitStagesCache = await api("/api/stages");
+    $("fit-stage").innerHTML = fitStagesCache.map((st) =>
+      `<option value="${st.stage_id}">${st.name}${st.default ? " — default, cached" : ""}</option>`).join("");
+    $("fit-stage-note").textContent = fitStagesCache.length
+      ? `${fitStagesCache.length} stage(s) cached — a selected stage is reused, not rebuilt`
+      : "no stages — the default ramp is used";
+  } catch (e) {
+    $("fit-stage").innerHTML = '<option value="default">Default ramp stage</option>';
+    $("fit-stage-note").textContent = `cannot load stages: ${e.message}`;
+  }
+  try {
+    fitWalksCache = await api("/api/walks");
+    $("fit-walk-type").innerHTML = '<option value="">Automatic — match this avatar\'s sex and age</option>'
+      + fitWalksCache.map((w) =>
+        `<option value="${w.type_id}">${w.sex} ${w.age_group.replace("_", " ")} — ${w.built ? "cached, reused" : "not built yet"}</option>`).join("");
+    suggestWalkType();
+  } catch (e) {
+    $("fit-walk-type").innerHTML = '<option value="">Automatic</option>';
+    $("fit-walk-type-note").textContent = `cannot load walk types: ${e.message}`;
+  }
+}
+
+function suggestWalkType() {
+  // When the avatar changes, preselect its matching walk type if it is already built.
+  const avatar = fitAvatarsCache.find((a) => a.avatar_id === $("fit-avatar").value);
+  const sel = $("fit-walk-type");
+  if (!avatar || !fitWalksCache.length) return;
+  const age = Number(avatar.age || 30);
+  const band = age < 4 ? "kids" : age < 13 ? "kids" : age < 18 ? "teens"
+    : age < 41 ? "young_adults" : age < 61 ? "middle_aged" : "seniors";
+  const match = fitWalksCache.find((w) => w.sex === avatar.sex && w.age_group === band && w.built);
+  if (match) {
+    sel.value = match.type_id;
+    $("fit-walk-type-note").textContent = `${match.type_id} is built — it will be reused`;
+  } else {
+    sel.value = "";
+    $("fit-walk-type-note").textContent = "no cached walk for this avatar yet — it is created on first use, or build one in Assets → Ramp walks";
+  }
 }
 $("fit-filter").addEventListener("input", () => fitOutfitOptions(fitGalleryCache));
+$("fit-avatar").addEventListener("change", () => suggestWalkType());
 $("fit-mode").addEventListener("change", () => {
   $("fit-ease").style.display = $("fit-mode").value === "custom_tailored" ? "" : "none";
 });
@@ -194,7 +247,9 @@ $("fit-start").addEventListener("click", async () => {
     const req = {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
       seconds: Number($("fit-seconds").value), video: $("fit-walk").checked,
+      stage_id: $("fit-stage").value || "default",
     };
+    if ($("fit-walk-type").value) req.walk_type = $("fit-walk-type").value;
     // The API may hand `spec` back already parsed — never assume a string.
     const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;
     if (spec) req.spec = spec;
@@ -556,3 +611,80 @@ async function refreshOutputs() {
       }));
   } catch (e) { $("out-jobs").innerHTML = e.message; }
 }
+
+/* ---------------------------------------------------------------- assets */
+/* Outfits, ramp walk stages and reusable ramp walks. A stage or a walk type is built
+   once and cached; every job that selects it reuses the cache instead of generating. */
+document.querySelectorAll("#screen-assets .subtabs button").forEach((b) =>
+  b.addEventListener("click", () => {
+    document.querySelectorAll("#screen-assets .subtabs button").forEach((x) =>
+      x.classList.remove("active"));
+    b.classList.add("active");
+    for (const name of ["outfits", "stages", "walks"]) {
+      $(`assets-${name}`).hidden = b.dataset.subtab !== name;
+    }
+    refreshAssets();
+  }));
+
+async function refreshAssets() {
+  try {
+    const gallery = await api("/api/gallery?built=1");
+    $("assets-outfit-list").innerHTML = gallery.map((o) =>
+      `<div class="row"><button class="link" data-aglb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
+         ${o.name} — ${o.category}</button></div>`).join("")
+      || '<p class="hint">nothing built yet — use the Outfit tab</p>';
+    $("assets-outfit-list").querySelectorAll("[data-aglb]").forEach((b) =>
+      b.addEventListener("click", () => showGlb(b.dataset.aglb)));
+  } catch (e) { $("assets-outfit-list").innerHTML = e.message; }
+
+  try {
+    const stages = await api("/api/stages");
+    $("assets-stage-list").innerHTML = stages.map((st) =>
+      `<div class="row asset-row">
+         ${st.preview ? `<img class="thumb" src="/api/stages/${st.stage_id}/artifacts/${st.preview}" alt="">`
+                      : '<span class="thumb placeholder">no picture yet</span>'}
+         <div><b>${st.name}</b>${st.default ? ' <span class="badge">default</span>' : ""}
+           <div class="hint">${st.description || st.stage_id}</div>
+           <div class="hint">cached ${st.default ? "out of the box" : new Date(st.created_at * 1000).toLocaleString()}</div>
+         </div>
+       </div>`).join("");
+  } catch (e) { $("assets-stage-list").innerHTML = e.message; }
+
+  try {
+    const walks = await api("/api/walks");
+    $("assets-walk-list").innerHTML = walks.map((w) =>
+      `<div class="row asset-row">
+         ${w.preview ? `<img class="thumb" src="/api/walks/${w.type_id}/artifacts/${w.preview}" alt="">`
+                     : '<span class="thumb placeholder">no picture yet</span>'}
+         <div><b>${w.sex} ${w.age_group.replace("_", " ")}</b>
+           ${w.built ? '<span class="badge">built — cached, reused by jobs</span>'
+                     : '<span class="badge dim">not built</span>'}
+           <div class="hint">${w.type_id} · ${w.preset.replace("_", " ")} · ages ${Math.round(w.min_age)}–${Math.round(w.max_age)}</div>
+         </div>
+         ${w.built ? "" : `<button class="link" data-build-walk="${w.type_id}">Build &amp; cache</button>`}
+       </div>`).join("");
+    $("assets-walk-list").querySelectorAll("[data-build-walk]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        say("walk-build-result", `building ${b.dataset.buildWalk}…`);
+        try {
+          await api(`/api/walks/${b.dataset.buildWalk}/build`, { method: "POST" });
+          say("walk-build-result", `${b.dataset.buildWalk} is built and cached — every job can now reuse it`);
+          refreshAssets();
+        } catch (e) { say("walk-build-result", `could not build: ${e.message}`); }
+      }));
+  } catch (e) { $("assets-walk-list").innerHTML = e.message; }
+}
+
+$("stage-create").addEventListener("click", async () => {
+  const name = $("stage-name").value.trim();
+  if (!name) return say("stage-result", "give the stage a name");
+  try {
+    const st = await api("/api/stages", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, description: $("stage-desc").value.trim() }),
+    });
+    say("stage-result", `stage "${st.name}" is created and cached — it can now be selected in the Fit tab`);
+    $("stage-name").value = ""; $("stage-desc").value = "";
+    refreshAssets();
+  } catch (e) { say("stage-result", `could not create: ${e.message}`); }
+});

@@ -653,6 +653,27 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   sex differences present in the motion, and age-band preset selection. (Facial
   animation remains out of scope — the avatar face is static.) Suites 199 passed
   (7 new).
+- **New Assets tab with ramp walk stages and reusable ramp walks** (business requirements
+  FR-07/FR-11 and the owner's 23 Dec items 4+5: "a ramp walk is reusable once created").
+  The client gains an **Assets** tab with sub-tabs **Outfits | Ramp walk stages | Ramp
+  walks**. The **default ramp stage** (grey ramp, studio lighting, the four camera
+  angles) is created once and cached on disk — it appears in the tab like any other
+  stage, and every walk job that selects it **reuses the cache instead of generating a
+  stage**; new stages can be created and cached the same way, keeping the standard cut
+  names so the quality checks stay meaningful. **Ramp walks by type**: the full
+  catalogue of ten walks (five age bands × both sexes, built from the item-3
+  biomechanics — child walk for kids, senior walk for seniors, ramp walk in between) can
+  each be **built once and cached as its resolved style**; a job that selects a built
+  type **replays the cached walk instead of creating it** (the job card says so, and
+  check.json records both the stage and the walk type with a `reused` flag). The Fit
+  screen gains a "Ramp walk stage" selector (default preselected, marked cached) and a
+  "Ramp walk" selector that auto-matches the avatar's sex and age and shows which types
+  are cached. Stage and walk-type previews render their own thumbnails in Blender
+  (fire-and-forget; a machine without Blender still gets working assets, just without
+  pictures). The cloth simulation remains per garment — folds belong to the specific
+  outfit — but stage, cameras and walk motion all come from the cache. Verified in the
+  jsdom UI harness (default stage listed, walk built through the real button, Fit
+  selectors populated, zero JS errors). Suites 215 passed (16 new).
 
 ---
 

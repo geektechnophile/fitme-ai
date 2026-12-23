@@ -360,13 +360,18 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
                                      "report": "check.json", "telemetry": "telemetry.json"}}
     if template == "walk_bake":
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
-                                "time_budget_s": float(req.get("time_budget_s") or 0)}
+                                "time_budget_s": float(req.get("time_budget_s") or 0),
+                                "walk_type": req.get("walk_type"),
+                                "walk_style": req.get("walk_style")}
     else:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "every": int(req.get("every", 2)),
                                 "cache": req.get("cache"),
                                 "repair": req.get("render_repair"),
-                                "render_budget_s": float(req.get("render_budget_s") or 0)}
+                                "render_budget_s": float(req.get("render_budget_s") or 0),
+                                "stage": req.get("stage"),
+                                "walk_type": req.get("walk_type"),
+                                "walk_style": req.get("walk_style")}
         job["render_controls"] = {"engine": req.get("engine", "auto"),
                                   "resolution": [int(req.get("render_width", 1920)),
                                                  int(req.get("render_height", 1080))],

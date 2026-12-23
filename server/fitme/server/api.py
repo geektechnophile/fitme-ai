@@ -56,6 +56,8 @@ CLIENT_FILES = {"index.html", "app.js", "style.css"}
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events|/cancel)?$")
 GALLERY_ROUTE = re.compile(r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
+STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
+WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-z0-9._-]+)))?$")
 
 
 class Response:
@@ -135,6 +137,10 @@ class App:
             return self.jobs(method, body, query)
         if path == "/api/gallery":
             return self.gallery(method, path, query)
+        if path == "/api/stages":
+            return self.stages(method, body)
+        if path == "/api/walks":
+            return self.walks_list(method)
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
@@ -144,6 +150,12 @@ class App:
         m = GALLERY_ROUTE.match(path)
         if m:
             return self.outfit_one(method, m.group(1), m.group(3))
+        m = STAGE_ROUTE.match(path)
+        if m:
+            return self.stage_one(method, m.group(1), m.group(3))
+        m = WALK_ROUTE.match(path)
+        if m:
+            return self.walk_one(method, m.group(1), m.group(3), m.group(4))
         return bad(404, "no such route")
 
     # ---- avatars
@@ -325,6 +337,23 @@ class App:
             workflow = route(request)
         except Exception as e:
             return bad(400, str(e))
+        # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
+        # cached records ride along with the request so the walk job reuses them
+        # instead of generating a stage or a walk again.
+        if request.get("stage_id") or request.get("walk_type"):
+            try:
+                assets = self._assets()
+                stage_id = str(request.get("stage_id") or "default")
+                request["stage"] = assets.stage(stage_id)
+                request["stage_id"] = stage_id
+                walk_type = request.get("walk_type")
+                if walk_type:
+                    style = assets.walk_style(str(walk_type))
+                    if style is not None:
+                        request["walk_style"] = {k: getattr(style, k)
+                                                 for k in type(style).__dataclass_fields__}
+            except ValueError as e:
+                return bad(400, str(e))
         job_id = str(request.pop("job_id", "") or f"agent-{uuid.uuid4().hex[:10]}")
         if self.db.job(job_id):
             return bad(409, f"{job_id} already exists")
@@ -388,6 +417,63 @@ class App:
         folder = self.root.outfit(outfit_id)
         row["artifacts"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
         return ok(row)
+
+    # ---- ramp walk assets: stages and walk types (built once, cached, reused)
+
+    def _assets(self):
+        from fitme.rampwalk import WalkAssets
+
+        return WalkAssets(self.root.root)
+
+    def stages(self, method: str, body: bytes) -> Response:
+        if method == "POST":
+            try:
+                req = json.loads(body or b"{}")
+            except Exception as e:
+                return bad(400, f"the request is not JSON: {e}")
+            if not isinstance(req, dict) or not req.get("name"):
+                return bad(400, "say what to call the new stage: {name, description?, params?}")
+            stage_id = re.sub(r"[^A-Za-z0-9_-]+", "-", str(req.get("stage_id") or
+                                                            req["name"]).strip()).strip("-").lower()
+            try:
+                assets = self._assets()
+                record = assets.create_stage(stage_id, str(req["name"]),
+                                             str(req.get("description") or ""),
+                                             req.get("params"))
+                assets.render_preview_async("stage", stage_id)
+            except ValueError as e:
+                return bad(400, str(e))
+            return ok(record)
+        assets = self._assets()
+        out = assets.stages()
+        if not any(s.get("preview") for s in out):
+            assets.render_preview_async("stage", "default")  # first look: draw its picture
+        return ok(out)
+
+    def stage_one(self, method: str, stage_id: str, name: str | None) -> Response:
+        assets = self._assets()
+        if name:
+            return self._file(assets.stage_folder(stage_id), name, "stage")
+        return ok(assets.stage(stage_id))
+
+    def walks_list(self, method: str) -> Response:
+        return ok(self._assets().walks())
+
+    def walk_one(self, method: str, type_id: str, action: str | None, name: str | None) -> Response:
+        assets = self._assets()
+        if name:
+            return self._file(assets.walk_folder(type_id), name, "walk")
+        if action == "build" and method == "POST":
+            try:
+                record = assets.build_walk(type_id)
+                assets.render_preview_async("walk", type_id)
+            except ValueError as e:
+                return bad(400, str(e))
+            return ok(record | {"built": True})
+        record = assets.walk_record(type_id)
+        if record is None:
+            return bad(404, f"walk type {type_id!r} has not been built yet")
+        return ok(record | {"built": True})
 
     # ---- files and the web page
 

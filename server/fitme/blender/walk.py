@@ -128,33 +128,50 @@ def _flat(o, colour: tuple[float, float, float], roughness: float = 0.85):
     o.data.materials.append(m)
 
 
-def _scene():
-    """A long grey ramp with sun lighting — directional light works at any distance."""
+def _scene(stage: dict | None = None):
+    """A long grey ramp with sun lighting — directional light works at any distance.
+
+    `stage` is a cached ramp-walk stage (fitme.rampwalk): its floor, background, lens
+    and camera cuts replace the defaults, so a job reuses a built stage instead of
+    generating one."""
     import bpy
 
     from fitme.blender import studio
     from fitme.blender.common import reset
 
+    p = (stage or {}).get("params") or {}
     scene = reset(24)
     bpy.ops.mesh.primitive_plane_add(size=1, location=(40, 0, 0))
     floor = bpy.context.object
     floor.name = "ramp"
-    floor.scale = (120, 12, 1)
+    floor.scale = (float(p.get("floor_length", 120.0)), float(p.get("floor_width", 12.0)), 1)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    _flat(floor, (0.42, 0.43, 0.45), 0.9)
+    _flat(floor, tuple(p.get("floor_colour", (0.42, 0.43, 0.45))), 0.9)
     studio.three_point()
     world = bpy.data.worlds.new("studio")
     world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.43, 0.45, 1)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
+    bg = tuple(p.get("background", (0.42, 0.43, 0.45)))
+    world.node_tree.nodes["Background"].inputs[0].default_value = (*bg, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = float(
+        p.get("background_strength", 0.6))
     scene.world = world
     scene.render.film_transparent = False
     cam_data = bpy.data.cameras.new("camera")
-    cam_data.lens = 50
+    cam_data.lens = float(p.get("lens_mm", 50.0))
     cam = bpy.data.objects.new("camera", cam_data)
     scene.collection.objects.link(cam)
     scene.camera = cam
     return scene, cam
+
+
+def stage_cuts(stage: dict | None) -> tuple[Cut, ...]:
+    """The camera cuts of a cached stage, as Cut objects — the four standard angles."""
+    params = (stage or {}).get("params") or {}
+    raw = params.get("cuts")
+    if not raw:
+        return CUTS
+    return tuple(Cut(name=str(c["name"]), share=float(c["share"]), mode=str(c["mode"]),
+                     offset=tuple(float(v) for v in c["offset"])) for c in raw)
 
 
 def rebudget(samples: int, times: list[float], done: int, total: int,
@@ -190,7 +207,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 engine: str | None = None, device: str = "CPU", progress=None,
                 frame_spans: list[tuple[int, int]] | None = None,
                 distance_scale: float = 1.0, exposure_ev: float = 0.0,
-                budget_s: float = 0.0) -> dict:
+                budget_s: float = 0.0, stage: dict | None = None) -> dict:
     """Render the cached walk as sequential camera cuts. Returns the telemetry report.
 
     `frame_spans` (video-frame ranges) re-render only those frames — the self-healing
@@ -215,9 +232,11 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     if frames < 1:
         raise ValueError("cache is shorter than one video frame")
     fps = gait.fps // every
+    if cuts is CUTS and stage:
+        cuts = stage_cuts(stage)
     plan = cut_plan(frames, cuts)
 
-    scene, cam = _scene()
+    scene, cam = _scene(stage)
     scene.render.resolution_x, scene.render.resolution_y = pixels
     scene.render.engine = engine or "CYCLES"
     # Keep the render session (and its loaded kernels + denoiser) alive across the
@@ -342,6 +361,9 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
         "repair": {"frame_spans": wanted, "distance_scale": distance_scale,
                    "exposure_ev": exposure_ev} if wanted is not None or
                  distance_scale != 1.0 or exposure_ev else None,
+        "stage": {"stage_id": (stage or {}).get("stage_id", "default"),
+                  "name": (stage or {}).get("name", "Default ramp stage"),
+                  "reused": bool(stage)} if stage is not None else None,
         "blank_frames": blank_check(sorted(Path(out_dir).glob("f_*.png"))),
         "seconds_taken": round(time.time() - t0, 1),
     }
@@ -379,7 +401,7 @@ def stitch(out_dir, fps: int, out, pattern: str = "f_%06d.png") -> Path:
     return out
 
 
-def series(body: Body, gait: Gait, cache_dir, every: int) -> list[dict]:
+def series(body: Body, gait: Gait, cache_dir, every: int, cuts: tuple[Cut, ...] = CUTS) -> list[dict]:
     """One telemetry sample per camera cut: bounding box of body + cloth at the cut's
     first frame, in metres."""
     folder = Path(cache_dir)
@@ -389,7 +411,7 @@ def series(body: Body, gait: Gait, cache_dir, every: int) -> list[dict]:
               for i in range(len(load_faces(folder)))]
     cached = min(a.shape[0] for a in arrays)
     out = []
-    for seg in cut_plan(cached // every, CUTS):
+    for seg in cut_plan(cached // every, cuts):
         if seg.last <= seg.first:
             continue  # a walk too short to reach this camera angle
         step = cache_frame(seg.first, every, gait.fps)
@@ -419,10 +441,24 @@ def main(job_file: str) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     report_path = Path(job.get("report") or folder / "check.json")
     body = Body.load(job["body"])
-    gait = Gait(body, "auto", 24)
+    # The walk itself is reusable: a built walk type arrives as a cached style and is
+    # replayed instead of being generated again; without one the body's own sex and age
+    # pick the walk.
+    from fitme.body.gait import Style
+
+    cached_style = job.get("walk_style")
+    gait = Gait(body, job.get("walk_type") or "auto", 24,
+                style=Style(**cached_style) if isinstance(cached_style, dict) else None)
+    if isinstance(cached_style, dict):
+        print("EVENT " + json.dumps({
+            "status": "PROGRESS", "stage": job.get("phase", "walk_render"),
+            "detail": f"reusing the cached ramp walk '{job.get('walk_type')}' "
+                      "instead of generating it"}), flush=True)
     cache = Path(job.get("cache") or folder / "cache")
     faults: list[str] = []
-    check: dict = {"faults": faults, "blender": None}
+    check: dict = {"faults": faults, "blender": None,
+                   "walk_type": {"type_id": getattr(gait, "preset", "auto"),
+                                 "reused": isinstance(cached_style, dict)}}
 
     if job.get("phase", "render") == "bake":
         spec = GarmentSpec.model_validate(job["spec"])
@@ -511,6 +547,14 @@ def main(job_file: str) -> int:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"
         repair = job.get("render_repair") or {}
+        # The ramp stage is reusable too: the job carries the cached stage (id + params
+        # + camera cuts) and the render builds from it instead of generating one.
+        stage = job.get("stage")
+        if isinstance(stage, dict) and stage.get("stage_id"):
+            print("EVENT " + json.dumps({
+                "status": "PROGRESS", "stage": "walk_render",
+                "detail": f"using the cached ramp stage '{stage.get('name', stage['stage_id'])}' "
+                          "instead of building one"}), flush=True)
         if not cache_is_complete(cache):
             # The bake stopped early and left unwritten frames: rendering them would
             # put garbage cloth into the video. Refuse with the story instead.
@@ -539,10 +583,12 @@ def main(job_file: str) -> int:
                               if repair.get("frame_spans") else None,
                               distance_scale=float(repair.get("distance_scale", 1.0)),
                               exposure_ev=float(repair.get("exposure_ev", 0.0)),
-                              budget_s=float(job.get("render_budget_s") or 0.0))
+                              budget_s=float(job.get("render_budget_s") or 0.0),
+                              stage=stage if isinstance(stage, dict) else None)
             video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
             rep["video"] = str(video)
-            rep["series"] = series(body, gait, cache, every)
+            rep["series"] = series(body, gait, cache, every,
+                                   cuts=stage_cuts(stage) if isinstance(stage, dict) else CUTS)
             rep["engine"] = engine_name
             rep["device"] = device
             rep["engine_notes"] = notes

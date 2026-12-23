@@ -164,3 +164,24 @@ def test_worker_forwards_template_events_live(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "rendering frame 3 of 9 (front)" in out   # forwarded as the template printed it
     assert "not an event" not in out                  # ordinary output stays internal
+
+
+def test_walk_jobs_carry_the_cached_stage_and_walk_type():
+    """The reusable ramp-walk assets travel in the job itself, so the template stays
+    dumb and a job can be replayed exactly as it ran."""
+    stage = {"stage_id": "default", "name": "Default ramp stage", "params": {}}
+    style = {"step": 0.385, "tempo": 1.02, "base": 0.02, "sway": 1.22, "arms": 16.8,
+             "abduct": 10.1, "lift": 0.029, "counter": 2.0, "posture": 3.3,
+             "head_stability": 0.9, "elbow": 21.3, "variance": 1.0, "shoulder": 1.1}
+    walk_job = dict(identifiers={"job_id": "x", "template": "walk_render"},
+                    geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}},
+                    walk_controls={"seconds": 15, "every": 2, "stage": stage,
+                                   "walk_type": "female_young_adults_ramp_walk",
+                                   "walk_style": style},
+                    outputs_and_telemetry={"folder": "f", "report": "r.json",
+                                           "video": "v.mp4"})
+    module, legacy = split(Job.model_validate(job(**walk_job)))
+    assert module == "fitme.blender.walk"
+    assert legacy["stage"]["stage_id"] == "default"
+    assert legacy["walk_type"] == "female_young_adults_ramp_walk"
+    assert legacy["walk_style"]["sway"] == 1.22

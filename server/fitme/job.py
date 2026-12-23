@@ -102,6 +102,9 @@ class WalkControls(Strict):
     repair: dict | None = None  # agent self-heal: frame_spans to re-render + distance_scale/exposure_ev
     time_budget_s: float = Field(0.0, ge=0, le=7200)  # whole-stage bake budget; 0 = auto by length
     render_budget_s: float = Field(0.0, ge=0, le=3600)  # walk render wall-clock budget; 0 = 3 minutes
+    stage: dict | None = None  # the cached ramp-walk stage: id, name, params (fitme.rampwalk)
+    walk_type: str | None = None  # the selected walk type, e.g. 'female_young_adults_ramp_walk'
+    walk_style: dict | None = None  # the cached, resolved gait style of a built walk type
 
 
 class OutputsAndTelemetry(Strict):
@@ -168,6 +171,7 @@ def split(job: Job) -> tuple[str, dict]:
             "phase": "bake", "spec": g.spec, "cut": g.cut,
             "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
             "time_budget_s": w.time_budget_s,
+            "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
             "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
             "collision_quality": s.collision_quality, "air": s.air,
             "ramp_scale": s.ramp_scale, "max_retries": s.max_retries}
@@ -176,6 +180,7 @@ def split(job: Job) -> tuple[str, dict]:
             "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),
             "every": w.every, "video": o.video, "engine": f.engine,
             "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples,
+            "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
             "render_repair": w.repair, "render_budget_s": w.render_budget_s}
     return "fitme.blender.render", common | {
         "frame": o.frame, "engine": f.engine, "width": f.resolution[0],

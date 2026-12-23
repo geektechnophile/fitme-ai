@@ -658,3 +658,19 @@ def test_profile_reports_peaks_against_the_ceiling(tmp_path, monkeypatch):
     assert report["within_budget"] and report["ceiling_mb"] == 8192
     assert {r["slot"] for r in report["slots"]} == {3, 4}
     assert (tmp_path / "jobs" / "profile-report.json").exists()
+
+
+def test_walk_jobs_carry_the_cached_stage_and_walk_type_from_the_request(tmp_path):
+    """stage_id/walk_type from the client arrive in the template job, so the render
+    reuses the cached stage and the bake replays the cached walk."""
+    req = {"out": str(tmp_path), "job_id": "j1", "body": "b.npz",
+           "stage": {"stage_id": "default", "name": "Default ramp stage", "params": {}},
+           "walk_type": "female_young_adults_ramp_walk",
+           "walk_style": {"sway": 1.22}}
+    job, _ = machine._walk_job(req, "walk_render")
+    assert job["walk_controls"]["stage"]["stage_id"] == "default"
+    assert job["walk_controls"]["walk_type"] == "female_young_adults_ramp_walk"
+    assert job["walk_controls"]["walk_style"] == {"sway": 1.22}
+    job, _ = machine._walk_job(req, "walk_bake")
+    assert job["walk_controls"]["walk_type"] == "female_young_adults_ramp_walk"
+    assert "stage" not in job["walk_controls"]      # the bake needs the walk, not the stage

@@ -145,7 +145,8 @@ class Gait:
         self.body = body
         sex = str(getattr(getattr(body, "shape", None), "sex", "female"))
         if style is not None:
-            s, self.preset = style, "custom"
+            s = style
+            self.preset = preset if preset not in ("", "auto") else "custom"
         else:
             if preset == "auto":
                 preset = body_preset(body)

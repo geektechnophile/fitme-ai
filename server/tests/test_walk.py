@@ -346,3 +346,27 @@ def test_enable_cycles_device_speaks_the_scenes_language():
     assert [d.use for d in fake.devices] == [False, True]   # only the card renders
     assert enable_cycles_device("OPTIX", prefs=fake) == "CPU"  # no OptiX card here
     assert enable_cycles_device("CPU", prefs=fake) == "CPU"
+
+
+def test_stage_cuts_fall_back_to_the_standard_angles():
+    """No stage, or a stage without cuts: the four standard camera angles."""
+    assert walk.stage_cuts(None) is walk.CUTS
+    assert walk.stage_cuts({"params": {}}) is walk.CUTS
+    stage = {"params": {"cuts": [
+        {"name": "front", "share": 1.0, "mode": "dolly", "offset": [4.0, 0.0, 1.2]}]}}
+    cuts = walk.stage_cuts(stage)
+    assert cuts[0].offset == (4.0, 0.0, 1.2) and len(cuts) == 1
+
+
+def test_walk_render_reuses_a_cached_stage(tmp_path):
+    """A job that carries a cached stage renders from it — the report says so and the
+    camera moves to the stage's own position."""
+    body, gait, cache = _garment_cache(tmp_path / "cache", 8.0)
+    stage = {"stage_id": "white-studio", "name": "White studio ramp", "params": {
+        "floor_colour": [0.9, 0.9, 0.9], "background": [0.95, 0.95, 0.95],
+        "cuts": [{"name": "front", "share": 1.0, "mode": "dolly", "offset": [4.0, 0.0, 1.2]}]}}
+    rep = walk.walk_render(body, gait, cache, tmp_path / "frames", pixels=(240, 135), every=2,
+                           samples=4, engine="CYCLES", device="CPU", frame_spans=[(0, 1)],
+                           stage=stage)
+    assert rep["stage"]["stage_id"] == "white-studio" and rep["stage"]["reused"] is True
+    assert [c["name"] for c in rep["cuts"]] == ["front"]      # the stage's own cuts

@@ -91,6 +91,14 @@
         <option value="60">60 s — full Output 3</option>
       </select>
     </label>
+    <label>Ramp walk stage
+      <select id="fit-stage"></select>
+      <small id="fit-stage-note" class="hint"></small>
+    </label>
+    <label>Ramp walk (reusable type)
+      <select id="fit-walk-type"></select>
+      <small id="fit-walk-type-note" class="hint"></small>
+    </label>
     <button id="fit-start">Fit it (Workflow C)</button>
     <pre id="fit-result" class="result"></pre>
   </section>
@@ -121,6 +129,40 @@
       <a id="dl" class="button" download>Download</a>
     </div>
   </section>
+
+  <!-- Assets: outfits, ramp walk stages, reusable ramp walks -->
+  <section id="screen-assets" class="screen">
+    <h2>Assets</h2>
+    <nav class="subtabs">
+      <button data-subtab="outfits" class="active">Outfits</button>
+      <button data-subtab="stages">Ramp walk stages</button>
+      <button data-subtab="walks">Ramp walks</button>
+    </nav>
+    <div id="assets-outfits" class="subpanel">
+      <h3>Built outfits</h3>
+      <div id="assets-outfit-list"><p class="hint">nothing built yet — use the Outfit tab</p></div>
+    </div>
+    <div id="assets-stages" class="subpanel" hidden>
+      <h3>Ramp walk stages</h3>
+      <p class="hint">A stage is the ramp, its lighting and its camera angles. It is built
+        once, cached, and reused by every walk job that selects it instead of being
+        generated again.</p>
+      <div id="assets-stage-list"><p class="hint">loading…</p></div>
+      <h3>New stage</h3>
+      <label>Name <input id="stage-name" placeholder="e.g. White studio ramp"></label>
+      <label>Description <input id="stage-desc" placeholder="optional"></label>
+      <button id="stage-create">Create &amp; cache stage</button>
+      <pre id="stage-result" class="result"></pre>
+    </div>
+    <div id="assets-walks" class="subpanel" hidden>
+      <h3>Ramp walks by type</h3>
+      <p class="hint">Each type is a complete runway walk for one sex and age group. Build
+        it once here, and every job that selects it reuses the cached walk instead of
+        creating it again.</p>
+      <div id="assets-walk-list"><p class="hint">loading…</p></div>
+      <pre id="walk-build-result" class="result"></pre>
+    </div>
+  </section>
 </main>
 
 <nav>
@@ -130,6 +172,7 @@
   <button data-screen="fit">Fit</button>
   <button data-screen="jobs">Jobs</button>
   <button data-screen="outputs">Outputs</button>
+  <button data-screen="assets">Assets</button>
 </nav>
 
 <!-- the live log window (Jobs → Log) -->
