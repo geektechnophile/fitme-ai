@@ -529,6 +529,14 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   re-running the same job; (e) the Fit screen offers **walk video length 15/30/60 s**
   (bake time scales with it: ≈5 min / 10 min / 16 min at default quality — the *render*
   stays ~1–2 min on the GPU), so the wait is chosen up front instead of discovered.
+- Preview bakes are visible and half the cost (user: "taking too much time" at 7 min):
+  the cloth bake now streams frame-level progress ("baking frame 215 of 504 — the cloth
+  simulation") through the job event channel onto the card instead of a bare
+  "still working — 210s", and a 15–30 s preview simulates at Blender's default quality
+  (5 steps, ~half the cost of the full-length setting of 10) with the retry ladder still
+  escalating quality if the sim explodes. The Fit screen now defaults to the 15 s
+  preview. Honest budgets: 15 s ≈ 2.5–3.5 min bake, 30 s ≈ 4–5 min, 60 s ≈ 11–13 min
+  (physics scales with length; the render stays ~1–2 min on the GPU).
 
 ---
 

@@ -336,9 +336,16 @@ def main(job_file: str) -> int:
         frames = [frame_for(Body.load(p)) for p in (job.get("cut") or [])] or worn
         built = assemble(spec, frames, worn)
         cloths, fabrics = built.cloths, built.fabrics
-        sim = {"cloth_substeps": job.get("cloth_substeps", 10),
+        seconds = float(job.get("seconds") or 60)
+        # A short preview simulates at Blender's default quality (5) — about half the
+        # cost of the full-length setting; the retry ladder raises it if it explodes.
+        sim = {"cloth_substeps": job.get("cloth_substeps", 5 if seconds <= 30 else 10),
                "collision_margin": job.get("collision_margin", 0.003),
                "max_retries": job.get("max_retries", 2)}
+        print("EVENT " + json.dumps({
+            "status": "PROGRESS", "stage": "walk_bake",
+            "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']}"}),
+            flush=True)
         settle = cloth_fit(body, cloths, fabrics, sim)
         exploded = [r["piece"] for r in settle["report"] if r["exploded"]]
         if exploded:

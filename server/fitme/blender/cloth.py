@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 
 import bpy  # isort: skip  (must load first: it provides bmesh and mathutils)
@@ -209,6 +210,11 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         n = f - lead - 1
         if n < 0:
             continue
+        if n % 24 == 0 or n == keep - 1:
+            print("EVENT " + json.dumps({
+                "status": "PROGRESS", "stage": "walk_bake",
+                "detail": f"baking frame {n + 1} of {keep} — the cloth simulation"}),
+                flush=True)
         now = [positions(o) for o in objs]
         q, p = transforms(body, *gait.pose((f - 1) / fps))
         bv = skin(body, q, p)
