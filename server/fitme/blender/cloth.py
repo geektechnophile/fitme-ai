@@ -133,6 +133,19 @@ def floor(margin: float) -> bpy.types.Object:
     return o
 
 
+def add_breeze(strength: float) -> bpy.types.Object:
+    """A mild, continuous directional breeze for open-air stages (the owner's 24 Dec
+    spec): loose hems and edges flutter gently the whole walk long. The breeze is a
+    distant force pushing across the ramp — measured: Blender's WIND field type never
+    reaches the cloth solver in this build, while FORCE does."""
+    bpy.ops.object.effector_add(type="FORCE", location=(0.0, 8.0, 1.4))
+    breeze = bpy.context.object
+    breeze.name = "breeze"
+    breeze.field.strength = 30.0 * float(strength)
+    breeze.field.noise = 0.5   # never a perfectly steady blow
+    return breeze
+
+
 def fit(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict, stand: bool = True) -> dict:
     """Let every layer settle on the body, lowering the arms on the way.
 
@@ -204,6 +217,8 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     rig = Rig(body)
     skin_o = add_body(body, rig, sim)
     ground = floor(0.002)
+    if float(sim.get("breeze", 0.0) or 0.0) > 0:
+        add_breeze(float(sim["breeze"]))  # the stage's open-air wind on the cloth
     objs = []
     for c, fab, base in zip(cloths, fabrics, settled, strict=True):
         objs.append(add_cloth(c, fab, body, rig, [skin_o, ground, *objs], sim, base))

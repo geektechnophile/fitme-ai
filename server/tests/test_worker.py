@@ -210,3 +210,21 @@ def test_walk_bake_jobs_carry_the_cloth_profile():
                                          "video": "v.mp4"})
     module, legacy = split(Job.model_validate(job(**render)))
     assert legacy["stage"] is None and legacy["walk_style"] is None
+
+
+def test_walk_bake_jobs_carry_the_stage_breeze():
+    """The outdoor stage's breeze reaches the cloth sim through the bake job."""
+    stage = {"stage_id": "outdoor_water", "name": "Outdoor Reflective Water Stage",
+             "params": {"breeze": 0.5}}
+    walk_job = dict(identifiers={"job_id": "x", "template": "walk_bake"},
+                    geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}},
+                    walk_controls={"seconds": 15, "stage": stage},
+                    outputs_and_telemetry={"folder": "f", "report": "r.json"})
+    module, legacy = split(Job.model_validate(job(**walk_job)))
+    assert legacy["breeze"] == 0.5
+    dry = dict(identifiers={"job_id": "y", "template": "walk_bake"},
+               geometry_inputs={"body": "b.npz", "spec": {"name": "T", "pieces": []}},
+               walk_controls={"seconds": 15},
+               outputs_and_telemetry={"folder": "f", "report": "r.json"})
+    module, legacy = split(Job.model_validate(job(**dry)))
+    assert legacy["breeze"] == 0.0

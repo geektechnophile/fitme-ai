@@ -359,11 +359,15 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
            "outputs_and_telemetry": {"folder": str(folder),
                                      "report": "check.json", "telemetry": "telemetry.json"}}
     if template == "walk_bake":
+        # the stage's open-air breeze matters to the cloth sim, so it rides along
+        # (the stage itself stays out of the bake controls)
+        breeze = ((req.get("stage") or {}).get("params") or {}).get("breeze") or 0.0
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "time_budget_s": float(req.get("time_budget_s") or 0),
                                 "walk_type": req.get("walk_type"),
                                 "walk_style": req.get("walk_style"),
-                                "cloth_profile": req.get("cloth_profile")}
+                                "cloth_profile": req.get("cloth_profile"),
+                                "breeze": float(breeze)}
     else:
         job["walk_controls"] = {"seconds": float(req.get("seconds", 60)),
                                 "every": int(req.get("every", 2)),

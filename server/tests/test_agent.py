@@ -686,3 +686,16 @@ def test_walk_bake_jobs_carry_the_cloth_profile_from_the_request(tmp_path):
     job, _ = machine._walk_job(req, "walk_render")
     assert "cloth_profile" not in job["walk_controls"] or \
         job["walk_controls"].get("cloth_profile") is None
+
+
+def test_walk_bake_jobs_carry_the_stage_breeze_from_the_request(tmp_path):
+    """The outdoor stage's breeze rides along to the bake; the stage itself does not."""
+    req = {"out": str(tmp_path), "job_id": "j3", "body": "b.npz",
+           "stage": {"stage_id": "outdoor_water", "name": "Outdoor Reflective Water Stage",
+                     "params": {"breeze": 0.5, "camera_style": "low_angle"}}}
+    job, _ = machine._walk_job(req, "walk_bake")
+    assert job["walk_controls"]["breeze"] == 0.5
+    assert "stage" not in job["walk_controls"]
+    req["stage"]["params"]["breeze"] = None
+    job, _ = machine._walk_job(req, "walk_bake")
+    assert job["walk_controls"]["breeze"] == 0.0

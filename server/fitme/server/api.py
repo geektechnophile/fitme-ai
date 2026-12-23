@@ -106,6 +106,7 @@ class App:
                     db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
             agent = run_agent
         self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
+        self._preview_started: set[str] = set()  # one preview render per asset per run
 
     # ---- dispatch
 
@@ -451,8 +452,13 @@ class App:
             return ok(record)
         assets = self._assets()
         out = assets.stages()
-        if not any(s.get("preview") for s in out):
-            assets.render_preview_async("stage", "default")  # first look: draw its picture
+        from fitme.rampwalk import BUILTIN_BY_ID
+
+        for s in out:
+            if (s["stage_id"] in BUILTIN_BY_ID and not s.get("preview")
+                    and s["stage_id"] not in self._preview_started):
+                self._preview_started.add(s["stage_id"])
+                assets.render_preview_async("stage", s["stage_id"])  # first look: draw it
         return ok(out)
 
     def stage_one(self, method: str, stage_id: str, name: str | None) -> Response:

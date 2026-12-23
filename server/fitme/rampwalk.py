@@ -23,12 +23,20 @@ from pathlib import Path
 
 from fitme.body.gait import STYLES, Style
 
-DEFAULT_STAGE_ID = "default"
+DEFAULT_STAGE_ID = "white_cyclorama"  # the owner's clean studio stage is the default
+LEGACY_STAGE_ID = "default"                # the original grey ramp; still served, renamed
 SAFE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
 
-# The default stage: the long grey ramp with sun lighting and the four camera cuts the
-# walk renderer has always used. Cached as a real record on first use, so it appears in
-# the Assets tab like any other stage and is selected by every job by default.
+# The four camera cuts every stage keeps, so the quality checks stay meaningful.
+STANDARD_CUTS = [
+    {"name": "front", "share": 0.25, "mode": "dolly", "offset": [5.5, 0.0, 1.25]},
+    {"name": "three_quarter", "share": 0.25, "mode": "dolly", "offset": [4.2, -4.2, 1.35]},
+    {"name": "side_profile", "share": 0.25, "mode": "dolly", "offset": [0.4, -5.2, 1.20]},
+    {"name": "rear_walk_away", "share": 0.25, "mode": "static", "offset": [-5.0, 1.5, 1.35]},
+]
+
+# The original default stage: the long grey ramp with studio lighting and the four
+# camera cuts. Kept for old data folders (its record may already be cached there).
 DEFAULT_STAGE_PARAMS = {
     "floor_colour": [0.42, 0.43, 0.45],
     "floor_length": 120.0,
@@ -36,13 +44,142 @@ DEFAULT_STAGE_PARAMS = {
     "background": [0.42, 0.43, 0.45],
     "background_strength": 0.6,
     "lens_mm": 50.0,
-    "cuts": [
-        {"name": "front", "share": 0.25, "mode": "dolly", "offset": [5.5, 0.0, 1.25]},
-        {"name": "three_quarter", "share": 0.25, "mode": "dolly", "offset": [4.2, -4.2, 1.35]},
-        {"name": "side_profile", "share": 0.25, "mode": "dolly", "offset": [0.4, -5.2, 1.20]},
-        {"name": "rear_walk_away", "share": 0.25, "mode": "static", "offset": [-5.0, 1.5, 1.35]},
-    ],
+    "cuts": STANDARD_CUTS,
 }
+
+# The stage looks the renderer understands (fitme.blender.walk builds each for real).
+BACKGROUND_STYLES = ("plain", "cyclorama", "industrial", "outdoor")
+LIGHTING_STYLES = ("studio_soft", "spot_rim", "natural_sky")
+CAMERA_STYLES = ("eye_level", "telephoto", "low_angle")
+
+# The owner's three runway stage types (24 Dec spec, verbatim in docs/ramp_walk_spec.md).
+# Each is created once and cached like the default ramp, and carries its full structured
+# breakdown as its description for the Assets tab.
+BUILTIN_STAGES: tuple[dict, ...] = (
+    {
+        "stage_id": "white_cyclorama",
+        "name": "Minimalist White Cyclorama Stage",
+        "description":
+            "Stage Surface & Geometry: Seamless, matte-to-semi-gloss white infinity "
+            "floor with a straight, flat runway plane and zero visible edges or risers; "
+            "high-traction surface keeps footfalls grounded with crisp contact shadows.\n"
+            "Background Area: Curved, uninterrupted white cyclorama wall fading gently "
+            "into soft neutral grey at the far perimeter, eliminating visual clutter so "
+            "garment silhouettes and folds remain the sole focal point.\n"
+            "Lighting & Atmosphere: Large diffused overhead softboxes paired with subtle "
+            "side fill lights; even, shadow-softened illumination highlights "
+            "micro-creases, weave texture, and surface sheen without harsh contrast.\n"
+            "Camera & Depth Physics: Steady eye-level or slightly low tracking shot "
+            "with deep focus, minimal background bokeh, and clean, accurate light bounce "
+            "off the white floor onto lower hems and limbs.",
+        "params": {
+            "floor_colour": [0.93, 0.93, 0.94],
+            "floor_roughness": 0.55,
+            "floor_length": 120.0,
+            "floor_width": 12.0,
+            "background": [0.88, 0.88, 0.90],
+            "background_strength": 0.9,
+            "background_style": "cyclorama",
+            "lighting": "studio_soft",
+            "camera_style": "eye_level",
+            "lens_mm": 50.0,
+            "dof": False,
+            "haze": 0.0,
+            "breeze": 0.0,
+            "cuts": STANDARD_CUTS,
+        },
+    },
+    {
+        "stage_id": "dark_industrial",
+        "name": "Dark Industrial Brutalist Stage",
+        "description":
+            "Stage Surface & Geometry: Elevated matte black or polished dark concrete "
+            "catwalk flanked by narrow steel edging strips and shallow floor seams; "
+            "slight specular reflections mirror the avatar's lower silhouette and hem "
+            "movement.\n"
+            "Background Area: Deep shadowy warehouse interior featuring raw concrete "
+            "pillars, exposed overhead steel lighting trusses, subtle haze, and distant "
+            "tiered seating blurred out of focus into near-black negative space.\n"
+            "Lighting & Atmosphere: High-contrast top-down spotlights and directional "
+            "rim lights carving sharp edges along the shoulders, arms, and rippling "
+            "cloth folds; faint volumetric haze gives beams subtle atmospheric depth.\n"
+            "Camera & Depth Physics: Medium-long telephoto lens compression with shallow "
+            "depth of field, keeping the avatar and draped fabric razor-sharp while "
+            "background trusses and lights fall into soft circular bokeh.",
+        "params": {
+            "floor_colour": [0.045, 0.045, 0.05],
+            "floor_roughness": 0.28,
+            "floor_length": 120.0,
+            "floor_width": 12.0,
+            "background": [0.012, 0.012, 0.016],
+            "background_strength": 0.35,
+            "background_style": "industrial",
+            "lighting": "spot_rim",
+            "camera_style": "telephoto",
+            "lens_mm": 85.0,
+            "dof": True,
+            "f_stop": 2.2,
+            "haze": 0.25,
+            "breeze": 0.0,
+            "cuts": STANDARD_CUTS,
+        },
+    },
+    {
+        "stage_id": "outdoor_water",
+        "name": "Outdoor Reflective Water Stage",
+        "description":
+            "Stage Surface & Geometry: Slightly raised, narrow travertine or "
+            "brushed-stone walkway surrounded closely by a thin, still sheet of dark "
+            "reflective water; crisp geometric edges create real-time mirror reflections "
+            "of every stride and fabric sway.\n"
+            "Background Area: Open-air courtyard or waterfront horizon framed by "
+            "minimalist stone colonnades, distant foliage, or clean architectural facades "
+            "stretching under natural dusk or overcast sky light.\n"
+            "Lighting & Atmosphere: Soft, directional natural skylight combined with "
+            "subtle warm architectural uplights along the colonnades; gentle open-air "
+            "breeze adds mild, continuous directional flutter to loose hems and edges.\n"
+            "Camera & Depth Physics: Low-angle tracking shot capturing both the physical "
+            "avatar and the elongated water reflection below, with gentle atmospheric "
+            "haze softening the far architectural background.",
+        "params": {
+            "floor_colour": [0.55, 0.50, 0.42],
+            "floor_roughness": 0.60,
+            "floor_length": 120.0,
+            "floor_width": 3.2,
+            "background": [0.55, 0.62, 0.72],
+            "background_strength": 1.0,
+            "background_style": "outdoor",
+            "lighting": "natural_sky",
+            "camera_style": "low_angle",
+            "lens_mm": 35.0,
+            "dof": False,
+            "haze": 0.15,
+            "breeze": 0.5,
+            "cuts": STANDARD_CUTS,
+        },
+    },
+)
+BUILTIN_BY_ID: dict[str, dict] = {s["stage_id"]: s for s in BUILTIN_STAGES}
+
+
+def check_stage_params(params: dict) -> dict:
+    """Validate stage look parameters; raises ValueError on anything a render cannot use."""
+    p = dict(params or {})
+    for key, allowed in (("background_style", BACKGROUND_STYLES),
+                         ("lighting", LIGHTING_STYLES),
+                         ("camera_style", CAMERA_STYLES)):
+        if key in p and p[key] not in allowed:
+            raise ValueError(f"{key} must be one of: " + ", ".join(allowed))
+    for key in ("floor_roughness", "haze", "breeze"):
+        if key in p:
+            v = float(p[key])
+            if not 0.0 <= v <= 1.0:
+                raise ValueError(f"{key} must be between 0 and 1")
+    if "lens_mm" in p and not 8.0 <= float(p["lens_mm"]) <= 300.0:
+        raise ValueError("lens_mm must be between 8 and 300")
+    if "floor_colour" in p and len(p["floor_colour"]) != 3:
+        raise ValueError("floor_colour must be three numbers (red, green, blue)")
+    return p
 
 # --------------------------------------------------------------- the eight walk categories
 # The owner's 24 Dec spec names eight ramp-walk categories and spells out the avatar
@@ -297,21 +434,23 @@ class WalkAssets:
         return self.root / "stages" / _check(stage_id)
 
     def ensure_default(self) -> dict:
-        """The default ramp stage, created once and cached from then on."""
-        folder = self.stage_folder(DEFAULT_STAGE_ID)
-        record = folder / "stage.json"
-        if not record.exists():
-            folder.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps({
-                "schema_version": "1.0",
-                "stage_id": DEFAULT_STAGE_ID,
-                "name": "Default ramp stage",
-                "description": "The long grey ramp, studio lighting and the four camera "
-                               "angles — built once, reused by every walk job.",
-                "default": True,
-                "created_at": time.time(),
-                "params": DEFAULT_STAGE_PARAMS,
-            }, indent=1))
+        """The built-in stages, created once and cached from then on: the owner's three
+        stage types, with the white cyclorama as the default every job selects."""
+        for spec in BUILTIN_STAGES:
+            folder = self.stage_folder(spec["stage_id"])
+            record = folder / "stage.json"
+            if not record.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                record.write_text(json.dumps({
+                    "schema_version": "1.0",
+                    "stage_id": spec["stage_id"],
+                    "name": spec["name"],
+                    "description": spec["description"],
+                    "default": spec["stage_id"] == DEFAULT_STAGE_ID,
+                    "builtin": True,
+                    "created_at": time.time(),
+                    "params": spec["params"],
+                }, indent=1))
         return self.stage(DEFAULT_STAGE_ID)
 
     def stage(self, stage_id: str) -> dict:
@@ -320,13 +459,19 @@ class WalkAssets:
         folder = self.stage_folder(stage_id)
         record = folder / "stage.json"
         if not record.exists():
-            return self.ensure_default() if stage_id == DEFAULT_STAGE_ID \
-                else self.ensure_default() | {"stage_id": DEFAULT_STAGE_ID,
-                                              "note": f"stage {stage_id!r} not found; "
-                                                      "the default stage is used instead"}
+            fallback = self.ensure_default()
+            if stage_id == DEFAULT_STAGE_ID:
+                return fallback
+            return fallback | {"stage_id": DEFAULT_STAGE_ID,
+                               "note": f"stage {stage_id!r} not found; "
+                                       "the default stage is used instead"}
         data = json.loads(record.read_text())
         params = DEFAULT_STAGE_PARAMS | (data.get("params") or {})
-        return data | {"params": params, "cached": True,
+        name = data.get("name")
+        if stage_id == LEGACY_STAGE_ID and name == "Default ramp stage":
+            name = "Classic grey ramp"  # the original default keeps its place, renamed
+        return data | {"name": name, "params": params, "cached": True,
+                       "default": stage_id == DEFAULT_STAGE_ID,
                        "preview": "preview.png" if (folder / "preview.png").exists() else None}
 
     def stages(self) -> list[dict]:
@@ -335,7 +480,8 @@ class WalkAssets:
         for folder in sorted((self.root / "stages").iterdir()):
             if (folder / "stage.json").exists():
                 out.append(self.stage(folder.name))
-        out.sort(key=lambda s: (not s.get("default"), s.get("created_at", 0)))
+        out.sort(key=lambda s: (not s.get("default"), not s.get("builtin"),
+                                s.get("created_at", 0)))
         return out
 
     def create_stage(self, stage_id: str, name: str, description: str = "",
@@ -343,13 +489,14 @@ class WalkAssets:
         """A new cached stage. `params` overrides the default ramp where given; the four
         camera cuts keep their standard names so quality checks stay meaningful."""
         stage_id = _check(stage_id)
-        if stage_id == DEFAULT_STAGE_ID:
-            raise ValueError("the default stage already exists and is cached")
+        if stage_id in BUILTIN_BY_ID:
+            raise ValueError(f"{BUILTIN_BY_ID[stage_id]['name']} already exists and is cached")
         folder = self.stage_folder(stage_id)
         if (folder / "stage.json").exists():
             raise ValueError(f"stage {stage_id!r} already exists")
         folder.mkdir(parents=True, exist_ok=True)
-        cuts = (params or {}).get("cuts") or DEFAULT_STAGE_PARAMS["cuts"]
+        params = check_stage_params(params or {})
+        cuts = params.get("cuts") or DEFAULT_STAGE_PARAMS["cuts"]
         names = [c.get("name") for c in cuts]
         standard = [c["name"] for c in DEFAULT_STAGE_PARAMS["cuts"]]
         if names != standard:
@@ -362,7 +509,7 @@ class WalkAssets:
             "description": description.strip(),
             "default": False,
             "created_at": time.time(),
-            "params": DEFAULT_STAGE_PARAMS | (params or {}),
+            "params": DEFAULT_STAGE_PARAMS | params,
         }
         (folder / "stage.json").write_text(json.dumps(record, indent=1))
         return self.stage(stage_id)

@@ -197,7 +197,7 @@ async function loadWalkAssetsIntoFit() {
       ? `${fitStagesCache.length} stage(s) cached — a selected stage is reused, not rebuilt`
       : "no stages — the default ramp is used";
   } catch (e) {
-    $("fit-stage").innerHTML = '<option value="default">Default ramp stage</option>';
+    $("fit-stage").innerHTML = '<option value="white_cyclorama">Minimalist White Cyclorama Stage</option>';
     $("fit-stage-note").textContent = `cannot load stages: ${e.message}`;
   }
   try {
@@ -252,7 +252,7 @@ $("fit-start").addEventListener("click", async () => {
     const req = {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
       seconds: Number($("fit-seconds").value), video: $("fit-walk").checked,
-      stage_id: $("fit-stage").value || "default",
+      stage_id: $("fit-stage").value || "white_cyclorama",
     };
     if ($("fit-walk-type").value) req.walk_type = $("fit-walk-type").value;
     // The API may hand `spec` back already parsed — never assume a string.
@@ -649,8 +649,9 @@ async function refreshAssets() {
          ${st.preview ? `<img class="thumb" src="/api/stages/${st.stage_id}/artifacts/${st.preview}" alt="">`
                       : '<span class="thumb placeholder">no picture yet</span>'}
          <div><b>${st.name}</b>${st.default ? ' <span class="badge">default</span>' : ""}
-           <div class="hint">${st.description || st.stage_id}</div>
-           <div class="hint">cached ${st.default ? "out of the box" : new Date(st.created_at * 1000).toLocaleString()}</div>
+           <div class="hint">cached ${st.builtin ? "out of the box" : new Date(st.created_at * 1000).toLocaleString()}</div>
+           ${st.description ? `<details class="spec"><summary>the stage in detail</summary>
+             <div class="hint spec-text">${st.description}</div></details>` : ""}
          </div>
        </div>`).join("");
   } catch (e) { $("assets-stage-list").innerHTML = e.message; }

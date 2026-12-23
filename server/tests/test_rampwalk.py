@@ -30,14 +30,55 @@ def assets(tmp_path):
 
 # ------------------------------------------------------------------ stages
 
-def test_the_default_stage_is_created_once_and_stays_cached(assets):
+def test_the_built_in_stages_are_created_once_and_stay_cached(assets):
     first = assets.ensure_default()
     again = assets.ensure_default()
-    assert first["stage_id"] == DEFAULT_STAGE_ID and first["default"]
+    assert first["stage_id"] == DEFAULT_STAGE_ID == "white_cyclorama"
+    assert first["default"]
     assert first["created_at"] == again["created_at"]      # cached, not re-created
     assert first["params"]["cuts"][0]["name"] == "front"
-    assert assets.stage("default")["cached"] is True
-    assert [s["stage_id"] for s in assets.stages()] == ["default"]
+    assert assets.stage("white_cyclorama")["cached"] is True
+    assert [s["stage_id"] for s in assets.stages()] ==         ["white_cyclorama", "dark_industrial", "outdoor_water"]
+    assert [s["builtin"] for s in assets.stages()] == [True, True, True]
+    assert [s["default"] for s in assets.stages()] == [True, False, False]
+
+
+def test_the_three_stage_types_carry_the_owners_spec_verbatim(assets):
+    """The owner's structured breakdown is each built-in stage's description."""
+    assets.ensure_default()
+    white = assets.stage("white_cyclorama")
+    assert white["name"] == "Minimalist White Cyclorama Stage"
+    assert white["description"].startswith("Stage Surface & Geometry: Seamless, "
+                                          "matte-to-semi-gloss white infinity floor")
+    assert "Curved, uninterrupted white cyclorama wall" in white["description"]
+    dark = assets.stage("dark_industrial")
+    assert dark["description"].startswith("Stage Surface & Geometry: Elevated matte "
+                                         "black or polished dark concrete catwalk")
+    assert "High-contrast top-down spotlights and directional rim lights" in         dark["description"]
+    water = assets.stage("outdoor_water")
+    assert "thin, still sheet of dark reflective water" in water["description"]
+    assert "gentle open-air breeze adds mild, continuous directional flutter" in         water["description"]
+    # and their looks are concrete render parameters
+    assert white["params"]["background_style"] == "cyclorama"
+    assert dark["params"]["lighting"] == "spot_rim" and dark["params"]["dof"] is True
+    assert water["params"]["camera_style"] == "low_angle"
+    assert water["params"]["breeze"] == 0.5
+    assert dark["params"]["floor_roughness"] < white["params"]["floor_roughness"]
+
+
+def test_the_original_grey_ramp_survives_as_the_classic_stage(assets):
+    """Old data folders hold the original default stage; it keeps working, renamed,
+    and the default badge moves to the white cyclorama."""
+    folder = assets.stage_folder("default")
+    folder.mkdir(parents=True)
+    (folder / "stage.json").write_text(json.dumps({
+        "schema_version": "1.0", "stage_id": "default", "name": "Default ramp stage",
+        "description": "the old one", "default": True, "created_at": 1.0,
+        "params": {"lens_mm": 50.0}}))
+    stages = {s["stage_id"]: s for s in assets.stages()}
+    assert stages["default"]["name"] == "Classic grey ramp"
+    assert stages["default"]["default"] is False
+    assert stages["white_cyclorama"]["default"] is True
 
 
 def test_a_new_stage_is_created_and_cached_with_the_standard_cuts(assets):
@@ -50,12 +91,14 @@ def test_a_new_stage_is_created_and_cached_with_the_standard_cuts(assets):
     assert [c["name"] for c in record["params"]["cuts"]] == \
         ["front", "three_quarter", "side_profile", "rear_walk_away"]
     assert (assets.stage_folder("white-studio") / "stage.json").exists()
-    assert [s["stage_id"] for s in assets.stages()] == ["default", "white-studio"]
+    assert [s["stage_id"] for s in assets.stages()] ==         ["white_cyclorama", "dark_industrial", "outdoor_water", "white-studio"]
 
 
 def test_stage_creation_refuses_what_would_break_jobs(assets):
     with pytest.raises(ValueError):
-        assets.create_stage("default", "again")            # the default already exists
+        assets.create_stage("white_cyclorama", "again")    # the built-in already exists
+    with pytest.raises(ValueError):
+        assets.create_stage("dark_industrial", "again")    # so do the other built-ins
     assets.create_stage("s1", "One")
     with pytest.raises(ValueError):
         assets.create_stage("s1", "duplicate")             # no double creation
@@ -64,12 +107,20 @@ def test_stage_creation_refuses_what_would_break_jobs(assets):
                             params={"cuts": [{"name": "left", "share": 1.0,
                                               "mode": "dolly", "offset": [1, 0, 1]}]})
     with pytest.raises(ValueError):
+        assets.create_stage("s3", "Bad lighting", params={"lighting": "disco"})
+    with pytest.raises(ValueError):
+        assets.create_stage("s4", "Bad look", params={"background_style": "space"})
+    with pytest.raises(ValueError):
+        assets.create_stage("s5", "Bad lens", params={"lens_mm": 2000})
+    with pytest.raises(ValueError):
+        assets.create_stage("s6", "Bad breeze", params={"breeze": 3.0})
+    with pytest.raises(ValueError):
         assets.create_stage("../escape", "no")
 
 
 def test_an_unknown_stage_falls_back_to_the_default_with_a_note(assets):
     record = assets.stage("deleted-long-ago")
-    assert record["stage_id"] == "default" and "not found" in record.get("note", "")
+    assert record["stage_id"] == "white_cyclorama" and "not found" in record.get("note", "")
 
 
 # ------------------------------------------------------------------ walk types
@@ -187,11 +238,12 @@ def _post(app, path, payload=None):
     return app.dispatch("POST", path, {}, json.dumps(payload or {}).encode())
 
 
-def test_api_lists_the_cached_default_stage_and_creates_more(app_and_db):
+def test_api_lists_the_cached_stages_and_creates_more(app_and_db):
     app, db, root, seen, done = app_and_db
     resp = app.dispatch("GET", "/api/stages", {}, b"")
     stages = json.loads(resp.body)
-    assert [s["stage_id"] for s in stages] == ["default"] and stages[0]["cached"]
+    assert [s["stage_id"] for s in stages] ==         ["white_cyclorama", "dark_industrial", "outdoor_water"]
+    assert stages[0]["cached"] and stages[0]["default"]
 
     resp = _post(app, "/api/stages", {"name": "White studio", "description": "bright"})
     assert resp.status == 200
@@ -199,7 +251,7 @@ def test_api_lists_the_cached_default_stage_and_creates_more(app_and_db):
     assert created["stage_id"] == "white-studio"
 
     resp = app.dispatch("GET", "/api/stages", {}, b"")
-    assert [s["stage_id"] for s in json.loads(resp.body)] == ["default", "white-studio"]
+    assert [s["stage_id"] for s in json.loads(resp.body)] ==         ["white_cyclorama", "dark_industrial", "outdoor_water", "white-studio"]
     resp = app.dispatch("GET", "/api/stages/white-studio", {}, b"")
     assert json.loads(resp.body)["name"] == "White studio"
 
@@ -229,18 +281,18 @@ def test_agent_run_resolves_stage_and_walk_type_so_the_job_reuses_them(app_and_d
 
     resp = _post(app, "/api/agent/run", {
         "workflow": "C", "avatar": "a1", "outfit": "polo", "video": True,
-        "stage_id": "default", "walk_type": "adult_female"})
+        "stage_id": "white_cyclorama", "walk_type": "adult_female"})
     assert resp.status == 202
     assert done.wait(5)
     # the resolved, cached records ride along with the request to the agent
-    assert seen["stage"]["stage_id"] == "default"
+    assert seen["stage"]["stage_id"] == "white_cyclorama"
     assert seen["stage"]["cached"] is True
     assert seen["walk_type"] == "adult_female"
     assert seen["walk_style"]["line"] == 1.0
     assert seen["cloth_profile"]["damping"] == 0.80    # her cloth kinematics ride along
     row = db.job(json.loads(resp.body)["job_id"])
     payload = json.loads(row["payload"])
-    assert payload["stage"]["stage_id"] == "default"       # stored on the job too
+    assert payload["stage"]["stage_id"] == "white_cyclorama"  # stored on the job too
 
     # a request without stage or walk type is untouched (old clients keep working)
     done.clear()

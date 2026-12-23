@@ -70,6 +70,14 @@ asset's `description` and shown in the client's Assets tab.
   Teens Female / Adult Female finish with a pivot turn (gentleness per category),
   Young Men / Adult Male with a weight-shifted final pause. Bodies past 68 keep the
   earlier age adaptation: the adult category taken shorter and more careful.
-- **Stages** (`server/fitme/rampwalk.py` built-in stages, scene construction in
-  `server/fitme/blender/walk.py`): the three stages below are cached assets like the
-  default ramp, each carrying its verbatim spec as its description.
+- **Stages** (`server/fitme/rampwalk.py` `BUILTIN_STAGES`, scene construction in
+  `server/fitme/blender/walk.py`): the three stages are built and cached out of the box,
+  each carrying its verbatim spec as its description, and the Minimalist White
+  Cyclorama is the default stage every job selects (the original grey ramp stays
+  available, renamed "Classic grey ramp"). Floor material and roughness, background
+  style (cyclorama sweep / dark warehouse with pillars and trusses / dusk colonnade),
+  lighting (diffused softboxes / high-contrast spots and rims / natural skylight with
+  warm uplights) and camera physics (eye-level deep focus / telephoto with shallow depth
+  of field / low-angle tracking over a real mirror-like water sheet) all come from the
+  stage's cached params. The outdoor stage's breeze is a real wind on the cloth during
+  the bake — measured end to end: up to 8.5 cm of extra hem flutter in a 5-second walk.

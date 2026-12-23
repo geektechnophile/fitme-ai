@@ -370,3 +370,66 @@ def test_walk_render_reuses_a_cached_stage(tmp_path):
                            stage=stage)
     assert rep["stage"]["stage_id"] == "white-studio" and rep["stage"]["reused"] is True
     assert [c["name"] for c in rep["cuts"]] == ["front"]      # the stage's own cuts
+
+
+# ------------------------------------------------- the owner's three stage looks (24 Dec)
+
+def _stage_scene(stage_params):
+    import bpy
+
+    scene, cam = walk._scene({"stage_id": "t", "params": stage_params})
+    return scene, cam, {o.name: o for o in bpy.data.objects}
+
+
+def test_the_white_cyclorama_stage_is_a_seamless_sweep_that_blocks_no_light():
+    """The curved wall surrounds every camera angle but never blocks the lights or sky."""
+    from fitme.rampwalk import BUILTIN_BY_ID
+
+    scene, cam, objects = _stage_scene(BUILTIN_BY_ID["white_cyclorama"]["params"])
+    wall = objects["cyclorama"]
+    assert wall.visible_shadow is False and wall.visible_diffuse is False
+    rough = objects["ramp"].data.materials[0].node_tree.nodes["Principled BSDF"] \
+        .inputs["Roughness"].default_value
+    assert abs(rough - 0.55) < 1e-6                        # matte-to-semi-gloss
+    assert cam.data.lens == 50.0 and cam.data.dof.use_dof is False
+
+
+def test_the_dark_industrial_stage_is_spots_rims_trusses_and_shallow_focus():
+    from fitme.rampwalk import BUILTIN_BY_ID
+
+    scene, cam, objects = _stage_scene(BUILTIN_BY_ID["dark_industrial"]["params"])
+    names = set(objects)
+    assert {"spot", "rim", "pillar 0", "truss 0"} <= names
+    assert cam.data.lens == 85.0 and cam.data.dof.use_dof is True
+    assert abs(cam.data.dof.aperture_fstop - 2.2) < 1e-6
+    assert "haze" in names                                # the faint atmospheric depth
+    floor_shader = objects["ramp"].data.materials[0].node_tree.nodes["Principled BSDF"]
+    assert abs(floor_shader.inputs["Roughness"].default_value - 0.28) < 1e-6  # polished concrete
+
+
+def test_the_outdoor_water_stage_has_a_raised_walkway_over_mirror_water():
+    from fitme.rampwalk import BUILTIN_BY_ID
+
+    scene, cam, objects = _stage_scene(BUILTIN_BY_ID["outdoor_water"]["params"])
+    walkway = objects["ramp walkway"]
+    water = objects["water"]
+    assert walkway.location.z > water.location.z           # raised above the water
+    water_shader = water.data.materials[0].node_tree.nodes["Principled BSDF"]
+    assert water_shader.inputs["Roughness"].default_value < 0.1   # still, mirror-like
+    assert "dusk sun" in objects and "column 0" in objects  # sky light and colonnade
+    assert cam.data.lens == 35.0
+
+
+def test_the_breeze_is_a_real_force_on_the_cloth():
+    """The outdoor stage's breeze (owner: 'gentle open-air breeze adds mild, continuous
+    directional flutter') — a force field the cloth solver feels. Measured: Blender's
+    WIND field type never reaches the solver in this build, FORCE does."""
+    import bpy
+
+    from fitme.blender.common import reset
+    from fitme.blender.cloth import add_breeze
+
+    reset(24)
+    breeze = add_breeze(0.5)
+    assert breeze.field.type == "FORCE"
+    assert breeze.field.strength > 0 and breeze.field.noise > 0

@@ -128,36 +128,195 @@ def _flat(o, colour: tuple[float, float, float], roughness: float = 0.85):
     o.data.materials.append(m)
 
 
-def _scene(stage: dict | None = None):
-    """A long grey ramp with sun lighting — directional light works at any distance.
-
-    `stage` is a cached ramp-walk stage (fitme.rampwalk): its floor, background, lens
-    and camera cuts replace the defaults, so a job reuses a built stage instead of
-    generating one."""
+def _cube(name: str, location, scale, colour, roughness: float = 0.9):
+    """A simple box: pillars, trusses, the raised walkway, colonnade columns."""
     import bpy
 
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location)
+    o = bpy.context.object
+    o.name = name
+    o.scale = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    _flat(o, tuple(colour), roughness)
+    return o
+
+
+def _light(scene, name: str, kind: str, energy: float, colour=(1.0, 1.0, 1.0), **kw):
+    import bpy
+
+    light = bpy.data.lights.new(name, kind)
+    light.energy = energy
+    light.color = colour
+    for k, v in kw.items():
+        setattr(light, k, v)
+    o = bpy.data.objects.new(name, light)
+    scene.collection.objects.link(o)
+    return o
+
+
+def _lighting(scene, preset: str) -> None:
+    """The stage's lighting: soft studio light, high-contrast spots and rims, or
+    natural dusk skylight with warm architectural uplights."""
+    import numpy as np
+
     from fitme.blender import studio
+
+    if preset == "spot_rim":
+        # high-contrast top-down spotlights and directional rim lights
+        for x, tilt in ((-3.0, 8), (0.0, 0), (3.0, -8)):
+            o = _light(scene, "spot", "SPOT", 2400.0, (0.95, 0.97, 1.0),
+                       spot_size=np.radians(44), spot_blend=0.4)
+            o.location = (x * 1.6, -1.2, 6.5)
+            o.rotation_euler = (np.radians(tilt + 6), 0, 0)
+        for turn, power in ((160, 1400.0), (-150, 1000.0)):
+            rim = _light(scene, "rim", "AREA", power, (1.0, 0.92, 0.82), size=3.0)
+            rim.location = (np.cos(np.radians(turn)) * 6.0, np.sin(np.radians(turn)) * 6.0, 2.6)
+            rim.rotation_euler = (np.radians(65), 0, np.radians(turn + 180))
+    elif preset == "natural_sky":
+        # soft directional dusk skylight plus warm uplights along the colonnades
+        sun = _light(scene, "dusk sun", "SUN", 2.2, (1.0, 0.90, 0.78), angle=np.radians(6))
+        sun.rotation_euler = (np.radians(74), 0, np.radians(140))
+        for x in (-9.0, -4.5, 4.5, 9.0):
+            up = _light(scene, "uplight", "POINT", 260.0, (1.0, 0.72, 0.42),
+                        shadow_soft_size=0.4)
+            up.location = (x, 11.5, 0.25)
+    else:
+        studio.three_point()  # large diffused key, fill and rim — the softbox studio
+
+
+def _background(scene, p: dict) -> None:
+    """World and set dressing: plain colour, a curved white cyclorama, a dark
+    warehouse with pillars and trusses, or an open-air dusk colonnade."""
+    import bpy
+    import numpy as np
+
+    style = str(p.get("background_style", "plain"))
+    bg = tuple(p.get("background", (0.42, 0.43, 0.45)))
+    world = bpy.data.worlds.new("stage")
+    world.use_nodes = True
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    back = nodes["Background"]
+    if style == "outdoor":
+        # natural dusk sky: a sky texture, warm at the horizon, cool overhead
+        sky = nodes.new("ShaderNodeTexSky")
+        try:
+            sky.sky_type = "NISHITA"
+            sky.sun_elevation = np.radians(9.0)
+            sky.sun_rotation = np.radians(140.0)
+            sky.sun_intensity = 0.25
+        except Exception:
+            pass
+        links.new(sky.outputs["Color"], back.inputs["Color"])
+        back.inputs["Strength"].default_value = float(p.get("background_strength", 1.0)) * 0.35
+        # a minimalist stone colonnade along the far side, dark against the sky
+        for i, x in enumerate(np.linspace(-10.0, 10.0, 6)):
+            _cube(f"column {i}", (float(x), 13.0, 3.2), (0.55, 0.55, 6.4),
+                  (0.36, 0.33, 0.30), 0.8)
+        _cube("colonnade beam", (0.0, 13.0, 6.6), (22.0, 0.8, 0.5), (0.36, 0.33, 0.30), 0.8)
+    else:
+        back.inputs[0].default_value = (*bg, 1)
+        back.inputs[1].default_value = float(p.get("background_strength", 0.6))
+        if style == "cyclorama":
+            # the curved, uninterrupted cyclorama wall all around, so every camera angle
+            # sees the seamless sweep fading to soft grey at the perimeter. The wall is
+            # camera-only: it must never block the studio lights or the sky.
+            bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=26.0, depth=14.0,
+                                                location=(0, 0, 6.0))
+            wall = bpy.context.object
+            wall.name = "cyclorama"
+            import bmesh
+
+            bm = bmesh.new()
+            bm.from_mesh(wall.data)
+            for f in bm.faces:
+                f.normal_flip() if f.normal.dot(f.calc_center_median()) < 0 else None
+            bm.to_mesh(wall.data)
+            bm.free()
+            for poly in wall.data.polygons:
+                poly.use_smooth = True
+            _flat(wall, bg, 0.95)
+            wall.visible_shadow = False
+            wall.visible_diffuse = False
+            wall.visible_transmission = False
+            wall.visible_volume_scatter = False
+        elif style == "industrial":
+            # deep shadowy warehouse: raw concrete pillars and overhead steel trusses,
+            # falling away into near-black negative space
+            dark = tuple(min(c * 2.6, 0.12) for c in bg)
+            for i, x in enumerate(np.linspace(-12.0, 12.0, 5)):
+                _cube(f"pillar {i}", (float(x), 9.0, 3.5), (0.9, 0.9, 7.0), dark, 0.95)
+                _cube(f"pillar far {i}", (float(x) + 2.0, -11.0, 3.5), (0.9, 0.9, 7.0), dark, 0.95)
+            for i, x in enumerate(np.linspace(-9.0, 9.0, 4)):
+                _cube(f"truss {i}", (float(x), 0.0, 6.2), (0.25, 22.0, 0.25),
+                      (0.05, 0.05, 0.06), 0.6)
+            for i, y in enumerate(np.linspace(-8.0, 8.0, 3)):
+                _cube(f"truss bar {i}", (0.0, float(y), 6.35), (20.0, 0.2, 0.2),
+                      (0.05, 0.05, 0.06), 0.6)
+    scene.world = world
+    scene.render.film_transparent = False
+    haze = float(p.get("haze", 0.0))
+    if haze > 0:
+        # faint atmospheric depth: a thin scattering volume around the ramp (its render
+        # cost is measured and reported; the default stages keep it light)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 3.5))
+        vol = bpy.context.object
+        vol.name = "haze"
+        vol.scale = (30.0, 30.0, 7.5)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        m = bpy.data.materials.new("haze")
+        m.use_nodes = True
+        m.node_tree.nodes.remove(m.node_tree.nodes["Principled BSDF"])
+        scatter = m.node_tree.nodes.new("ShaderNodeVolumeScatter")
+        scatter.inputs["Density"].default_value = 0.005 * haze
+        scatter.inputs["Anisotropy"].default_value = 0.3
+        m.node_tree.links.new(scatter.outputs["Volume"],
+                              m.node_tree.nodes["Material Output"].inputs["Volume"])
+        vol.data.materials.append(m)
+
+
+def _scene(stage: dict | None = None):
+    """Build the ramp stage a walk is filmed on.
+
+    `stage` is a cached ramp-walk stage (fitme.rampwalk): floor material, background
+    style (plain / cyclorama / industrial / outdoor), lighting preset, lens and camera
+    physics all come from its params, so a job reuses a built stage instead of
+    generating one. Without a stage the classic grey ramp appears."""
+    import bpy
+
     from fitme.blender.common import reset
 
     p = (stage or {}).get("params") or {}
     scene = reset(24)
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(40, 0, 0))
-    floor = bpy.context.object
-    floor.name = "ramp"
-    floor.scale = (float(p.get("floor_length", 120.0)), float(p.get("floor_width", 12.0)), 1)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    _flat(floor, tuple(p.get("floor_colour", (0.42, 0.43, 0.45))), 0.9)
-    studio.three_point()
-    world = bpy.data.worlds.new("studio")
-    world.use_nodes = True
-    bg = tuple(p.get("background", (0.42, 0.43, 0.45)))
-    world.node_tree.nodes["Background"].inputs[0].default_value = (*bg, 1)
-    world.node_tree.nodes["Background"].inputs[1].default_value = float(
-        p.get("background_strength", 0.6))
-    scene.world = world
-    scene.render.film_transparent = False
+    style = str(p.get("background_style", "plain"))
+    colour = tuple(p.get("floor_colour", (0.42, 0.43, 0.45)))
+    rough = float(p.get("floor_roughness", 0.9))
+    if style == "outdoor":
+        # a slightly raised, narrow stone walkway over a thin still sheet of dark water
+        _cube("ramp walkway", (40.0, 0.0, -0.05),
+              (float(p.get("floor_length", 120.0)), float(p.get("floor_width", 3.2)), 0.12),
+              colour, rough)
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(40, 0, -0.13))
+        water = bpy.context.object
+        water.name = "water"
+        water.scale = (float(p.get("floor_length", 120.0)),
+                       float(p.get("floor_width", 3.2)) * 6.0, 1)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        _flat(water, (0.016, 0.024, 0.032), 0.04)  # dark, still, mirror-like
+    else:
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(40, 0, 0))
+        floor = bpy.context.object
+        floor.name = "ramp"
+        floor.scale = (float(p.get("floor_length", 120.0)), float(p.get("floor_width", 12.0)), 1)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        _flat(floor, colour, rough)
+    _lighting(scene, str(p.get("lighting", "studio_soft")))
+    _background(scene, p)
     cam_data = bpy.data.cameras.new("camera")
     cam_data.lens = float(p.get("lens_mm", 50.0))
+    if p.get("dof"):
+        # shallow depth of field: the avatar razor-sharp, the background in soft bokeh
+        cam_data.dof.use_dof = True
+        cam_data.dof.aperture_fstop = float(p.get("f_stop", 2.8))
     cam = bpy.data.objects.new("camera", cam_data)
     scene.collection.objects.link(cam)
     scene.camera = cam
@@ -290,6 +449,13 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     # shot from further away, otherwise the head or feet land outside the frame and
     # the whole render runs a second time to fix it.
     stature_scale = float(np.clip(body.stature / 1.72, 0.55, 1.6))
+    # the stage's camera physics: telephoto compression steps back with a long lens,
+    # the low-angle shot drops down to catch the water reflection below the avatar
+    stage_params = (stage or {}).get("params") or {}
+    cam_style = str(stage_params.get("camera_style", "eye_level"))
+    telephoto = 1.35 if cam_style == "telephoto" else 1.0
+    low_angle = 0.42 if cam_style == "low_angle" else 1.0
+    aim_height = height * (0.72 if cam_style == "low_angle" else 1.0)
 
     def root_at(step: int) -> Vector:
         return Vector(gait.pose(first_time + step / gait.fps)[1])
@@ -317,10 +483,14 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 o.data.update()
             bpy.context.view_layer.update()  # deformed meshes must reach the session
             base = static_at if static_at is not None else root
-            cam.location = (Vector(base)
-                           + Vector(seg.cut.offset) * float(distance_scale) * stature_scale)
-            target = Vector(root) + Vector((0, 0, height))
+            offset = Vector(seg.cut.offset) * float(distance_scale) * stature_scale * telephoto
+            offset.z *= low_angle
+            cam.location = Vector(base) + offset
+            target = Vector(root) + Vector((0, 0, aim_height))
             cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+            if cam.data.dof.use_dof:
+                # the shallow-focus stages keep the avatar razor-sharp at any distance
+                cam.data.dof.focus_distance = float((target - cam.location).length)
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
             scene.render.filepath = str(out / f"f_{f:06d}.png")
@@ -500,7 +670,8 @@ def main(job_file: str) -> int:
                "air": job.get("air", 2.0),
                "ramp_scale": job.get("ramp_scale", 1.0),
                "max_retries": job.get("max_retries", 2),
-               "profile": profile or {}}
+               "profile": profile or {},
+               "breeze": float(job.get("breeze") or 0.0)}
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
             "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']} "

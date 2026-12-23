@@ -716,6 +716,31 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   the sandbox CPU with zero explosions, the cached walk was reused (`reused: true`),
   the turn was viewed in rendered frames, and the infant/adult previews render their
   own mannequins. Suites 226 passed (11 new).
+- **The owner's three runway stage types and background areas** (owner's 24 Dec item
+  3, verbatim spec recorded in `docs/ramp_walk_spec.md` and stored word for word in
+  each stage's description). The stage system now builds real looks, not just a grey
+  ramp: the **Minimalist White Cyclorama Stage** — seamless white floor sweeping into
+  a curved wall (camera-only, so it never blocks a light), diffused softbox lighting,
+  eye-level deep-focus cameras — is the new default every job selects; the **Dark
+  Industrial Brutalist Stage** — polished dark concrete under high-contrast spots and
+  rim lights, pillars and overhead trusses fading into near-black haze, telephoto lens
+  with genuine shallow depth of field; and the **Outdoor Reflective Water Stage** — a
+  raised travertine walkway over a real mirror-like dark water sheet under a dusk sky
+  with a stone colonnade, low-angle cameras that catch the reflection, and a **real
+  breeze on the cloth during the bake** (the spec's "gentle open-air breeze adds mild,
+  continuous directional flutter" — measured end to end: identical 2.5-second bakes
+  with and without the breeze differ by up to 8.5 cm of hem motion, with zero
+  explosions; Blender's WIND field type turned out never to reach the cloth solver in
+  this build, measured, so the breeze is a distant force field, which does). All three
+  are created once and cached out of the box with the four standard camera cuts, and
+  the original grey ramp survives on existing machines as "Classic grey ramp" (the
+  default badge moves to the cyclorama). Each stage preview renders in Blender and was
+  viewed and tuned in the sandbox (the cyclorama wall initially blocked every light;
+  the first industrial pass was floodlit — both fixed by looking at the pictures).
+  Walk renders were timed per stage on the sandbox CPU against the grey baseline
+  (×1.0): cyclorama ×1.15, outdoor water ×1.55, industrial ×2.0 (the haze and depth
+  of field) — the renderer's existing adaptive sample budget keeps the whole video
+  inside the 3-minute target. Suites 234 passed (8 new).
 
 ---
 

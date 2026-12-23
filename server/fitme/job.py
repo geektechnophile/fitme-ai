@@ -106,6 +106,7 @@ class WalkControls(Strict):
     walk_type: str | None = None  # the selected walk category, e.g. 'adult_female'
     walk_style: dict | None = None  # the cached, resolved gait style of a built walk type
     cloth_profile: dict | None = None  # the category's cloth dynamics scales (fitme.rampwalk)
+    breeze: float = Field(0.0, ge=0, le=1)  # the stage's open-air wind for the cloth sim
 
 
 class OutputsAndTelemetry(Strict):
@@ -168,12 +169,14 @@ def split(job: Job) -> tuple[str, dict]:
             "max_retries": s.max_retries, "pixels": f.pixels, "samples": f.samples}
     w = job.walk_controls
     if name == "walk_bake":
+        # the stage's open-air breeze reaches the cloth even when only the stage rides along
+        breeze = w.breeze or float(((w.stage or {}).get("params") or {}).get("breeze") or 0)
         return "fitme.blender.walk", common | {
             "phase": "bake", "spec": g.spec, "cut": g.cut,
             "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
             "time_budget_s": w.time_budget_s,
             "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
-            "cloth_profile": w.cloth_profile,
+            "cloth_profile": w.cloth_profile, "breeze": breeze,
             "cloth_substeps": s.cloth_substeps, "collision_margin": s.collision_margin,
             "collision_quality": s.collision_quality, "air": s.air,
             "ramp_scale": s.ramp_scale, "max_retries": s.max_retries}
