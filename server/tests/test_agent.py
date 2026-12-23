@@ -240,6 +240,30 @@ def test_the_machine_stops_after_two_retries_and_escalates(tmp_path):
     assert "retry cap" in report["escalations"][0]["note"]
 
 
+def test_auto_engine_follows_the_probe_not_a_stuck_default(monkeypatch):
+    """Regression: `auto` sent the walk video to Cycles/CPU for an hour even when the
+    probe proved EEVEE works — the machine's GPU must be used."""
+    from fitme.blender import render
+
+    monkeypatch.delenv("FITME_EEVEE", raising=False)
+    monkeypatch.delenv("FITME_CYCLES", raising=False)
+    monkeypatch.setattr(render, "devices",
+                        lambda: {"devices": [], "optix": True, "cuda": True})
+    monkeypatch.setattr(render, "probe_eevee", lambda folder=None: True)
+    name, device, _ = render.resolve("auto")
+    assert name.startswith("BLENDER_EEVEE") and device == "GPU"
+
+    monkeypatch.setattr(render, "probe_eevee", lambda folder=None: False)
+    assert render.resolve("auto")[:2] == ("CYCLES", "OPTIX")     # GPU via OptiX
+
+    monkeypatch.setattr(render, "devices",
+                        lambda: {"devices": [], "optix": False, "cuda": False})
+    assert render.resolve("auto")[:2] == ("CYCLES", "CPU")
+
+    monkeypatch.setenv("FITME_CYCLES", "1")                      # a way back is kept
+    assert render.resolve("auto")[0] == "CYCLES"
+
+
 def test_the_capture_contract_takes_a_weight():
     from fitme.video.contract import Capture
 

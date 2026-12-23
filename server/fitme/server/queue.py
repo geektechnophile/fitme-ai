@@ -47,7 +47,8 @@ def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
     payload.setdefault("outputs_and_telemetry", {})["folder"] = str(folder)
     job_file = folder / "job.json"
     job_file.write_text(json.dumps(payload, indent=2))
-    env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+    env = os.environ | {"OMP_NUM_THREADS": str(min(16, os.cpu_count() or 2)),
+                        "OPENBLAS_NUM_THREADS": str(min(16, os.cpu_count() or 2)),
                         "PYTHONPATH": os.pathsep.join(
                             [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
     job_id = (payload.get("identifiers") or {}).get("job_id")

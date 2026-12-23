@@ -148,7 +148,7 @@ def _scene():
 def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 pixels: tuple[int, int] = (1920, 1080), every: int = 2,
                 cuts: tuple[Cut, ...] = CUTS, samples: int = 8,
-                engine: str | None = None, progress=None,
+                engine: str | None = None, device: str = "CPU", progress=None,
                 frame_spans: list[tuple[int, int]] | None = None,
                 distance_scale: float = 1.0, exposure_ev: float = 0.0) -> dict:
     """Render the cached walk as sequential camera cuts. Returns the telemetry report.
@@ -182,7 +182,12 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     scene.render.engine = engine or "CYCLES"
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = samples
-        scene.cycles.device = "CPU"
+        scene.cycles.device = device if device in ("CPU", "OPTIX", "CUDA") else "CPU"
+    else:                       # EEVEE: keep the sample budget the job asked for
+        try:
+            scene.eevee.taa_render_samples = samples
+        except Exception:
+            pass
     if exposure_ev:
         scene.view_settings.exposure = exposure_ev
 
@@ -350,12 +355,12 @@ def main(job_file: str) -> int:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"
         repair = job.get("render_repair") or {}
+        from fitme.blender.render import resolve
+        engine_name, device, notes = resolve(job.get("engine", "auto"))
         rep = walk_render(body, gait, cache, frames_dir,
                           pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
                           every=every, samples=int(job.get("samples", 8)),
-                          engine=None if job.get("engine", "auto") == "auto" else
-                          {"eevee": "BLENDER_EEVEE_NEXT", "cycles": "CYCLES",
-                           "cycles_optix": "CYCLES"}.get(job.get("engine")),
+                          engine=engine_name, device=device,
                           frame_spans=[tuple(s) for s in repair["frame_spans"]]
                           if repair.get("frame_spans") else None,
                           distance_scale=float(repair.get("distance_scale", 1.0)),
@@ -363,6 +368,9 @@ def main(job_file: str) -> int:
         video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
         rep["video"] = str(video)
         rep["series"] = series(body, gait, cache, every)
+        rep["engine"] = engine_name
+        rep["device"] = device
+        rep["engine_notes"] = notes
         check |= rep
         if rep["blank_frames"]:
             faults.append(f"{len(rep['blank_frames'])} blank frames")

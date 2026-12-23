@@ -505,6 +505,17 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   Orchestrator stops when a repair would change nothing (escalating instead of
   rerunning the same job). (c) Every job card shows **start time and total duration**
   ("started 04:38 · took 2m 13s" / "running 2m 13s").
+- Performance (user: "max 3 mins to render a video", walk_render ran 55+ min): the walk
+  video never touched the GPU. Three stacked defects — (a) `auto` only chose EEVEE with
+  an `FITME_EEVEE=1` env opt-in instead of following the machine probe; (b) the walk
+  template ignored `render.resolve()` entirely and passed `engine=None` for `auto`;
+  (c) `walk_render` hardcoded `scene.cycles.device = "CPU"`. Now `auto` takes EEVEE
+  whenever a safe child probe proves it works (answer cached on disk), then OptiX, then
+  CPU; the walk render gets the resolved engine AND device; EEVEE honours the sample
+  budget; the report records engine/device/notes so logs prove what ran. Also the
+  workers were pinned to one core (`OMP_NUM_THREADS=1`) on a 32-thread machine — now
+  bounded at 16. `FITME_CYCLES=1` forces the old path. Expected on the RTX 4070:
+  ~720 frames EEVEE 1080p ≈ 1–2 min (inside the 3-minute budget).
 
 ---
 

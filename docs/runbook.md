@@ -121,4 +121,4 @@ Run these on the target PC before calling v1 done:
 | Agent escalates immediately | read `<job>/agent_log.json`; the faults list names the stage and attempt history |
 | Video intake rejected | follow the guidance codes (`BLURRY`, `UNDEREXPOSED`, `NO_PERSON`, …) and recapture |
 | OOM on the card | run the profile (§3); if a single stage peaks above budget, lower `render_samples`/`pixels` or `cloth_substeps` in the request |
-| EEVEE exits 134 | driver issue; the system falls back to Cycles CPU — check `FITME_EEVEE` and `--probe` |
+| EEVEE exits 134 | driver issue; `auto` falls back to Cycles — check `--probe` (`FITME_CYCLES=1` forces Cycles, `FITME_EEVEE=1` forces EEVEE) |

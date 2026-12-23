@@ -59,7 +59,8 @@ def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
     moment the user cancels."""
     import os
 
-    env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+    env = os.environ | {"OMP_NUM_THREADS": str(min(16, os.cpu_count() or 2)),
+                        "OPENBLAS_NUM_THREADS": str(min(16, os.cpu_count() or 2)),
                         "PYTHONPATH": os.pathsep.join(
                             [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
     job_id = getattr(_LOCAL, "job_id", None)
