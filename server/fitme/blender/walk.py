@@ -104,6 +104,15 @@ def load_meta(cache_dir) -> dict:
     return json.loads((Path(cache_dir) / "walk.json").read_text())
 
 
+def cache_is_complete(cache_dir) -> bool:
+    """False when the bake that wrote this cache never finished — the unwritten tail
+    holds uninitialised memory and must never be rendered into a video."""
+    try:
+        return bool(load_meta(cache_dir).get("complete", True))
+    except Exception:
+        return False
+
+
 def cache_frame(video_frame: int, every: int, fps: int) -> int:
     """Video frame to cache frame; the cache runs at gait fps (24)."""
     return video_frame * every
@@ -482,38 +491,44 @@ def main(job_file: str) -> int:
         every = int(job.get("every", 2))
         frames_dir = folder / "frames"
         repair = job.get("render_repair") or {}
-        from fitme.blender.render import resolve
-        engine_name, device, notes = resolve(job.get("engine", "auto"))
-        note_at = [0.0]
+        if not cache_is_complete(cache):
+            # The bake stopped early and left unwritten frames: rendering them would
+            # put garbage cloth into the video. Refuse with the story instead.
+            faults.append("the walk bake did not finish, so the video was not rendered")
+            check["render_skipped"] = "the walk cache is incomplete"
+        else:
+            from fitme.blender.render import resolve
+            engine_name, device, notes = resolve(job.get("engine", "auto"))
+            note_at = [0.0]
 
-        def progress(f: int, total: int, cut: str) -> None:
-            # Frame counts on the job card: first frame, last frame, and about one
-            # every 2.5 seconds in between — visible progress without event spam.
-            now = time.time()
-            if f == 0 or f >= total - 1 or now - note_at[0] >= 2.5:
-                note_at[0] = now
-                print("EVENT " + json.dumps({
-                    "status": "PROGRESS", "stage": "walk_render",
-                    "detail": f"rendering frame {f + 1} of {total} ({cut})"}), flush=True)
+            def progress(f: int, total: int, cut: str) -> None:
+                # Frame counts on the job card: first frame, last frame, and about one
+                # every 2.5 seconds in between — visible progress without event spam.
+                now = time.time()
+                if f == 0 or f >= total - 1 or now - note_at[0] >= 2.5:
+                    note_at[0] = now
+                    print("EVENT " + json.dumps({
+                        "status": "PROGRESS", "stage": "walk_render",
+                        "detail": f"rendering frame {f + 1} of {total} ({cut})"}), flush=True)
 
-        rep = walk_render(body, gait, cache, frames_dir,
-                          pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
-                          every=every, samples=int(job.get("samples", 8)),
-                          engine=engine_name, device=device, progress=progress,
-                          frame_spans=[tuple(s) for s in repair["frame_spans"]]
-                          if repair.get("frame_spans") else None,
-                          distance_scale=float(repair.get("distance_scale", 1.0)),
-                          exposure_ev=float(repair.get("exposure_ev", 0.0)),
-                          budget_s=float(job.get("render_budget_s") or 0.0))
-        video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
-        rep["video"] = str(video)
-        rep["series"] = series(body, gait, cache, every)
-        rep["engine"] = engine_name
-        rep["device"] = device
-        rep["engine_notes"] = notes
-        check |= rep
-        if rep["blank_frames"]:
-            faults.append(f"{len(rep['blank_frames'])} blank frames")
+            rep = walk_render(body, gait, cache, frames_dir,
+                              pixels=(int(job.get("width", 1920)), int(job.get("height", 1080))),
+                              every=every, samples=int(job.get("samples", 8)),
+                              engine=engine_name, device=device, progress=progress,
+                              frame_spans=[tuple(s) for s in repair["frame_spans"]]
+                              if repair.get("frame_spans") else None,
+                              distance_scale=float(repair.get("distance_scale", 1.0)),
+                              exposure_ev=float(repair.get("exposure_ev", 0.0)),
+                              budget_s=float(job.get("render_budget_s") or 0.0))
+            video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
+            rep["video"] = str(video)
+            rep["series"] = series(body, gait, cache, every)
+            rep["engine"] = engine_name
+            rep["device"] = device
+            rep["engine_notes"] = notes
+            check |= rep
+            if rep["blank_frames"]:
+                faults.append(f"{len(rep['blank_frames'])} blank frames")
     report_path.write_text(json.dumps(check, indent=1))
     return 3 if faults else 0
 

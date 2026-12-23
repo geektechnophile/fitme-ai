@@ -13,7 +13,7 @@ from fitme.blender.common import Rig, nearest_weights, new_mesh, positions, rese
 from fitme.body.gait import Gait, smooth
 from fitme.body.model import Body
 from fitme.body.pose import posed, skin, transforms
-from fitme.garment.check import Checker, Guard, worst
+from fitme.garment.check import Checker, Guard, failed, worst
 from fitme.garment.fabrics import PRESETS
 from fitme.garment.mesh import Cloth
 from fitme.garment.spec import Fabric
@@ -169,6 +169,15 @@ def fit(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict, stand: b
             "seconds": round(time.time() - t0, 1)}
 
 
+def _measured(r: list[dict], c: Cloth, broke: bool) -> dict:
+    """The worst of the measured frames — or, when the sim stopped before a single
+    recorded frame was measured (an explosion during the ramp, or the clock running
+    out first), an honest unmeasured verdict instead of a crash in worst()."""
+    if r:
+        return worst(r)
+    return dict(failed(len(c.rest))) | {"exploded": bool(broke), "measured": False}
+
+
 def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.ndarray], gait: Gait,
          sim: dict, seconds: float, out_dir, progress=None,
          deadline: float | None = None) -> dict:
@@ -245,7 +254,8 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
             progress(n / keep)
     for m in files:
         m.flush()
-    report = [worst(r) | {"piece": c.name} for r, c in zip(seen, cloths, strict=True)]
+    report = [_measured(r, c, broken) | {"piece": c.name}
+              for r, c in zip(seen, cloths, strict=True)]
     return {"frames": keep, "first_time": lead / fps, "report": report,
             "complete": not broken and not timed_out,
             "stopped_at": stopped_at, "timed_out": timed_out,

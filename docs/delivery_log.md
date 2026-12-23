@@ -603,6 +603,21 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   Suites 183 passed (13 new): CUDA resolution, software-GL rejection, EVENT channel
   end to end, persistent-data redraw, rebudget maths, worker live forwarding, and
   walk_render executed end to end on a tiny cache.
+- **A cloth explosion during the ramp no longer kills the job with a traceback**
+  (business requirement NFR-01/FR-09: a failing garment must end in a clear
+  `needs_review` with the story, never a BROKE job). Their 60-second walk broke with
+  an `IndexError` in the cloth checker: the bake's in-job retry exploded while still
+  in the lead-in ramp, before a single recorded frame had been measured, and the
+  report builder crashed on the empty measurement list. Now: an unmeasured cloth gets
+  an honest verdict (`measured: false`, exploded when that is why it stopped) and the
+  job continues; the checker's `worst()` is hardened against the empty list too; a
+  cache whose bake never finished is **refused by the render** ("the walk bake did not
+  finish, so the video was not rendered") instead of rendering unwritten memory into
+  a video; and the agent **skips a stage whose input never arrived** — no bake cache
+  means no render attempt at all, so the job ends `needs_review` with one readable
+  fault (e.g. "the cloth exploded — …") and the avatar, `output2.glb`, pattern and
+  thumbnail all survive. Suites 188 passed (5 new, incl. the agent-dde956d36b
+  scenario end to end: exploded ramp → ladder tried → render skipped → needs_review).
 
 ---
 

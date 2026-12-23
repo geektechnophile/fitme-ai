@@ -229,3 +229,45 @@ def test_walk_render_runs_end_to_end_on_a_tiny_cache(tmp_path):
     assert len(list((tmp_path / "frames").glob("f_*.png"))) == 6
     assert [e[0] for e in events] == list(range(6))          # every frame reported
     assert rep["blank_frames"] == []
+
+
+def test_worst_survives_an_unmeasured_cloth():
+    """agent-dde956d36b: a bake that explodes during the ramp has measured nothing —
+    worst() must return an unmeasured verdict, never crash the job on reports[0]."""
+    from fitme.garment.check import unmeasured, worst
+
+    empty = worst([])
+    assert empty["exploded"] is False and empty["measured"] is False
+    assert unmeasured(5)["vertices"] == 5
+    r1 = {"exploded": False, "penetration_count": 3, "lowest_z": 0.1, "vertices": 10}
+    r2 = {"exploded": True, "penetration_count": 7, "lowest_z": -0.2, "vertices": 10}
+    w = worst([r1, r2])
+    assert w["exploded"] is True and w["penetration_count"] == 7 and w["lowest_z"] == -0.2
+
+
+def test_bake_reports_an_unmeasured_cloth_instead_of_crashing():
+    """The same job, one layer deeper: the bake's per-cloth report must survive a
+    sim that stopped before a single recorded frame was measured."""
+    import fitme.blender.cloth as cloth
+
+    class Tiny:  # just enough Cloth for the report
+        rest = np.zeros((4, 3))
+
+    exploded = cloth._measured([], Tiny(), broke=True)   # blew up in the ramp
+    assert exploded["exploded"] is True and exploded["measured"] is False
+    assert exploded["vertices"] == 4
+    timed_out = cloth._measured([], Tiny(), broke=False)  # the clock ran out first
+    assert timed_out["exploded"] is False and timed_out["measured"] is False
+    measured = cloth._measured([{"exploded": False, "lowest_z": 0.0, "vertices": 4}],
+                               Tiny(), broke=True)
+    assert measured["exploded"] is False and "measured" not in measured  # measurements win
+
+
+def test_cache_is_complete_refuses_unwritten_tails(tmp_path):
+    """An incomplete bake leaves uninitialised frames — the render must refuse it,
+    not put garbage cloth into a video."""
+    (tmp_path / "walk.json").write_text(json.dumps({"complete": False}))
+    assert not walk.cache_is_complete(tmp_path)
+    (tmp_path / "walk.json").write_text(json.dumps({"complete": True}))
+    assert walk.cache_is_complete(tmp_path)
+    assert not walk.cache_is_complete(tmp_path / "missing")

@@ -449,6 +449,11 @@ def qc_walk_bake(report: dict) -> dict:
 
 
 def qc_walk_render(report: dict) -> dict:
+    if report.get("skipped") or (report.get("check") or {}).get("render_skipped"):
+        # nothing was rendered (no cache, or an incomplete one): a retry of the
+        # same job cannot conjure the missing bake — stop with the story instead
+        return {"passed": False, "repairable": False,
+                "faults": report.get("faults") or ["the walk render was skipped"], "repair": {}}
     if report.get("outcome") == "broke":
         return {"passed": False, "repairable": True,
                 "faults": report.get("faults") or [], "repair": {}}
@@ -490,6 +495,25 @@ def route(request: dict) -> str:
     return "C"
 
 
+def run_walk_bake_guarded(req: dict) -> dict:
+    """Bake only when the fit produced something to bake onto — a missing body means
+    the fit failed, and re-baking would just fail again with a confusing traceback."""
+    if not req.get("body"):
+        return {"outcome": "needs_review", "skipped": True, "seconds": 0,
+                "faults": ["the fit did not produce a dressed body, so the walk cannot be baked"]}
+    return run_walk(req, "walk_bake")
+
+
+def run_walk_render_guarded(req: dict) -> dict:
+    """Render only when the bake delivered a cache — without one the render would
+    crash on a missing file and bury the real failure under a second one."""
+    if not req.get("cache"):
+        return {"outcome": "needs_review", "skipped": True, "seconds": 0,
+                "faults": ["the walk bake did not produce a cloth cache, "
+                           "so there is nothing to render the video from"]}
+    return run_walk(req, "walk_render")
+
+
 def build_workflow(name: str, request: dict) -> Workflow:
     name = name.upper()
     if name == "A":
@@ -498,12 +522,11 @@ def build_workflow(name: str, request: dict) -> Workflow:
         return Workflow("B", [Stage("photo_to_asset", (4,), run_photo, qc_photo, apply_sim)])
     if name == "C":
         stages = [Stage("fit_outfit", (3,), run_fit, qc_fit, apply_sim),
-                  Stage("walk_bake", (5,), lambda r: run_walk(r, "walk_bake"), qc_walk_bake,
+                  Stage("walk_bake", (5,), run_walk_bake_guarded, qc_walk_bake,
                         apply_sim)]
         if request.get("video"):
-            stages.append(Stage("walk_render", (6, 7),
-                                lambda r: run_walk(r, "walk_render"), qc_walk_render,
-                                apply_render_repair))
+            stages.append(Stage("walk_render", (6, 7), run_walk_render_guarded,
+                                qc_walk_render, apply_render_repair))
         return Workflow("C", stages)
     raise ValueError(f"no workflow {name!r} (A, B or C)")
 

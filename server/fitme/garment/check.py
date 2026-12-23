@@ -156,8 +156,17 @@ def failed(n: int) -> dict:
             "stretch_max": 99.0, "lowest_z": 0.0, "vertices": n}
 
 
+def unmeasured(n: int) -> dict:
+    """No frame was ever measured: the sim stopped before the first recorded frame."""
+    return {"exploded": False, "measured": False, "penetration_count": 0, "penetration_mm": 0.0,
+            "pinched_count": 0, "layer_penetration_count": 0, "stretch_median": 1.0,
+            "stretch_p95": 1.0, "stretch_max": 1.0, "lowest_z": 0.0, "vertices": n}
+
+
 def worst(reports: list[dict]) -> dict:
     """The poorest value of every measure over several frames."""
+    if not reports:
+        return unmeasured(0)
     return {k: (min if k == "lowest_z" else max)(r[k] for r in reports) for k in reports[0]}
 
 

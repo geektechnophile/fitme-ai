@@ -440,6 +440,60 @@ def test_qc_walk_bake_owns_the_explosion_repair():
     assert verdict["repair"]["ramp_scale"] == 1.4
 
 
+def test_walk_stages_skip_when_their_inputs_never_arrived(tmp_path):
+    """agent-dde956d36b: the bake crashed, the render ran anyway and crashed on the
+    missing cache, and the job died BROKE with two tracebacks. A stage whose input
+    never arrived must skip with the story, not crash."""
+    wf = machine.build_workflow("C", {"video": True, "out": str(tmp_path)})
+    bake = next(s for s in wf.stages if s.name == "walk_bake")
+    render = next(s for s in wf.stages if s.name == "walk_render")
+    report = bake.run({"out": str(tmp_path)})          # no body: the fit failed
+    assert report["skipped"] and report["outcome"] == "needs_review"
+    assert "dressed body" in report["faults"][0]
+    report = render.run({"out": str(tmp_path)})        # no cache: the bake failed
+    assert report["skipped"] and report["outcome"] == "needs_review"
+    assert "cloth cache" in report["faults"][0]
+    verdict = machine.qc_walk_render(report)
+    assert not verdict["passed"] and not verdict["repairable"]   # no pointless retry
+    verdict = machine.qc_walk_render({"outcome": "needs_review",
+                                      "check": {"render_skipped": "incomplete walk cache"}})
+    assert not verdict["passed"] and not verdict["repairable"]   # refused render is terminal
+
+
+def test_a_failed_bake_skips_the_render_and_ends_needs_review(tmp_path):
+    """The agent-dde956d36b story end to end: when the bake cannot produce a cache,
+    the render must not run at all and the job ends with the real fault — not BROKE."""
+    wf = machine.build_workflow("C", {"video": True, "out": str(tmp_path), "job_id": "j1"})
+    fit, bake, render = wf.stages
+
+    def fit_run(request):
+        return {"outcome": "fitted", "faults": [],
+                "inputs": {"body": "b.npz", "spec": None, "fit_folder": str(tmp_path)}}
+
+    bake_calls = []
+
+    def bake_run(request):
+        bake_calls.append(dict(request))
+        fault = ("the walk bake did not complete every frame "
+                 "(stopped at frame 0 of 1502: the cloth exploded — 00 Top, 01 Leggings)")
+        return {"outcome": "needs_review", "faults": [fault], "check": {"faults": [fault]},
+                "sim": {"cloth_substeps": 10, "collision_margin": 0.003}}
+
+    stages = [machine.Stage("fit_outfit", (3,), fit_run,
+                            lambda r: {"passed": True, "repairable": False, "faults": [],
+                                       "repair": {}}),
+              machine.Stage("walk_bake", (5,), bake_run, bake.qc, bake.apply),
+              machine.Stage("walk_render", (6, 7), render.run, render.qc, render.apply)]
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", stages),
+                       {"out": str(tmp_path), "job_id": "j1", "video": True})
+    render_entry = report["stages"][2]
+    assert render_entry["outcome"] == "needs_review" and not render_entry["passed"]
+    assert "cloth cache" in " ".join(render_entry["faults"])
+    assert report["outcome"] == "needs_review"     # the real story, not BROKE
+    assert len(bake_calls) >= 2                    # the explosion ladder was tried
+
+
 def test_explosion_faults_name_the_pieces_not_the_sentence():
     from fitme.agent import qc as qcpolicy
 
