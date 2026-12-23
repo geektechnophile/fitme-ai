@@ -636,6 +636,23 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   schema had been silently forcing quality 10, doubling the bake. Regression tests render
   real frames and prove the garment is visible in pixels, the framing bbox sees the
   garment at metre scale, and the GPU/CPU device mapping is exact. Suites 192 passed.
+- **The ramp walk is now a real runway walk, adapted to sex and age** (business
+  requirement FR-07 and the owner's 23 Dec item 3). The walk engine (foot planning with
+  heel-strike/toe-off and leg solving so feet never slide — already in place) gained the
+  upper-body biomechanics of an authentic runway walk: the chest counter-rotates against
+  the hips, the spine carries a lifted carriage, the head stays level while the body
+  turns, the shoulder girdle participates in the arm swing, the elbow carries a natural
+  bend and the wrist is relaxed. The presentation is sex-specific — a female walk
+  carries more hip and a quieter arm on a narrower track, a male walk a squarer hip and
+  a stronger arm swing — and the preset follows the age band (`auto`: senior walk for a
+  70-year-old, child walk for a child), where previously every age strode identically.
+  Slow deterministic variation on three incommensurate clocks means no two steps are
+  identical, so a 60-second walk no longer reads as a loop, while staying deterministic
+  and cloth-safe. Every claim is test-pinned: chest/hip counter-rotation correlation,
+  head steadiness against chest rotation, posture raising the crown in real geometry,
+  sex differences present in the motion, and age-band preset selection. (Facial
+  animation remains out of scope — the avatar face is static.) Suites 199 passed
+  (7 new).
 
 ---
 

@@ -77,3 +77,110 @@ def test_size_goes_up_when_one_measurement_needs_it():
     dress = sizes.pick(shopper, chart, "dress")
     assert (dress.tier, dress.decided_by) == ("M", "hip")
     assert not sizes.pick(shopper | {"chest": 1.40}, chart, "top").inside
+
+
+# ------------------------------------------------------------------ the ramp walk
+# The walk must be age-appropriate, sex-specific, and biomechanically sound: the
+# chest works against the hips, the head stays level, and no two steps are identical.
+
+def _walk_probe(gait, n=48):
+    """Over one cycle: crown height, chest yaw, head world rotation, hip yaw."""
+    from fitme.body.pose import skin, transforms
+
+    zs, chest_yaw, head_rot, hip_yaw = [], [], [], []
+    for i in range(n):
+        pose, root = gait.pose(gait.period * i / n)
+        q, p = transforms(gait.body, pose, root)
+        zs.append(skin(gait.body, q, p)[:, 2].max())
+        for name, store in (("spine01", chest_yaw), ("root", hip_yaw), ("head", head_rot)):
+            r = q[gait.body.bones.index(name)]
+            store.append(np.degrees(np.arctan2(r[1, 0], r[0, 0]))
+                         if name != "head" else
+                         np.degrees(np.arccos(np.clip((np.trace(r) - 1) / 2, -1, 1))))
+    return np.array(zs), np.array(chest_yaw), np.array(head_rot), np.array(hip_yaw)
+
+
+def test_auto_preset_follows_the_age_band():
+    """A 70-year-old does not stride like a 25-year-old — the preset follows the age."""
+    from fitme.body.gait import Gait
+
+    young = sizes.mannequin("young_adults", "female", "M")
+    old = sizes.mannequin("seniors", "female", "M")
+    kid = sizes.mannequin("kids", "female", "M")
+    assert Gait(young, "auto", 24).preset == "ramp_walk"
+    assert Gait(old, "auto", 24).preset == "senior_walk"
+    assert Gait(kid, "auto", 24).preset == "child_walk"
+
+
+def test_female_and_male_walk_the_same_runway_differently():
+    """The same preset, two presentations: the female walk carries more hip and a
+    quieter arm, the male walk a squarer hip and a stronger arm swing."""
+    from fitme.body.gait import Gait
+
+    f = Gait(sizes.mannequin("young_adults", "female", "M"), "ramp_walk", 24)
+    m = Gait(sizes.mannequin("young_adults", "male", "M"), "ramp_walk", 24)
+    assert f.style.sway > m.style.sway          # the catwalk hip line
+    assert f.style.arms < m.style.arms          # a quieter arm carriage
+    assert f.style.base < m.style.base          # a narrower track
+    _, f_chest, _, f_hip = _walk_probe(f)
+    _, m_chest, _, m_hip = _walk_probe(m)
+    assert np.ptp(f_hip) > np.ptp(m_hip)        # the difference is in the motion too
+
+
+def test_the_chest_counter_rotates_against_the_hips():
+    """Shoulder and hip turn against each other, as in every real human walk."""
+    from fitme.body.gait import Gait
+
+    g = Gait(sizes.mannequin("young_adults", "female", "M"), "ramp_walk", 24)
+    _, chest_yaw, _, hip_yaw = _walk_probe(g)
+    hip = hip_yaw - hip_yaw.mean()
+    chest = chest_yaw - chest_yaw.mean()
+    assert np.corrcoef(hip, chest)[0, 1] < -0.5   # opposite phase, clearly
+
+
+def test_the_head_stays_level_while_the_chest_turns():
+    """The gaze is the steadiest thing in the frame — runway technique."""
+    from fitme.body.gait import Gait
+
+    g = Gait(sizes.mannequin("young_adults", "female", "M"), "ramp_walk", 24)
+    _, chest_yaw, head_rot, _ = _walk_probe(g)
+    assert np.ptp(head_rot) < np.ptp(chest_yaw) * 0.25
+
+
+def test_a_lifted_chest_raises_the_crown():
+    """Posture is real geometry, not a label: the chest lift shows in the height."""
+    from fitme.body.gait import Gait, STYLES, Style, adapted
+
+    body = sizes.mannequin("young_adults", "female", "M")
+    lifted = Gait(body, "ramp_walk", 24, style=adapted(STYLES["ramp_walk"], "female"))
+    flat = Style(**{**STYLES["ramp_walk"].__dict__, "posture": 0.0})
+    flat_g = Gait(body, "custom", 24, style=adapted(flat, "female"))
+    z_lifted, *_ = _walk_probe(lifted)
+    z_flat, *_ = _walk_probe(flat_g)
+    assert z_lifted.mean() > z_flat.mean()
+
+
+def test_no_two_steps_are_identical_but_they_repeat_smoothly():
+    """A perfectly periodic walk reads robotic; a chaotic one breaks the cloth sim.
+    The pose is deterministic, and one period later it is close but not the same."""
+    from fitme.body.gait import Gait
+
+    g = Gait(sizes.mannequin("young_adults", "female", "M"), "ramp_walk", 24)
+    t = 3.3
+    a, root_a = g.pose(t)
+    b, _ = g.pose(t)                                # deterministic
+    c, _ = g.pose(t + g.period)                    # one step later
+    same = max(np.abs(a[k] - b[k]).max() for k in a)
+    drift = max(np.abs(a[k] - c[k]).max() for k in a)
+    assert same < 1e-9
+    assert 1e-5 < drift < 0.05                     # different, but the same walk
+
+
+def test_walk_type_names_sex_age_and_preset():
+    """The reusable walk identity: what the Assets tab will list and reuse."""
+    from fitme.body.gait import walk_type
+
+    f = sizes.mannequin("young_adults", "female", "M")
+    m = sizes.mannequin("middle_aged", "male", "M")
+    assert walk_type(f) == "female_young_adults_ramp_walk"
+    assert walk_type(m) == "male_middle_aged_ramp_walk"

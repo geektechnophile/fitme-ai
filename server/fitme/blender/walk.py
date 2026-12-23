@@ -84,7 +84,7 @@ def save_meta(cache_dir, cloths, gait: Gait, bake_report: dict) -> Path:
         "schema_version": "1.0",
         "first_time": bake_report["first_time"],
         "gait_fps": gait.fps,
-        "gait_preset": "ramp_walk",
+        "gait_preset": str(getattr(gait, "preset", "ramp_walk")),
         "frames": bake_report["frames"],
         "complete": bool(bake_report["complete"]),
         "names": [c.name for c in cloths],
@@ -419,7 +419,7 @@ def main(job_file: str) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     report_path = Path(job.get("report") or folder / "check.json")
     body = Body.load(job["body"])
-    gait = Gait(body, "ramp_walk", 24)
+    gait = Gait(body, "auto", 24)
     cache = Path(job.get("cache") or folder / "cache")
     faults: list[str] = []
     check: dict = {"faults": faults, "blender": None}
