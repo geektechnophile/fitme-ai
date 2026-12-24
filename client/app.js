@@ -652,20 +652,32 @@ async function refreshOutputs() {
         refreshOutputs();
       }));
 
-    const jobs = await api("/api/jobs");
-    const done = jobs.filter((j) => j.status === "DONE" || j.status === "NEEDS_REVIEW");
-    const rows = [];
-    for (const j of done) {
-      for (const f of j.artifacts || []) {
-        const url = `/api/jobs/${j.job_id}/artifacts/${f}`;
-        const del = `<button class="link danger" data-file-del="${j.job_id}|${f}">Delete</button>`;
-        if (f.endsWith(".glb")) rows.push(`<div class="row"><button class="link" data-glb="${url}">${j.job_id}/${f}</button>${del}</div>`);
-        if (f.endsWith(".mp4")) rows.push(`<div class="row"><button class="link" data-mp4="${url}">${j.job_id}/${f} (Output 3)</button>${del}</div>`);
-        if (f === "measurements.json") rows.push(
-          `<div class="row"><button class="link" data-json="${url}">${j.job_id}/measurements.json</button>${del}</div>`);
-      }
-    }
-    $("out-jobs").innerHTML = rows.join("") || "no artifacts yet";
+    const jobs = await api("/api/outputs");
+    // The permanent outputs history (owner, 24 Dec): every output ever made stays
+    // listed until it is deleted — no hundred-job cap, nothing replaced. Each card
+    // opens in the viewer below without touching the list, downloads on its own,
+    // and its Delete removes exactly that output.
+    $("out-jobs").innerHTML = jobs.map((o) => {
+      const when = o.created_at ? new Date(o.created_at).toLocaleString() : "";
+      const size = o.size ? ` · ${(o.size / 1048576).toFixed(1)} MB` : "";
+      const view = o.kind === "walk" ? `data-mp4="${o.url}"`
+        : o.kind === "measurements" ? `data-json="${o.url}"`
+        : `data-glb="${o.url}"`;
+      const thumb = o.thumbnail_url
+        ? `<img class="outfit-thumb-small" alt="" src="${o.thumbnail_url}">` : "";
+      const delTarget = o.kind === "outfit" && o.outfit_id
+        ? `data-outfit-del="${o.outfit_id}"`
+        : `data-file-del="${o.job_id}|${o.file}"`;
+      return `<div class="row output-row">
+        ${thumb}
+        <div class="output-text">
+          <button class="link" ${view}>${o.label}</button>
+          <div class="hint">${o.job_id}${when ? ` · ${when}` : ""}${size}${o.job_status ? ` · ${o.job_status}` : ""}</div>
+        </div>
+        <a class="link" href="${o.url}" download>Download</a>
+        <button class="link danger" ${delTarget}>Delete</button>
+      </div>`;
+    }).join("") || '<p class="hint">no outputs yet — build an avatar, fit an outfit or build one from a photo</p>';
     $("out-jobs").querySelectorAll("[data-glb]").forEach((b) =>
       b.addEventListener("click", () => showGlb(b.dataset.glb)));
     $("out-jobs").querySelectorAll("[data-mp4]").forEach((b) =>
@@ -679,10 +691,17 @@ async function refreshOutputs() {
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {
         const [jobId, name] = b.dataset.fileDel.split("|");
-        if (!confirm(`Delete ${name} from ${jobId}?`)) return;
+        if (!confirm(`Delete ${name} from ${jobId}? This removes the file for good.`)) return;
         try {
-          await api(`/api/jobs/${jobId}/artifacts/${encodeURIComponent(name)}`, { method: "DELETE" });
+          await api(`/api/jobs/${jobId}/artifacts/${name}`, { method: "DELETE" });
         } catch (e) { alert(e.message); }
+        refreshOutputs();
+      }));
+    $("out-jobs").querySelectorAll("[data-outfit-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!confirm(`Delete outfit ${b.dataset.outfitDel} and its files?`)) return;
+        try { await api(`/api/gallery/${b.dataset.outfitDel}`, { method: "DELETE" }); }
+        catch (e) { alert(e.message); }
         refreshOutputs();
       }));
   } catch (e) { $("out-jobs").innerHTML = e.message; }

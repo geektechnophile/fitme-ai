@@ -39,11 +39,17 @@ class DataRoot:
         return self.root / "uploads" / name
 
     def artifact(self, folder: Path, name: str) -> Path:
-        """A file inside `folder` — never escaping it."""
-        if "/" in name or "\\" in name or name in ("", ".", ".."):
+        """A file (or a small subtree) inside `folder` — never escaping it. Subpaths
+        like `my-outfit/outfit.glb` are allowed (photo-built outfits live one folder
+        down); every segment is checked and the result must stay inside `folder`."""
+        parts = [p for p in re.split(r"[/\\]", name) if p != ""]
+        if name[:1] in ("/", "\\") or not parts \
+                or any(p in (".", "..") or not re.fullmatch(r"[A-Za-z0-9._ -]{1,140}", p)
+                       for p in parts) or len(parts) > 4:
             raise ValueError("bad artifact name")
-        path = (folder / name).resolve()
-        if path.parent != folder.resolve():
+        path = folder.joinpath(*parts).resolve()
+        base = folder.resolve()
+        if path != base and base not in path.parents:
             raise ValueError("bad artifact name")
         return path
 

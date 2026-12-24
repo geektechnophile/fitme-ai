@@ -813,6 +813,39 @@ built outfits — and almost nothing was built, so a selection showed nothing.
   640 px) drawn in 30 s → registered → thumbnail and 3D preview served through the
   API. Suites 250 passed (4 new), UI harness green, zero JavaScript errors.
 
+## Sprint 14 — The Permanent Outputs History (24 Dec 2026)
+
+Owner requirement (24 Dec): "previous outputs are being overridden by the current
+output — every output must stay until the user deletes it." Diagnosis showed no file
+on disk is ever overwritten (every run keeps its own folder); the override happened
+on screen, in four places — all fixed:
+
+  **1. The hundred-job cap.** The Outputs screen read only the newest 100 runs, so
+  older outputs silently fell off the list. **Fixed:** new `GET /api/outputs` walks
+  *every* job ever run (`db.jobs(limit=None)` — the honest query; the old capped one
+  is unchanged for the Jobs screen) and lists each output file as its own card,
+  newest first. **2. Invisible photo builds.** Outfits built from photos land one
+  folder down inside the job's folder, where the list never looked — and they were
+  never registered in the gallery, so each new build looked like it replaced the
+  previous nothing. **Fixed:** every finished agent run now registers its built
+  outfits into the gallery **additively** — each build gets its own unique id
+  (build id + job suffix), its own folder, its own truth file; building the same
+  photo twice yields two gallery outfits, never a replacement. Outfit artifacts are
+  served from the folder each row records, and the outputs cards include built
+  outfits from job subfolders with their own picture. **3. The single shared
+  viewer.** Opening an output replaced the previous one and hijacked one shared
+  download link. **Fixed:** the Outputs screen is now a permanent history — every
+  output ever made (avatar bodies, measurements, fitted outfits, ramp-walk videos,
+  built outfits) listed as its own card with its own open button, its own download
+  link and its own Delete (which removes exactly that file — including a built
+  outfit's whole folder, subpaths guarded against escapes). Opening an output in
+  the viewer never touches the list. **4. Verified live:** a real server with 120+
+  jobs in between still lists the oldest ramp-walk output; a photo-built outfit
+  appears as a card with its picture and as a gallery outfit, served over HTTP;
+  a card's Delete removes exactly that output and nothing else. The UI harness now
+  exercises the outputs history and the garment preview too (fake preview builder,
+  no Blender). Suites 254 passed (4 new), harness green, zero JavaScript errors.
+
 ---
 
 ## Pending (plan fitme_ai_plan.md)

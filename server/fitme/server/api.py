@@ -16,6 +16,9 @@ The contract (all JSON unless said otherwise):
     GET  /api/gallery?category&gender&age_group&wave&built&q     browse and filter
     GET  /api/gallery/<id>                    select: metadata, spec, artifact list
     GET  /api/gallery/<id>/artifacts/<name>   outfit.glb (3D preview), thumbnail.jpg, ...
+    POST /api/gallery/<id>/preview            draw an unbuilt garment's picture (background)
+    GET  /api/gallery/<id>/preview            ready / building / failed / none
+    GET  /api/outputs                         every output ever made, newest first
     POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
     POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
 
@@ -24,7 +27,8 @@ confirmation, fit mode, outfit upload, gallery browsing, job progress and the fo
 viewers. It only calls this API — zero ML/3D compute happens on the device.
 
 Statuses are QUEUED → RUNNING → DONE | NEEDS_REVIEW | REFUSED | BROKE. Artifacts under
-`/api/.../artifacts/` are served by name out of the record's own folder, never elsewhere.
+`/api/.../artifacts/` are served by name out of the record's own folder (or its
+recorded subfolder), never elsewhere.
 `/` is a plain HTML browse page — the test client the definition of done asks for.
 """
 
@@ -39,7 +43,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from fitme.server import APP_SCHEMA, TERMINAL
 from fitme.server.db import Database
@@ -55,7 +59,8 @@ CLIENT_FILES = {"index.html", "app.js", "style.css"}
 
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
-JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events|/cancel)?$")
+JOB_ROUTE = re.compile(
+    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel)?$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
@@ -133,6 +138,8 @@ class App:
                        "queued": queued, "running": running})
         if method == "GET" and path == "/api/runtime":
             return ok(probe(self.root.root))
+        if method == "GET" and path == "/api/outputs":
+            return self.outputs()
         if method == "POST" and path == "/api/uploads":
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
@@ -270,6 +277,19 @@ class App:
                                 outfit_id=job.identifiers.outfit_id)
         return Response(201, json.dumps(clean(row, "payload"), indent=1) + "\n")
 
+    def outputs(self) -> Response:
+        """Every output ever produced, newest first, across all jobs — the permanent
+        outputs history (owner, 24 Dec: previous outputs must never be overridden;
+        each one stays until the user deletes it)."""
+        from fitme.server.gallery import collect_outputs
+
+        rows = collect_outputs(self.db, self.root.root / "jobs")
+        for r in rows:
+            r["url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['file']}"
+            if r.get("thumbnail"):
+                r["thumbnail_url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['thumbnail']}"
+        return ok(rows)
+
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)
         if row is None:
@@ -282,10 +302,16 @@ class App:
             return self._events(job_id)
         if name:
             if method == "DELETE":
-                file = Path(row["folder"]) / name
-                if not file.is_file():
+                try:
+                    target = self.root.artifact(Path(row["folder"]), name)
+                except ValueError:
+                    return bad(400, "bad artifact name")
+                if target.is_file():
+                    target.unlink()
+                elif target.is_dir():
+                    shutil.rmtree(target)  # a built outfit's whole folder
+                else:
                     return bad(404, f"no artifact {name}")
-                file.unlink()
                 return ok({"deleted": name})
             return self._file(Path(row["folder"]), name, "job")
         if method == "DELETE":
@@ -652,7 +678,7 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 response = bad(413, "the body is too large")
             else:
                 body = self.rfile.read(length) if length else b""
-                response = app.dispatch(method, url.path, query, body)
+                response = app.dispatch(method, unquote(url.path), query, body)
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
             self.send_header("Access-Control-Allow-Origin", "*")

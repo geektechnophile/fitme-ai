@@ -48,7 +48,11 @@ def test_storage_layout_and_artifact_guard(root):
     folder.mkdir(parents=True)
     (folder / "ok.json").write_text("{}")
     assert root.artifact(folder, "ok.json").name == "ok.json"
-    for bad in ("../app.db", "a/b", "..", ""):
+    # subpaths inside the folder are allowed (photo-built outfits live one folder down)
+    (folder / "sub").mkdir()
+    (folder / "sub" / "outfit.glb").write_bytes(b"glTF")
+    assert root.artifact(folder, "sub/outfit.glb").name == "outfit.glb"
+    for bad in ("../app.db", "..", "", "sub/../../app.db", "/etc/passwd", "a/b/c/d/e/f"):
         with pytest.raises(ValueError):
             root.artifact(folder, bad)
 
@@ -410,3 +414,119 @@ def test_register_built_reads_an_outfit_folder_back(db, root, tmp_path):
     row = db.outfit("red-tee")
     assert row["built"] == 1 and row["thumbnail"] == "look_1.jpg"
     assert row["preview"] == "outfit.glb" and row["folder"] == str(folder)
+
+
+# ---------------------------------------------------------------- the permanent outputs history
+
+
+def _fake_job(db, root, job_id, status="DONE", created=None):
+    folder = root.job(job_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    db.submit_job(job_id, "agent_workflow", {"name": job_id}, str(folder))
+    db.mark_running(job_id)
+    db.mark_done(job_id, 0 if status == "DONE" else 3)
+    return folder
+
+
+def test_every_output_stays_listed_beyond_a_hundred_jobs(db, root):
+    """Owner, 24 Dec: previous outputs were overridden because the list read only the
+    newest 100 jobs. /api/outputs walks ALL jobs — the oldest output is still there."""
+    old = _fake_job(db, root, "job-oldest")
+    (old / "output3.mp4").write_bytes(b"mp4")
+    for i in range(120):
+        _fake_job(db, root, f"job-{i:03d}")
+    new = _fake_job(db, root, "job-newest")
+    (new / "output2.glb").write_bytes(b"glb")
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    files = [(r["job_id"], r["file"]) for r in rows]
+    assert ("job-oldest", "output3.mp4") in files      # nothing fell off the list
+    assert ("job-newest", "output2.glb") in files
+    kinds = {r["kind"] for r in rows}
+    assert kinds == {"walk", "fit"}
+    assert rows[0]["job_id"] == "job-newest"           # newest first
+    assert rows[0]["url"] == "/api/jobs/job-newest/artifacts/output2.glb"
+    assert len(db.jobs(limit=None)) == 122             # no cap when asked honestly
+    assert len(db.jobs()) == 100                       # the old default is unchanged
+
+
+def test_outputs_include_built_outfits_in_job_subfolders(db, root):
+    """Photo-built outfits land one folder down in the job — they must appear as
+    outputs with their own picture, and be deletable folder and all."""
+    folder = _fake_job(db, root, "job-photo")
+    sub = folder / "blue-shirt"
+    sub.mkdir()
+    (sub / "outfit.json").write_text(json.dumps(
+        {"outfit_id": "blue-shirt-abc123", "name": "Blue shirt"}))
+    (sub / "outfit.glb").write_bytes(b"glTF")
+    (sub / "look_front.jpg").write_bytes(b"\xff\xd8")
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    outfit = next(r for r in rows if r["kind"] == "outfit")
+    assert outfit["job_id"] == "job-photo"
+    assert outfit["file"] == "blue-shirt/outfit.glb"
+    assert outfit["thumbnail_url"] == "/api/jobs/job-photo/artifacts/blue-shirt/look_front.jpg"
+    served = app.dispatch("GET", "/api/jobs/job-photo/artifacts/blue-shirt/outfit.glb", {}, b"")
+    assert served.status == 200
+    r = app.dispatch("DELETE", "/api/jobs/job-photo/artifacts/blue-shirt", {}, b"")
+    assert r.status == 200 and not sub.exists()
+
+
+def test_photo_builds_join_the_gallery_additively_with_unique_ids(db, root):
+    """Owner, 24 Dec: building an outfit from a photo never replaces the previous
+    build — each finished build becomes its own gallery outfit with its own id and
+    folder, served from where it was built."""
+    from fitme.server.gallery import register_job_outfits
+
+    for job_id in ("agent-aaa111bbb", "agent-ccc222ddd"):
+        folder = _fake_job(db, root, job_id)
+        sub = folder / "my-shirt"
+        sub.mkdir()
+        (sub / "outfit.json").write_text(json.dumps(
+            {"outfit_id": "my-shirt", "name": "My shirt", "category": "tops",
+             "sex": "female", "age_group": "young_adults", "ages": [18, 29],
+             "status": "passed", "spec": {"name": "my shirt", "pieces": []}}))
+        (sub / "outfit.glb").write_bytes(b"glTF")
+        (sub / "look_front.jpg").write_bytes(b"\xff\xd8")
+        made = register_job_outfits(db, job_id, folder)
+        assert len(made) == 1
+    rows = [r for r in db.gallery() if r["name"] == "My shirt"]
+    assert len(rows) == 2                              # both builds, nothing replaced
+    assert rows[0]["outfit_id"] != rows[1]["outfit_id"]
+    assert {r["outfit_id"] for r in rows} == {"my-shirt-111bbb", "my-shirt-222ddd"}
+    app = App(db, root, preview_builder=lambda _i: None)
+    for r in rows:
+        served = app.dispatch(
+            "GET", f"/api/gallery/{r['outfit_id']}/artifacts/outfit.glb", {}, b"")
+        assert served.status == 200
+        assert r["built"] == 1 and r["thumbnail"] == "look_front.jpg"
+
+
+def test_a_finished_agent_job_registers_its_outfit_in_the_gallery(db, root):
+    """The registration is wired into the agent's own serve path: when a workflow B
+    run finishes, its built outfit is already a gallery outfit."""
+    import fitme.agent.machine as machine
+
+    folder = root.job("agent-run1")
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def fake_run_agent(request, job_id, out_folder):
+        sub = Path(out_folder) / "tee"
+        sub.mkdir(exist_ok=True)
+        (sub / "outfit.json").write_text(json.dumps(
+            {"outfit_id": "tee", "name": "Tee", "status": "passed",
+             "spec": {"name": "tee", "pieces": []}}))
+        (sub / "outfit.glb").write_bytes(b"glTF")
+        return {"outcome": "fitted", "faults": [], "seconds": 1.0}
+
+    db.submit_job("agent-run1", "agent_workflow", {"front": "x.jpg"}, str(folder))
+    db.mark_running("agent-run1")
+    orig_run = machine.Orchestrator.run
+    machine.Orchestrator.run = lambda self, wf, req: fake_run_agent(req, "agent-run1", folder)
+    try:
+        machine.serve(db, {"workflow": "B", "front": "x.jpg"}, "agent-run1", str(folder))
+    finally:
+        machine.Orchestrator.run = orig_run
+    assert db.job("agent-run1")["status"] == "DONE"
+    rows = [r for r in db.gallery() if r["outfit_id"].startswith("tee-")]
+    assert len(rows) == 1 and rows[0]["built"] == 1

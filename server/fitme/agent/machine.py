@@ -629,6 +629,15 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     if report.get("outcome") == "cancelled":
         db.mark_cancelled(job_id, "stopped on request")   # sticky; never overwritten
         return report
+    # A finished outfit build becomes a real gallery outfit, additively — every
+    # build keeps its own id and folder, so a new build never replaces an old one
+    # (owner, 24 Dec: every output stays until the user deletes it).
+    try:
+        from fitme.server.gallery import register_job_outfits
+
+        register_job_outfits(db, job_id, folder_path)
+    except Exception:
+        pass  # registration is bookkeeping — it must never fail the run itself
     code = {"fitted": 0, "needs_review": 3, "rejected": 3}.get(report.get("outcome"), 1)
     db.mark_done(job_id, code, "; ".join(report.get("faults") or [])[:200])
     return report

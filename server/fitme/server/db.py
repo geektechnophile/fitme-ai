@@ -84,15 +84,19 @@ class Database:
         row = self.conn.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
         return dict(row) if row else None
 
-    def jobs(self, status: str | None = None, limit: int = 100) -> list[dict]:
+    def jobs(self, status: str | None = None, limit: int | None = 100) -> list[dict]:
+        """Newest first. `limit=None` means every job ever run — the outputs history
+        must never silently drop the older ones (owner, 24 Dec)."""
+        sql = "SELECT * FROM jobs"
+        args: list = []
         if status:
-            rows = self.conn.execute(
-                "SELECT * FROM jobs WHERE status=? ORDER BY created_at DESC LIMIT ?",
-                (status, limit)).fetchall()
-        else:
-            rows = self.conn.execute(
-                "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
-        return [dict(r) for r in rows]
+            sql += " WHERE status=?"
+            args.append(status)
+        sql += " ORDER BY created_at DESC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(int(limit))
+        return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
 
     def next_queued(self) -> dict | None:
         """The oldest job still waiting — the queue is first in, first out.
