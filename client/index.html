@@ -15,117 +15,218 @@
 </header>
 
 <main>
-  <!-- 10.1: height & gender base confirmation -->
+  <!-- Base: height & gender confirmation -->
   <section id="screen-base" class="screen">
     <h2>Your base</h2>
     <p class="hint">Confirm what the phone knows about you. Everything is computed on your own
       machine — nothing leaves it.</p>
-    <label>Height <input id="base-height" type="number" value="165" min="80" max="250" step="0.5"></label>
-    <label>Unit
-      <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select>
-    </label>
-    <label>Weight <input id="base-weight" type="number" min="2" max="300" step="0.1" placeholder="optional"></label>
-    <label>Weight unit
-      <select id="base-weight-unit"><option value="kg">kg</option><option value="lb">lb</option></select>
-    </label>
-    <label>Body base
-      <select id="base-sex"><option value="female">female</option><option value="male">male</option></select>
-    </label>
-    <label>Age <input id="base-age" type="number" value="25" min="0" max="80"></label>
-    <button id="base-confirm">Build my avatar (Output 1)</button>
+    <div class="form-grid">
+      <div class="form-section">
+        <h3><span class="sec-ico" aria-hidden="true">📐</span> Body measurements</h3>
+        <div class="field-row">
+          <label>Height <input id="base-height" type="number" value="165" min="80" max="250" step="0.5"></label>
+          <label>Unit
+            <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label>Weight <input id="base-weight" type="number" min="2" max="300" step="0.1" placeholder="optional"></label>
+          <label>Weight unit
+            <select id="base-weight-unit"><option value="kg">kg</option><option value="lb">lb</option></select>
+          </label>
+        </div>
+      </div>
+      <div class="form-section">
+        <h3><span class="sec-ico" aria-hidden="true">🧍</span> Who is it for</h3>
+        <div class="field-row">
+          <label>Body base
+            <select id="base-sex"><option value="female">female</option><option value="male">male</option></select>
+          </label>
+          <label>Age <input id="base-age" type="number" value="25" min="0" max="80"></label>
+        </div>
+      </div>
+    </div>
+    <div class="cta-row">
+      <button id="base-confirm">Build my avatar (Output 1)</button>
+      <small id="base-note" class="hint"></small>
+    </div>
     <pre id="base-result" class="result"></pre>
   </section>
 
-  <!-- 10.1: 360° video capture/upload -->
+  <!-- Video: 360° capture/upload -->
   <section id="screen-video" class="screen">
     <h2>360° capture</h2>
     <p class="hint">Stand front-facing, arms slightly away from the body, head to toe in frame,
       then turn slowly once against a plain wall.</p>
-    <label>Video (mp4/mov) <input id="video-file" type="file" accept="video/mp4,video/quicktime,video/*"></label>
-    <button id="video-start">Upload &amp; measure (Workflow A)</button>
+    <div class="form-section">
+      <h3><span class="sec-ico" aria-hidden="true">🎥</span> Your capture</h3>
+      <label class="upload-box" for="video-file">
+        <span class="upload-ico" aria-hidden="true">⬆</span>
+        <span id="video-file-label">Tap to choose a capture video (mp4 / mov)</span>
+        <input id="video-file" type="file" accept="video/mp4,video/quicktime,video/*">
+      </label>
+    </div>
+    <div class="cta-row">
+      <button id="video-start">Upload &amp; measure (Workflow A)</button>
+    </div>
     <pre id="video-result" class="result"></pre>
   </section>
 
-  <!-- 10.1: outfit image upload (front + optional back) -->
+  <!-- Outfit: photo upload (front + optional back) -->
   <section id="screen-outfit" class="screen">
     <h2>Outfit photo</h2>
     <p class="hint">Lay the garment flat or hang it on a plain, contrasting background. Front is
       required; a back photo improves the result.</p>
-    <label>Front photo <input id="outfit-front" type="file" accept="image/*" capture="environment"></label>
-    <label>Back photo (optional) <input id="outfit-back" type="file" accept="image/*" capture="environment"></label>
+    <div class="form-grid">
+      <div class="form-section">
+        <h3><span class="sec-ico" aria-hidden="true">👕</span> Front photo</h3>
+        <label class="upload-box" for="outfit-front">
+          <span class="upload-ico" aria-hidden="true">⬆</span>
+          <span id="outfit-front-label">Tap to take or choose the front</span>
+          <input id="outfit-front" type="file" accept="image/*" capture="environment">
+        </label>
+      </div>
+      <div class="form-section">
+        <h3><span class="sec-ico" aria-hidden="true">↩️</span> Back photo <small class="opt">optional</small></h3>
+        <label class="upload-box" for="outfit-back">
+          <span class="upload-ico" aria-hidden="true">⬆</span>
+          <span id="outfit-back-label">Tap to take or choose the back</span>
+          <input id="outfit-back" type="file" accept="image/*" capture="environment">
+        </label>
+      </div>
+    </div>
     <label>Name <input id="outfit-name" placeholder="My shirt"></label>
-    <button id="outfit-start">Upload &amp; build 3D asset (Workflow B)</button>
+    <div class="cta-row">
+      <button id="outfit-start">Upload &amp; build 3D asset (Workflow B)</button>
+    </div>
     <pre id="outfit-result" class="result"></pre>
   </section>
 
-  <!-- 10.1: fit mode selector -->
+  <!-- Fit: avatar, garment (catalogue or combination), look, mode, walk -->
   <section id="screen-fit" class="screen">
     <h2>Virtual fitting</h2>
-    <label>Avatar
-      <select id="fit-avatar"></select>
-      <small id="fit-avatar-note" class="hint"></small>
-    </label>
-    <label>Find an outfit
-      <input id="fit-filter" type="search" placeholder="type to filter — e.g. dress, bloomer">
-    </label>
-    <label>Outfit
-      <select id="fit-outfit"></select>
-      <small id="fit-outfit-note" class="hint"></small>
-    </label>
-    <label class="check"><input type="checkbox" id="fit-outfit-all"> show every garment, not only the ones made for this avatar's age and gender</label>
-    <div id="fit-outfit-preview" class="outfit-preview">
-      <p class="hint">choose an outfit — its picture appears here</p>
-    </div>
-    <div id="fit-look" class="look-box">
-      <b>Colour (standard palette)</b>
-      <div id="fit-palette" class="palette" role="radiogroup" aria-label="colour palette"></div>
-      <label>Fabric (fabric chart)
-        <select id="fit-fabric"></select>
+    <div class="form-section">
+      <h3><span class="sec-ico" aria-hidden="true">🧍</span> Avatar</h3>
+      <label>Avatar
+        <select id="fit-avatar"></select>
+        <small id="fit-avatar-note" class="hint"></small>
       </label>
-      <div id="fit-fabric-chart" class="table-scroll"></div>
-      <small id="fit-look-note" class="hint">the colour and fabric you choose are used every time this garment is fitted</small>
     </div>
-    <label>Fit mode
-      <select id="fit-mode">
-        <option value="auto_size_tier">Auto Size-Tier</option>
-        <option value="custom_tailored">Custom-Tailored</option>
-      </select>
-    </label>
-    <fieldset id="fit-ease" hidden>
-      <legend>Custom ease (cm)</legend>
-      <p class="hint">Every body measurement of this avatar, with its value. Type the extra room
-        you want in cm. Only the measurements the cutter uses take effect now; the others are
-        kept for later and are greyed out.</p>
-      <div id="fit-ease-list" class="ease-grid"><p class="hint">choose an avatar first</p></div>
-    </fieldset>
-    <label class="check"><input id="fit-walk" type="checkbox"> Also make the ramp-walk video (Output 3)</label>
-    <label id="fit-seconds-box" hidden>Walk video length
-      <select id="fit-seconds">
-        <option value="15" selected>15 s — quick preview (bakes fastest)</option>
-        <option value="30">30 s</option>
-        <option value="60">60 s — full Output 3</option>
-      </select>
-    </label>
-    <label>Ramp walk stage
-      <select id="fit-stage"></select>
-      <small id="fit-stage-note" class="hint"></small>
-    </label>
-    <label>Ramp walk (reusable type)
-      <select id="fit-walk-type"></select>
-      <small id="fit-walk-type-note" class="hint"></small>
-    </label>
-    <button id="fit-start">Fit it (Workflow C)</button>
+
+    <div class="form-section">
+      <h3><span class="sec-ico" aria-hidden="true">👗</span> Garment</h3>
+      <div class="seg" id="fit-source" role="tablist">
+        <button type="button" data-source="catalogue" class="active">Catalogue outfit</button>
+        <button type="button" data-source="builder">Build a combination</button>
+      </div>
+      <div id="fit-source-catalogue">
+        <label>Find an outfit
+          <input id="fit-filter" type="search" placeholder="type to filter — e.g. dress, bloomer">
+        </label>
+        <label>Outfit
+          <select id="fit-outfit"></select>
+          <small id="fit-outfit-note" class="hint"></small>
+        </label>
+        <label class="check"><input type="checkbox" id="fit-outfit-all"> show every garment, not only the ones made for this avatar's age and gender</label>
+        <div id="fit-outfit-preview" class="outfit-preview">
+          <p class="hint">choose an outfit — its picture appears here</p>
+        </div>
+      </div>
+      <div id="fit-source-builder" hidden>
+        <p class="hint">Pick any inner or outer top and bottom — the pieces are combined into
+          one outfit and fitted together.</p>
+        <div class="builder-grid">
+          <label>Inner top <select id="combo-inner-top"></select></label>
+          <label>Outer top <select id="combo-outer-top"></select></label>
+          <label>Inner bottom <select id="combo-inner-bottom"></select></label>
+          <label>Outer bottom <select id="combo-outer-bottom"></select></label>
+        </div>
+        <div id="fit-combo-list" class="combo-list"><p class="hint">nothing added yet — choose a garment above</p></div>
+        <div class="row">
+          <button type="button" class="link" id="combo-clear">Clear combination</button>
+          <small id="fit-combo-note" class="hint"></small>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3><span class="sec-ico" aria-hidden="true">🎨</span> Look</h3>
+      <div id="fit-look" class="look-box">
+        <b>Colour (standard palette)</b>
+        <div id="fit-palette" class="palette" role="radiogroup" aria-label="colour palette"></div>
+        <label>Fabric (fabric chart)
+          <select id="fit-fabric"></select>
+        </label>
+        <div id="fit-fabric-chart" class="table-scroll"></div>
+        <small id="fit-look-note" class="hint">the colour and fabric you choose are used every time this garment is fitted</small>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <h3><span class="sec-ico" aria-hidden="true">✂️</span> Fit mode</h3>
+      <label>Fit mode
+        <select id="fit-mode">
+          <option value="auto_size_tier">Auto Size-Tier</option>
+          <option value="custom_tailored">Custom-Tailored</option>
+        </select>
+      </label>
+      <fieldset id="fit-ease" hidden>
+        <legend>Custom ease (cm)</legend>
+        <p class="hint">Every body measurement of this avatar, with its value. Type the extra room
+          you want in cm. Only the measurements the cutter uses take effect now; the others are
+          kept for later and are greyed out.</p>
+        <div id="fit-ease-list" class="ease-grid"><p class="hint">choose an avatar first</p></div>
+      </fieldset>
+    </div>
+
+    <div class="form-section" id="fit-walk-section">
+      <h3><span class="sec-ico" aria-hidden="true">🎬</span> Ramp-walk video (Output 3)</h3>
+      <label class="check"><input id="fit-walk" type="checkbox"> Also make the ramp-walk video</label>
+      <div id="fit-walk-options" hidden>
+        <div class="field-row">
+          <label id="fit-seconds-box">Walk video length
+            <select id="fit-seconds">
+              <option value="15" selected>15 s — quick preview (bakes fastest)</option>
+              <option value="30">30 s</option>
+              <option value="60">60 s — full Output 3</option>
+            </select>
+          </label>
+          <label id="fit-stage-box">Ramp walk stage
+            <select id="fit-stage"></select>
+            <small id="fit-stage-note" class="hint"></small>
+          </label>
+        </div>
+        <label id="fit-walk-type-box">Ramp walk (reusable type)
+          <select id="fit-walk-type"></select>
+          <small id="fit-walk-type-note" class="hint"></small>
+        </label>
+      </div>
+    </div>
+
+    <div class="cta-row">
+      <button id="fit-start">Fit it (Workflow C)</button>
+    </div>
     <pre id="fit-result" class="result"></pre>
   </section>
 
-  <!-- 10.1: job progress view -->
+  <!-- Jobs: grouped cards + collapsible pipeline log -->
   <section id="screen-jobs" class="screen">
     <h2>Jobs</h2>
-    <ul id="job-list" class="cards"></ul>
-    <div id="job-detail"></div>
+    <div class="row jobs-toolbar">
+      <div class="seg" id="jobs-view">
+        <button type="button" data-jobs-view="cards" class="active">Cards</button>
+        <button type="button" data-jobs-view="compact">Compact</button>
+      </div>
+      <span id="jobs-count" class="hint"></span>
+    </div>
+    <div id="job-list"></div>
+    <details class="job-log-details" id="job-log-details">
+      <summary>Pipeline log</summary>
+      <div id="job-detail"></div>
+    </details>
   </section>
 
-  <!-- 10.2: the four output viewers -->
+  <!-- Outputs: avatars + permanent outputs history + compare -->
   <section id="screen-outputs" class="screen">
     <h2>Outputs</h2>
     <p class="hint">Output 1: avatar .glb + measurements · Output 2: fitted .glb ·
@@ -134,16 +235,35 @@
     <div id="out-avatars"><p class="hint">no avatar yet — build one on the Base or Video tab</p></div>
     <div class="cards">
       <div class="card wide"><h3>All my outputs</h3>
-        <p class="hint">every output stays here until you delete it — opening one never replaces the list</p>
+        <p class="hint">every output stays here until you delete it — opening one never replaces the list.
+          Tick “Compare” on up to four 3D outputs to see them side by side.</p>
+        <div id="compare-bar" class="compare-bar hidden">
+          <span id="compare-label">0 models selected</span>
+          <button class="link" id="compare-open" disabled>Compare models</button>
+          <button class="link" id="compare-clear">Clear</button>
+        </div>
         <div id="out-jobs"></div></div>
     </div>
   </section>
 
-  <!-- Assets: the outfit gallery page (owner, 24 Dec) — the same page as /page -->
+  <!-- Assets: the garment library, rendered here (no iframe, no /page) -->
   <section id="screen-assets" class="screen">
     <h2>Assets</h2>
-    <iframe id="assets-gallery" class="gallery-frame" src="/page?embed=1"
-            title="FitMe AI outfit gallery"></iframe>
+    <p class="hint">Every garment in the library — filter it, page through it, and open its
+      2D sewing pattern or 3D garment.</p>
+    <div id="assets-gallery" class="ag">
+      <div class="ag-toolbar">
+        <div class="seg" id="ag-view">
+          <button type="button" data-ag-view="grid" class="active">Grid</button>
+          <button type="button" data-ag-view="list">List</button>
+          <button type="button" data-ag-view="pattern">2D patterns</button>
+        </div>
+        <div class="ag-filters" id="ag-filters"></div>
+      </div>
+      <div id="ag-summary" class="hint"></div>
+      <div id="ag-grid"></div>
+      <div id="ag-pager" class="ag-pager"></div>
+    </div>
   </section>
 </main>
 
@@ -163,6 +283,25 @@
     </div>
     <div id="popup-body"></div>
     <div class="row"><a id="popup-dl" class="button" download>Download</a></div>
+  </div>
+</div>
+
+<!-- the danger popup: every delete asks here first -->
+<div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal-card confirm-card">
+    <div class="confirm-head">
+      <svg class="confirm-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5 22.2 20.5H1.8L12 2.5Z" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linejoin="round"/><line x1="12" y1="9.2" x2="12" y2="14.6" stroke="currentColor"
+              stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="17.1" r="1.15" fill="currentColor"/>
+      </svg>
+      <h3 id="confirm-title">Are you sure?</h3>
+    </div>
+    <p id="confirm-message"></p>
+    <div class="row">
+      <button id="confirm-cancel">Cancel</button>
+      <button id="confirm-ok" class="danger">Delete</button>
+    </div>
   </div>
 </div>
 

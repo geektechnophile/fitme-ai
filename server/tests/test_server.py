@@ -229,7 +229,7 @@ def test_api_avatars(base):
     status, body, headers = call(base, "/api/avatars/demo-woman/artifacts/body.npz")
     assert status == 200 and headers["Content-Type"] == "application/octet-stream"
     status, page, headers = call(base, "/")
-    assert status == 200  # the HTML browse page answers too
+    assert status == 200 and b"FitMe AI" in page  # `/` redirects to the app, which answers
 
 
 def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, root):
@@ -253,15 +253,29 @@ def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, ro
     assert status == 404
 
 
-def test_web_page_lists_gallery(base, db):
+def test_root_redirects_to_the_app_and_page_is_gone(base, db):
+    """Owner, 24 Dec: `/` is a front door to `/app`; the standalone gallery page route
+    was deleted (the gallery is rendered inside the Assets tab)."""
+    import http.client
+    from urllib.parse import urlsplit
+
     seed_catalogue(db)
-    request = urllib.request.Request(base + "/?q=formal-shirt")
-    with urllib.request.urlopen(request, timeout=10) as r:
-        page = r.read().decode()
-    assert "outfit gallery" in page and "formal-shirt" in page
-    # the same page at /page (owner, 24 Dec), with its 2D / 3D preview popup
-    with urllib.request.urlopen(base + "/page", timeout=10) as r:
-        assert "outfit gallery" in r.read().decode()
+    parts = urlsplit(base)
+
+    def raw(path):
+        conn = http.client.HTTPConnection(parts.hostname, parts.port, timeout=10)
+        conn.request("GET", path)
+        r = conn.getresponse()
+        body = r.read()
+        headers = dict(r.getheaders())
+        conn.close()
+        return r.status, body, headers
+
+    status, _, headers = raw("/")
+    assert status == 302 and headers.get("Location") == "/app"
+    assert raw("/page")[0] == 404
+    status, body, _ = raw("/app")
+    assert status == 200 and "assets-gallery" in body.decode()
 
 
 def test_dummy_job_reaches_done_through_the_worker(root):

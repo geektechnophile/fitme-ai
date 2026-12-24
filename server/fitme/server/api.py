@@ -21,18 +21,18 @@ The contract (all JSON unless said otherwise):
     GET  /api/gallery/<id>/preview            ready / building / failed / none
     GET  /api/outputs                         every output ever made, newest first
     GET  /api/palette                         the colour palette and the fabric chart
-    GET  /page                                the outfit gallery page (also /)
+    GET  /app                                 the thin mobile client (the app itself)
     POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
     POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
 
-The thin mobile client lives at `/app` (Sprint 10): screens for capture upload, base
-confirmation, fit mode, outfit upload, gallery browsing, job progress and the four output
-viewers. It only calls this API — zero ML/3D compute happens on the device.
+The thin mobile client lives at `/app` (Sprint 10, extended 24 Dec): screens for capture
+upload, base confirmation, fit mode, outfit upload, the asset gallery, job progress and the
+four output viewers. It only calls this API — zero ML/3D compute happens on the device.
 
 Statuses are QUEUED → RUNNING → DONE | NEEDS_REVIEW | REFUSED | BROKE. Artifacts under
 `/api/.../artifacts/` are served by name out of the record's own folder (or its
 recorded subfolder), never elsewhere.
-`/` is a plain HTML browse page — the test client the definition of done asks for.
+`/` is only a front door: it redirects to `/app`.
 """
 
 from __future__ import annotations
@@ -71,8 +71,10 @@ WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-
 
 
 class Response:
-    def __init__(self, status: int, body, ctype: str = "application/json"):
+    def __init__(self, status: int, body, ctype: str = "application/json",
+                 headers: dict[str, str] | None = None):
         self.status, self.body, self.ctype = status, body, ctype
+        self.headers = headers or {}
 
 
 def ok(data) -> Response:
@@ -129,9 +131,10 @@ class App:
             return bad(400, str(e))
 
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
-        if method == "GET" and path in ("/", "/page"):
-            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy
-            return Response(200, self.page(query), "text/html; charset=utf-8")
+        if method == "GET" and path == "/":
+            # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
+            return Response(302, "moved to /app\n", "text/plain; charset=utf-8",
+                            {"Location": "/app"})
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
@@ -386,7 +389,10 @@ class App:
             return bad(400, str(e))
         # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
         # cached records ride along with the request so the walk job reuses them
-        # instead of generating a stage or a walk again.
+        # instead of generating a stage or a walk again. `walk_fresh` is the owner's
+        # 24 Dec choice: generate a new walk for this avatar instead of replaying the
+        # cached one (the category's cloth kinematics still ride along).
+        walk_fresh = bool(request.pop("walk_fresh", False))
         if request.get("stage_id") or request.get("walk_type"):
             try:
                 assets = self._assets()
@@ -395,10 +401,11 @@ class App:
                 request["stage_id"] = stage_id
                 walk_type = request.get("walk_type")
                 if walk_type:
-                    style = assets.walk_style(str(walk_type))
-                    if style is not None:
-                        request["walk_style"] = {k: getattr(style, k)
-                                                 for k in type(style).__dataclass_fields__}
+                    if not walk_fresh:
+                        style = assets.walk_style(str(walk_type))
+                        if style is not None:
+                            request["walk_style"] = {k: getattr(style, k)
+                                                     for k in type(style).__dataclass_fields__}
                     # the category's cloth kinematics ride along to the bake
                     profile = assets.walk_cloth_profile(str(walk_type))
                     if profile:
@@ -634,11 +641,7 @@ class App:
                  "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
         return Response(200, path.read_text(), ctype)
 
-    def page(self, query: dict) -> str:
-        from fitme.server.gallery import render_page
 
-        embed = ((query.get("embed") or [""])[0] or "") not in ("", "0", "false")
-        return render_page(self.db, query, embed=embed)
 
 
 def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
@@ -659,6 +662,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
             self.send_header("Access-Control-Allow-Origin", "*")
+            for key, value in response.headers.items():
+                self.send_header(key, value)
             if response.ctype == "text/event-stream":
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()

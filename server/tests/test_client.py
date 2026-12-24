@@ -69,8 +69,11 @@ def test_the_client_screens_are_served(world):
         assert served.status == 200 and marker in served.body
     assert get(app, "/app/../../etc/passwd").status == 404    # no traversal
     assert get(app, "/app/server.py").status == 404           # only the allowlist
-    # the original browse page stays where it was
-    assert get(app, "/").status == 200 and "gallery" in get(app, "/").body.lower()
+    # `/` is only a front door to the app; the old `/page` route is gone (the gallery
+    # is rendered inside the Assets tab, owner 24 Dec)
+    root = get(app, "/")
+    assert root.status == 302 and root.headers["Location"] == "/app"
+    assert get(app, "/page").status == 404
 
 
 def test_the_upload_and_agent_run_journey(world):
@@ -275,6 +278,34 @@ def test_delete_artifacts_avatars_and_gallery(tmp_path):
     assert delete(app, "/api/gallery/o1").status == 200
     assert db.outfit("o1") is None and not gf.exists()
     assert delete(app, "/api/gallery/ghost").status == 404
+
+
+def test_a_fresh_walk_is_generated_not_reused(world):
+    """`walk_fresh` (owner, 24 Dec): the Fit tab's default generates a new walk for the
+    avatar instead of replaying the cached style — but the category's cloth profile and
+    the stage still ride along."""
+    app, db, root, agent = world
+    from fitme.rampwalk import WalkAssets
+
+    WalkAssets(root.root).build_walk("adult_female")   # cached, so reuse is possible
+    run = post(app, "/api/agent/run", json.dumps({
+        "workflow": "C", "avatar": str(root.avatar("a")), "outfit": "x",
+        "video": True, "stage_id": "white_cyclorama",
+        "walk_type": "adult_female", "walk_fresh": True}).encode())
+    assert run.status == 202
+    assert agent.done.wait(5)
+    req = agent.requests[0]
+    assert req["walk_type"] == "adult_female"
+    assert "walk_style" not in req            # the cached walk was NOT replayed
+    assert req["cloth_profile"]                # the category's cloth dynamics still ride
+    assert "walk_fresh" not in req             # the flag is consumed by the server
+    # without the flag the cached style is attached as before
+    run2 = post(app, "/api/agent/run", json.dumps({
+        "workflow": "C", "avatar": str(root.avatar("a")), "outfit": "x",
+        "video": True, "stage_id": "white_cyclorama",
+        "walk_type": "adult_female"}).encode())
+    assert run2.status == 202 and agent.done.wait(5)
+    assert "walk_style" in agent.requests[1]
 
 
 def test_the_avatar_takes_a_weight(world):

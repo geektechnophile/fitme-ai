@@ -18,7 +18,6 @@ from fitme.garment.colourways import (  # noqa: E402
 from fitme.garment.spec import Fabric, GarmentSpec  # noqa: E402
 from fitme.server.api import App  # noqa: E402
 from fitme.server.db import Database  # noqa: E402
-from fitme.server.gallery import PAGE_SIZE, render_page  # noqa: E402
 from fitme.server.storage import DataRoot  # noqa: E402
 
 
@@ -74,34 +73,26 @@ def test_palette_route_serves_the_catalogue(app):
     assert r.status == 200 and json.loads(r.body)["palette"][0]["hex"].startswith("#")
 
 
-def test_gallery_page_is_paged_glassy_and_has_the_preview_popup(app):
+def test_the_app_carries_the_gallery_and_the_old_page_route_is_gone(app):
+    """Owner, 24 Dec: the gallery page code moved into the Assets tab of the app; the
+    standalone `/page` route was deleted and `/` only redirects to `/app`."""
     a, db = app
-    page = a.dispatch("GET", "/page", {}, b"")
-    assert page.status == 200
-    body = page.body
-    assert "FitMe AI — outfit gallery" in body and "backdrop-filter" in body
-    assert "-apple-system" in body                       # the iOS / iPadOS system font
-    assert "2D Sewing Pattern Marker (100% Scale)" in body
-    assert "Cut Piece Layouts" in body and "Seam Allowances" in body
-    assert "Measurement Specs for Cutting" in body and "Measurement Specs for Stitching" in body
-    # 12 cards on the first page, and a next link when there are more
-    cards = body.count('<article class="card">')
-    assert cards == min(PAGE_SIZE, len(db.gallery())) and "Next ›" in body
-    second = a.dispatch("GET", "/page", {"page": ["2"]}, b"").body
-    assert "page 2 of" in second and second.count('<article class="card">') == PAGE_SIZE
+    root = a.dispatch("GET", "/", {}, b"")
+    assert root.status == 302 and root.headers["Location"] == "/app"
+    assert a.dispatch("GET", "/page", {}, b"").status == 404
+    body = a.dispatch("GET", "/app", {}, b"").body
+    assert "FitMe AI" in body
+    assert 'id="assets-gallery"' in body          # the gallery lives in the Assets tab
+    assert 'id="ag-filters"' in body and 'id="ag-grid"' in body
+    assert 'id="fit-walk-options"' in body        # the ramp-walk block is gated
+    assert 'id="combo-inner-top"' in body         # the top/bottom combination builder
+    assert "2D Sewing Pattern Marker (100% Scale)" not in body   # no server-rendered page
 
 
-def test_embed_mode_drops_the_bar_for_the_assets_tab(app):
-    a, db = app
-    embedded = a.dispatch("GET", "/page", {"embed": ["1"]}, b"").body
-    assert '<header class="glass-bar">' not in embedded and "<article" in embedded
-    assert "outfit gallery" in embedded                  # the page title stays in the tab
-
-
-def test_a_page_outside_the_range_shows_the_last_page(app):
-    _, db = app
-    html = render_page(db, {"page": ["9999"]})
-    assert "page " in html and '<article class="card">' in html
+def test_gallery_page_is_no_longer_server_rendered(app):
+    a, _ = app
+    assert a.dispatch("GET", "/page", {}, b"").status == 404
+    assert a.dispatch("GET", "/page", {"embed": ["1"]}, b"").status == 404
 
 
 def test_outfit_record_carries_its_sheet_facts(app, tmp_path):

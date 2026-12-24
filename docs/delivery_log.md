@@ -1084,6 +1084,70 @@ is not yet ready to ship: it is too slow to render and the camera framing needs 
 
 ---
 
+## Sprint 19 — The Twenty-One Interface Changes (24 Dec 2026)
+
+**What the owner asked for:** 21 client/interface changes in one list: the alert log only when
+an alert exists on Base/Video/Fit/Outfit; comparing 2–4 3D models in "All my outputs"; garment
+combinations of tops and bottoms, inners and outers; ramp-walk options filtered by the avatar's
+gender; a default "generate new" ramp walk instead of the cached one; only the three walk
+options visible when the ramp-walk video is ticked; the pipeline log minimized by default; Jobs
+cards in different view styles with completed and broke separated; "Build my avatar" disabled
+once the unit process is complete; avatar thumbnails distinct by age and gender with the
+"<gender> avatar" label removed; the gallery page code moved into the Assets tab and the
+`/page` route deleted; `/` re-routed to `/app`; different view types for asset garments; the
+2D pattern SVG fitted inside its window; deletes confirmed by a danger-sign popup instead of a
+browser alert; "Fit it" resetting the Virtual fitting options to default and moving to the Jobs
+tab; enterprise-level asset filters; and all four forms re-arranged to a fashion-world
+enterprise standard.
+
+**What changed, in plain words:**
+
+1. **Alert log.** The bottom alert bar now appears only when an alert was actually created on
+   Base, Video, Fit or Outfit — an empty log shows nothing.
+2. **Compare 3D models.** In "All my outputs" the owner can tick 2–4 models and open them side
+   by side in a popup.
+3. **Garment combinations.** The Fit tab's builder now takes any combination of inner/outer
+   tops and bottoms (four slots), not just one garment.
+4. **Walk by gender.** Ramp-walk (reusable type) options are filtered by the selected avatar's
+   gender and age band.
+5. **Generate new walk.** The default ramp-walk option is "Generate a new walk for this avatar"
+   (not cached); the server skips the cached walk style when the flag is set.
+6. **Walk-only view.** When "Also make the ramp-walk video (Output 3)" is ticked, only Walk
+   video length, Ramp walk stage and Ramp walk (reusable type) are visible and considered.
+7. **Minimized pipeline log.** The Jobs pipeline log panel starts minimized by default.
+8. **Jobs views.** Jobs are grouped Running / Needs review / Completed / Broke / Cancelled,
+   with card and compact view styles.
+9. **Build my avatar.** The button is disabled once the unit process completes successfully.
+10. **Avatar thumbnails.** "Your avatar" thumbnails now differ by age and gender.
+11. **Label removed.** The "<gender> avatar" label is gone; the card just says "Your avatar".
+12. **Gallery in Assets.** The old `/page` rendering route and its server-rendered page code
+    are deleted; the garment library is rendered inside the Assets tab itself.
+13. **Front door.** `http://localhost:8080/` now re-routes to `http://localhost:8080/app`.
+14. **Asset views.** Asset garments have grid, list and pattern view types.
+15. **Pattern fits.** The "2D Sewing Pattern Marker (100% Scale)" SVG is contained inside its
+    window and never overflows.
+16. **Danger confirm.** Delete in Outputs and Jobs opens a popup with a danger-sign icon
+    (proceed or cancel) instead of a browser alert.
+17. **Fit it resets.** After a successful "Fit it" request, all Virtual fitting options reset
+    to default and the cursor moves to the Jobs tab.
+18. **Enterprise filters.** Asset filters are faceted by category, gender, age group, wave,
+    fabric and built state, plus free text.
+19. **Forms re-arranged.** Base, Video, Outfit and Fit forms are re-grouped into sections with
+    a fashion-world enterprise layout.
+
+**Verified:** the server suite passes except the tests that need `torch`/`bpy`/`warp`, which
+are absent from this sandbox (all 134 remaining failures are `ModuleNotFoundError` for those
+modules — pre-existing, not regressions). The three edited test files were updated to the new
+contract (root redirect, `/page` gone, `walk_fresh` flag) and pass. A jsdom harness drove the
+real client against the live server with zero JavaScript errors: 242 gallery rows with 6
+filters and 3 views, avatar-filtered walk types with the generate-new default, the 4-slot
+combination builder, the fit request posting `walk_fresh: true` and resetting to Jobs, the
+compare popup, the danger-confirm delete, the grouped Jobs views with the minimized log, and
+the alert bar hidden until an alert exists. Live checks: `/` → 302 `/app`, `/page` → 404,
+`/app` → 200, `/api/gallery` → 242 rows.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |
