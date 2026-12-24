@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111418">
+<meta name="theme-color" content="#e9eef6">
 <title>FitMe AI</title>
 <link rel="stylesheet" href="/app/style.css">
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
@@ -72,6 +72,7 @@
       <select id="fit-outfit"></select>
       <small id="fit-outfit-note" class="hint"></small>
     </label>
+    <label class="check"><input type="checkbox" id="fit-outfit-all"> show every garment, not only the ones made for this avatar's age and gender</label>
     <div id="fit-outfit-preview" class="outfit-preview">
       <p class="hint">choose an outfit — its picture appears here</p>
     </div>
@@ -121,14 +122,13 @@
     <h3>Your avatar</h3>
     <div id="out-avatars"><p class="hint">no avatar yet — build one on the Base or Video tab</p></div>
     <div class="cards">
-      <div class="card"><h3>Gallery assets</h3><div id="out-gallery"></div></div>
-      <div class="card"><h3>All my outputs</h3>
+      <div class="card wide"><h3>All my outputs</h3>
         <p class="hint">every output stays here until you delete it — opening one never replaces the list</p>
         <div id="out-jobs"></div></div>
     </div>
-    <div id="viewer">
+    <div id="viewer" class="viewer-panel">
       <model-viewer id="glb-viewer" camera-controls touch-action="pan-y"
-                    alt="3D preview" style="width:100%;height:45vh;background:#1a1d21"></model-viewer>
+                    alt="3D preview" style="width:100%;height:45vh"></model-viewer>
       <video id="mp4-player" controls playsinline style="width:100%;display:none"></video>
       <p id="viewer-note" class="hint"></p>
       <a id="dl" class="button" download>Download</a>
@@ -166,6 +166,18 @@
         creating it again.</p>
       <div id="assets-walk-list"><p class="hint">loading…</p></div>
       <pre id="walk-build-result" class="result"></pre>
+    </div>
+    <div id="assets-viewer" class="viewer-panel hidden">
+      <div class="viewer-head">
+        <b id="asset-viewer-title">asset preview</b>
+        <button id="asset-viewer-close" class="link">Close</button>
+      </div>
+      <model-viewer id="asset-glb-viewer" camera-controls touch-action="pan-y"
+                    alt="asset 3D preview" style="width:100%;height:45vh"></model-viewer>
+      <img id="asset-img-viewer" alt="asset picture preview" style="display:none">
+      <video id="asset-mp4-player" controls playsinline style="width:100%;display:none"></video>
+      <p id="asset-viewer-note" class="hint"></p>
+      <a id="asset-dl" class="button" download>Download</a>
     </div>
   </section>
 </main>

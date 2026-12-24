@@ -12,6 +12,7 @@ The contract (all JSON unless said otherwise):
     GET  /api/jobs?status=                    the queue, newest first
     GET  /api/jobs/<id>                       one job with its full event log
     GET  /api/jobs/<id>/events                SSE: one event per status change
+    GET  /api/jobs/<id>/log                   the five-step pipeline log (time, created/cached, errors)
     GET  /api/jobs/<id>/artifacts/<name>      frame.png, telemetry.json, output3.mp4, ...
     GET  /api/gallery?category&gender&age_group&wave&built&q     browse and filter
     GET  /api/gallery/<id>                    select: metadata, spec, artifact list
@@ -60,7 +61,7 @@ CLIENT_FILES = {"index.html", "app.js", "style.css"}
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
-    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel)?$")
+    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log)?$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
@@ -300,6 +301,12 @@ class App:
             return self._cancel(job_id, row)
         if marker == "/events":
             return self._events(job_id)
+        if marker == "/log":
+            if method != "GET":
+                return bad(405, "GET for the pipeline log")
+            from .joblog import build_job_log
+            events = self.db.events(job_id) if hasattr(self.db, "events") else []
+            return ok(build_job_log(row, Path(row["folder"]), events))
         if name:
             if method == "DELETE":
                 try:

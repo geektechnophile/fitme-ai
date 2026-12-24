@@ -63,7 +63,8 @@ def test_the_client_screens_are_served(world):
     app, *_ = world
     page = get(app, "/app")
     assert page.status == 200 and "FitMe AI" in page.body
-    for name, marker in (("app.js", "thin mobile client"), ("style.css", "mobile-first")):
+    for name, marker in (("app.js", "thin mobile client"),
+                      ("style.css", "iPad-glass")):
         served = get(app, f"/app/{name}")
         assert served.status == 200 and marker in served.body
     assert get(app, "/app/../../etc/passwd").status == 404    # no traversal

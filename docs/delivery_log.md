@@ -848,6 +848,72 @@ on screen, in four places — all fixed:
 
 ---
 
+## Sprint 15 — The Five Interface Changes (24 Dec 2026)
+
+**Owner's request (24 Dec):** five changes in one go — (1) gallery assets must not be
+shown in the Outputs tab; (2) a separate 3D view of assets inside the Assets tab, the
+Outputs viewer showing only outputs; (3) a proper enterprise-grade job log for the
+five pipeline steps and their sub-steps — processing time, created vs used-cached
+marking, error logs in all five steps, attractively styled; (4) the entire CSS
+redesigned in a modern, iPad-glassy style with modern fonts; (5) the Fit tab's
+garment list filtered to the selected avatar's age and gender, showing only valid
+garments. **Delivered:**
+
+1. **Outputs tab is outputs-only.** The "Gallery assets" card is gone; the tab now
+   shows "Your avatar" and the permanent "All my outputs" history, and nothing else.
+2. **Assets has its own viewer.** The Assets tab gained a frosted preview panel of
+   its own: built outfits open there in 3D, and stage and walk pictures open there
+   enlarged on click. The Outputs viewer now serves output cards only, so browsing
+   assets can never hijack the Outputs screen.
+3. **The five-step pipeline log.** New server endpoint `GET /api/jobs/<id>/log`
+   (built by the new `server/fitme/server/joblog.py`, pure and testable) turns the
+   agent's own records — `agent_log.json`, the fit/bake/render check files, the
+   telemetry and the event stream — into a structured log of the five steps: 1
+   Avatar, 2 Outfit, 3 Fit outfit on avatar, 4 Bake the walk cloth, 5 Render the
+   ramp-walk video. Each step carries a status (done / from cache / running /
+   failed / needs review / skipped / waiting), its processing time, sub-steps each
+   tagged **created** or **used cached** (avatar body, outfit pattern, saved fit
+   plan, reused walk style, reused stage, simulation cache, frames, video), and its
+   own error list; job-level errors are repeated in one red block naming the step
+   each came from. The Jobs tab's old status/detail table is replaced by a styled
+   timeline of these step cards — status pills, duration badges in tabular figures,
+   green CREATED / blue USED-CACHED tags, red error blocks in monospaced type, a
+   left rail with coloured dots, a pulsing dot while a step runs. The log refreshes
+   itself every few seconds while the job runs (only redrawing on change); the raw
+   event stream survives folded away under "raw event stream (for deep debugging)"
+   and in the existing live Log window. Direct worker jobs (avatar build, garment
+   validate, fit, bake, render) light up their one real step and mark the rest
+   "not part of this run"; a running job lights the step its events name.
+4. **The iPad-glass redesign.** `client/style.css` rewritten end to end: a light
+   iPadOS-like look — soft cool gradient wallpaper, frosted translucent panels
+   blurred with backdrop-filter (vendor-prefixed), large rounded corners and soft
+   shadows, the system's own modern typeface (SF Pro on Apple devices, native
+   system font elsewhere — nothing downloaded, offline-safe), iOS-blue accents, and
+   the bottom navigation rebuilt as a floating glass dock like an iPad tab bar,
+   with a segmented-control style for the Assets sub-tabs. Every existing class
+   keeps working — restyled, not renamed — plus new styles for the pipeline log,
+   the asset viewer and the avatar-filter tick.
+5. **Garments filtered by the avatar.** The Fit tab's outfit list now shows only
+   garments valid for the selected avatar: sex must match (an empty sex means
+   unisex) and the avatar's age must sit inside the garment's age range (0/0 means
+   all ages). Changing the avatar re-filters instantly, a line under the list says
+   how many garments of the total fit "female, age 25" and why the rest are hidden,
+   and a "show every garment" tick restores the full list so an empty filter can
+   never block the flow.
+
+**Verified:** three new server tests (a finished workflow-C job yields five steps
+with exact times, created/cached sources and the self-repair error; a running job
+lights its current step; a direct avatar-build job marks the other four steps "not
+part of this run"; missing job → 404). The UI harness now asserts: the gallery
+card is absent from Outputs, the assets viewer opens inside Assets without touching
+the Outputs viewer, the job detail shows exactly five pipeline-log steps with
+created/cached tags and the visible error (and no old table), and the Fit tab
+filters 243 catalogue garments down to the 35 valid for a female 25-year-old, with
+the tick bringing all 243 back. Suites 267 passed, harness green, zero JavaScript
+errors.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |

@@ -530,3 +530,133 @@ def test_a_finished_agent_job_registers_its_outfit_in_the_gallery(db, root):
     assert db.job("agent-run1")["status"] == "DONE"
     rows = [r for r in db.gallery() if r["outfit_id"].startswith("tee-")]
     assert len(rows) == 1 and rows[0]["built"] == 1
+
+
+# ---------------------------------------------------------------- sprint 15: the five-step pipeline log
+
+def _get(app, path):
+    r = app.dispatch("GET", path, {}, b"")
+    return r.status, json.loads(r.body)
+
+
+def _fake_c_job(root, db):
+    """A finished workflow-C job folder with agent log + stage checks, as the agent
+    really writes them."""
+    folder = root.job("logjob0001")
+    (folder / "fit_plan").mkdir(parents=True, exist_ok=True)
+    (folder / "walk_bake" / "cache").mkdir(parents=True, exist_ok=True)
+    (folder / "walk_render").mkdir(parents=True, exist_ok=True)
+    (folder / "fit_plan" / "fit_plan.json").write_text(json.dumps({"mode": "auto_size_tier"}))
+    (folder / "walk_bake" / "cache" / "looks.json").write_text("{}")
+    (folder / "output3.mp4").write_bytes(b"\x00\x00\x00\x18ftyp")
+    (folder / "agent_log.json").write_text(json.dumps({
+        "outcome": "fitted", "seconds": 93.4,
+        "stages": [
+            {"stage": "fit_outfit", "attempts": [
+                {"attempt": 1, "passed": False, "faults": ["too tight at the chest — adding room"]},
+                {"attempt": 2, "passed": True, "faults": []}],
+             "passed": True, "outcome": "fitted", "seconds": 31.2, "faults": []},
+            {"stage": "walk_bake", "attempts": [{"attempt": 1, "passed": True, "faults": []}],
+             "passed": True, "outcome": "done", "seconds": 40.1, "faults": []},
+            {"stage": "walk_render", "attempts": [{"attempt": 1, "passed": True, "faults": []}],
+             "passed": True, "outcome": "done", "seconds": 22.1, "faults": []}]}))
+    (folder / "walk_bake" / "check.json").write_text(json.dumps({
+        "baked": {"stage_seconds": 40.1, "frames": 422, "fps": 24.0, "cache": "cache"},
+        "cut": {"source": "fit", "mode": "auto_size_tier", "extra_ease_cm": {}},
+        "walk_type": {"type_id": "walk_female_young_adults", "reused": True},
+        "cloth": [{"piece": "top_front", "stretch_p95": 1.08, "measured": True}],
+        "faults": []}))
+    (folder / "walk_render" / "check.json").write_text(json.dumps({
+        "stage": {"stage_id": "white_cyclorama", "name": "Minimalist White Cyclorama Stage",
+                  "reused": True},
+        "frames": 211, "fps": 12, "seconds": 15.0, "seconds_taken": 22.1,
+        "video": "output3.mp4", "faults": []}))
+    payload = {"workflow": "C", "avatar": str(root.root / "avatars" / "ada-25"),
+               "outfit": "shirt-classic", "name": "Classic Shirt", "video": True, "seconds": 15}
+    db.submit_job("logjob0001", "agent_workflow", payload, str(folder))
+    db.mark_running("logjob0001")
+    db.mark_done("logjob0001", 0, "")
+
+
+def test_job_log_five_steps_times_sources_and_errors(db, root):
+    """The Jobs-tab pipeline log (owner, 24 Dec): five steps, each with its processing
+    time, every sub-step tagged created or used-cached, and errors in every step."""
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/logjob0001/log")
+    assert status == 200
+    assert log["workflow"] == "C" and log["status"] == "DONE" and log["seconds"] == 93.4
+    assert [s["key"] for s in log["steps"]] == \
+        ["avatar", "outfit", "fit", "walk_bake", "walk_render"]
+    by = {s["key"]: s for s in log["steps"]}
+
+    # step 1 + 2: read from the caches — marked cached, no processing time
+    assert by["avatar"]["status"] == "cached" and by["avatar"]["seconds"] == 0.0
+    assert by["avatar"]["items"][0]["source"] == "cached"
+    assert by["outfit"]["status"] == "cached"
+    assert "Classic Shirt" in by["outfit"]["items"][0]["label"]
+
+    # step 3: created, timed, the self-repair attempt listed, its error on record
+    assert by["fit"]["status"] == "done" and by["fit"]["seconds"] == 31.2
+    sources = [i["source"] for i in by["fit"]["items"]]
+    assert "created" in sources and "cached" in sources
+    assert any("fit plan saved" in i["label"] for i in by["fit"]["items"])
+    assert any("too tight at the chest" in e for e in by["fit"]["errors"])
+
+    # step 4: walk style + fit-plan cut are cached; the simulation is created + timed
+    assert by["walk_bake"]["status"] == "done" and by["walk_bake"]["seconds"] == 40.1
+    items = by["walk_bake"]["items"]
+    assert any(i["label"] == "walk style 'walk_female_young_adults'" and i["source"] == "cached"
+               for i in items)
+    assert any(i["source"] == "cached" and "fit plan reused" in i["label"] for i in items)
+    assert any("422 frames" in i["label"] and i["seconds"] == 40.1 for i in items)
+    assert any("no tears" in i["label"] for i in items)
+
+    # step 5: the stage is reused, the frames are created and timed, the video exists
+    assert by["walk_render"]["status"] == "done" and by["walk_render"]["seconds"] == 22.1
+    assert any("White Cyclorama" in i["label"] and i["source"] == "cached"
+               for i in by["walk_render"]["items"])
+    assert any("211 video frames" in i["label"] and i["source"] == "created"
+               for i in by["walk_render"]["items"])
+    assert any("output3.mp4" in i["label"] for i in by["walk_render"]["items"])
+
+    # the flattened error list names the step each error came from
+    assert any("step 3" in e and "too tight" in e for e in log["errors"])
+
+
+def test_job_log_running_job_lights_the_current_step(db, root):
+    folder = root.job("runlog0001")
+    payload = {"workflow": "C", "avatar": str(root.root / "avatars" / "ada-25"),
+               "outfit": "shirt-classic", "video": True}
+    db.submit_job("runlog0001", "agent_workflow", payload, str(folder))
+    db.mark_running("runlog0001")
+    db.add_event("runlog0001", "RUNNING", "stage fit_outfit attempt 1")
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/runlog0001/log")
+    assert status == 200
+    by = {s["key"]: s for s in log["steps"]}
+    assert log["status"] == "RUNNING"
+    assert by["avatar"]["status"] == "cached" and by["outfit"]["status"] == "cached"
+    assert by["fit"]["status"] == "running" and "fit_outfit" in by["fit"]["detail"]
+    assert by["walk_bake"]["status"] == "pending"
+    assert by["walk_render"]["status"] == "pending"
+
+
+def test_job_log_queue_job_and_missing_job(db, root):
+    folder = root.job("queuelog01")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "check.json").write_text(json.dumps({"seconds": 4.2, "frames": 240,
+                                                   "faults": []}))
+    db.submit_job("queuelog01", "avatar_build", {"schema_version": "1.0"}, str(folder))
+    db.mark_running("queuelog01")
+    db.mark_done("queuelog01", 0, "")
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/queuelog01/log")
+    assert status == 200
+    by = {s["key"]: s for s in log["steps"]}
+    assert by["avatar"]["status"] == "done" and by["avatar"]["seconds"] == 4.2
+    assert by["outfit"]["status"] == "skipped"   # not part of this run
+    assert by["walk_render"]["status"] == "skipped"
+
+    status, _ = _get(app, "/api/jobs/nosuchjob/log")
+    assert status == 404
