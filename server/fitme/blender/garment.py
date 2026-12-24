@@ -57,6 +57,9 @@ def settle(spec: GarmentSpec, dressed: Dressed, sim: dict) -> tuple[Outfit | Non
     if burst:
         return None, tried | {"faults": [f"{b[3:]}: the cloth exploded" for b in burst]}
     outfit = finish(spec.ordered(), dressed.piece_of, dressed.cloths, result["settled"], result["standing"])
+    # the settled points in the RAW cloth's own vertex order — the swing test needs
+    # these (outfit.settled belongs to the refined cloths, a different vertex count)
+    outfit.raw_settled = result["settled"]
     seen = look(outfit)
     return outfit, tried | {"finished": outfit.report, "seen": seen, "faults": faults(outfit, seen)}
 

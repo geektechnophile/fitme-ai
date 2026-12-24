@@ -29,6 +29,21 @@ TOO_TORN = ("the cloth tore in the walk: {pieces} stretched far past its cut —
             "the garment is too tight for this avatar; add room (ease) in the Fit tab "
             "or choose a looser fit")
 
+SWING_TORN = ("fits standing, but the walk's arm swing would tear it: {pieces} stretch "
+              "far past the cut — the garment is too tight for this avatar's walk; add "
+              "room (ease) in the Fit tab or choose a looser fit")
+
+
+def should_abort_tearing(recent: list, needed: int = 2) -> bool:
+    """True when the last `needed` measured checkpoints all showed torn cloth.
+
+    `recent` is the per-checkpoint list of torn piece names, newest last. One bad
+    checkpoint could be a spike; two in a row is a real tear — stop the bake early
+    (owner, 24 Dec: a doomed bake must die in seconds, not after 422 frames)."""
+    if needed <= 0 or len(recent) < needed:
+        return False
+    return all(bool(r) for r in recent[-needed:])
+
 
 def torn_pieces(rows: list[dict]) -> list[str]:
     """Names of the pieces whose measured stretch reads as torn cloth.

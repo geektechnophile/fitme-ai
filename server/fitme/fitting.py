@@ -301,6 +301,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--variant", default="", help="which variant of the outfit, if it has several")
     p.add_argument("--mode", default=Mode.auto.value, choices=list(Mode),
                    help="auto_size_tier (default) or custom_tailored")
+    p.add_argument("--ease-boost-cm", type=float, default=0.0,
+                   help="extra room added to every part's cut, in cm (the tear repair)")
     p.add_argument("--ease", action="append", default=[], metavar="PART=CM",
                    help="ease in custom mode: chest=2 or one value for every part, in centimetres")
     p.add_argument("--cloth-substeps", type=int, dest="cloth_substeps",
@@ -333,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
           + (f", ease {a.ease}" if a.ease else ""))
     check = fit_outfit(Path(a.avatar) / "body.npz" if a.avatar else a.body, spec, pl, out,
                        {k: v for k, v in {"cloth_substeps": a.cloth_substeps,
-                                          "collision_margin": a.collision_margin}.items()
+                                          "collision_margin": a.collision_margin,
+                                          "ease_boost_cm": a.ease_boost_cm or None}.items()
                         if v is not None})
     used = check["attempts"][check["used"] if check["used"] is not None else -1]
     faults = used["faults"]

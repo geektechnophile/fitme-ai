@@ -186,6 +186,45 @@ def fit(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict, stand: b
             "seconds": round(time.time() - t0, 1)}
 
 
+def swing_check(body: Body, cloths: list[Cloth], fabrics: list[str], sim: dict,
+                settled: list[np.ndarray], amount: float = 0.6) -> dict:
+    """The walk-swing test (owner, 24 Dec): a fit that is clean standing can still tear
+    the moment the walk swings the arms. Pose the body into the walk's swing and settle
+    the cloth briefly — seconds here instead of a six-minute doomed bake.
+
+    Returns {"rows": [...], "torn": [piece names], "seconds": ...}."""
+    t0 = time.time()
+    ramp, hold = 16, 10
+    frames = ramp + hold
+    sim = sim | {"frames": frames}
+    scene = reset(24)
+    rig = Rig(body)
+    skin_o = add_body(body, rig, sim)
+    ground = floor(0.002)
+    objs = []
+    for c, fab, base in zip(cloths, fabrics, settled, strict=True):
+        objs.append(add_cloth(c, fab, body, rig, [skin_o, ground, *objs], sim, base))
+    gait = Gait(body, "auto", 24)   # the walk this body will actually do
+    for i in range(0, ramp + 1, 2):
+        pose, _ = gait.pose(0.0, amount * float(smooth(i / ramp)))
+        rig.key(1 + i, pose)
+    pose_end, root_end = gait.pose(0.0, amount)
+    rig.key(frames, pose_end, root_end)
+    rig.interpolation()
+    scene.frame_start, scene.frame_end = 1, frames
+    for f in range(1, frames + 1):
+        scene.frame_set(f)
+    now = [positions(o) for o in objs]
+    q, p = transforms(body, pose_end, root_end)
+    swing_body = skin(body, q, p)
+    checker = Checker(cloths, body.faces, body.stature)
+    rows = [r | {"piece": c.name} for r, c in
+            zip(checker.measure(now, swing_body), cloths, strict=True)]
+    from fitme.garment.check import torn_pieces
+
+    return {"rows": rows, "torn": torn_pieces(rows), "seconds": round(time.time() - t0, 1)}
+
+
 def _measured(r: list[dict], c: Cloth, broke: bool) -> dict:
     """The worst of the measured frames — or, when the sim stopped before a single
     recorded frame was measured (an explosion during the ramp, or the clock running
@@ -235,7 +274,9 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     seen: list[list[dict]] = [[] for _ in cloths]
     broken = False
     timed_out = False
+    torn_early = False
     stopped_at = 0
+    torn_history: list[list[str]] = []
     scene.frame_start, scene.frame_end = 1, frames
     check = max(gait.frames // 4, 1)
     for f in range(1, frames + 1):
@@ -264,11 +305,26 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         q, p = transforms(body, *gait.pose((f - 1) / fps))
         bv = skin(body, q, p)
         if n % check == 0:
-            for i, r in enumerate(checker.measure(now, bv)):
+            measured = checker.measure(now, bv)
+            for i, r in enumerate(measured):
                 seen[i].append(r | {"escaped": 0 if r["exploded"] else guards[i].escaped(now[i], p)})
                 broken |= r["exploded"]
             if broken:
                 stopped_at = n
+                break
+            # A decisive tear must stop the bake in seconds, not after all 422 frames
+            # (owner, 24 Dec): two measured checkpoints in a row past the tear limit.
+            from fitme.garment.check import should_abort_tearing, torn_pieces
+
+            torn_now = torn_pieces([r | {"piece": c.name}
+                                    for r, c in zip(measured, cloths, strict=True)])
+            torn_history.append(torn_now)
+            if should_abort_tearing(torn_history):
+                torn_early, stopped_at = True, n
+                print("EVENT " + json.dumps({
+                    "status": "PROGRESS", "stage": "walk_bake",
+                    "detail": f"the cloth is torn ({', '.join(torn_now)}) — stopping the "
+                              f"bake early at frame {n + 1} of {keep}"}), flush=True)
                 break
         for i, v in enumerate(checker.tidy(now, bv)):
             files[i][n] = v
@@ -279,6 +335,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     report = [_measured(r, c, broken) | {"piece": c.name}
               for r, c in zip(seen, cloths, strict=True)]
     return {"frames": keep, "first_time": lead / fps, "report": report,
-            "complete": not broken and not timed_out,
+            "complete": not broken and not timed_out and not torn_early,
             "stopped_at": stopped_at, "timed_out": timed_out,
+            "torn_early": torn_early,
             "seconds": round(time.time() - t0, 1)}

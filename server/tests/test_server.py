@@ -731,3 +731,135 @@ def test_reference_cloth_profile_comes_from_the_base_category(db, root):
     p = cloth_profile("ref_kid_male")
     assert p.get("mass") == 1.05            # the kids-boy cloth profile, inherited
     assert cloth_profile("ref_adult_female").get("mass") == 1.00
+
+
+# --------------------------------- sprint 17: the tear story — repair wired, caught early, told honestly
+
+def test_worker_folds_code_3_as_review_not_broke(tmp_path):
+    """The crossed wire that broke the user's job (24 Dec): a walk template that
+    finishes with faults exits 3 — that is a completed run for review, never a break,
+    so the agent's automatic ease repair can actually fire."""
+    from fitme.worker import fold_report
+
+    check_file = tmp_path / "check.json"
+    check_file.write_text(json.dumps(
+        {"faults": ["the cloth tore in the walk: 01 Jacket stretched far past its cut"]}))
+    code, check, status, faults = fold_report(3, "", "walk_bake", check_file)
+    assert code == 3 and status == "needs_review" and "tore" in faults[0]
+    # a clean run with faults in the check is a review too, exactly as before
+    code, check, status, faults = fold_report(0, "", "walk_bake", check_file)
+    assert status == "needs_review"
+    # a genuine crash stays a break, and so does a missing check file
+    assert fold_report(1, "boom", "walk_bake", check_file)[2] == "broke"
+    assert fold_report(3, "", "walk_bake", tmp_path / "gone.json")[2] == "broke"
+
+
+def test_tear_early_abort_needs_two_torn_checkpoints():
+    from fitme.garment.check import should_abort_tearing
+
+    assert should_abort_tearing([["01 Jacket"], ["01 Jacket"]]) is True
+    assert should_abort_tearing([[], ["01 Jacket"]]) is False        # could be a spike
+    assert should_abort_tearing([["01 Jacket"], []]) is False
+    assert should_abort_tearing([["x"]], needed=2) is False
+
+
+def test_swing_tear_at_the_fit_is_repaired_with_extra_room():
+    """The walk-swing test's verdict: caught at the fit, repaired with +2 cm of room,
+    and only a genuinely wrong-sized garment reaches a person."""
+    from fitme.agent.machine import EASE_BOOST_CEIL_CM, qc_fit
+
+    fault = ("fits standing, but the walk's arm swing would tear it: 01 Jacket stretch "
+             "far past the cut — the garment is too tight for this avatar's walk; add "
+             "room (ease) in the Fit tab or choose a looser fit")
+    report = {"outcome": "needs_review", "faults": [fault],
+              "check": {"ease_boost_cm_used": 0.0}}
+    verdict = qc_fit(report)
+    assert verdict["passed"] is False and verdict["repairable"] is True
+    assert verdict["repair"] == {"ease_boost_cm": 2.0}
+    assert any("swing" in f for f in verdict["faults"])
+    # room maxed out: the plain story goes to a person, no endless retries
+    report["check"]["ease_boost_cm_used"] = EASE_BOOST_CEIL_CM
+    verdict = qc_fit(report)
+    assert verdict["passed"] is False and verdict["repairable"] is False
+
+
+def test_torn_bake_now_gets_the_ease_repair_it_was_denied():
+    """qc_walk_bake's designed repair (+2 cm room) was dead code while torn bakes were
+    mislabelled 'broke' — now outcome needs_review reaches it."""
+    from fitme.agent.machine import qc_walk_bake
+
+    torn_fault = "the cloth tore in the walk: 01 Jacket stretched far past its cut"
+    report = {"outcome": "needs_review", "faults": [torn_fault],
+              "sim": {}, "check": {"ease_boost_cm_used": 0.0,
+                                   "cloth": [{"piece": "01 Jacket", "stretch_p95": 1.71,
+                                              "stretch_median": 1.15, "measured": True}]}}
+    verdict = qc_walk_bake(report)
+    assert verdict["repairable"] is True
+    assert verdict["repair"] == {"ease_boost_cm": 2.0}
+
+
+def test_a_torn_bake_ends_needs_review_never_broke(db, root, monkeypatch):
+    """serve(): whatever the exit code claimed, a torn garment ends amber (needs
+    review) with its plain advice — never a red BROKE."""
+    import fitme.agent.machine as machine
+
+    folder = root.job("tornjob001")
+    folder.mkdir(parents=True, exist_ok=True)
+    torn = "the cloth tore in the walk: 01 Jacket stretched far past its cut"
+
+    db.submit_job("tornjob001", "agent_workflow", {"workflow": "C", "avatar": "a",
+                                                   "outfit": "jacket"}, str(folder))
+    db.mark_running("tornjob001")
+    orig_run = machine.Orchestrator.run
+    machine.Orchestrator.run = lambda self, wf, req: {
+        "outcome": "broke", "faults": [torn], "seconds": 1.0,
+        "check": {"cloth": [{"piece": "01 Jacket", "stretch_p95": 1.71,
+                            "stretch_median": 1.15, "measured": True}]}}
+    try:
+        machine.serve(db, {"workflow": "C", "avatar": "a", "outfit": "jacket"},
+                      "tornjob001", str(folder))
+    finally:
+        machine.Orchestrator.run = orig_run
+    assert db.job("tornjob001")["status"] == "NEEDS_REVIEW"
+
+
+def test_job_log_tells_the_tear_story_in_plain_words(db, root):
+    """The pipeline log shows the whole story: where the tear was caught, the room
+    added, and every repair in words the owner reads (24 Dec: 'the job log shows it all')."""
+    folder = root.job("logjob00001")
+    (folder / "walk_bake").mkdir(parents=True, exist_ok=True)
+    (folder / "check.json").write_text(json.dumps({
+        "swing": {"torn": ["01 Jacket"], "seconds": 21.5},
+        "ease_boost_cm_used": 2.0}))
+    (folder / "walk_bake" / "check.json").write_text(json.dumps({
+        "torn_aborted_at": 97,
+        "ease_boost_cm_used": 2.0,
+        "faults": ["the cloth tore in the walk: 01 Jacket stretched far past its cut"],
+        "baked": {"frames": 422, "complete": False, "stage_seconds": 66.5,
+                  "torn_early": True, "attempts": []}}))
+    (folder / "agent_log.json").write_text(json.dumps({
+        "workflow": "C",
+        "stages": [
+            {"stage": "fit_outfit", "outcome": "fitted", "passed": True, "attempts": [
+                {"attempt": 1, "outcome": "needs_review", "seconds": 90.0,
+                 "faults": ["fits standing, but the walk's arm swing would tear it"],
+                 "repair": {"ease_boost_cm": 2.0}},
+                {"attempt": 2, "outcome": "fitted", "seconds": 95.0, "faults": [],
+                 "repair": {}}]},
+            {"stage": "walk_bake", "outcome": "needs_review", "passed": False,
+             "attempts": [
+                {"attempt": 1, "outcome": "needs_review", "seconds": 66.5,
+                 "faults": ["the cloth tore in the walk: 01 Jacket"],
+                 "repair": {"ease_boost_cm": 2.0}}]}]}))
+    db.submit_job("logjob00001", "agent_workflow", {"workflow": "C", "avatar": "a",
+                                                    "outfit": "jacket"}, str(folder))
+    db.mark_running("logjob00001")
+    db.mark_done("logjob00001", 3, "the cloth tore in the walk")
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/logjob00001/log")
+    assert status == 200
+    text = json.dumps(log, ensure_ascii=False)
+    assert "tear caught at frame 97 of 422" in text
+    assert "extra room added before baking: 2 cm" in text
+    assert "added 2 cm room and retried" in text
+    assert "walk swing tested — would tear at 01 Jacket" in text

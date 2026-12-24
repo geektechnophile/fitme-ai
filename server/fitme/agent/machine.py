@@ -306,6 +306,9 @@ def run_fit(req: dict) -> dict:
     args += ["--mode", req.get("mode", "auto_size_tier")]
     for part, cm in (req.get("ease") or {}).items():
         args += ["--ease", f"{part}={cm}"]
+    if float(req.get("ease_boost_cm") or 0) > 0:
+        # the tear repair: extra room on every part's cut (owner, 24 Dec)
+        args += ["--ease-boost-cm", str(float(req["ease_boost_cm"]))]
     args += _sim_flags(req)
     code, out = _child(args, Path(req["out"]))
     folder = Path(req["out"])
@@ -351,6 +354,17 @@ def run_fit(req: dict) -> dict:
 
 
 def qc_fit(report: dict) -> dict:
+    # The walk-swing test (owner, 24 Dec): a garment that would tear in the walk is
+    # caught here, at the fit — and repaired right here with extra room, up to the
+    # ceiling, instead of being discovered after a six-minute bake.
+    swing = [f for f in (report.get("faults") or []) if "swing" in f or "would tear" in f]
+    if swing:
+        used = float((report.get("check") or {}).get("ease_boost_cm_used") or 0.0)
+        faults = list(dict.fromkeys(report.get("faults") or []))
+        if used < EASE_BOOST_CEIL_CM:
+            return {"passed": False, "repairable": True, "faults": faults,
+                    "repair": {"ease_boost_cm": EASE_BOOST_CM}}
+        return {"passed": False, "repairable": False, "faults": faults, "repair": {}}
     if report.get("outcome") in ("fitted", "needs_review"):
         verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
         return verdict if not verdict["passed"] and verdict.get("repairable") else (
@@ -440,6 +454,10 @@ def run_walk(req: dict, template: str) -> dict:
     if code == 0:
         report["outcome"] = "needs_review" if report["faults"] else "fitted"
     elif code == 3:
+        report["outcome"] = "needs_review"
+    if report.get("outcome") == "broke" and _torn_faults(check):
+        # a torn garment is a review, never a red break — whatever the exit code said
+        # (owner, 24 Dec: the tear story must end amber, with its plain advice)
         report["outcome"] = "needs_review"
     if template == "walk_bake" and check.get("baked", {}).get("cache"):
         report["inputs"] = {"cache": check["baked"]["cache"],
@@ -638,6 +656,17 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
         register_job_outfits(db, job_id, folder_path)
     except Exception:
         pass  # registration is bookkeeping — it must never fail the run itself
+    if report.get("outcome") == "broke":
+        # The tear story must end amber, never red (owner, 24 Dec): if a torn garment
+        # is anywhere in this run's faults, it is a review with plain advice — whatever
+        # exit code or exception label the machinery produced along the way.
+        torn = (_torn_faults(report.get("check") or {})
+                or [f for f in (report.get("faults") or []) if "tore" in f or "tear" in f]
+                or [f for st in (report.get("stages") or []) for f in (st.get("faults") or [])
+                    if "tore" in f or "tear" in f])
+        if torn:
+            report["outcome"] = "needs_review"
+            report["faults"] = report.get("faults") or torn
     code = {"fitted": 0, "needs_review": 3, "rejected": 3}.get(report.get("outcome"), 1)
     db.mark_done(job_id, code, "; ".join(report.get("faults") or [])[:200])
     return report

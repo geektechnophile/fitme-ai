@@ -119,6 +119,24 @@ def telemetry(job: Job, check: dict, status: str, faults: list[str], seconds: fl
     return out
 
 
+def fold_report(code: int, stderr: str, template: str, report_path: Path) -> tuple:
+    """(code, check, status, faults) from the template's exit code and its check file.
+
+    A template that finished and says "a person should look" (code 3 — the torn-cloth
+    story) is a completed run for review, NOT a break (owner, 24 Dec: this crossed
+    wire was why the automatic ease repair never fired). Anything else non-zero, or a
+    missing check file, is a genuine break."""
+    check: dict = {}
+    if code in (0, 3) and report_path.exists():
+        check = json.loads(report_path.read_text())
+        status, faults = status_of(template, check)
+        if code == 3 and status == "passed":
+            status = "needs_review"
+            faults = list(check.get("faults") or []) or ["a person should look at this result"]
+        return code, check, status, faults
+    return code, check, "broke", [f"the template stopped with code {code}: {stderr.strip()}"]
+
+
 def run(job: Job) -> int:
     """Run one validated job. Returns the exit code."""
     module, legacy = split(job)
@@ -174,13 +192,9 @@ def run(job: Job) -> int:
         if timed_out.is_set():
             stderr = f"the job took longer than {LIMIT} seconds"
     seconds = time.time() - start
-    check = {}
     report_path = Path(legacy["report"])
-    if code == 0 and report_path.exists():
-        check = json.loads(report_path.read_text())
-        status, faults = status_of(job.identifiers.template, check)
-    else:
-        status, faults = "broke", [f"the template stopped with code {code}: {stderr.strip()}"]
+    code, check, status, faults = fold_report(code, stderr, job.identifiers.template,
+                                             report_path)
     data = telemetry(job, check, status, faults, seconds)
     Path(place(folder, out.telemetry or "telemetry.json")).write_text(
         json.dumps(data, indent=2) + "\n")

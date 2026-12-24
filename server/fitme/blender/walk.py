@@ -910,15 +910,6 @@ def main(job_file: str) -> int:
         # stage (past time counts against it): the job must end predictably.
         budget = float(job.get("time_budget_s") or
                        (360 if seconds <= 15 else 540 if seconds <= 30 else 1200))
-        prior = 0.0
-        if report_path.exists():
-            try:
-                prior = float(json.loads(report_path.read_text())
-                              .get("baked", {}).get("stage_seconds", 0))
-            except Exception:
-                prior = 0.0
-        t_stage = time.time()
-        deadline = time.time() + max(20.0, budget - prior)
         # A short preview simulates at Blender's default quality (5) — about half the
         # cost of the full-length setting; the retry ladder raises it if it explodes.
         sim = {"cloth_substeps": job.get("cloth_substeps", 5 if seconds <= 30 else 10),
@@ -930,6 +921,26 @@ def main(job_file: str) -> int:
                "profile": profile or {},
                "breeze": float(job.get("breeze") or 0.0),
                "ease_boost_cm": float(job.get("ease_boost_cm") or 0.0)}
+        prior = 0.0
+        if report_path.exists():
+            try:
+                prev = json.loads(report_path.read_text())
+                # Past time counts against the budget only when NOTHING about the job
+                # changed — same cut, same sim. A repaired retry (more ease, different
+                # cloth settings) is a new decision and gets a fair, fresh budget
+                # (owner, 24 Dec: the retry must not be starved to one minute).
+                same_cut = (float(prev.get("ease_boost_cm_used") or 0.0)
+                            == float(job.get("ease_boost_cm") or 0.0))
+                last_sim = ((prev.get("baked") or {}).get("attempts") or [{}])[-1].get("sim") or {}
+                same_sim = all(last_sim.get(k) == sim.get(k) for k in
+                               ("cloth_substeps", "collision_margin", "air")
+                               if last_sim.get(k) is not None)
+                if same_cut and same_sim:
+                    prior = float(prev.get("baked", {}).get("stage_seconds", 0))
+            except Exception:
+                prior = 0.0
+        t_stage = time.time()
+        deadline = time.time() + max(20.0, budget - prior)
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
             "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']} "
@@ -952,8 +963,9 @@ def main(job_file: str) -> int:
                                  "complete": bool(report["complete"]),
                                  "stopped_at": report.get("stopped_at", 0),
                                  "timed_out": bool(report.get("timed_out")),
+                                 "torn_early": bool(report.get("torn_early")),
                                  "exploded": blew, "seconds": report["seconds"]})
-                if report["complete"] or report.get("timed_out"):
+                if report["complete"] or report.get("timed_out") or report.get("torn_early"):
                     break
                 # Cheapest stabilisers first (they cost no run time): a bigger
                 # collision gap and thicker air, then a gentler ramp and better
@@ -970,6 +982,8 @@ def main(job_file: str) -> int:
                               "seconds": report["seconds"], "cache": str(cache),
                               "stage_seconds": stage_seconds,
                               "timed_out": bool(report.get("timed_out")),
+                              "torn_early": bool(report.get("torn_early")),
+                              "stopped_at": report.get("stopped_at", 0),
                               "attempts": attempts}
             # the cloth's own health: over-stretched cloth reads as tears in the video,
             # and a torn garment must never reach the render
@@ -982,7 +996,11 @@ def main(job_file: str) -> int:
                 faults.append(TOO_TORN.format(pieces=", ".join(torn)))
             if not report["complete"]:
                 last = attempts[-1]
-                if last.get("timed_out"):
+                if last.get("torn_early"):
+                    # the tear IS the story — told plainly by TOO_TORN above; note
+                    # where it was caught instead of a misleading "did not finish"
+                    check["torn_aborted_at"] = int(last.get("stopped_at") or 0) + 1
+                elif last.get("timed_out"):
                     faults.append(
                         f"the walk bake ran out of its {budget / 60:.0f}-minute budget "
                         f"(stopped at frame {last['stopped_at']} of {report['frames']}"

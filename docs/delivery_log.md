@@ -968,6 +968,66 @@ the six calibrated styles as constants — serving the walks no longer builds an
 
 ---
 
+## Sprint 17 — The Torn-Jacket Job: Repair Wired, Tear Caught Early, Honest Endings (24 Dec 2026)
+
+**Business requirement:** the owner ran their own jacket through a walk job and got a red
+BROKE after ~7 minutes: the fit was clean, the cloth tore in the walk bake, the automatic
+rescue never fired, the retry was starved to a one-minute budget, and the job log hid the
+story. Owner approved a six-point fix ("go"): repair the crossed wire, catch tears early,
+make the retry fair, end torn jobs as NEEDS REVIEW, test the walk's arm swing at the fit,
+and show it all in the job log.
+
+**What was wrong (confirmed in code):** the walk template finishes a torn bake with exit
+code 3 ("a person should look"), but the job worker accepted only code 0 as a finished run —
+so a torn bake was mislabelled BROKE, the agent's designed rescue (re-cut with +2 cm room)
+was dead code, and the repair log showed an empty {}. The tear was only judged after every
+frame (302 s), and the retry inherited the first bake's spent time, leaving it ~1 minute.
+
+**Delivered:**
+
+1. **The repair is wired.** A template that finishes and asks for review (exit 3 with its
+   check file) is a completed run for review, never a break. The torn story now flows to
+   the agent's designed repair: re-cut the garment with **+2 cm room** (up to +6 cm), and
+   the whole job re-runs with the roomier cut — at the fit AND in the walk bake.
+2. **Tears stop the bake early.** The bake measures the cloth as it simulates; two
+   measured checkpoints in a row past the tear limit now stop the bake on the spot ("the
+   cloth is torn (…) — stopping the bake early at frame N of M"). A doomed bake now dies
+   in seconds instead of simulating all 422 frames.
+3. **A fair retry.** Past bake time counts against the budget only when nothing about the
+   job changed — same cut, same cloth settings. A repaired retry (more room, different
+   settings) is a new decision and gets the full fresh budget.
+4. **Honest endings.** Whatever happened along the way, a torn garment ends the job as
+   **NEEDS REVIEW** with the plain advice ("the garment is too tight for this avatar; add
+   room (ease) in the Fit tab or choose a looser fit") — never a red BROKE. The video
+   guard stays: torn cloth is never rendered.
+5. **The walk's arm swing is tested at the fit.** A clean standing fit can still tear when
+   the walk swings the arms — the fit stage now poses the avatar into the walk's swing and
+   settles the cloth for ~20 s. If it would tear, the agent adds room and refits
+   automatically (2 cm at a time, up to 6); only a genuinely wrong-sized garment reaches
+   a person, and it says so in plain words. The walk bake then inherits the repaired cut.
+6. **The job log shows it all.** The pipeline log now tells the tear story in words:
+   "walk swing tested — would tear at 01 Rain jacket", "tear caught at frame 97 of 422 —
+   the bake stopped early to save time", "extra room added before baking: 2 cm", "repair:
+   added 2 cm room and retried".
+
+**Verified:** 277 tests passed (5 new: exit-3-torn folds to review not broke; two
+consecutive torn checkpoints abort the bake; swing-tear repaired with +2 cm and capped at
++6 cm; torn bake reaches the ease repair it was denied; a torn job ends NEEDS REVIEW with
+its plain advice; the job log carries the whole story). The UI harness is green, zero
+JavaScript errors. Proven in real Blender, not fakes: a deliberately too-tight rain jacket
+(cut for a 152 cm body, worn by a 162 cm one) was caught by the swing test at the fit in
+21 s with the plain message; +2 cm of room still read torn, +4 cm fitted clean; a forced-tear
+bake stopped at frame 7 of 254 in 67 s with the plain-words fault and folded to NEEDS
+REVIEW at the worker; and the same tight cut with +4 cm of room baked 254/254 frames
+clean, exit 0.
+
+**For the owner's own jacket:** that jacket really is too tight for the avatar's walk —
+the job will now say so in amber with advice instead of red BROKE. Immediate remedy: in
+the Fit tab choose a looser fit or add ease (custom mode), then rerun — the automatic
++2 cm repair may also fix it on its own now.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |

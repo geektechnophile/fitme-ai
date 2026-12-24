@@ -198,6 +198,12 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             if tries > 1:
                 s["items"].append({"label": f"{tries} attempts (automatic self-repair)",
                                    "source": "created", "seconds": None})
+            for a in st.get("attempts") or []:
+                rep = a.get("repair") or {}
+                if rep.get("ease_boost_cm"):
+                    s["items"].append({
+                        "label": f"repair: added {rep['ease_boost_cm']:g} cm room and retried",
+                        "source": "created", "seconds": None})
             s["errors"] = _errors_of(st)
         elif template in ("outfit_fit",) and fit_check:
             secs = fit_check.get("seconds")
@@ -210,6 +216,12 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s["items"].insert(0, {"label": "outfit pattern + sizes", "source": "cached",
                                   "seconds": None})
             s["items"].insert(0, {"label": "avatar body", "source": "cached", "seconds": None})
+        swing = (fit_check.get("swing") or {}) if fit_check else {}
+        if swing:
+            s["items"].append({
+                "label": ("walk swing tested — would tear at " + ", ".join(swing["torn"]))
+                         if swing.get("torn") else "walk swing tested — holds clean",
+                "source": "created", "seconds": swing.get("seconds")})
         if plan_saved:
             s["items"].append({"label": "fit plan saved (sizes + ease) for the walk",
                                "source": "created", "seconds": None})
@@ -232,6 +244,12 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s.update(status="review" if bake_check.get("faults") else "done",
                      seconds=baked.get("stage_seconds"), detail="the walk's cloth simulation")
             s["errors"] = [str(f) for f in bake_check.get("faults") or []]
+        for a in (st.get("attempts") or []) if st else []:
+            rep = a.get("repair") or {}
+            if rep.get("ease_boost_cm"):
+                s["items"].append({
+                    "label": f"repair: added {rep['ease_boost_cm']:g} cm room and retried",
+                    "source": "created", "seconds": None})
         if walk_type:
             s["items"].append({
                 "label": f"walk style '{walk_type.get('type_id', '?')}'",
@@ -246,6 +264,15 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         if baked.get("frames"):
             s["items"].append({"label": f"cloth simulation cache — {baked['frames']} frames",
                                "source": "created", "seconds": baked.get("stage_seconds")})
+        if bake_check.get("torn_aborted_at") is not None:
+            s["items"].append({
+                "label": f"tear caught at frame {bake_check['torn_aborted_at']} of "
+                         f"{baked.get('frames', '?')} — the bake stopped early to save time",
+                "source": "created", "seconds": None})
+        boost = bake_check.get("ease_boost_cm_used") or 0
+        if boost:
+            s["items"].append({"label": f"extra room added before baking: {boost:g} cm",
+                               "source": "created", "seconds": None})
         if (folder / "walk_bake" / "cache" / "looks.json").is_file():
             s["items"].append({"label": "garment colours saved with the cache",
                                "source": "created", "seconds": None})

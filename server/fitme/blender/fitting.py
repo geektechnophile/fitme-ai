@@ -46,7 +46,8 @@ def main(job_file: str) -> None:
     spec = GarmentSpec.model_validate(job["spec"])
     worn = frame_for(Body.load(job["body"]))
     frames = [frame_for(Body.load(p)) for p in job["cut"]]
-    dressed = assemble(spec, frames, worn, ease=job.get("ease"))
+    dressed = assemble(spec, frames, worn, ease=job.get("ease"),
+                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0)
     sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
     tries, best = [], None
     for _ in range(1 + min(job["max_retries"], RETRIES)):
@@ -63,12 +64,26 @@ def main(job_file: str) -> None:
     (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
     info = {"template": f"outfit_fit {TEMPLATE_VERSION}", "blender": bpy.app.version_string,
             "seconds": round(time.time() - start, 1)} | job["plan"]
+    swing = None
     if best is not None:
         outfit, used = best
         tried = tries[used]
         report = reconcile(spec.name, info, dressed.cloths, dressed.piece_of, outfit.settled,
                            outfit.body, tried["simulated"], tried["seen"], outfit.report)
         report["faults"] = tried["faults"]
+        if not tried["faults"] and job.get("swing_check", True):
+            # The walk-swing test (owner, 24 Dec): a clean standing fit can still tear
+            # the moment the walk swings the arms — catch it here, in seconds.
+            from fitme.blender.cloth import swing_check
+            from fitme.garment.check import SWING_TORN
+
+            sw = swing_check(dressed.body, dressed.cloths, dressed.fabrics, sim,
+                             outfit.raw_settled)
+            swing = {"torn": sw["torn"], "seconds": sw["seconds"]}
+            if sw["torn"]:
+                msg = SWING_TORN.format(pieces=", ".join(sw["torn"]))
+                tried["faults"] = list(tried["faults"]) + [msg]
+                report["faults"] = list(report.get("faults") or []) + [msg]
     else:
         report = {"schema_version": "1.0", "outfit": spec.name,
                   "faults": [f for t in tries for f in t["faults"]]} | info
@@ -78,6 +93,9 @@ def main(job_file: str) -> None:
         photograph(spec, best[0], folder, folder / "thumbnail.jpg", job["pixels"], job["samples"])
     check = {"attempts": tries, "used": best[1] if best else None,
              "seconds": round(time.time() - start, 1), "blender": bpy.app.version_string,
+             "swing": swing,
+             "ease_boost_cm_used": float(job.get("ease_boost_cm") or 0.0),
+             "faults": list(report.get("faults") or []),
              "template": f"outfit_fit {TEMPLATE_VERSION}"}
     Path(job["report"]).write_text(json.dumps(check))
 
