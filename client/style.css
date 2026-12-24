@@ -682,3 +682,9 @@ details.spec summary {
   nav button { padding: 8px 11px; font-size: 12.5px; }
   h2 { font-size: 21px; }
 }
+
+/* ------------------------------------------- reference ramp walks (Dress.abc) */
+.asset-row.reference-row {
+  border-left: 3px solid var(--violet);
+  background: linear-gradient(120deg, rgba(110, 91, 242, 0.07), var(--glass) 55%);
+}

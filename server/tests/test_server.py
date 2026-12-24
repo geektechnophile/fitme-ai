@@ -660,3 +660,74 @@ def test_job_log_queue_job_and_missing_job(db, root):
 
     status, _ = _get(app, "/api/jobs/nosuchjob/log")
     assert status == 404
+
+
+# ------------------------------------------- sprint 16: the reference ramp walks (Dress.abc)
+
+def test_reference_walks_are_cached_out_of_the_box_and_served(db, root):
+    """The six ramp walks replicated from the owner's Dress.abc (24 Dec) ship built:
+    catalogue listing, cached record, animated GLB served over HTTP."""
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, walks = _get(app, "/api/walks")
+    assert status == 200 and len(walks) == 14          # the owner's eight + six references
+    refs = [w for w in walks if w.get("reference")]
+    assert len(refs) == 6 and all(w["built"] for w in refs)
+    assert {w["type_id"] for w in refs} == {
+        "ref_kid_female", "ref_kid_male", "ref_teen_female", "ref_teen_male",
+        "ref_adult_female", "ref_adult_male"}
+    assert all("Dress.abc" in (w.get("source") or "") for w in refs)
+
+    # the animated GLB and the preview are copied into the data root and served
+    served = app.dispatch("GET", "/api/walks/ref_adult_female/artifacts/ramp_walk.glb", {}, b"")
+    assert served.status == 200 and served.body[:4] == b"glTF"
+    thumb = app.dispatch("GET", "/api/walks/ref_kid_male/artifacts/preview.png", {}, b"")
+    assert thumb.status == 200 and thumb.body[:4] == b"\x89PNG"
+
+    # the cached record carries the measured replication numbers
+    rec = json.loads(app.dispatch(
+        "GET", "/api/walks/ref_adult_female", {}, b"").body)
+    assert rec.get("reference") is True
+    ref = rec["reference_record"]
+    assert ref["measured"]["cadence_spm"] == 111.0
+    assert ref["generated"]["frames"] == 250 and ref["generated"]["fps"] == 24
+    assert abs(ref["generated"]["turn_degrees"] - 180.0) < 10.0
+
+    # building a reference walk again just returns the shipped record
+    r = app.dispatch("POST", "/api/walks/ref_teen_male/build", {}, b"")
+    assert r.status == 200
+    assert json.loads(r.body)["type_id"] == "ref_teen_male"
+
+
+def test_reference_walk_player_replays_the_measured_walk():
+    """The route player itself (pure numpy): the measured walk replayed frame for frame
+    on a mannequin — start at the mark, 250 frames, the full pivot turn, real cadence."""
+    import numpy as np
+    from fitme.body.reference import MEASURED, ReferenceWalk, reference_measurements
+    from fitme.body.sizes import mannequin
+
+    m = reference_measurements()
+    assert m["cadence_spm"] == 111.0 and m["frames"] == 250 and m["source"] == "uploads/Dress.abc"
+    assert abs(m["bob_share"] - 31.0 / 1311.0) < 1e-9
+
+    body = mannequin("kids", "female", "M")
+    walk = ReferenceWalk(body, "ref_kid_female")
+    assert walk.frames == 250 and walk.duration > 10.3
+    pose, root = walk.pose(0.0)
+    assert abs(root[0]) < 0.05 and abs(root[1]) < 0.05      # starts on the mark
+    ys = [walk.pose(f / 24.0)[1][1] for f in range(0, 250, 20)]
+    assert min(ys) < -2.5                                   # walks out down the ramp
+    assert ys[-1] > min(ys) + 0.5                           # and comes back
+    yaw = np.degrees(walk.yaw)
+    assert float(yaw.max() - yaw.min()) > 170.0             # the full pivot turn
+    assert walk.cadence_spm > 100.0                         # quick kid cadence
+
+    summary = walk.summary()
+    assert summary["source"] == "uploads/Dress.abc"
+    assert summary["replication"]["ramp_length_m"] > 2.0
+
+
+def test_reference_cloth_profile_comes_from_the_base_category(db, root):
+    from fitme.rampwalk import cloth_profile
+    p = cloth_profile("ref_kid_male")
+    assert p.get("mass") == 1.05            # the kids-boy cloth profile, inherited
+    assert cloth_profile("ref_adult_female").get("mass") == 1.00

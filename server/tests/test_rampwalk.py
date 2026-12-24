@@ -127,21 +127,32 @@ def test_an_unknown_stage_falls_back_to_the_default_with_a_note(assets):
 
 def test_the_walk_catalogue_holds_the_owners_eight_categories():
     cat = walk_catalogue()
-    assert len(cat) == 8
     ids = [w["type_id"] for w in cat]
-    assert len(set(ids)) == 8
-    assert ids == ["infant_unisex", "toddler_unisex", "kids_girl", "kids_boy",
-                   "teens_female", "young_men_male", "adult_female", "adult_male"]
-    names = [w["name"] for w in cat]
+    # the owner's eight, unchanged and in front ...
+    assert ids[:8] == ["infant_unisex", "toddler_unisex", "kids_girl", "kids_boy",
+                       "teens_female", "young_men_male", "adult_female", "adult_male"]
+    names = [w["name"] for w in cat][:8]
     assert names == ["Infant Unisex", "Toddler Unisex", "Kids Girl", "Kids Boy",
                      "Teens / Juniors (Female)", "Young Men (Male)", "Adult Female",
                      "Adult Male"]
+    # ... then the six reference ramp walks replicated from Dress.abc (24 Dec)
+    refs = [w for w in cat if w.get("reference")]
+    assert len(refs) == 6 and len(set(ids)) == 14
+    assert [w["type_id"] for w in refs] == [
+        "ref_kid_female", "ref_kid_male", "ref_teen_female", "ref_teen_male",
+        "ref_adult_female", "ref_adult_male"]
+    assert all("Dress.abc" in w["source"] for w in refs)
 
 
 def test_every_category_carries_the_owners_spec_verbatim():
     """The structured breakdown the owner wrote is the asset's description, word for
     word — both the Avatar Motion and the Cloth Kinematics lines."""
     for w in walk_catalogue():
+        if w.get("reference"):
+            # the six reference ramp walks carry the Dress.abc replication story
+            assert w["description"].startswith("Replicated") or "replication" in w["description"].lower()
+            assert "Dress.abc" in w["description"]
+            continue
         assert w["description"].startswith("Avatar Motion:")
         assert "Cloth Kinematics:" in w["description"]
     by_id = {w["type_id"]: w["description"] for w in walk_catalogue()}
@@ -156,7 +167,9 @@ def test_every_category_carries_the_owners_spec_verbatim():
 
 
 def test_a_built_walk_type_is_cached_and_reusable(assets):
-    assert all(not w["built"] for w in assets.walks())
+    # the six reference walks ship built (Dress.abc); the owner's eight start unbuilt
+    assert all(w["built"] for w in assets.walks() if w.get("reference"))
+    assert all(not w["built"] for w in assets.walks() if not w.get("reference"))
     record = assets.build_walk("adult_female")
     assert record["style"]["step"] == STYLES["adult_female_walk"].step
     assert record["style"]["line"] == 1.0 and record["style"]["hip8"] == 1.0
@@ -166,7 +179,7 @@ def test_a_built_walk_type_is_cached_and_reusable(assets):
     assert (assets.walk_folder("adult_female") / "walk.json").exists()
     built = {w["type_id"]: w["built"] for w in assets.walks()}
     assert built["adult_female"] is True
-    assert sum(built.values()) == 1
+    assert sum(1 for k, v in built.items() if v and not k.startswith("ref_")) == 1
 
 
 def test_a_cached_style_round_trips_into_a_real_gait_style(assets):
@@ -176,6 +189,7 @@ def test_a_cached_style_round_trips_into_a_real_gait_style(assets):
     assert style.step == STYLES["adult_male_walk"].step
     assert style.ending == "final_pause"
     assert assets.walk_style("kids_girl") is None   # never built
+    assert assets.walk_style("ref_teen_male") is not None  # references ship built
     assert assets.walk_cloth_profile("adult_male")["mass"] == 1.32
     assert assets.walk_cloth_profile("kids_girl")["mass"] == 0.85   # from the catalogue
 
@@ -260,13 +274,16 @@ def test_api_lists_and_builds_walk_types(app_and_db):
     app, db, root, seen, done = app_and_db
     resp = app.dispatch("GET", "/api/walks", {}, b"")
     walks = json.loads(resp.body)
-    assert len(walks) == 8 and not any(w["built"] for w in walks)
+    # the owner's eight start unbuilt; the six reference walks ship built (Dress.abc)
+    assert len(walks) == 14
+    assert not any(w["built"] for w in walks[:8])
+    assert all(w["built"] for w in walks[8:])
 
     resp = _post(app, "/api/walks/adult_female/build")
     assert resp.status == 200 and json.loads(resp.body)["built"] is True
     resp = app.dispatch("GET", "/api/walks", {}, b"")
-    built = [w for w in json.loads(resp.body) if w["built"]]
-    assert [w["type_id"] for w in built] == ["adult_female"]
+    built = [w["type_id"] for w in json.loads(resp.body) if w["built"]]
+    assert "adult_female" in built and "ref_adult_female" in built
 
     resp = _post(app, "/api/walks/not-a-real-type/build")
     assert resp.status == 400

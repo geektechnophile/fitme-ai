@@ -914,6 +914,60 @@ errors.
 
 ---
 
+## Sprint 16 — The Reference Ramp Walk: Dress.abc Reverse Engineered & Replicated (24 Dec 2026)
+
+**Owner's request (24 Dec):** pull the current branch, reverse engineer
+`uploads/Dress.abc` (a female adult model ramp walk), analyse it, and replicate/generate
+the exact ramp walk for female and male — teen, kid and adult. **Delivered:**
+
+1. **The file reverse engineered.** `Dress.abc` imported with Blender's Alembic reader
+   and measured vertex by vertex across all 250 frames: it is a baked cloth animation —
+   one mesh (a floor-length gown with a shoulder cape, 7,935 vertices), cloth-simulated
+   over a walking body that is not in the file; no skeleton, no textures. 250 frames at
+   24 fps (10.42 s), millimetre units, figure 1,311 tall. The walk: settle, accelerate,
+   cruise at 1.38 m/s, decelerate, a 180-degree pivot turn (6.4-9.1 s), then walking
+   back up the ramp — a 4.7 m out-leg with a gentle S-curve entry. Cadence 111 steps/min,
+   confirmed three independent ways; head bob 2.4 percent of stature; waist sway 1.6
+   percent. Full report: `docs/rampwalk_reference_analysis.md`.
+2. **The exact replication engine** (`fitme/body/reference.py`). The measured route,
+   heading and speed profile are embedded frame for frame; a route player replays them
+   on any mannequin — same 250-frame timing, same path shape, same full pivot turn,
+   steps shortening exactly where the source slows. Cadence anchored at the measured
+   111 steps/min for the adult female and leg-scaled for the other groups; bob and sway
+   from the measured shares, with each group's character from the owner's eight-category
+   spec. One honest limit, documented: the source overstrides beyond human leg reach, so
+   each body takes the longest clean step its legs allow — for the adult female that
+   reproduces the measured cruise (1.34 vs 1.38 m/s) almost exactly, and the ramp
+   length scales with each group's stride so the timing stays frame-identical.
+3. **The six ramp walks generated** — `ref_kid_female`, `ref_kid_male`,
+   `ref_teen_female`, `ref_teen_male`, `ref_adult_female`, `ref_adult_male`: each an
+   animated, rigged GLB (104 bones, the 250-frame animation inside) + preview picture +
+   a measured record of the replication, shipped in `fitme/data/reference_walks/` and
+   cached out of the box like the built-in stages. The generator
+   (`fitme/blender/refwalk.py`) can rebuild them at any time. The exported GLBs were
+   verified by re-importing and comparing the bone-driven deformation against the
+   reference math frame by frame — agreement to the millimetre; every figure walks out,
+   pivots ~175-180 degrees, and walks back.
+4. **In the app.** Assets → Ramp walks now lists 14 types: the owner's eight, then the
+   six reference walks, each with a "replicated from your Dress.abc" badge, its preview
+   and a **▶ Watch the walk (3D)** button that plays the generated walk in the assets
+   viewer (autoplay); the reference rows carry the exact-replication story in their
+   description. The Fit tab's walk selector offers all fourteen, so a job can walk with
+   a reference walk's cadence, stride and character (job videos keep the stage-camera
+   format; the out-and-back route lives in the generated walk assets).
+
+**Verified:** 276 tests passed (3 new: cached-out-of-the-box serving of the animated
+GLB + preview + record, the route player's start/route/turn/cadence on a kid
+mannequin, cloth profiles inherited from the base categories); existing rampwalk/body
+tests updated to the new fourteen-type contract with the owner's eight untouched and in
+front. The UI harness now asserts the 14 walk rows, the six reference rows with their
+badges, the served ramp_walk.glb (>1 MB, glTF magic) and the Watch button opening the
+assets viewer — green, zero JavaScript errors. A warp/anny race found by the harness
+(concurrent first-time mannequin builds inside the server) was fixed by precomputing
+the six calibrated styles as constants — serving the walks no longer builds any body.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |

@@ -719,7 +719,14 @@ function showAsset(kind, url, title) {
     } else {
       mv.style.display = "block";
       mv.setAttribute("src", url);
-      note("3D garment preview — drag to turn, pinch or scroll to zoom");
+      if (title && /ramp walk/i.test(title)) {
+        mv.setAttribute("autoplay", "");           // the walk plays itself
+        mv.setAttribute("camera-controls", "");
+        note("the ramp walk plays by itself — drag to turn the view, pinch or scroll to zoom");
+      } else {
+        mv.removeAttribute("autoplay");
+        note("3D garment preview — drag to turn, pinch or scroll to zoom");
+      }
     }
   } else if (kind === "mp4") {
     mp4.style.display = "block"; mp4.src = url; $("asset-dl").href = url;
@@ -877,18 +884,24 @@ async function refreshAssets() {
   try {
     const walks = await api("/api/walks");
     $("assets-walk-list").innerHTML = walks.map((w) =>
-      `<div class="row asset-row">
+      `<div class="row asset-row${w.reference ? " reference-row" : ""}">
          ${w.preview ? `<img class="thumb zoomable" alt="click to enlarge" data-img="/api/walks/${w.type_id}/artifacts/${w.preview}" data-title="${w.name || w.type_id} — walk picture" src="/api/walks/${w.type_id}/artifacts/${w.preview}">`
                      : '<span class="thumb placeholder">no picture yet</span>'}
          <div><b>${w.name || w.type_id}</b>
+           ${w.reference ? '<span class="badge">replicated from your Dress.abc</span>' : ""}
            ${w.built ? '<span class="badge">built — cached, reused by jobs</span>'
                      : '<span class="badge dim">not built</span>'}
            <div class="hint">${w.type_id} · ${w.preset.replace(/_/g, " ")} · ages ${Math.floor(w.min_age)}–${Math.floor(w.max_age)}</div>
+           ${w.reference ? '<div class="hint">the exact out-and-back ramp walk from your Dress.abc: 10.4 s, the 180° pivot turn and the walk back — generated and ready</div>' : ""}
            ${w.description ? `<details class="spec"><summary>the walk &amp; cloth behaviour</summary>
              <div class="hint spec-text">${w.description}</div></details>` : ""}
          </div>
+         ${w.reference && w.built ? `<button class="link" data-watch-walk="/api/walks/${w.type_id}/artifacts/ramp_walk.glb" data-title="${w.name || w.type_id}">▶ Watch the walk (3D)</button>` : ""}
          ${w.built ? "" : `<button class="link" data-build-walk="${w.type_id}">Build &amp; cache</button>`}
        </div>`).join("");
+    $("assets-walk-list").querySelectorAll("[data-watch-walk]").forEach((b) =>
+      b.addEventListener("click", () =>
+        showAsset("glb", b.dataset.watchWalk, `${b.dataset.title} — ramp walk`)));
     $("assets-walk-list").querySelectorAll("[data-build-walk]").forEach((b) =>
       b.addEventListener("click", async () => {
         say("walk-build-result", `building ${b.dataset.buildWalk}…`);

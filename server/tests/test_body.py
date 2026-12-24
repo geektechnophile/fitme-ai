@@ -212,9 +212,13 @@ def test_the_eight_categories_map_from_sex_and_age():
     assert category_for("female", 25) == "adult_female"
     assert category_for("male", 45) == "adult_male"
     assert category_for("female", 70) == "adult_female"   # seniors take the adult category
-    assert [w["type_id"] for w in walk_catalogue()] == [
+    # the owner's eight lead the catalogue; the six Dress.abc reference walks follow
+    assert [w["type_id"] for w in walk_catalogue()][:8] == [
         "infant_unisex", "toddler_unisex", "kids_girl", "kids_boy",
         "teens_female", "young_men_male", "adult_female", "adult_male"]
+    assert [w["type_id"] for w in walk_catalogue()][8:] == [
+        "ref_kid_female", "ref_kid_male", "ref_teen_female", "ref_teen_male",
+        "ref_adult_female", "ref_adult_male"]
 
 
 def test_each_category_walks_the_way_the_spec_says():

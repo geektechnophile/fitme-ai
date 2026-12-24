@@ -17,6 +17,7 @@ the stage, the cameras and the walk motion all come from the cache.
 from __future__ import annotations
 
 import json
+import shutil
 import re
 import time
 from pathlib import Path
@@ -402,6 +403,12 @@ def cloth_profile(type_id: str | None = None, sex: str | None = None,
     category — by type id when one is selected, otherwise by the body's sex and age."""
     if type_id:
         entry = CATEGORY_BY_ID.get(str(type_id))
+        if entry is None:
+            from fitme.body.reference import REFERENCE_BY_ID
+            ref = REFERENCE_BY_ID.get(str(type_id))
+            if ref:
+                # the reference's `base` is a gait preset name; find its category
+                entry = next((c for c in WALK_CATEGORIES if c["preset"] == ref["base"]), None)
         return dict(entry["cloth_profile"]) if entry else {}
     if sex is not None and age is not None:
         return dict(CATEGORY_BY_ID[category_for(sex, age)]["cloth_profile"])
@@ -414,11 +421,35 @@ def _check(name: str) -> str:
     return str(name)
 
 
+def _reference_catalogue() -> list[dict]:
+    """The six reference ramp walks (owner, 24 Dec): the Dress.abc walk replicated for
+    female and male, kid, teen and adult. Shaped like the owner's categories — preset,
+    mannequin, ages, description, cloth profile — plus `reference: True` and the source."""
+    from fitme.body.reference import REFERENCE_CATEGORIES
+
+    out = []
+    for e in REFERENCE_CATEGORIES:
+        base = next((c for c in WALK_CATEGORIES if c["preset"] == e["base"]), {})
+        out.append({
+            "type_id": e["type_id"], "name": e["name"], "sex": e["sex"],
+            "min_age": e["min_age"], "max_age": e["max_age"],
+            "preset": e["base"],
+            "mannequin_group": e["mannequin_group"],
+            "mannequin_sex": e["mannequin_sex"],
+            "description": e["description"],
+            "cloth_profile": dict(base.get("cloth_profile") or {}),
+            "reference": True,
+            "source": "replicated from uploads/Dress.abc (24 Dec 2026)",
+        })
+    return out
+
+
 def walk_catalogue() -> list[dict]:
     """Every walk type the ramp knows: the owner's eight categories, each with its
-    gait preset, its age range, its verbatim spec and its cloth profile."""
+    gait preset, its age range, its verbatim spec and its cloth profile — then the six
+    reference ramp walks replicated from the owner's Dress.abc."""
     return [{k: (dict(v) if isinstance(v, dict) else v) for k, v in entry.items()}
-            for entry in WALK_CATEGORIES]
+            for entry in WALK_CATEGORIES] + _reference_catalogue()
 
 
 class WalkAssets:
@@ -518,14 +549,61 @@ class WalkAssets:
     def walk_folder(self, type_id: str) -> Path:
         return self.root / "walks" / _check(type_id)
 
+    def ensure_reference(self) -> None:
+        """The six reference ramp walks, cached out of the box exactly like the built-in
+        stages: their walk.json, animated ramp_walk.glb, preview.png and measured
+        reference.json ship inside the package (fitme/data/reference_walks/) and are
+        copied into the data root once. Missing package files are skipped, never fatal."""
+        from fitme.body.reference import REFERENCE_CATEGORIES, reference_style
+
+        shipped = Path(__file__).resolve().parent / "data" / "reference_walks"
+        for e in REFERENCE_CATEGORIES:
+            folder = self.walk_folder(e["type_id"])
+            record = folder / "walk.json"
+            if record.exists():
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            src = shipped / e["type_id"]
+            for name in ("ramp_walk.glb", "preview.png", "reference.json"):
+                if (src / name).is_file():
+                    shutil.copyfile(src / name, folder / name)
+            ref = {}
+            if (folder / "reference.json").is_file():
+                try:
+                    ref = json.loads((folder / "reference.json").read_text())
+                except Exception:
+                    ref = {}
+            base = next((c for c in WALK_CATEGORIES if c["preset"] == e["base"]), {})
+            style = reference_style(e["type_id"])
+            record.write_text(json.dumps({
+                "schema_version": "1.0",
+                "type_id": e["type_id"], "name": e["name"], "sex": e["sex"],
+                "min_age": e["min_age"], "max_age": e["max_age"],
+                "preset": e["base"],
+                "mannequin_group": e["mannequin_group"],
+                "mannequin_sex": e["mannequin_sex"],
+                "description": e["description"],
+                "cloth_profile": dict(base.get("cloth_profile") or {}),
+                "reference": True,
+                "source": "replicated from uploads/Dress.abc (24 Dec 2026)",
+                "built_at": time.time(),
+                "style": {k: getattr(style, k) for k in Style.__dataclass_fields__},
+                "reference_record": ref,
+            }, indent=1))
+
     def walk_record(self, type_id: str) -> dict | None:
+        from fitme.body.reference import is_reference
+
         record = self.walk_folder(type_id) / "walk.json"
+        if not record.exists() and is_reference(type_id):
+            self.ensure_reference()   # the reference walks are cached out of the box
         if not record.exists():
             return None
         return json.loads(record.read_text())
 
     def walks(self) -> list[dict]:
         """The full catalogue, each type flagged when it is already built and cached."""
+        self.ensure_reference()
         out = []
         for entry in walk_catalogue():
             record = self.walk_record(entry["type_id"])
@@ -541,6 +619,16 @@ class WalkAssets:
         """Create one walk type once and cache it: the resolved gait style AND the
         cloth dynamics profile that every later job reuses instead of creating the
         walk again."""
+        from fitme.body.reference import is_reference
+
+        if is_reference(str(type_id)):
+            # a reference ramp walk ships built out of the box; building it again just
+            # refreshes the cached record (the shipped GLB and preview stay as they are)
+            self.ensure_reference()
+            record = self.walk_record(str(type_id))
+            if record is None:
+                raise ValueError(f"no walk type {type_id!r} — build one of the listed types")
+            return record
         entry = CATEGORY_BY_ID.get(str(type_id))
         if entry is None:
             raise ValueError(f"no walk type {type_id!r} — build one of the listed types")

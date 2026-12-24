@@ -1,0 +1,117 @@
+{
+ "source": "uploads/Dress.abc",
+ "measured": {
+  "fps": 24.0,
+  "frames": 250,
+  "duration_s": 10.416666666666666,
+  "figure_stature_mm": 1311.0,
+  "cruise_speed_mms": 1384.0,
+  "cadence_spm": 111.0,
+  "step_frames": 13.0,
+  "head_bob_mm": 31.0,
+  "waist_sway_mm": 20.5,
+  "hem_swing_mm": 105.0,
+  "out_leg_mm": 4700.0,
+  "turn_start_s": 6.4,
+  "turn_end_s": 9.1,
+  "phases": [
+   [
+    "settle",
+    0.0,
+    1.0
+   ],
+   [
+    "accelerate",
+    1.0,
+    2.7
+   ],
+   [
+    "cruise",
+    2.7,
+    4.8
+   ],
+   [
+    "decelerate",
+    4.8,
+    6.4
+   ],
+   [
+    "pivot turn",
+    6.4,
+    9.1
+   ],
+   [
+    "walk back",
+    9.1,
+    10.42
+   ]
+  ],
+  "bob_share": 0.02364607170099161,
+  "waist_sway_share": 0.015636918382913808,
+  "source": "uploads/Dress.abc",
+  "measured_on": "2026-12-24"
+ },
+ "type_id": "ref_teen_male",
+ "name": "Reference ramp walk \u2014 Teens (Male)",
+ "group": {
+  "sex": "male",
+  "mannequin": "teens/male",
+  "stature_m": 1.66
+ },
+ "replication": {
+  "timing": "exact \u2014 250 frames at 24 fps, the source's own frame count",
+  "route_shape": "exact \u2014 the source's measured path, scaled uniformly",
+  "ramp_length_m": 5.5,
+  "route_scale": 1.096,
+  "cadence_spm": 106.7,
+  "step_length_m": 0.853,
+  "clean_cruise_mps": 1.516,
+  "turn": "exact \u2014 the source's own 180-degree pivot, 6.4-9.1 s",
+  "bob_and_sway": "the measured shares of stature (2.4 percent bob, 1.6 percent waist sway), modulated by the group's character"
+ },
+ "phases": [
+  [
+   "settle",
+   0.0,
+   1.0
+  ],
+  [
+   "accelerate",
+   1.0,
+   2.7
+  ],
+  [
+   "cruise",
+   2.7,
+   4.8
+  ],
+  [
+   "decelerate",
+   4.8,
+   6.4
+  ],
+  [
+   "pivot turn",
+   6.4,
+   9.1
+  ],
+  [
+   "walk back",
+   9.1,
+   10.42
+  ]
+ ],
+ "generated": {
+  "frames": 250,
+  "fps": 24,
+  "route_travel_m": 7.94,
+  "cadence_spm": 106.7,
+  "step_length_m": 0.853,
+  "clean_cruise_mps": 1.516,
+  "turn_degrees": 175.3,
+  "duration_s": 10.42,
+  "source_cadence_spm": 111.0
+ },
+ "generated_on": "2026-12-24",
+ "seconds_to_generate": 5.7
+}
