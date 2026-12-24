@@ -786,6 +786,33 @@ colours, not white. Diagnosed first, then delivered on the owner's "go":
   measures and colours saved with the cache. Suites 246 passed (12 new), UI harness
   green, zero errors.
 
+## Sprint 13 — Garment Preview on Selection (24 Dec 2026)
+
+Owner requirement (24 Dec): "when selecting the garment, show the preview of it."
+Diagnosed: the Fit tab lists all 242 catalogue garments, but pictures exist only for
+built outfits — and almost nothing was built, so a selection showed nothing.
+
+  **Delivered:** picking a garment in the Fit tab now shows its preview immediately —
+  when the outfit is built, its picture (the real front/back photograph) appears at
+  once with an "Open 3D preview" button; when it is not built yet, its **real colours
+  and details show instantly** (colour swatches per piece with fabric and pattern,
+  read straight from the garment's specification) and its picture is **drawn in the
+  background** through the same garment-building pipeline as the gallery — "no
+  picture yet — drawing it now (a minute or two, saved for next time)" — polled
+  until ready and kept in the gallery permanently. New API: `POST
+  /api/gallery/<id>/preview` starts the build (injectable builder for tests; honest
+  `failed: …` state instead of an endless "building"; a failed build may be
+  retried), `GET /api/gallery/<id>/preview` reports `ready / building / failed /
+  none`, and gallery records now carry `preview_state`. Outfit artifacts are served
+  from the folder each row records — the groundwork for registering photo-built
+  outfits from their job folders (Sprint 14) — and `register_built()` is now the one
+  shared path that turns a finished outfit folder into its gallery row. Built outfit
+  lists (Outputs and Assets) show their thumbnails too. Selection changes cancel the
+  previous poll (a newer pick always wins). **Verified end to end with real
+  Blender:** an unbuilt catalogue garment selected → its picture (front and back,
+  640 px) drawn in 30 s → registered → thumbnail and 3D preview served through the
+  API. Suites 250 passed (4 new), UI harness green, zero JavaScript errors.
+
 ---
 
 ## Pending (plan fitme_ai_plan.md)

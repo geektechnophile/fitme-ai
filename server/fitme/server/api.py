@@ -56,7 +56,8 @@ CLIENT_FILES = {"index.html", "app.js", "style.css"}
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/events|/cancel)?$")
-GALLERY_ROUTE = re.compile(r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
+GALLERY_ROUTE = re.compile(
+    r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-z0-9._-]+)))?$")
 
@@ -89,7 +90,7 @@ class App:
     """Routes against (db, root, queue). The avatar builder is injectable for tests."""
 
     def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
-                 builder=None, agent=None):
+                 builder=None, agent=None, preview_builder=None):
         self.db, self.root, self.queue = db, root, queue
         if builder is None:
             from fitme import avatar as av
@@ -106,7 +107,10 @@ class App:
                     db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
             agent = run_agent
         self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
+        # (outfit_id) — builds one catalogue garment's gallery preview; injectable for tests
+        self.preview_builder = preview_builder or self._build_outfit_preview
         self._preview_started: set[str] = set()  # one preview render per asset per run
+        self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
 
     # ---- dispatch
 
@@ -151,7 +155,8 @@ class App:
             return self.job_one(method, m.group(1), m.group(2), m.group(3))
         m = GALLERY_ROUTE.match(path)
         if m:
-            return self.outfit_one(method, m.group(1), m.group(3))
+            return self.outfit_one(method, m.group(1),
+                                   "/preview" if m.group(2) == "/preview" else m.group(3))
         m = STAGE_ROUTE.match(path)
         if m:
             return self.stage_one(method, m.group(1), m.group(3))
@@ -407,22 +412,91 @@ class App:
             q=one("q"))
         return ok([clean(r, "faults", "spec") for r in rows])
 
-    def outfit_one(self, method: str, outfit_id: str, name: str | None) -> Response:
+    def outfit_one(self, method: str, outfit_id: str, marker: str | None) -> Response:
         row = self.db.outfit(outfit_id)
         if row is None:
             return bad(404, f"no gallery outfit {outfit_id}")
+        if marker == "/preview":
+            return self._outfit_preview(method, outfit_id, row)
+        name = marker
+        folder = self._outfit_folder(outfit_id, row)
         if method == "DELETE":
             if name:
                 return bad(405, "delete the whole outfit")
             self.db.delete_gallery(outfit_id)
-            shutil.rmtree(self.root.outfit(outfit_id), ignore_errors=True)
+            shutil.rmtree(folder, ignore_errors=True)
             return ok({"deleted": outfit_id})
         if name:
-            return self._file(self.root.outfit(outfit_id), name, "outfit")
+            return self._file(folder, name, "outfit")
         row = clean(row, "faults", "spec")
-        folder = self.root.outfit(outfit_id)
+        row["preview_state"] = self._preview_state(outfit_id, row)
         row["artifacts"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
         return ok(row)
+
+    def _outfit_folder(self, outfit_id: str, row: dict | None = None) -> Path:
+        """An outfit's artifacts live in the folder its row records (photo-built
+        outfits sit in their job's folder); catalogue outfits default to gallery/<id>."""
+        row = row if row is not None else self.db.outfit(outfit_id)
+        if row and row.get("folder"):
+            return Path(row["folder"])
+        return self.root.outfit(outfit_id)
+
+    def _preview_state(self, outfit_id: str, row: dict) -> str:
+        """ready / building / failed: … / none — what the garment's picture is doing."""
+        folder = self._outfit_folder(outfit_id, row)
+        if row.get("built") and row.get("thumbnail") and (folder / str(row["thumbnail"])).is_file():
+            return "ready"
+        if outfit_id in self._preview_failed:
+            return f"failed: {self._preview_failed[outfit_id]}"[:200]
+        if outfit_id in self._preview_started:
+            return "building"
+        return "none"
+
+    def _outfit_preview(self, method: str, outfit_id: str, row: dict) -> Response:
+        """POST starts drawing the garment's picture in the background; GET says how
+        it is coming along. The picture lands in the gallery and stays cached."""
+        state = self._preview_state(outfit_id, row)
+        if method == "GET":
+            return ok({"outfit_id": outfit_id, "preview_state": state})
+        if method != "POST":
+            return bad(405, "POST to draw the preview, GET to check it")
+        if state == "ready":
+            return ok({"outfit_id": outfit_id, "preview_state": "ready"})
+        if not (row.get("spec")):
+            return bad(400, "this outfit has no build definition, so its picture cannot be drawn")
+        if outfit_id in self._preview_started and state != "building":
+            self._preview_started.discard(outfit_id)  # a failed run may be retried
+        self._preview_failed.pop(outfit_id, None)
+        if outfit_id not in self._preview_started:
+            self._preview_started.add(outfit_id)
+
+            def run():
+                try:
+                    self.preview_builder(outfit_id)
+                except Exception as e:  # a preview thread must never die silently
+                    self._preview_failed[outfit_id] = f"{type(e).__name__}: {e}"[:180]
+                    self._preview_started.discard(outfit_id)
+            threading.Thread(target=run, daemon=True).start()
+        return Response(202, json.dumps({"outfit_id": outfit_id, "preview_state": "building"},
+                                        indent=1) + "\n")
+
+    def _build_outfit_preview(self, outfit_id: str) -> None:
+        """Draw one catalogue garment's picture (thumbnail, 3D preview, pattern) into
+        the gallery and register it. This is the real builder; tests inject their own."""
+        from fitme.library import build_library, builds
+
+        wanted = [b for b in builds() if b.id == outfit_id]
+        if not wanted:
+            raise ValueError(f"{outfit_id} is not a catalogue garment")
+        out = self.root.root / "gallery"
+        outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
+                                        say=lambda *_: None)
+        if broken or not outfits:
+            raise RuntimeError((broken.get(outfit_id) if broken else None)
+                               or "the garment preview did not build")
+        from fitme.server.gallery import register_built
+
+        register_built(self.db, out / outfit_id)
 
     # ---- ramp walk assets: stages and walk types (built once, cached, reused)
 

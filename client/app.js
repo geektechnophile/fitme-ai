@@ -161,10 +161,79 @@ function fitOutfitOptions(gallery) {
   const q = ($("fit-filter").value || "").toLowerCase();
   const rows = q ? gallery.filter((o) =>
     `${o.name} ${o.category} ${o.outfit_id}`.toLowerCase().includes(q)) : gallery;
+  const keep = $("fit-outfit").value;
   $("fit-outfit").innerHTML = rows.map((o) =>
-    `<option value="${o.outfit_id}">${o.name} (${o.category})</option>`).join("")
+    `<option value="${o.outfit_id}">${o.name} (${o.category})${o.built ? "" : " — picture on first pick"}</option>`).join("")
     || '<option value="">no outfit matches — clear the filter or build the gallery</option>';
+  if (rows.some((o) => o.outfit_id === keep)) $("fit-outfit").value = keep;
   $("fit-outfit-note").textContent = `${rows.length} of ${gallery.length} outfits`;
+  showFitOutfitPreview();
+}
+
+/* The garment's own preview, the moment it is picked (owner, 24 Dec): its picture
+   when one exists; otherwise its real colours at once, and the picture is drawn in
+   the background and stays saved. */
+let fitPreviewToken = 0;
+
+function outfitSwatches(spec) {
+  try {
+    const s = typeof spec === "string" ? JSON.parse(spec) : spec;
+    return (s.pieces || []).map((p) => {
+      const colour = (p.look && p.look.colour) || "#8a93a3";
+      const pattern = (p.look && p.look.pattern) || "solid";
+      const label = `${p.name || p.kind} · ${p.fabric || ""} · ${pattern}`;
+      return `<span class="swatch" style="background:${colour}" title="${label}"></span>${label}`;
+    }).join("<br>");
+  } catch { return ""; }
+}
+
+async function showFitOutfitPreview() {
+  const token = ++fitPreviewToken;              // a newer pick wins over a slow answer
+  const box = $("fit-outfit-preview");
+  const id = $("fit-outfit").value;
+  if (!id) { box.innerHTML = '<p class="hint">choose an outfit — its picture appears here</p>'; return; }
+  let row = fitGalleryCache.find((o) => o.outfit_id === id);
+  if (!row) { try { row = await api(`/api/gallery/${id}`); } catch (e) {
+    box.innerHTML = `<p class="hint">cannot load this outfit: ${e.message}</p>`; return; } }
+  const swatches = outfitSwatches(row.spec);
+  const facts = `<b>${row.name}</b><br><small>${row.category || ""} ${row.sex || ""} ${row.age_group || ""}</small>`;
+  const paint = (inner) => { if (token === fitPreviewToken) box.innerHTML = inner; };
+  if (row.built && row.thumbnail) {
+    paint(`${facts}<br><img class="outfit-thumb" alt="${row.name}" src="/api/gallery/${row.outfit_id}/artifacts/${row.thumbnail}">`
+      + (row.preview ? `<div class="row"><button class="link" id="fit-outfit-3d">Open 3D preview</button></div>` : "")
+      + (swatches ? `<p class="hint">${swatches}</p>` : ""));
+    if ($("fit-outfit-3d")) $("fit-outfit-3d").addEventListener("click", () =>
+      showGlb(`/api/gallery/${row.outfit_id}/artifacts/${row.preview}`));
+    return;
+  }
+  paint(`${facts}<br>${swatches ? `<p class="hint">${swatches}</p>` : ""}`
+    + '<p class="hint" id="fit-preview-note">no picture yet — drawing it now (a minute or two, saved for next time)…</p>');
+  try {
+    await api(`/api/gallery/${id}/preview`, { method: "POST" });
+  } catch (e) {
+    paint(`${facts}<br>${swatches ? `<p class="hint">${swatches}</p>` : ""}`
+      + `<p class="hint">no picture yet — it could not be started: ${e.message}</p>`);
+    return;
+  }
+  // poll until the picture is ready, the build fails, or the shopper picks another outfit
+  for (let i = 0; i < 150 && token === fitPreviewToken; i++) {
+    await new Promise((r) => setTimeout(r, 4000));
+    if (token !== fitPreviewToken) return;
+    try {
+      const now = await api(`/api/gallery/${id}`);
+      if (now.preview_state === "ready") {
+        const cached = fitGalleryCache.find((o) => o.outfit_id === id);
+        if (cached) Object.assign(cached, { built: 1, thumbnail: now.thumbnail, preview: now.preview });
+        showFitOutfitPreview();
+        return;
+      }
+      if (String(now.preview_state).startsWith("failed")) {
+        paint(`${facts}<br>${swatches ? `<p class="hint">${swatches}</p>` : ""}`
+          + `<p class="hint">the picture could not be drawn: ${now.preview_state}</p>`);
+        return;
+      }
+    } catch { /* a missed poll just tries again */ }
+  }
 }
 
 async function refreshFitSelectors() {
@@ -235,6 +304,7 @@ function suggestWalkType() {
   }
 }
 $("fit-filter").addEventListener("input", () => fitOutfitOptions(fitGalleryCache));
+$("fit-outfit").addEventListener("change", () => showFitOutfitPreview());
 $("fit-avatar").addEventListener("change", () => suggestWalkType());
 $("fit-mode").addEventListener("change", () => {
   $("fit-ease").style.display = $("fit-mode").value === "custom_tailored" ? "" : "none";
@@ -567,6 +637,7 @@ async function refreshOutputs() {
     const gallery = await api("/api/gallery?built=1");
     $("out-gallery").innerHTML = gallery.map((o) =>
       `<div class="row">
+         ${o.thumbnail ? `<img class="outfit-thumb-small" alt="" src="/api/gallery/${o.outfit_id}/artifacts/${o.thumbnail}">` : ""}
          <button class="link" data-glb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
            ${o.name} — 3D outfit (Output 4)</button>
          <button class="link danger" data-gal-del="${o.outfit_id}">Delete</button>
@@ -635,7 +706,9 @@ async function refreshAssets() {
   try {
     const gallery = await api("/api/gallery?built=1");
     $("assets-outfit-list").innerHTML = gallery.map((o) =>
-      `<div class="row"><button class="link" data-aglb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
+      `<div class="row">${o.thumbnail
+          ? `<img class="outfit-thumb-small" alt="" src="/api/gallery/${o.outfit_id}/artifacts/${o.thumbnail}">` : ""}
+        <button class="link" data-aglb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}">
          ${o.name} — ${o.category}</button></div>`).join("")
       || '<p class="hint">nothing built yet — use the Outfit tab</p>';
     $("assets-outfit-list").querySelectorAll("[data-aglb]").forEach((b) =>

@@ -285,3 +285,128 @@ def test_dummy_job_reaches_done_through_the_worker(root):
     assert json.loads((folder / "telemetry.json").read_text())["status"] == "passed"
     assert db.conn.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0] == 1
     db.close()
+
+
+# ---------------------------------------------------------------- garment preview on selection
+
+
+def _catalogue_row(db):
+    """One seeded catalogue row (not built) to preview against."""
+    rows = db.gallery()
+    if not rows:
+        seed_catalogue(db)
+        rows = db.gallery()
+    return next(r for r in rows if not r["built"] and r.get("spec"))
+
+
+def test_selecting_an_unbuilt_garment_draws_its_preview_and_keeps_it(db, root, tmp_path):
+    """Owner, 24 Dec: when a garment is selected its preview must show. An unbuilt
+    catalogue row starts a background build; when the picture lands the row is built,
+    the state turns ready, and the picture is served from the gallery."""
+    built = {}
+
+    def fake_builder(outfit_id):
+        folder = root.root / "gallery" / outfit_id
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "outfit.json").write_text(json.dumps(
+            {"outfit_id": outfit_id, "name": "Tee", "category": "tops", "sex": "female",
+             "age_group": "young_adults", "ages": [18, 29], "status": "passed",
+             "spec": {"name": "tee", "pieces": []}}))
+        (folder / "look_front.jpg").write_bytes(b"\xff\xd8fake")
+        (folder / "outfit.glb").write_bytes(b"glTF-fake")
+        from fitme.server.gallery import register_built
+
+        register_built(db, folder)
+        built["id"] = outfit_id
+
+    app = App(db, root, preview_builder=fake_builder)
+    row = _catalogue_row(db)
+    oid = row["outfit_id"]
+    assert app.dispatch("GET", f"/api/gallery/{oid}", {}, b"").status == 200
+    assert json.loads(app.dispatch("GET", f"/api/gallery/{oid}", {}, b"").body)[
+        "preview_state"] == "none"
+    r = app.dispatch("POST", f"/api/gallery/{oid}/preview", {}, b"")
+    assert r.status == 202
+    for _ in range(100):                     # the fake builder is instant
+        if built:
+            break
+        time.sleep(0.01)
+    assert built["id"] == oid
+    state = json.loads(app.dispatch("GET", f"/api/gallery/{oid}/preview", {}, b"").body)
+    assert state["preview_state"] == "ready"
+    served = app.dispatch("GET", f"/api/gallery/{oid}/artifacts/look_front.jpg", {}, b"")
+    assert served.status == 200 and served.ctype == "image/jpeg"
+    listed = json.loads(app.dispatch("GET", "/api/gallery", {"built": ["1"]}, b"").body)
+    assert any(x["outfit_id"] == oid and x["thumbnail"] == "look_front.jpg" for x in listed)
+
+
+def test_preview_builds_are_bounded_and_honest(db, root):
+    """Unknown ids are 404; rows without a build definition are 400; a builder that
+    fails leaves an honest failed state instead of an endless 'building'."""
+    def failing_builder(outfit_id):
+        raise RuntimeError("no Blender today")
+
+    app = App(db, root, preview_builder=failing_builder)
+    assert app.dispatch("POST", "/api/gallery/no-such-outfit/preview", {}, b"").status == 404
+    row = _catalogue_row(db)
+    db.upsert_outfit({"outfit_id": "photo-built-no-spec", "name": "x", "variant": "",
+                      "category": "", "sex": "", "age_group": "", "min_age": 0, "max_age": 0,
+                      "simulation_wave": 1, "default_fabric": "", "view_coverage": "front_only",
+                      "built": 1, "status": "passed", "faults": [], "folder": None,
+                      "thumbnail": None, "preview": None, "pattern": None, "spec": None})
+    r = app.dispatch("POST", "/api/gallery/photo-built-no-spec/preview", {}, b"")
+    assert r.status == 400
+    r = app.dispatch("POST", f"/api/gallery/{row['outfit_id']}/preview", {}, b"")
+    assert r.status == 202
+    for _ in range(100):
+        state = json.loads(app.dispatch(
+            "GET", f"/api/gallery/{row['outfit_id']}/preview", {}, b"").body)
+        if str(state["preview_state"]).startswith("failed"):
+            break
+        time.sleep(0.01)
+    assert "no Blender today" in state["preview_state"]
+    # and a retry is allowed after a failure
+    r = app.dispatch("POST", f"/api/gallery/{row['outfit_id']}/preview", {}, b"")
+    assert r.status == 202
+
+
+def test_outfit_artifacts_are_served_from_the_rows_own_folder(db, root, tmp_path):
+    """Photo-built outfits live in their job's folder, not the gallery — their
+    artifacts must still be served (and their delete must remove the right folder)."""
+    job_folder = tmp_path / "jobs" / "j9" / "my-shirt"
+    job_folder.mkdir(parents=True)
+    (job_folder / "outfit.glb").write_bytes(b"glTF")
+    (job_folder / "look_front.jpg").write_bytes(b"\xff\xd8x")
+    db.upsert_outfit({"outfit_id": "my-shirt-j9", "name": "My shirt", "variant": "",
+                      "category": "tops", "sex": "female", "age_group": "young_adults",
+                      "min_age": 18, "max_age": 29, "simulation_wave": 1, "default_fabric": "cotton",
+                      "view_coverage": "front_back", "built": 1, "status": "passed", "faults": [],
+                      "folder": str(job_folder), "thumbnail": "look_front.jpg",
+                      "preview": "outfit.glb", "pattern": None, "spec": {"name": "s", "pieces": []}})
+    app = App(db, root, preview_builder=lambda _i: None)
+    served = app.dispatch("GET", "/api/gallery/my-shirt-j9/artifacts/outfit.glb", {}, b"")
+    assert served.status == 200
+    rec = json.loads(app.dispatch("GET", "/api/gallery/my-shirt-j9", {}, b"").body)
+    assert rec["preview_state"] == "ready" and "outfit.glb" in rec["artifacts"]
+    r = app.dispatch("DELETE", "/api/gallery/my-shirt-j9", {}, b"")
+    assert r.status == 200 and not job_folder.exists()
+
+
+def test_register_built_reads_an_outfit_folder_back(db, root, tmp_path):
+    """register_built turns one finished folder into its gallery row (outfit.json is
+    the truth) — the shared path for catalogue builds, previews and photo builds."""
+    from fitme.server.gallery import register_built
+
+    folder = tmp_path / "gal" / "red-tee"
+    folder.mkdir(parents=True)
+    assert register_built(db, folder) is None      # nothing finished in there yet
+    (folder / "outfit.json").write_text(json.dumps(
+        {"outfit_id": "red-tee", "name": "Red tee", "category": "tops", "sex": "male",
+         "age_group": "young_adults", "ages": [18, 29], "status": "passed",
+         "spec": {"name": "red tee", "pieces": []}}))
+    (folder / "look_1.jpg").write_bytes(b"\xff\xd8")
+    (folder / "outfit.glb").write_bytes(b"glTF")
+    assert register_built(db, folder) == "red-tee"
+    row = db.outfit("red-tee")
+    assert row["built"] == 1 and row["thumbnail"] == "look_1.jpg"
+    assert row["preview"] == "outfit.glb" and row["folder"] == str(folder)
