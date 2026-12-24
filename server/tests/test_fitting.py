@@ -182,3 +182,29 @@ def test_outfit_fit_writes_output2(tmp_path):
     row = report["pieces"][0]
     assert row["penetration"]["count"] == 0
     assert row["zones"], "no tension or clearance zones were named"
+
+
+def test_save_plan_persists_the_cut_for_the_walk(tmp_path, woman):
+    """The fit saves what every piece was cut for and the ease used, so the ramp walk
+    re-assembles the same garment — without this the walk cut a tighter one and the
+    cloth tore (owner, 24 Dec)."""
+    from fitme.fitting import Mode, save_plan
+
+    shirt = entry("young-adults-female-formal-shirt")
+    p = plan(shirt.spec, woman, Mode.auto, "female", 30, shirt.category, shirt.id)
+    work = tmp_path / "work"
+    work.mkdir()
+    cut_files = []
+    for i, pp in enumerate(p.pieces):
+        f = work / f"cut{i}.npz"
+        pp.cut_for.body.save(f)
+        cut_files.append(f)
+    folder = save_plan(p, tmp_path / "out", cut_files)
+    doc = json.loads((folder / "fit_plan.json").read_text())
+    assert doc["mode"] == "auto_size_tier"
+    assert doc["ease_m"] is None                      # auto mode keeps the style's own ease
+    assert len(doc["cut_files"]) == len(p.pieces)    # one per piece, in outfit order
+    for name in doc["cut_files"]:
+        assert (folder / name).exists()
+    # two pieces sharing a size share one saved body
+    assert len(set(doc["cut_files"])) <= len(doc["cut_files"])

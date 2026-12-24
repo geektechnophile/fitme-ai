@@ -433,3 +433,161 @@ def test_the_breeze_is_a_real_force_on_the_cloth():
     breeze = add_breeze(0.5)
     assert breeze.field.type == "FORCE"
     assert breeze.field.strength > 0 and breeze.field.noise > 0
+
+
+# ---------------------------------------------------------------- the walk wears the fitted garment
+
+def _woman():
+    """The 88/72/96 cm shopper the fit modes were first tried on."""
+    from fitme.body.solve import from_measurements
+    from fitme.garment.outfit import frame_for
+
+    return frame_for(from_measurements("female", 30, {"stature": 1.62, "chest": 0.88,
+                                                      "waist": 0.72, "hip": 0.96}))
+
+
+def _shirt():
+    from fitme.garment.catalogue import entries
+
+    return next(e for e in entries() if e.id == "young-adults-female-formal-shirt")
+
+
+def test_walk_cut_uses_the_fitted_frames_and_ease(tmp_path):
+    """The walk must re-assemble the garment the fit made — its cut bodies, its ease.
+    Before 24 Dec the walk cut the outfit tight on the bare body and the cloth tore."""
+    from fitme.fitting import Mode, plan
+
+    woman = _woman()
+    shirt = _shirt()
+    spec = shirt.spec
+    ease = {"chest": 0.02, "waist": 0.02, "hip": 0.02, "thigh": 0.02, "arm": 0.02, "calf": 0.02}
+    pl = plan(spec, woman, Mode.custom, "female", 30, shirt.category, shirt.id, "", ease)
+    cut_files = []
+    for i, p in enumerate(pl.pieces):
+        f = tmp_path / f"cut_{i}.npz"
+        p.cut_for.body.save(f)
+        cut_files.append(str(f))
+    frames, got_ease, extra, note = walk.walk_cut(
+        spec, woman.body, woman,
+        {"cut": cut_files, "ease": ease, "fit_mode": "custom_tailored"})
+    assert note["source"] == "fit" and note["mode"] == "custom_tailored"
+    assert len(frames) == len(spec.ordered())
+    assert got_ease == ease and extra == 0.0
+
+
+def test_walk_cut_rebuilds_the_careful_sizing_when_the_fit_is_missing(tmp_path):
+    """No cut in the job (older jobs, hand-written ones) → the same careful sizing the
+    fit uses: cut for a size mannequin with real room, never tight on the bare body."""
+    woman = _woman()
+    spec = _shirt().spec
+    frames, ease, extra, note = walk.walk_cut(spec, woman.body, woman, {})
+    assert note["source"] == "rebuilt"
+    assert len(frames) == len(spec.ordered())
+    # auto mode cuts the shirt for a standard size — smaller than the wearer's own girth
+    # where the tier is smaller, but with the chart's ease; the frame is a mannequin,
+    # not the bare body the old code cut tight on
+    assert frames[0] is not woman
+    assert frames[0].girth["chest"] <= woman.girth["chest"] + 0.5
+    # and a hand-written mode still resolves safely
+    _, _, _, note2 = walk.walk_cut(spec, woman.body, woman, {"fit_mode": "auto"})
+    assert note2["mode"] == "auto_size_tier"
+
+
+def test_extra_ease_adds_room_to_every_part():
+    """The tear repair: extra room per part, on top of whatever base ease applies."""
+    from fitme.garment.build import Sizer
+    from fitme.garment.spec import Fit
+
+    woman = _woman()
+    plain, roomy = Sizer(woman), Sizer(woman, None, 0.02)
+    for part in ("chest", "waist", "hip"):
+        assert roomy.ease(Fit.regular, part) == pytest.approx(
+            plain.ease(Fit.regular, part) + 0.02)
+    # an explicit override ease gets the room too
+    ov = Sizer(woman, {"chest": 0.03}, 0.01)
+    assert ov.ease(Fit.regular, "chest") == pytest.approx(0.04)
+
+
+def test_torn_pieces_reads_overstretch_as_tears():
+    """Sustained over-stretch reads as torn cloth; healthy and unmeasured rows do not.
+    Calibrated on real bakes (24 Dec): healthy walks measure p95 1.29-1.41 and single
+    pin-edge stretch ratios of 3-8 are normal — only the sustained measures count."""
+    from fitme.garment.check import torn_pieces
+
+    rows = [{"piece": "00 shirt", "stretch_median": 1.2, "stretch_p95": 1.7},
+            {"piece": "01 jeans", "stretch_median": 1.01, "stretch_p95": 1.38},
+            {"piece": "02 scarf", "stretch_p95": 99.0, "measured": False}]
+    assert torn_pieces(rows) == ["00 shirt"]
+    # a healthy garment with a scary single-edge max is NOT torn
+    assert torn_pieces([{"piece": "ok", "stretch_median": 1.02, "stretch_p95": 1.39,
+                         "stretch_max": 7.4}]) == []
+    # the whole garment under tension is torn even when p95 alone passes
+    assert torn_pieces([{"piece": "tight", "stretch_median": 1.16, "stretch_p95": 1.4}]) \
+        == ["tight"]
+    assert torn_pieces([]) == []
+
+
+def test_save_looks_round_trip_keeps_the_garments_colours(tmp_path):
+    """The bake saves every piece's look with the cache, so the walk video can wear
+    the garment's real colours and patterns."""
+    from fitme.garment.outfit import assemble
+
+    woman = _woman()
+    shirt = _shirt()
+    spec = shirt.spec
+    built = assemble(spec, woman, woman)
+    walk.save_looks(tmp_path, built, spec, woman.body)
+    looks = walk.load_looks(tmp_path)
+    assert looks is not None and len(looks) == len(built.cloths)
+    first = looks[0]
+    piece = spec.ordered()[built.piece_of[0]]
+    assert first["look"]["colour"] == piece.look.colour
+    assert first["fabric"] == piece.fabric.value
+    assert first["panels"] and first["flat"].ndim == 3 and first["flat"].shape[1:] == (4, 2)
+    assert first["panel"].ndim == 1 and len(first["panel"]) == len(first["flat"])
+
+
+def test_looks_from_spec_gives_old_caches_their_base_colour():
+    """Caches baked before colours: a matching spec still colours the garment (base
+    colour and fabric, no pattern); a mismatch means grey, never mis-coloured pieces."""
+    spec = {"name": "red shirt", "pieces": [
+        {"kind": "top", "name": "shirt", "look": {"colour": "#cc2222"}}]}
+    looks = walk.looks_from_spec(spec, 1, 1.7)
+    assert looks and looks[0]["look"]["colour"] == "#cc2222" and looks[0]["panels"] is None
+    assert walk.looks_from_spec(spec, 2, 1.7) is None
+    assert walk.looks_from_spec(None, 1, 1.7) is None
+
+
+def test_the_garment_material_wears_its_colour_and_pattern(tmp_path):
+    """Real Blender material: base colour (linear), fabric roughness — and with flat
+    coordinates, a painted pattern sheet carrying both stripe colours."""
+    bpy = pytest.importorskip("bpy")
+    from PIL import Image
+
+    from fitme.blender.common import new_mesh
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    o = new_mesh("shirt", np.array([[0, 0, 0], [0.2, 0, 0], [0.2, 0.2, 0], [0, 0.2, 0]], float),
+                 np.array([[0, 1, 2, 3]]))
+    look_doc = {"look": {"colour": "#cc2222", "pattern": "solid"}, "fabric": "cotton",
+                "across": False, "k": 1.0, "panels": None}
+    walk._garment_material(o, look_doc, tmp_path)
+    shader = o.data.materials[0].node_tree.nodes["Principled BSDF"]
+    base = shader.inputs["Base Color"].default_value
+    assert base[0] > 0.5 and base[1] < 0.1 and base[2] < 0.1  # red, in linear light
+    assert shader.inputs["Roughness"].default_value == pytest.approx(0.85)  # cotton
+
+    o2 = new_mesh("striped", np.array([[0, 0, 0], [0.2, 0, 0], [0.2, 0.2, 0], [0, 0.2, 0]], float),
+                  np.array([[0, 1, 2, 3]]))
+    flat = np.array([[[0.0, 0.0], [0.2, 0.0], [0.2, 0.2], [0.0, 0.2]]])
+    stripes = {"look": {"colour": "#102080", "pattern": "stripe", "pattern_colour": "#f0f0f0"},
+               "fabric": "silk", "across": False, "k": 1.0, "panels": ["front"],
+               "flat": flat, "panel": np.array([0])}
+    walk._garment_material(o2, stripes, tmp_path)
+    nodes = o2.data.materials[0].node_tree.nodes
+    assert any(n.type == "TEX_IMAGE" for n in nodes)  # the painted sheet is wired in
+    assert o2.data.uv_layers.get("UVMap") and o2.data.uv_layers.get("weave")
+    sheet = np.asarray(Image.open(tmp_path / "striped.png").convert("RGB"), dtype=float)
+    dark = ((sheet[..., 2] > 90) & (sheet[..., 0] < 80)).mean()   # navy ground
+    pale = (sheet.mean(2) > 170).mean()                          # the stripes
+    assert dark > 0.3 and pale > 0.05  # both colours really painted

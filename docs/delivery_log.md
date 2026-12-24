@@ -742,6 +742,50 @@ Latency benchmarks observed in the sandbox (2 CPU cores, Cycles CPU, no GPU): ph
   of field) — the renderer's existing adaptive sample budget keeps the whole video
   inside the 3-minute target. Suites 234 passed (8 new).
 
+## Sprint 12 — Walk Garment Integrity: Same Cut, Real Colours, Tear Guard (24 Dec 2026)
+
+Owner requirements (24 Dec): (1) garment measurements must match the avatar so cloth
+never tears in the ramp walk; (2) the worn outfit in the walk video must show its real
+colours, not white. Diagnosed first, then delivered on the owner's "go":
+
+  **Why cloth tore — found and proven in code.** The walk re-assembled the garment from
+  scratch, cut directly on the bare avatar with the style's default room — the fit's
+  own decisions (the size each piece was cut for, and any ease the shopper asked for)
+  were never passed to the walk job (`cut` was always empty; `ease` never travelled).
+  The walk therefore wore a *different garment than the one that was fitted* — tighter
+  wherever the shopper had asked for extra room — and over-stretched cloth reads as
+  tears in the video. **Fixed:** the fit now saves its plan (`fit_plan/`: one saved body
+  per cut frame + the ease in metres + the mode) and the walk job carries it through
+  the job schema (`geometry_inputs.cut/ease/fit_mode/ease_boost_cm`); the walk
+  re-assembles the *identical fitted garment*. When the plan is missing (older jobs,
+  hand-written ones) the walk rebuilds the same careful sizing itself — cut for the
+  closest standard size, or tailored with ease — never the bare tight cut again.
+  **Tear guard:** every bake now records per-piece cloth health (sustained stretch,
+  `check.cloth`); over-stretched cloth reads as torn (thresholds calibrated on real
+  sandbox bakes: healthy walks measure p95 1.29–1.41, a visibly torn garment measured
+  p95 1.71 — a healthy garment's single pin-edge maxima of 3–8 are normal and never
+  count) and triggers an automatic re-bake with +2 cm room per part (compounding to
+  +6 cm); if it still tears the run stops with the plain story — "the garment is too
+  tight for this avatar; add room (ease) in the Fit tab or choose a looser fit" — and
+  a torn garment is **never rendered into a video**.
+
+  **Why the walk showed white — found and proven in code.** The walk renderer painted
+  every garment piece flat light-grey on purpose. **Fixed:** the bake now saves every
+  piece's look (colour, pattern, fabric, flat-pattern coordinates) into the walk cache
+  (`looks.json` + UV data), and the render dresses each cloth mesh in its real colours
+  through the same paint machinery the fitted 3D view uses — the pattern painted on
+  the flat panels, the fabric's own weave as fine bump, and each fabric's real surface
+  (cotton matte, silk sheen, denim dull). Older caches fall back to the base colour and
+  fabric surface from the job's spec; only a cache with nothing known stays light grey.
+
+  **Verified in the sandbox with real Blender runs:** a real Cycles render shows the
+  avatar walking in a red-and-cream striped shirt (the colour pipeline end to end); a
+  deliberately undersized garment rendered the exact torn look (cloth stretched
+  skin-tight and deformed) used to calibrate the guard; an end-to-end worker job with
+  the fit's cut passed in 77 s with `cut: {source: fit}` recorded, healthy cloth
+  measures and colours saved with the cache. Suites 246 passed (12 new), UI harness
+  green, zero errors.
+
 ---
 
 ## Pending (plan fitme_ai_plan.md)

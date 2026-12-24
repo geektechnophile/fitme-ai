@@ -249,6 +249,10 @@ def apply_sim(req: dict, repair: dict) -> dict:
     for key in ("cloth_substeps", "collision_margin", "samples"):
         if key in repair:
             out[key] = repair[key]
+    if "ease_boost_cm" in repair:
+        # a torn garment gets more room on every retry — the bumps compound
+        out["ease_boost_cm"] = round(float(req.get("ease_boost_cm") or 0.0)
+                                     + float(repair["ease_boost_cm"]), 2)
     return out
 
 
@@ -328,6 +332,21 @@ def run_fit(req: dict) -> dict:
             spec = None
     report["inputs"] = {"body": str(Path(req["avatar"]) / "body.npz"), "spec": spec,
                         "fit_folder": str(folder)}
+    # The walk must wear the garment that was fitted: pass the fit's own cut frames,
+    # ease and mode along, or the walk bake re-cuts the outfit tight on the bare body.
+    plan_file = folder / "fit_plan" / "fit_plan.json"
+    if plan_file.exists():
+        try:
+            fp = json.loads(plan_file.read_text())
+            cut_files = [str(plan_file.parent / f) for f in fp.get("cut_files") or []]
+            if cut_files and all(Path(c).exists() for c in cut_files):
+                report["inputs"]["cut"] = cut_files
+            if isinstance(fp.get("ease_m"), dict):
+                report["inputs"]["fit_ease_m"] = fp["ease_m"]
+            if fp.get("mode"):
+                report["inputs"]["fit_mode"] = str(fp["mode"])
+        except Exception:
+            pass  # an unreadable plan only loses the shortcut, never the fit itself
     return report
 
 
@@ -351,7 +370,10 @@ def _walk_job(req: dict, template: str) -> tuple[dict, Path]:
            "identifiers": {"job_id": f"{req.get('job_id', 'agent')}-{template}",
                            "template": template},
            "geometry_inputs": {"body": req["body"], "cut": req.get("cut") or [],
-                               "spec": req.get("spec")},
+                               "spec": req.get("spec"),
+                               "ease": req.get("fit_ease_m"),
+                               "fit_mode": req.get("fit_mode"),
+                               "ease_boost_cm": float(req.get("ease_boost_cm") or 0.0)},
            "simulation_controls": {k: req[k] for k in
                                    ("cloth_substeps", "collision_margin", "collision_quality",
                                     "air", "ramp_scale", "max_retries")
@@ -420,14 +442,15 @@ def run_walk(req: dict, template: str) -> dict:
     elif code == 3:
         report["outcome"] = "needs_review"
     if template == "walk_bake" and check.get("baked", {}).get("cache"):
-        report["inputs"] = {"cache": check["baked"]["cache"]}
+        report["inputs"] = {"cache": check["baked"]["cache"],
+                            "cloth_torn": bool(_torn_faults(check))}
     if template == "walk_render" and check.get("video"):
         report["inputs"] = {"video_out": check["video"]}
     report["frames_dir"] = str(folder / "frames")
     report["sim"] = {k: v for k, v in
                      ((k, _last_sim(check, job["simulation_controls"]).get(k)) for k in
                       ("cloth_substeps", "collision_margin", "collision_quality",
-                       "air", "ramp_scale")) if v is not None}
+                       "air", "ramp_scale", "ease_boost_cm")) if v is not None}
     return report
 
 
@@ -440,8 +463,33 @@ def _last_sim(check: dict, fallback: dict) -> dict:
     return fallback
 
 
+EASE_BOOST_CM = 2.0  # the room added per part when cloth tears in the walk
+EASE_BOOST_CEIL_CM = 6.0  # past this the garment is simply the wrong size — a person must choose
+
+
+def _torn_faults(check: dict) -> list[str]:
+    """Torn-cloth story from a bake check, if the measured stretch reads as tears."""
+    from fitme.garment.check import TOO_TORN, torn_pieces
+
+    torn = torn_pieces(check.get("cloth") or [])
+    return [TOO_TORN.format(pieces=", ".join(torn))] if torn else []
+
+
 def qc_walk_bake(report: dict) -> dict:
-    attempts = ((report.get("check") or {}).get("baked") or {}).get("attempts") or []
+    check = report.get("check") or {}
+    attempts = (check.get("baked") or {}).get("attempts") or []
+    torn = _torn_faults(check)
+    if torn and report.get("outcome") != "broke":
+        # the bake finished but the cloth over-stretched into tears: retry with more
+        # room; when the room is maxed out, stop with the plain story instead of
+        # letting a torn garment reach the video
+        faults = list(dict.fromkeys((report.get("faults") or []) + torn))
+        used = float((report.get("sim") or {}).get("ease_boost_cm")
+                     or check.get("ease_boost_cm_used") or 0.0)
+        if used < EASE_BOOST_CEIL_CM:
+            return {"passed": False, "repairable": True, "faults": faults,
+                    "repair": {"ease_boost_cm": EASE_BOOST_CM}}
+        return {"passed": False, "repairable": False, "faults": faults, "repair": {}}
     if report.get("outcome") == "broke" and attempts and attempts[-1].get("timed_out"):
         # a slower retry cannot beat a spent clock: stop with the story, not a re-run
         return {"passed": False, "repairable": False,
@@ -515,8 +563,13 @@ def run_walk_bake_guarded(req: dict) -> dict:
 
 
 def run_walk_render_guarded(req: dict) -> dict:
-    """Render only when the bake delivered a cache — without one the render would
-    crash on a missing file and bury the real failure under a second one."""
+    """Render only when the bake delivered a cache — and only when the cloth came
+    through the walk whole: a torn garment must never reach the video."""
+    if req.get("cloth_torn"):
+        return {"outcome": "needs_review", "skipped": True, "seconds": 0,
+                "faults": ["the cloth tore in the walk — the garment is too tight for this "
+                           "avatar; add room (ease) in the Fit tab or choose a looser fit; "
+                           "the video was not rendered"]}
     if not req.get("cache"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
                 "faults": ["the walk bake did not produce a cloth cache, "

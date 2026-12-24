@@ -23,15 +23,16 @@ from fitme.garment.spec import EASE, Fit, Skirt, Top, Trousers
 class Sizer:
     """Converts style words into metres for one body: the cutter's measurement sheet."""
 
-    def __init__(self, frame: BodyFrame, ease: dict[str, float] | None = None):
+    def __init__(self, frame: BodyFrame, ease: dict[str, float] | None = None, extra: float = 0.0):
         self.f = frame
         self.k = float(np.clip(frame.girth["chest"] / 0.95, 0.4, 1.35))  # ease grows with the body
         self.h = frame.stature / 1.7
         self.override = ease or {}
+        self.extra = float(extra)  # added room on top of whatever the base ease is
 
     def ease(self, fit: Fit, part: str, layer: int = 1) -> float:
         extra = 0.0 if fit == Fit.skin else 0.035 * (layer - 1)
-        return self.override.get(part, EASE[fit][part] * self.k) + extra * self.k
+        return self.override.get(part, EASE[fit][part] * self.k) + extra * self.k + self.extra
 
     def level(self, hem: str) -> float:
         z, st = self.f.z, self.f.stature

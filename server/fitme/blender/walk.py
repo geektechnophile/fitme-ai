@@ -117,6 +117,235 @@ def cache_frame(video_frame: int, every: int, fps: int) -> int:
     return video_frame * every
 
 
+# ---------------------------------------------------------------- the garment's own cut and colours
+
+
+def walk_cut(spec, body, worn, job: dict) -> tuple:
+    """The garment the fit actually made: same cut frames, same ease.
+
+    Anything missing (older jobs, hand-written ones) is rebuilt with the same careful
+    sizing the fit uses — cut for the closest standard size, or tailored with ease — so
+    the walk never cuts the garment tight on the bare body (that tore the cloth).
+    Returns (frames, ease, extra_ease_m, note).
+    """
+    ease = job.get("ease") if isinstance(job.get("ease"), dict) else None
+    mode = str(job.get("fit_mode") or "auto_size_tier")
+    if mode not in ("auto_size_tier", "custom_tailored"):
+        mode = "auto_size_tier"  # hand-written jobs may say anything — size tiers are safe
+    note: dict = {"source": "fit", "mode": mode, "extra_ease_cm": float(job.get("ease_boost_cm") or 0.0)}
+    frames = None
+    cuts = [p for p in (job.get("cut") or []) if Path(p).exists()]
+    if cuts and len(cuts) == len(spec.ordered()):
+        try:
+            frames = [frame_for_body(p) for p in cuts]
+        except Exception:
+            frames = None
+    if frames is None:
+        note["source"] = "rebuilt"
+        try:
+            from fitme.fitting import plan as make_plan
+
+            shape = getattr(body, "shape", None)
+            sex = str(getattr(shape, "sex", "female") or "female")
+            age = float(getattr(shape, "age", 30.0) or 30.0)
+            pl = make_plan(spec, worn, mode, sex, age)
+            frames = pl.cut_frames()
+            if ease is None and pl.ease is not None:
+                ease = pl.ease
+        except Exception as e:  # never crash the walk over a sizing shortcut
+            note["source"] = "body"
+            note["fault"] = f"{type(e).__name__}: {e}"[:200]
+            frames = worn
+    return frames, ease, max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0, note
+
+
+def frame_for_body(path):
+    """A saved cut body, as the pattern frame the cutter works in."""
+    from fitme.body.model import Body
+    from fitme.garment.outfit import frame_for
+
+    return frame_for(Body.load(path))
+
+
+def cloth_health(rows: list[dict]) -> list[dict]:
+    """The per-piece stretch story of a bake, kept in the job's check.json."""
+    return [{"piece": r.get("piece"), "exploded": bool(r.get("exploded")),
+             "measured": bool(r.get("measured", True)),
+             "stretch_median": r.get("stretch_median"), "stretch_p95": r.get("stretch_p95"),
+             "stretch_max": r.get("stretch_max")} for r in rows or []]
+
+
+def save_looks(cache_dir, built, spec, body) -> Path:
+    """The garment's real colours, saved with the bake so the walk video wears them.
+
+    Per cloth: its piece's look (colour, pattern), fabric and flat-pattern coordinates —
+    everything the render needs to paint the garment the way the fitted view does."""
+    folder = Path(cache_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    ordered = spec.ordered()
+    k = float(body.stature / 1.7)
+    meta, uv = [], {}
+    for i, c in enumerate(built.cloths):
+        p = ordered[built.piece_of[i]]
+        knit = p.fabric.value in ("jersey", "wool", "fleece") \
+            or getattr(p, "collar", "") in ("rib", "polo")
+        meta.append({"name": c.name, "look": p.look.model_dump(mode="json"),
+                     "fabric": p.fabric.value, "across": bool(knit), "k": k,
+                     "panels": list(c.panels)})
+        uv[f"flat_{i}"] = np.asarray(c.flat, np.float32)
+        uv[f"panel_{i}"] = np.asarray(c.panel, np.int16)
+    np.savez_compressed(folder / "looks_uv.npz", **uv)
+    path = folder / "looks.json"
+    path.write_text(json.dumps({"schema_version": "1.0", "cloths": meta}, indent=1))
+    return path
+
+
+def load_looks(cache_dir) -> list[dict] | None:
+    """The saved garment looks of a cache, or None for a cache baked before colours."""
+    try:
+        folder = Path(cache_dir)
+        doc = json.loads((folder / "looks.json").read_text())
+        uv = np.load(folder / "looks_uv.npz")
+        out = []
+        for i, m in enumerate(doc["cloths"]):
+            out.append(m | {"flat": uv[f"flat_{i}"].astype(float),
+                            "panel": uv[f"panel_{i}"].astype(int)})
+        return out
+    except Exception:
+        return None
+
+
+def looks_from_spec(spec: dict | None, n: int, stature: float) -> list[dict] | None:
+    """Colours straight from a GarmentSpec, for caches baked before looks were saved.
+
+    Base colour and fabric surface only — the flat pattern coordinates are not in old
+    caches, so patterns cannot be drawn. None when the counts do not line up."""
+    try:
+        from fitme.garment.spec import GarmentSpec
+
+        if not spec:
+            return None
+        pieces = GarmentSpec.model_validate(spec).ordered()
+        if len(pieces) != n:
+            return None
+        k = float(stature / 1.7)
+        return [{"name": p.name, "look": p.look.model_dump(mode="json"),
+                 "fabric": p.fabric.value, "across": False, "k": k, "panels": None}
+                for p in pieces]
+    except Exception:
+        return None
+
+
+def _safe(name: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in name)[:60]
+
+
+def _linear_colour(colour: str) -> tuple[float, float, float, float]:
+    """Blender wants light, not the screen values people write colours in."""
+    from fitme.garment.paint import rgb
+
+    c = rgb(colour).astype(float)
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return (*c.tolist(), 1.0)
+
+
+def _fabric_surface(shader, fabric_value: str) -> None:
+    """The real fabric's finish: cotton matte, silk shines, denim dull."""
+    from fitme.garment.fabrics import PRESETS
+    from fitme.garment.spec import Fabric
+
+    f = PRESETS[Fabric(fabric_value)]
+    shader.inputs["Roughness"].default_value = f.roughness
+    try:
+        shader.inputs["Sheen Weight"].default_value = f.sheen
+        shader.inputs["Sheen Roughness"].default_value = 0.4
+    except KeyError:
+        pass  # a Principled without sheen inputs still gets the roughness
+
+
+def _garment_material(o, look_doc: dict, tmp: Path) -> None:
+    """Dress one cloth mesh in its real colours: the pattern painted on the flat
+    panels, the fabric's weave as fine bump, its own roughness and sheen.
+
+    `look_doc` is one entry of the cache's looks (see save_looks). Without flat
+    pattern coordinates only the base colour and fabric surface are applied."""
+    import bpy
+    from PIL import Image
+
+    from fitme.blender.common import load_image, set_uv
+    from fitme.garment.fabrics import PRESETS
+    from fitme.garment.paint import Canvas, Layout, weave
+    from fitme.garment.spec import Fabric, Look
+
+    look = Look(**(look_doc.get("look") or {}))
+    fabric = Fabric(look_doc.get("fabric") or "cotton")
+    m = bpy.data.materials.new(f"{o.name} colour")
+    m.use_nodes = True
+    m.use_backface_culling = False
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    shader = nodes["Principled BSDF"]
+    _fabric_surface(shader, fabric.value)
+    flat = look_doc.get("flat")
+    panels = look_doc.get("panels")
+    if flat is not None and panels:
+        flat = np.asarray(flat, float)
+        panel = np.asarray(look_doc["panel"], int)
+        boxes: dict[str, tuple[float, float, float, float]] = {}
+        for pi, pname in enumerate(panels):
+            sel = panel == pi
+            if not sel.any():
+                continue
+            xy = flat[sel].reshape(-1, 2)
+            lo, hi = xy.min(0), xy.max(0)
+            boxes[str(pname)] = (float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1]))
+        if boxes:
+            layout = Layout.pack(boxes)
+            sheet = Image.new("RGB", layout.size)
+            for pi, pname in enumerate(panels):
+                if str(pname) not in layout.place:
+                    continue
+                left, top, _, _, w, h = layout.place[str(pname)]
+                c = Canvas(boxes[str(pname)], layout.density, (w, h))
+                c.cloth(look, fabric, across=bool(look_doc.get("across")),
+                        k=float(look_doc.get("k") or 1.0), seed=17 * pi + 3,
+                        plain=str(pname) == "trim")
+                sheet.paste(Image.fromarray((np.clip(c.rgb, 0, 1) * 255).round().astype(np.uint8)),
+                            (left, top))
+            tmp.mkdir(parents=True, exist_ok=True)
+            sheet_file = tmp / f"{_safe(o.name)}.png"
+            sheet.save(sheet_file)
+            base = nodes.new("ShaderNodeTexImage")
+            base.image = load_image(str(sheet_file))
+            links.new(base.outputs["Color"], shader.inputs["Base Color"])
+            uv = np.zeros(flat.shape, float)
+            for pi, pname in enumerate(panels):
+                sel = panel == pi
+                if not sel.any() or str(pname) not in layout.place:
+                    continue
+                uv[sel] = layout.uv(str(pname), flat[sel])
+            set_uv(o, uv.reshape(-1, 2), "UVMap")
+            preset = PRESETS[fabric]
+            weave_img, metres = weave(preset.weave, preset.weave_scale, preset.bump)
+            wfile = tmp / f"weave_{preset.weave}_{fabric.value}.png"
+            if not wfile.exists():
+                weave_img.save(wfile)
+            where = nodes.new("ShaderNodeUVMap")
+            where.uv_map = "weave"
+            fine = nodes.new("ShaderNodeTexImage")
+            fine.image = load_image(str(wfile), data=True)
+            links.new(where.outputs["UV"], fine.inputs["Vector"])
+            bump = nodes.new("ShaderNodeNormalMap")
+            bump.uv_map = "weave"
+            links.new(fine.outputs["Color"], bump.inputs["Color"])
+            links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+            set_uv(o, flat.reshape(-1, 2) / metres, "weave")
+        else:
+            shader.inputs["Base Color"].default_value = _linear_colour(look.colour)
+    else:
+        shader.inputs["Base Color"].default_value = _linear_colour(look.colour)
+    o.data.materials.append(m)
+
+
 def _flat(o, colour: tuple[float, float, float], roughness: float = 0.85):
     import bpy
 
@@ -366,7 +595,8 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 engine: str | None = None, device: str = "CPU", progress=None,
                 frame_spans: list[tuple[int, int]] | None = None,
                 distance_scale: float = 1.0, exposure_ev: float = 0.0,
-                budget_s: float = 0.0, stage: dict | None = None) -> dict:
+                budget_s: float = 0.0, stage: dict | None = None,
+                spec: dict | None = None) -> dict:
     """Render the cached walk as sequential camera cuts. Returns the telemetry report.
 
     `frame_spans` (video-frame ranges) re-render only those frames — the self-healing
@@ -432,13 +662,31 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
 
     body_o = new_mesh("body", body.vertices.copy(), body.faces)
     _flat(body_o, (0.55, 0.42, 0.34), 0.75)  # skin-toned matte
+    # The garment wears its real colours: the bake saved every piece's look (colour,
+    # pattern, fabric) with the cache. Caches baked before colours — and old caches
+    # whose spec lines up — still get their base colour and fabric surface; only a
+    # cache with nothing known stays light grey.
+    looks = load_looks(folder)
+    if looks is None and spec:
+        looks = looks_from_spec(spec, len(faces), body.stature)
+    if looks is not None and len(looks) != len(faces):
+        looks = None  # a look per cloth or none at all — never mis-coloured pieces
+    materials_dir = Path(out_dir).parent / "materials"
     cloth_os = []
-    for name, f in faces.items():
+    for i, (name, f) in enumerate(faces.items()):
         # The cache holds garment positions in metres, exactly as the bake measured
         # them — dividing by 1000 here once shrank every garment to 1/1000 size and
         # the walk video came out with a naked avatar.
         o = new_mesh(name, np.asarray(arrays[name][0]), f)
-        _flat(o, (0.85, 0.85, 0.88), 0.6)  # the garment reads light grey in motion
+        coloured = False
+        if looks is not None:
+            try:
+                _garment_material(o, looks[i], materials_dir)
+                coloured = True
+            except Exception:
+                coloured = False
+        if not coloured:
+            _flat(o, (0.85, 0.85, 0.88), 0.6)  # nothing known: light grey reads in motion
         cloth_os.append((o, arrays[name]))
 
     meta = load_meta(folder)
@@ -645,8 +893,17 @@ def main(job_file: str) -> int:
     if job.get("phase", "render") == "bake":
         spec = GarmentSpec.model_validate(job["spec"])
         worn = frame_for(body)
-        frames = [frame_for(Body.load(p)) for p in (job.get("cut") or [])] or worn
-        built = assemble(spec, frames, worn)
+        # The garment the fit actually made — its cut frames, its ease. Anything
+        # missing is rebuilt with the same careful sizing; never the bare tight cut.
+        frames, ease, extra_ease, cut_note = walk_cut(spec, body, worn, job)
+        built = assemble(spec, frames, worn, ease=ease, extra_ease=extra_ease)
+        try:
+            save_looks(cache, built, spec, body)  # the video wears these colours
+        except Exception as e:
+            print("EVENT " + json.dumps({
+                "status": "PROGRESS", "stage": "walk_bake",
+                "detail": f"could not save the garment colours: {e}"[:200]}), flush=True)
+        check["cut"] = cut_note
         cloths, fabrics = built.cloths, built.fabrics
         seconds = float(job.get("seconds") or 60)
         # One wall-clock budget covers every try AND the agent's retries of this
@@ -671,7 +928,8 @@ def main(job_file: str) -> int:
                "ramp_scale": job.get("ramp_scale", 1.0),
                "max_retries": job.get("max_retries", 2),
                "profile": profile or {},
-               "breeze": float(job.get("breeze") or 0.0)}
+               "breeze": float(job.get("breeze") or 0.0),
+               "ease_boost_cm": float(job.get("ease_boost_cm") or 0.0)}
         print("EVENT " + json.dumps({
             "status": "PROGRESS", "stage": "walk_bake",
             "detail": f"simulating {seconds:.0f} s of walk at quality {sim['cloth_substeps']} "
@@ -713,6 +971,15 @@ def main(job_file: str) -> int:
                               "stage_seconds": stage_seconds,
                               "timed_out": bool(report.get("timed_out")),
                               "attempts": attempts}
+            # the cloth's own health: over-stretched cloth reads as tears in the video,
+            # and a torn garment must never reach the render
+            from fitme.garment.check import TOO_TORN, torn_pieces
+
+            check["cloth"] = cloth_health(report["report"])
+            check["ease_boost_cm_used"] = float(job.get("ease_boost_cm") or 0.0)
+            torn = torn_pieces(report["report"])
+            if torn:
+                faults.append(TOO_TORN.format(pieces=", ".join(torn)))
             if not report["complete"]:
                 last = attempts[-1]
                 if last.get("timed_out"):
@@ -768,7 +1035,8 @@ def main(job_file: str) -> int:
                               distance_scale=float(repair.get("distance_scale", 1.0)),
                               exposure_ev=float(repair.get("exposure_ev", 0.0)),
                               budget_s=float(job.get("render_budget_s") or 0.0),
-                              stage=stage if isinstance(stage, dict) else None)
+                              stage=stage if isinstance(stage, dict) else None,
+                              spec=job.get("spec") if isinstance(job.get("spec"), dict) else None)
             video = stitch(frames_dir, rep["fps"], Path(job.get("video") or folder / "output3.mp4"))
             rep["video"] = str(video)
             rep["series"] = series(body, gait, cache, every,

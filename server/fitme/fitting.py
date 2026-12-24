@@ -223,6 +223,29 @@ def reconcile(name: str, info: dict, cloths: list[Cloth], piece_of: list[int],
 # ---------------------------------------------------------------- running the Blender template
 
 
+def save_plan(plan: FitPlan, out: Path | str, cut_files: list[Path]) -> Path:
+    """Persist the fit's own cut, so the ramp walk wears the garment that was fitted.
+
+    Writes `fit_plan/fit_plan.json` (mode, ease in metres, sizes) plus one saved body per
+    distinct cut frame; `cut_files` holds one saved body per `plan.pieces` entry, in the
+    outfit's own piece order. Returns the folder.
+    """
+    out = Path(out)
+    folder = out / "fit_plan"
+    folder.mkdir(parents=True, exist_ok=True)
+    saved: dict[str, str] = {}
+    names: list[str] = []
+    for src in cut_files:
+        key = str(src)
+        if key not in saved:
+            saved[key] = f"cut_{len(saved)}.npz"
+            shutil.copy2(src, folder / saved[key])
+        names.append(saved[key])
+    doc = plan.to_dict() | {"schema_version": "1.0", "ease_m": plan.ease, "cut_files": names}
+    (folder / "fit_plan.json").write_text(json.dumps(doc, indent=1))
+    return folder
+
+
 def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | str,
                options: dict | None = None) -> dict:
     """Settle the outfit on the body, export Output 2 and the report. Leaves nothing half done."""
@@ -256,6 +279,9 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
             if (work / name).exists():
                 shutil.copy2(work / name, out / name)
         shutil.rmtree(work / "materials", ignore_errors=True)
+        # the walk re-assembles this garment: without the cut frames and ease it would
+        # cut a different, tighter outfit straight on the body and the cloth would tear
+        save_plan(plan, out, cuts)
         return check
     finally:
         shutil.rmtree(work, ignore_errors=True)

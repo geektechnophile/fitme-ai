@@ -17,6 +17,37 @@ LAYER_GAP = 0.0018  # and between two layers of cloth
 INSIDE_SKIN = 0.002  # deeper than this counts as a penetration
 INSIDE_LAYER = 0.002
 
+# A torn look in the video: cloth pulled far past its cut — stretched skin-tight, thin and
+# deformed. Stretch is the settled edge length over the cut edge length. Measured on real
+# bakes (24 Dec): healthy walks stay at median 1.00-1.05 and p95 1.29-1.41, while a garment
+# visibly torn on screen read median 1.15 / p95 1.71. stretch_max is NOT used — even a healthy
+# garment shows single pin-edge ratios of 3-8 — only the sustained measures count.
+TEAR_P95 = 1.55  # sustained over-stretch, past every healthy measurement with margin
+TEAR_MEDIAN = 1.15  # the whole garment under tension — healthy walks never pass 1.06
+
+TOO_TORN = ("the cloth tore in the walk: {pieces} stretched far past its cut — "
+            "the garment is too tight for this avatar; add room (ease) in the Fit tab "
+            "or choose a looser fit")
+
+
+def torn_pieces(rows: list[dict]) -> list[str]:
+    """Names of the pieces whose measured stretch reads as torn cloth.
+
+    `rows` are per-piece measurements carrying `piece`, `stretch_p95` and `stretch_median`
+    (the bake's own worst-of-frames report). Rows never measured (`measured: False`)
+    are not torn — an unmeasured sim has its own fault."""
+    out = []
+    for r in rows or []:
+        if r.get("measured") is False:
+            continue
+        try:
+            if float(r.get("stretch_p95") or 0) > TEAR_P95 \
+                    or float(r.get("stretch_median") or 0) > TEAR_MEDIAN:
+                out.append(str(r.get("piece", "?")))
+        except (TypeError, ValueError):
+            continue
+    return out
+
 
 class Surface:
     """Signed distance to one surface from dense samples of it."""

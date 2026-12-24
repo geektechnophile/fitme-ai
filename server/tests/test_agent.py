@@ -15,6 +15,7 @@ import pytest
 SERVER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVER))
 
+from fitme import job as jobmod  # noqa: E402
 from fitme.agent import llm as llmmod, machine, qc, slots  # noqa: E402
 
 
@@ -699,3 +700,108 @@ def test_walk_bake_jobs_carry_the_stage_breeze_from_the_request(tmp_path):
     req["stage"]["params"]["breeze"] = None
     job, _ = machine._walk_job(req, "walk_bake")
     assert job["walk_controls"]["breeze"] == 0.0
+
+
+# ---------------------------------------------------------------- the walk wears the fitted garment
+
+
+def test_walk_bake_jobs_carry_the_fitted_cut_ease_and_mode(tmp_path):
+    """The fit's cut bodies, ease and mode reach the bake job, so the walk re-assembles
+    the garment that was fitted instead of cutting a tight one on the bare body."""
+    cut = tmp_path / "cut_0.npz"
+    cut.write_bytes(b"x")
+    req = {"out": str(tmp_path), "job_id": "j4", "body": "b.npz", "spec": {"name": "s", "pieces": []},
+           "cut": [str(cut)], "fit_ease_m": {"chest": 0.02}, "fit_mode": "custom_tailored",
+           "ease_boost_cm": 2.0}
+    job, _ = machine._walk_job(req, "walk_bake")
+    g = job["geometry_inputs"]
+    assert g["cut"] == [str(cut)]
+    assert g["ease"] == {"chest": 0.02}
+    assert g["fit_mode"] == "custom_tailored"
+    assert g["ease_boost_cm"] == 2.0
+    j = jobmod.Job.model_validate(job)          # and the worker's schema accepts it
+    _, legacy = jobmod.split(j)
+    assert legacy["ease"] == {"chest": 0.02} and legacy["fit_mode"] == "custom_tailored"
+    assert legacy["ease_boost_cm"] == 2.0
+
+
+def test_walk_render_jobs_carry_the_spec_for_old_caches(tmp_path):
+    """The render job carries the garment spec, so a cache baked before colours can
+    still be rendered in the garment's own colour."""
+    req = {"out": str(tmp_path), "job_id": "j5", "body": "b.npz",
+           "spec": {"name": "red shirt", "pieces": []}}
+    job, _ = machine._walk_job(req, "walk_render")
+    assert job["geometry_inputs"]["spec"] == {"name": "red shirt", "pieces": []}
+    _, legacy = jobmod.split(jobmod.Job.model_validate(job))
+    assert legacy["spec"] == {"name": "red shirt", "pieces": []}
+
+
+def test_the_fit_hands_its_plan_to_the_walk(tmp_path, monkeypatch):
+    """run_fit reads the fit's saved plan and passes cut/ease/mode on as inputs —
+    this is the hand-off whose absence tore the cloth in the walk."""
+    import json
+
+    out = tmp_path / "job"
+    out.mkdir()
+    spec = {"name": "tee", "pieces": [{"kind": "top", "name": "t"}]}
+
+    def fake_child(args, folder=None):
+        folder = Path(folder)
+        (folder / "check.json").write_text(json.dumps(
+            {"attempts": [{"faults": []}], "used": None, "seconds": 1.0}))
+        plan_dir = folder / "fit_plan"
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        (plan_dir / "cut_0.npz").write_bytes(b"x")
+        (plan_dir / "fit_plan.json").write_text(json.dumps(
+            {"mode": "custom_tailored", "ease_m": {"chest": 0.03}, "cut_files": ["cut_0.npz"]}))
+        return 0, ""
+
+    monkeypatch.setattr(machine, "_child", fake_child)
+    req = {"out": str(out), "avatar": str(tmp_path / "avatars" / "ada"),
+           "spec": spec, "mode": "custom_tailored"}
+    report = machine.run_fit(req)
+    inputs = report["inputs"]
+    assert inputs["cut"] == [str(out / "fit_plan" / "cut_0.npz")]
+    assert inputs["fit_ease_m"] == {"chest": 0.03}
+    assert inputs["fit_mode"] == "custom_tailored"
+
+
+def test_qc_walk_bake_repairs_torn_cloth_with_more_room():
+    """A bake whose cloth over-stretched into tears retries with more ease; when the
+    room is maxed out it stops with the plain story instead of rendering tears."""
+    torn = {"outcome": "needs_review", "faults": [],
+            "check": {"cloth": [{"piece": "00 shirt", "stretch_p95": 1.9, "stretch_max": 2.9}],
+                      "baked": {"cache": "c", "attempts": []}},
+            "sim": {"cloth_substeps": 10, "collision_margin": 0.003}}
+    verdict = machine.qc_walk_bake(torn)
+    assert not verdict["passed"] and verdict["repairable"]
+    assert verdict["repair"] == {"ease_boost_cm": machine.EASE_BOOST_CM}
+    assert any("tore" in f for f in verdict["faults"])
+    # the room is maxed out: no more retries, the story says why
+    torn["sim"]["ease_boost_cm"] = machine.EASE_BOOST_CEIL_CM
+    verdict = machine.qc_walk_bake(torn)
+    assert not verdict["passed"] and not verdict["repairable"]
+    assert any("too tight for this avatar" in f for f in verdict["faults"])
+    # healthy cloth passes untouched — even with the scary single-edge maxima real
+    # garments always show (measured on healthy bakes: max 3.6-8, p95 under 1.41)
+    ok = {"outcome": "fitted", "faults": [],
+          "check": {"cloth": [{"piece": "00 shirt", "stretch_median": 1.03,
+                              "stretch_p95": 1.39, "stretch_max": 7.4}],
+                    "baked": {"cache": "c", "attempts": []}},
+          "sim": {}}
+    assert machine.qc_walk_bake(ok)["passed"]
+
+
+def test_ease_boosts_compound_across_repairs():
+    req = {"ease_boost_cm": 2.0}
+    out = machine.apply_sim(req, {"ease_boost_cm": 2.0})
+    assert out["ease_boost_cm"] == 4.0
+    assert machine.apply_sim({}, {"ease_boost_cm": 2.0})["ease_boost_cm"] == 2.0
+
+
+def test_a_torn_garment_never_reaches_the_render():
+    """A torn bake must stop before the video: plain story, no render."""
+    out = machine.run_walk_render_guarded({"cloth_torn": True, "cache": "c", "body": "b"})
+    assert out["outcome"] == "needs_review" and out["skipped"]
+    assert any("too tight for this avatar" in f for f in out["faults"])
+    assert any("not rendered" in f for f in out["faults"])

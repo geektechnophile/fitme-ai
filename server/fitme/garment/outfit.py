@@ -33,12 +33,14 @@ def frame_for(body: Body) -> BodyFrame:
 
 
 def assemble(spec: GarmentSpec, cut_for: BodyFrame | list[BodyFrame], worn_by: BodyFrame,
-             ease: dict[str, float] | None = None, detail: float = 1.0) -> Dressed:
+             ease: dict[str, float] | None = None, detail: float = 1.0,
+             extra_ease: float = 0.0) -> Dressed:
     """Cut the outfit for one body and place it on another.
 
     With an automatic size tier `cut_for` is the size's mannequin (one per piece, so a shirt can be
     cut small while the trousers are cut medium); with custom tailoring it is the wearer. `ease`
-    overrides the style's own ease, in metres.
+    overrides the style's own ease, in metres; `extra_ease` adds room per part on top of whatever
+    the base ease is (the walk's repair when a tight garment tore).
     """
     frames = [cut_for] * len(spec.pieces) if isinstance(cut_for, BodyFrame) else list(cut_for)
     if len(frames) != len(spec.ordered()):
@@ -48,7 +50,7 @@ def assemble(spec: GarmentSpec, cut_for: BodyFrame | list[BodyFrame], worn_by: B
     out = Dressed(worn_by.body, [], [], [])
     for i, p in enumerate(spec.ordered()):
         frame = frames[i]
-        sizer = Sizer(frame, ease)
+        sizer = Sizer(frame, ease, extra_ease)
         edge = EDGE * frame.stature / detail
         clear = (0.0065 + 0.0035 * (p.layer - 1)) * k + 0.0015
         patterns = make_drapes(p, sizer, edge) if p.kind == "drape" else [make_pattern(p, sizer, edge)]

@@ -52,8 +52,18 @@ class GeometryInputs(Strict):
     body: str  # the body.npz every job dresses, poses or measures
     cut: list[str] = []  # what each piece is cut for: the size mannequin or the wearer, again
     spec: dict | None = None  # a GarmentSpec, for jobs that dress
+    ease: dict[str, float] | None = None  # metres per part, from the fit — the walk wears the fitted garment
+    fit_mode: str | None = None  # the fit's mode (auto_size_tier / custom_tailored)
+    ease_boost_cm: float = Field(0.0, ge=0, le=12)  # extra room per part when a tight garment tore
     levels: dict[str, float] | None = None  # where the tape measurements sit, for avatar_build
     textures: dict[str, str] | None = None  # skin pictures for avatar_build: colour and surface
+
+    @field_validator("fit_mode")
+    @classmethod
+    def known_fit_mode(cls, v: str | None) -> str | None:
+        if v is not None and v not in ("auto_size_tier", "custom_tailored"):
+            raise ValueError("fit_mode must be auto_size_tier or custom_tailored")
+        return v
 
 
 class FitControls(Strict):
@@ -173,6 +183,7 @@ def split(job: Job) -> tuple[str, dict]:
         breeze = w.breeze or float(((w.stage or {}).get("params") or {}).get("breeze") or 0)
         return "fitme.blender.walk", common | {
             "phase": "bake", "spec": g.spec, "cut": g.cut,
+            "ease": g.ease, "fit_mode": g.fit_mode, "ease_boost_cm": g.ease_boost_cm,
             "seconds": w.seconds, "cache": w.cache or str(Path(o.folder) / "cache"),
             "time_budget_s": w.time_budget_s,
             "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
@@ -183,6 +194,7 @@ def split(job: Job) -> tuple[str, dict]:
     if name == "walk_render":
         return "fitme.blender.walk", common | {
             "phase": "render", "cache": w.cache or str(Path(o.folder) / "cache"),
+            "spec": g.spec,
             "every": w.every, "video": o.video, "engine": f.engine,
             "width": f.resolution[0], "height": f.resolution[1], "samples": f.samples,
             "stage": w.stage, "walk_type": w.walk_type, "walk_style": w.walk_style,
