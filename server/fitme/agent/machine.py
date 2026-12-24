@@ -309,6 +309,8 @@ def run_fit(req: dict) -> dict:
     if float(req.get("ease_boost_cm") or 0) > 0:
         # the tear repair: extra room on every part's cut (owner, 24 Dec)
         args += ["--ease-boost-cm", str(float(req["ease_boost_cm"]))]
+    if req.get("look"):
+        args += ["--look", json.dumps(req["look"])]
     args += _sim_flags(req)
     code, out = _child(args, Path(req["out"]))
     folder = Path(req["out"])
@@ -621,6 +623,12 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     """
     folder_path = Path(folder)
     request = {**request, "out": str(folder_path), "job_id": job_id}
+    # the owner's colour and fabric choice (owner, 24 Dec): applied to the garment spec
+    # once, so the fitting, the walk bake and the render all wear the same look
+    if request.get("look") and request.get("spec"):
+        from fitme.garment.colourways import apply_look
+
+        request["spec"] = apply_look(request["spec"], request["look"]).model_dump(mode="json")
 
     def _sink(e: dict) -> None:
         # the phone's log reads "stage <name> <detail>" — the stage name must survive

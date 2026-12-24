@@ -309,6 +309,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="override the cloth quality steps (agent repair path)")
     p.add_argument("--collision-margin", type=float, dest="collision_margin",
                    help="override the collision margin in metres (agent repair path)")
+    p.add_argument("--look", help='colour and fabric for every piece, JSON: '
+                   '{"palette_id": "sage"} or {"colour": "#9caf88"}, and {"fabric": "linen"}')
     p.add_argument("--out", help="folder to write into (default: fits/<avatar>-<outfit>-<mode>)")
     a = p.parse_args(argv)
     if not (a.outfit or a.spec):
@@ -317,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         p.error("give either --avatar or --body")
     ease = parse_ease(a.ease, p)
     try:
+        look = json.loads(a.look) if a.look else None
         body, sex, age, avatar_id = load_wearer(a)
         if a.spec:
             spec = GarmentSpec.model_validate(json.loads(Path(a.spec).read_text()))
@@ -324,6 +327,10 @@ def main(argv: list[str] | None = None) -> int:
             entry = type("Outfit", (), {"id": entry_id, "name": spec.name, "category": ""})()
         else:
             entry, spec = find_outfit(a.outfit, a.variant)
+        if look:
+            from fitme.garment.colourways import apply_look
+
+            spec = apply_look(spec, look)   # the owner's colour and fabric choice
     except (OSError, ValueError, KeyError) as e:
         print(str(e), file=sys.stderr)
         return 2

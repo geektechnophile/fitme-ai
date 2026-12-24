@@ -20,6 +20,8 @@ The contract (all JSON unless said otherwise):
     POST /api/gallery/<id>/preview            draw an unbuilt garment's picture (background)
     GET  /api/gallery/<id>/preview            ready / building / failed / none
     GET  /api/outputs                         every output ever made, newest first
+    GET  /api/palette                         the colour palette and the fabric chart
+    GET  /page                                the outfit gallery page (also /)
     POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
     POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
 
@@ -127,8 +129,13 @@ class App:
             return bad(400, str(e))
 
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
-        if method == "GET" and path == "/":
+        if method == "GET" and path in ("/", "/page"):
+            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy
             return Response(200, self.page(query), "text/html; charset=utf-8")
+        if method == "GET" and path == "/api/palette":
+            from fitme.garment.colourways import catalogue
+
+            return ok(catalogue())
         if method == "GET" and (path == "/app" or path.startswith("/app/")):
             name = "index.html" if path == "/app" else path[len("/app/"):]
             return self._client(name)
@@ -463,6 +470,15 @@ class App:
             return self._file(folder, name, "outfit")
         row = clean(row, "faults", "spec")
         row["preview_state"] = self._preview_state(outfit_id, row)
+        sheet = folder / "outfit.json"
+        if sheet.is_file():
+            # the 2D sheet's facts: the size it is cut for and each piece's measurements
+            try:
+                o = json.loads(sheet.read_text())
+                row["sheet"] = {"size": o.get("size"), "cloths": o.get("cloths") or [],
+                                "name": o.get("name")}
+            except Exception:
+                row["sheet"] = None
         row["artifacts"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
         return ok(row)
 
@@ -619,56 +635,10 @@ class App:
         return Response(200, path.read_text(), ctype)
 
     def page(self, query: dict) -> str:
-        one = lambda k: (query.get(k) or [""])[0]  # noqa: E731
-        rows = self.db.gallery(
-            category=one("category") or None, gender=one("gender") or None,
-            wave=int(one("wave")) if one("wave") else None,
-            built=None if one("built") == "" else one("built") not in ("0", "false"),
-            q=one("q") or None)
-        jobs = self.db.jobs(limit=20)
-        esc = html.escape
-        filters = "".join(
-            f'<label>{k} <input name="{k}" value="{esc(one(k))}"></label> ' for k in
-            ("category", "gender", "wave", "q")) + (
-            f'<label>built <select name="built"><option value="">any</option>'
-            f'<option value="1"{" selected" if one("built") not in ("", "0", "false") else ""}>built</option>'
-            f'<option value="0"{" selected" if one("built") == "0" else ""}>not built</option>'
-            f'</select></label> ') + "<button>filter</button>"
-        gallery_rows = []
-        for r in rows:
-            if r["preview"]:
-                link = ('<a href="/api/gallery/' + esc(str(r["outfit_id"])) +
-                        '/artifacts/' + esc(str(r["preview"])) + '">3D preview</a>')
-            else:
-                link = "—"
-            gallery_rows.append(
-                f"<tr><td>{esc(str(r['outfit_id']))}</td><td>{esc(r['name'])}</td>"
-                f"<td>{esc(r['category'])}</td><td>{esc(r['sex'])}</td><td>{esc(r['age_group'])}</td>"
-                f"<td>{r['simulation_wave']}</td><td>{esc(r['default_fabric'])}</td>"
-                f"<td>{esc(r['view_coverage'])}</td><td>{'yes' if r['built'] else 'no'}</td>"
-                f"<td>{link}</td></tr>")
-        gallery_rows = "".join(gallery_rows)
-        job_rows = "".join(
-            f"<tr><td>{esc(str(j['job_id']))}</td><td>{esc(j['template'])}</td>"
-            f"<td>{esc(j['status'])}</td>"
-            f"<td><a href=\"/api/jobs/{esc(str(j['job_id']))}\">record</a></td></tr>"
-            for j in jobs)
-        return f"""<!doctype html><html><head><meta charset="utf-8">
-<title>FitMe AI — gallery</title><style>
-body {{ font-family: system-ui, sans-serif; margin: 2rem; color: #222; }}
-table {{ border-collapse: collapse; width: 100%; margin: 1rem 0; }}
-th, td {{ border: 1px solid #ccc; padding: .35rem .6rem; text-align: left; font-size: .9rem; }}
-th {{ background: #f2f2f2; }} form label {{ margin-right: .6rem; }}
-input, select {{ padding: .2rem; }} h1 {{ font-size: 1.3rem; }}
-</style></head><body>
-<h1>FitMe AI — outfit gallery</h1>
-<form method="get">{filters}</form>
-<table><tr><th>id</th><th>name</th><th>category</th><th>sex</th><th>age group</th>
-<th>wave</th><th>fabric</th><th>views</th><th>built</th><th>preview</th></tr>
-{gallery_rows}</table>
-<h1>Jobs</h1>
-<table><tr><th>job</th><th>template</th><th>status</th><th>record</th></tr>{job_rows}</table>
-</body></html>"""
+        from fitme.server.gallery import render_page
+
+        embed = ((query.get("embed") or [""])[0] or "") not in ("", "0", "false")
+        return render_page(self.db, query, embed=embed)
 
 
 def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:

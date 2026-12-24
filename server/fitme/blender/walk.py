@@ -620,7 +620,7 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     frames = cached // every  # video frames
     if frames < 1:
         raise ValueError("cache is shorter than one video frame")
-    fps = gait.fps // every
+    fps = int(gait.fps) // every
     if cuts is CUTS and stage:
         cuts = stage_cuts(stage)
     plan = cut_plan(frames, cuts)
@@ -867,8 +867,16 @@ def main(job_file: str) -> int:
     from fitme.body.gait import Style
 
     cached_style = job.get("walk_style")
-    gait = Gait(body, job.get("walk_type") or "auto", 24,
-                style=Style(**cached_style) if isinstance(cached_style, dict) else None)
+    walk_type = job.get("walk_type")
+    from fitme.body.reference import ReferenceWalk, is_reference
+
+    if walk_type and is_reference(str(walk_type)):
+        # a Dress.abc reference walk (owner, 24 Dec): the measured route, pivot turn and
+        # speed profile drive the body — the style alone would walk a generic ramp
+        gait = ReferenceWalk(body, str(walk_type), 24)
+    else:
+        gait = Gait(body, walk_type or "auto", 24,
+                    style=Style(**cached_style) if isinstance(cached_style, dict) else None)
     # the cloth kinematics of the walk's category (owner's 24 Dec spec): the profile
     # scales the fabric's own dynamics during the bake
     from fitme.rampwalk import cloth_profile as cloth_profile_for
@@ -887,7 +895,7 @@ def main(job_file: str) -> int:
     cache = Path(job.get("cache") or folder / "cache")
     faults: list[str] = []
     check: dict = {"faults": faults, "blender": None,
-                   "walk_type": {"type_id": getattr(gait, "preset", "auto"),
+                   "walk_type": {"type_id": getattr(getattr(gait, "gait", gait), "preset", "auto"),
                                  "reused": isinstance(cached_style, dict)}}
 
     if job.get("phase", "render") == "bake":

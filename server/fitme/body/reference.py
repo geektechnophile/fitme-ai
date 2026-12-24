@@ -378,8 +378,9 @@ class ReferenceWalk:
         self.body = body
         self.type_id = str(type_id)
         self.entry = REFERENCE_BY_ID[self.type_id]
-        self.fps = float(fps)
+        self.fps = int(fps)                         # the video and the renderer need a whole fps
         self.frames = int(MEASURED["frames"])
+        self.measured = True   # the route is one walk that does not repeat (see cloth.bake)
         self.duration = self.frames / self.fps
         self.style = reference_style(self.type_id)
         self.gait = Gait(body, self.entry["base"], int(self.fps), style=self.style)
@@ -405,17 +406,26 @@ class ReferenceWalk:
         i = int(min(np.floor(f), self.frames - 2))
         return i, float(f - i)
 
-    def pose(self, t: float) -> tuple[dict, np.ndarray]:
-        """(bone rotations, root offset) at time t — Gait-compatible."""
+    def pose(self, t: float, amount: float | None = None) -> tuple[dict, np.ndarray]:
+        """(bone rotations, root offset) at time t — Gait-compatible.
+
+        `amount` is the bake's warm-up ramp (0 = rest, 1 = full walk). The measured route,
+        heading and speed always drive the body; the ramp only scales how much the legs
+        step, so the walk eases in from rest exactly as a procedural walk does."""
+        ramp = 1.0 if amount is None else float(np.clip(amount, 0.0, 1.0))
         i, a = self._idx(t)
         route = self.path[i] * (1 - a) + self.path[i + 1] * a
         yaw = self.yaw[i] * (1 - a) + self.yaw[i + 1] * a
         v = self.speed[i] * (1 - a) + self.speed[i + 1] * a
+        if t >= self.duration:
+            # the measured walk has ended: the model stands at its last mark and holds
+            # still (a longer video never repeats or slides the walk)
+            v = 0.0
         # step amplitude follows the measured speed profile: full stride at cruise,
         # shortening exactly where the source slows, nearly still in the pivot
-        amount = float(np.clip(v / max(self.cruise, 1e-6), 0.0, 1.0))
-        amount = max(amount, 0.02 if v > 0.01 else 0.0)
-        pose, root = self.gait.pose(t, amount)
+        step = float(np.clip(v / max(self.cruise, 1e-6), 0.0, 1.0))
+        step = max(step, 0.02 if v > 0.01 else 0.0) * ramp
+        pose, root = self.gait.pose(t, step)
         c, s = np.cos(yaw), np.sin(yaw)
         rz = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
         pose["root"] = rz @ pose["root"]            # rotate the whole body to the heading

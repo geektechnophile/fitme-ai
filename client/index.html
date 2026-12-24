@@ -76,19 +76,30 @@
     <div id="fit-outfit-preview" class="outfit-preview">
       <p class="hint">choose an outfit — its picture appears here</p>
     </div>
+    <div id="fit-look" class="look-box">
+      <b>Colour (standard palette)</b>
+      <div id="fit-palette" class="palette" role="radiogroup" aria-label="colour palette"></div>
+      <label>Fabric (fabric chart)
+        <select id="fit-fabric"></select>
+      </label>
+      <div id="fit-fabric-chart" class="table-scroll"></div>
+      <small id="fit-look-note" class="hint">the colour and fabric you choose are used every time this garment is fitted</small>
+    </div>
     <label>Fit mode
       <select id="fit-mode">
         <option value="auto_size_tier">Auto Size-Tier</option>
         <option value="custom_tailored">Custom-Tailored</option>
       </select>
     </label>
-    <fieldset id="fit-ease">
+    <fieldset id="fit-ease" hidden>
       <legend>Custom ease (cm)</legend>
-      <label>chest <input id="ease-chest" type="number" value="2" step="0.5"></label>
-      <label>waist <input id="ease-waist" type="number" value="2" step="0.5"></label>
+      <p class="hint">Every body measurement of this avatar, with its value. Type the extra room
+        you want in cm. Only the measurements the cutter uses take effect now; the others are
+        kept for later and are greyed out.</p>
+      <div id="fit-ease-list" class="ease-grid"><p class="hint">choose an avatar first</p></div>
     </fieldset>
-    <label><input id="fit-walk" type="checkbox"> Also make the ramp-walk video (Output 3)</label>
-    <label>Walk video length
+    <label class="check"><input id="fit-walk" type="checkbox"> Also make the ramp-walk video (Output 3)</label>
+    <label id="fit-seconds-box" hidden>Walk video length
       <select id="fit-seconds">
         <option value="15" selected>15 s — quick preview (bakes fastest)</option>
         <option value="30">30 s</option>
@@ -126,61 +137,34 @@
         <p class="hint">every output stays here until you delete it — opening one never replaces the list</p>
         <div id="out-jobs"></div></div>
     </div>
-    <div id="viewer" class="viewer-panel">
-      <model-viewer id="glb-viewer" camera-controls touch-action="pan-y"
-                    alt="3D preview" style="width:100%;height:45vh"></model-viewer>
-      <video id="mp4-player" controls playsinline style="width:100%;display:none"></video>
-      <p id="viewer-note" class="hint"></p>
-      <a id="dl" class="button" download>Download</a>
-    </div>
   </section>
 
-  <!-- Assets: outfits, ramp walk stages, reusable ramp walks -->
+  <!-- Assets: the outfit gallery page (owner, 24 Dec) — the same page as /page -->
   <section id="screen-assets" class="screen">
     <h2>Assets</h2>
-    <nav class="subtabs">
-      <button data-subtab="outfits" class="active">Outfits</button>
-      <button data-subtab="stages">Ramp walk stages</button>
-      <button data-subtab="walks">Ramp walks</button>
-    </nav>
-    <div id="assets-outfits" class="subpanel">
-      <h3>Built outfits</h3>
-      <div id="assets-outfit-list"><p class="hint">nothing built yet — use the Outfit tab</p></div>
-    </div>
-    <div id="assets-stages" class="subpanel" hidden>
-      <h3>Ramp walk stages</h3>
-      <p class="hint">A stage is the ramp, its lighting and its camera angles. It is built
-        once, cached, and reused by every walk job that selects it instead of being
-        generated again.</p>
-      <div id="assets-stage-list"><p class="hint">loading…</p></div>
-      <h3>New stage</h3>
-      <label>Name <input id="stage-name" placeholder="e.g. White studio ramp"></label>
-      <label>Description <input id="stage-desc" placeholder="optional"></label>
-      <button id="stage-create">Create &amp; cache stage</button>
-      <pre id="stage-result" class="result"></pre>
-    </div>
-    <div id="assets-walks" class="subpanel" hidden>
-      <h3>Ramp walks by type</h3>
-      <p class="hint">Each type is a complete runway walk for one sex and age group. Build
-        it once here, and every job that selects it reuses the cached walk instead of
-        creating it again.</p>
-      <div id="assets-walk-list"><p class="hint">loading…</p></div>
-      <pre id="walk-build-result" class="result"></pre>
-    </div>
-    <div id="assets-viewer" class="viewer-panel hidden">
-      <div class="viewer-head">
-        <b id="asset-viewer-title">asset preview</b>
-        <button id="asset-viewer-close" class="link">Close</button>
-      </div>
-      <model-viewer id="asset-glb-viewer" camera-controls touch-action="pan-y"
-                    alt="asset 3D preview" style="width:100%;height:45vh"></model-viewer>
-      <img id="asset-img-viewer" alt="asset picture preview" style="display:none">
-      <video id="asset-mp4-player" controls playsinline style="width:100%;display:none"></video>
-      <p id="asset-viewer-note" class="hint"></p>
-      <a id="asset-dl" class="button" download>Download</a>
-    </div>
+    <iframe id="assets-gallery" class="gallery-frame" src="/page?embed=1"
+            title="FitMe AI outfit gallery"></iframe>
   </section>
 </main>
+
+<!-- the bottom alert bar: only on Base, Video, Outfit and Fit, only when something needs a look -->
+<div id="alert-bar" class="alert-bar hidden" role="status">
+  <span id="alert-text"></span>
+  <button id="alert-open" class="link">Open log</button>
+  <button id="alert-close" class="link">Dismiss</button>
+</div>
+
+<!-- the popup window: every 3D view, video and pattern opens here -->
+<div id="popup" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+  <div class="modal-card popup-card">
+    <div class="viewer-head">
+      <b id="popup-title">preview</b>
+      <button id="popup-close" class="link">Close</button>
+    </div>
+    <div id="popup-body"></div>
+    <div class="row"><a id="popup-dl" class="button" download>Download</a></div>
+  </div>
+</div>
 
 <nav>
   <button data-screen="base" class="active">Base</button>

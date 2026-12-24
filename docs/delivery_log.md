@@ -1028,6 +1028,62 @@ the Fit tab choose a looser fit or add ease (custom mode), then rerun — the au
 
 ---
 
+## Sprint 18 — Six Interface Changes and the Walk Wrap Fix (24 Dec 2026)
+
+**What the owner asked for:** eight items from the six screenshots: copy-log button; a bottom
+log bar only when there is an alert; Custom-Tailored ease with every body measurement and
+the ease list only in custom mode; a 3D preview popup, a colour palette and fabric chart,
+and walk types listed only once cached; Outputs with avatar thumbnails, no ID numbers, a
+plain-avatar "View body" popup, and no bottom 3D block; the Assets tab replaced by the
+outfit gallery page with glassy fonts, pages, 2D sewing-pattern and 3D popups, and palette
+and chart per garment; the ramp-walk video only when ticked, with default unticked; and the
+Dress.abc ramp walk reflected in the job video without shoulder tears.
+
+**What changed, in plain words:**
+
+1. **Copy log.** The pipeline log panel has a Copy button for its text.
+2. **Alert bar.** The bottom bar appears only when a real job or start problem needs a look,
+   on Base, Video, Fit and Outfit tabs. The 3D-viewer notice no longer raises it on boot;
+   the popup explains it when a 3D view is opened.
+3. **Custom ease.** The chest/waist-only boxes are replaced by every body measurement. Only
+   chest, waist, hip, thigh, arm and calf change the cut today; the rest show greyed "not
+   used by the cut yet". The list appears only when custom ease is chosen.
+4. **Fit preview.** "Open 3D preview" opens a popup inside the Fit tab. A colour palette
+   (15 colours) and fabric chart (10 fabrics) let the owner customise the look, and the
+   look is applied to the fitted garment. Walk types appear only once their cache exists.
+5. **Outputs.** Avatar thumbnails, no agent ID numbers, "View body" shows the plain avatar
+   in a popup, outfit output opens a 3D popup, and the bottom 3D block is gone.
+6. **Gallery and Assets.** The Assets tab embeds the outfit gallery page (`/page`). Built
+   outfits open 3D in a popup only. The page uses glassy fonts, pagination and scrolling;
+   "Preview 2D" opens a popup headed "2D Sewing Pattern Marker (100% Scale)" with cut piece
+   layouts, seam allowances, and cutting and stitching measurement specs. Each garment has
+   a palette and fabric chart. The 3D viewer loads from an external CDN, so it needs internet.
+7. **Ramp-walk video.** The Output 3 walk-length options show only when "make the ramp-walk
+   video" is ticked, which is off by default.
+8. **Dress.abc walk in the job video (partly fixed).** The job now uses the measured Dress.abc
+   route for reference walk types instead of its own generic stride. Real-run findings, all
+   fixed except the last two:
+   - Fixed: the reference walk gave a fractional frame rate, which the renderer rejected.
+   - Fixed: the job started recording after the walk had already ended, so the figure would
+     have stood still. Recording now begins at the first step.
+   - Fixed: the walk's stepping is scaled by the warm-up ramp so it eases in from rest.
+   - Result: the bake of a 6 s walk in a male adult tee ran clean, with no shoulder tears,
+     no torn frames and no faults. The tear is gone on this route.
+   - **Still open:** the video render took 930 s for 6 s of walk. That breaks the 3-minute
+     limit. The camera also cuts off the head or feet at the frame edge, so the job ends
+     "needs review". Next: a camera that follows the measured route, and a faster render.
+
+**Verified:** server suite passes (full pytest green, including 10 new Sprint 18 tests plus a
+regression test for the two bugs found in the real run). The UI harness is green with zero
+JavaScript errors: 242 catalogue rows seeded, gallery page 200 with 12 cards, walk-length
+and ease gating, 15 palette buttons, 10 chart rows, cached-only walk types, the popup and
+View body fetch 200, and the bottom bar hidden on Fit with no alert.
+
+**For the owner:** the shoulder tears should be gone on the Dress.abc walk. The walk video
+is not yet ready to ship: it is too slow to render and the camera framing needs work.
+
+---
+
 ## Pending (plan fitme_ai_plan.md)
 
 | Sprint | Content (reordered plan) | State |

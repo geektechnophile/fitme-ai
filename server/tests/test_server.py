@@ -255,10 +255,13 @@ def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, ro
 
 def test_web_page_lists_gallery(base, db):
     seed_catalogue(db)
-    request = urllib.request.Request(base + "/?wave=1")
+    request = urllib.request.Request(base + "/?q=formal-shirt")
     with urllib.request.urlopen(request, timeout=10) as r:
         page = r.read().decode()
     assert "outfit gallery" in page and "formal-shirt" in page
+    # the same page at /page (owner, 24 Dec), with its 2D / 3D preview popup
+    with urllib.request.urlopen(base + "/page", timeout=10) as r:
+        assert "outfit gallery" in r.read().decode()
 
 
 def test_dummy_job_reaches_done_through_the_worker(root):

@@ -245,7 +245,10 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     t0 = time.time()
     fps = gait.fps
     ramp = int(round((gait.frames + gait.frames // 2) * float(sim.get("ramp_scale", 1.0))))
-    lead = ramp + gait.frames  # one clean cycle before recording starts
+    # A procedural walk repeats, so one clean cycle runs before recording starts. A measured
+    # reference walk does not repeat: recording starts at its first step, with only the warm-up.
+    one_cycle = 0 if getattr(gait, "measured", False) else gait.frames
+    lead = ramp + one_cycle
     keep = int(round(seconds * fps))
     frames = lead + keep
     # the recorded window in gait time: an ending (the pivot turn, the final pause)

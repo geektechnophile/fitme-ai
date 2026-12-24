@@ -1,5 +1,5 @@
-/* FitMe AI — the thin mobile client (Sprint 10).
-   Screens: base, video capture, outfit photo, fit mode, jobs, outputs (10.1, 10.2).
+/* FitMe AI — the thin mobile client (Sprint 10, refined in Sprint 18).
+   Screens: base, video capture, outfit photo, fit mode, jobs, outputs, assets.
    Zero ML/3D compute runs here: every number, mesh and frame is produced on the local
    server through /api. This file only fetches, uploads and renders results. */
 
@@ -14,6 +14,8 @@ const api = async (path, options) => {
 };
 
 /* ---------------------------------------------------------------- screens */
+const ALERT_SCREENS = ["base", "video", "outfit", "fit"];
+
 document.querySelectorAll("body > nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("body > nav button").forEach((x) => x.classList.remove("active"));
   document.querySelectorAll(".screen").forEach((x) => x.classList.remove("active"));
@@ -22,7 +24,7 @@ document.querySelectorAll("body > nav button").forEach((b) => b.addEventListener
   if (b.dataset.screen === "jobs") refreshJobs();
   if (b.dataset.screen === "outputs") refreshOutputs();
   if (b.dataset.screen === "fit") refreshFitSelectors();
-  if (b.dataset.screen === "assets") refreshAssets();
+  renderAlert();
 }));
 
 async function health() {
@@ -41,6 +43,28 @@ const say = (id, message, obj) => {
     : JSON.stringify(message, null, 1);
 };
 
+/* ---------------------------------------------------------------- alert bar */
+/* The bottom bar speaks only when something needs a look (a failed start, a job that
+   needs review or broke). It shows on Base, Video, Outfit and Fit — nowhere else. */
+let alertState = null;   // {text, jobId}
+
+function raiseAlert(text, jobId = null) {
+  alertState = { text, jobId };
+  renderAlert();
+}
+
+function renderAlert() {
+  const active = (document.querySelector("body > nav button.active") || {}).dataset || {};
+  const show = !!alertState && ALERT_SCREENS.includes(active.screen);
+  $("alert-bar").classList.toggle("hidden", !show);
+  if (show) {
+    $("alert-text").textContent = alertState.text;
+    $("alert-open").hidden = !alertState.jobId;
+  }
+}
+$("alert-close").addEventListener("click", () => { alertState = null; renderAlert(); });
+$("alert-open").addEventListener("click", () => { if (alertState && alertState.jobId) openLog(alertState.jobId); });
+
 async function upload(file) {
   const r = await api(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
     method: "POST", body: file,
@@ -55,23 +79,28 @@ function weightKg() {
   return $("base-weight-unit").value === "lb" ? w * 0.45359237 : w;
 }
 
-function follow(jobId, outId) {
-  say(outId, `job ${jobId} started — watching events…`);
+const FINAL_ALERT = { NEEDS_REVIEW: "needs a look", BROKE: "stopped with an error", REFUSED: "was refused" };
+
+function follow(jobId, outId, label = "the job") {
+  say(outId, `job started — watching its progress…`);
   const es = new EventSource(`/api/jobs/${jobId}/events`);
   es.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     say(outId, `${ev.status}  ${ev.detail || ""}`);
     if (["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE"].includes(ev.status)) {
       es.close();
-      api(`/api/jobs/${jobId}`).then((j) => say(outId, `finished: ${j.status}`, {
-        artifacts: j.artifacts, record: `/api/jobs/${jobId}`,
-      }));
+      api(`/api/jobs/${jobId}`).then((j) => {
+        say(outId, `finished: ${j.status}`, { artifacts: j.artifacts });
+        if (FINAL_ALERT[ev.status]) {
+          raiseAlert(`${label} ${FINAL_ALERT[ev.status]} — open its log for the plain-words reason`, jobId);
+        }
+      });
     }
   };
   es.onerror = () => es.close();
 }
 
-/* ---------------------------------------------------------------- 10.1: base */
+/* ---------------------------------------------------------------- base */
 $("base-confirm").addEventListener("click", async () => {
   const body = {
     sex: $("base-sex").value,
@@ -86,11 +115,14 @@ $("base-confirm").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    say("base-result", `avatar ${a.avatar_id} ready`, { artifacts: a.artifacts });
-  } catch (e) { say("base-result", `could not build: ${e.message}`); }
+    say("base-result", "your avatar is ready", { artifacts: a.artifacts });
+  } catch (e) {
+    say("base-result", `could not build: ${e.message}`);
+    raiseAlert(`the avatar could not be built: ${e.message}`);
+  }
 });
 
-/* ---------------------------------------------------------------- 10.1: video */
+/* ---------------------------------------------------------------- video */
 $("video-start").addEventListener("click", async () => {
   const f = $("video-file").files[0];
   if (!f) return say("video-result", "choose a capture video first");
@@ -109,11 +141,14 @@ $("video-start").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     });
-    follow(run.job_id, "video-result");
-  } catch (e) { say("video-result", `could not start: ${e.message}`); }
+    follow(run.job_id, "video-result", "the video measuring");
+  } catch (e) {
+    say("video-result", `could not start: ${e.message}`);
+    raiseAlert(`the video could not be started: ${e.message}`);
+  }
 });
 
-/* ---------------------------------------------------------------- 10.1: outfit */
+/* ---------------------------------------------------------------- outfit */
 $("outfit-start").addEventListener("click", async () => {
   const front = $("outfit-front").files[0];
   if (!front) return say("outfit-result", "choose a front photo first");
@@ -129,33 +164,40 @@ $("outfit-start").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     });
-    follow(run.job_id, "outfit-result");
-  } catch (e) { say("outfit-result", `could not start: ${e.message}`); }
+    follow(run.job_id, "outfit-result", "the outfit build");
+  } catch (e) {
+    say("outfit-result", `could not start: ${e.message}`);
+    raiseAlert(`the outfit could not be started: ${e.message}`);
+  }
 });
 
-/* ---------------------------------------------------------------- 10.1: fit */
+/* ---------------------------------------------------------------- fit */
 /* Each selector loads on its own and always reports its state — a silent empty
    dropdown is never acceptable. `fitPreset` (from "Fit outfits on this avatar")
    selects the avatar once the list arrives. */
 let fitPreset = null;
 let fitGalleryCache = [];
-
 let fitAvatarsCache = [];
+let fitPreviewToken = 0;
 
 function fitAvatarOptions(avatars) {
   fitAvatarsCache = avatars;
   const sel = $("fit-avatar");
   sel.innerHTML = avatars.map((a) =>
-    `<option value="${a.avatar_id}">${a.avatar_id} — ${a.sex}, ${a.height} cm</option>`).join("")
+    `<option value="${a.avatar_id}">${sexWord(a.sex)}, ${a.height} cm — ${ageWord(a.age)}</option>`).join("")
     || '<option value="">no avatar yet — build one on the Base or Video tab</option>';
   $("fit-avatar-note").textContent = `${avatars.length} avatar(s)`;
   if (fitPreset) {
     if (avatars.some((a) => a.avatar_id === fitPreset)) sel.value = fitPreset;
-    else $("fit-avatar-note").textContent += ` — ${fitPreset} is not in the list`;
+    else $("fit-avatar-note").textContent += " — that avatar is not in the list";
     fitPreset = null;
   }
+  renderEaseInputs();
   suggestWalkType();
 }
+
+const sexWord = (s) => (String(s || "").toLowerCase() === "male" ? "male" : "female");
+const ageWord = (a) => `${Math.round(Number(a) || 0)} years`;
 
 /* Only the garments made for the selected avatar (owner, 24 Dec): a garment whose sex
    is set must match the avatar's sex (empty = unisex), and the avatar's age must sit
@@ -186,23 +228,19 @@ function fitOutfitOptions(gallery) {
         : '<option value="">no outfit matches — clear the filter or build the gallery</option>');
   if (rows.some((o) => o.outfit_id === keep)) $("fit-outfit").value = keep;
   if (avatar && !showAll) {
-    const nm = avatar.avatar_id;
     $("fit-outfit-note").textContent =
-      `${rows.length} of ${gallery.length} garments fit ${nm} (${avatar.sex}, age ${Math.round(Number(avatar.age) || 0)}) — the rest are hidden as not made for this avatar`;
+      `${rows.length} of ${gallery.length} garments fit ${avatar.avatar_id} (${sexWord(avatar.sex)}, age ${Math.round(Number(avatar.age) || 0)}) — the rest are hidden as not made for this avatar`;
   } else if (avatar) {
     $("fit-outfit-note").textContent =
-      `showing every garment (${rows.length} of ${gallery.length}) — some are not made for ${avatar.sex}, age ${Math.round(Number(avatar.age) || 0)}`;
+      `showing every garment (${rows.length} of ${gallery.length}) — some are not made for ${sexWord(avatar.sex)}, age ${Math.round(Number(avatar.age) || 0)}`;
   } else {
     $("fit-outfit-note").textContent = `${rows.length} of ${gallery.length} outfits`;
   }
   showFitOutfitPreview();
 }
 
-/* The garment's own preview, the moment it is picked (owner, 24 Dec): its picture
-   when one exists; otherwise its real colours at once, and the picture is drawn in
-   the background and stays saved. */
-let fitPreviewToken = 0;
-
+/* The garment's own preview, the moment it is picked: its picture when one exists;
+   otherwise its real colours at once, and the picture is drawn in the background. */
 function outfitSwatches(spec) {
   try {
     const s = typeof spec === "string" ? JSON.parse(spec) : spec;
@@ -231,7 +269,8 @@ async function showFitOutfitPreview() {
       + (row.preview ? `<div class="row"><button class="link" id="fit-outfit-3d">Open 3D preview</button></div>` : "")
       + (swatches ? `<p class="hint">${swatches}</p>` : ""));
     if ($("fit-outfit-3d")) $("fit-outfit-3d").addEventListener("click", () =>
-      showGlb(`/api/gallery/${row.outfit_id}/artifacts/${row.preview}`));
+      popupGlb(`/api/gallery/${row.outfit_id}/artifacts/${row.preview}`, `${row.name} — 3D garment`,
+        "the garment as built — drag to turn, pinch or scroll to zoom"));
     return;
   }
   paint(`${facts}<br>${swatches ? `<p class="hint">${swatches}</p>` : ""}`
@@ -264,6 +303,82 @@ async function showFitOutfitPreview() {
   }
 }
 
+/* Custom ease (owner, 24 Dec): every body measurement of the chosen avatar, with its
+   value, as an input. The cutter uses six of them; the rest stay greyed out. It is only
+   shown and sent in Custom-Tailored mode. */
+const EASE_PART = { chest: "chest", waist: "waist", hip: "hip", thigh: "thigh", upper_arm: "arm", calf: "calf" };
+const MEASURE_LABEL = {
+  height: "height", weight: "weight", neck: "neck", shoulder_width: "shoulder width", chest: "chest",
+  underbust: "underbust", waist: "waist", hip: "hip", back_length: "back length", sleeve: "sleeve",
+  upper_arm: "upper arm", wrist: "wrist", inseam: "inseam", outseam: "outseam", thigh: "thigh",
+  knee: "knee", calf: "calf", ankle: "ankle",
+};
+const easeValues = {};   // measurement -> the typed value, kept across redraws
+
+function renderEaseInputs() {
+  const avatar = fitAvatarsCache.find((a) => a.avatar_id === $("fit-avatar").value);
+  const box = $("fit-ease-list");
+  const m = (avatar && avatar.measurements) || {};
+  const keys = Object.keys(m).filter((k) => typeof m[k] === "number" && Number.isFinite(m[k]));
+  if (!keys.length) { box.innerHTML = '<p class="hint">choose an avatar first — its measurements appear here</p>'; return; }
+  box.innerHTML = keys.map((k) => {
+    const used = Object.prototype.hasOwnProperty.call(EASE_PART, k);
+    if (!(k in easeValues)) easeValues[k] = used ? "2" : "";
+    return `<label class="ease-row${used ? "" : " off"}">
+      <span>${MEASURE_LABEL[k] || k.replace(/_/g, " ")} <small>body ${m[k].toFixed(1)} cm</small></span>
+      <input type="number" step="0.5" data-ease="${k}" value="${easeValues[k]}" ${used ? "" : "disabled"}>
+      <small>${used ? "ease, cm" : "not used by the cut yet"}</small></label>`;
+  }).join("");
+  box.querySelectorAll("[data-ease]").forEach((inp) => inp.addEventListener("input", () => {
+    easeValues[inp.dataset.ease] = inp.value;
+  }));
+}
+
+function syncFitMode() {
+  const custom = $("fit-mode").value === "custom_tailored";
+  $("fit-ease").hidden = !custom;
+  if (custom) renderEaseInputs();
+}
+
+/* Colour palette and fabric chart (owner, 24 Dec): the choice is applied to every piece
+   of the garment each time it is fitted. Nothing chosen = the garment's own values. */
+let paletteCatalogue = null;
+const fitLook = { palette: "", fabric: "" };
+
+async function loadLookCatalogue() {
+  if (!paletteCatalogue) {
+    try { paletteCatalogue = await api("/api/palette"); }
+    catch (e) { $("fit-look-note").textContent = `cannot load the palette: ${e.message}`; return; }
+  }
+  renderLook();
+}
+
+function renderLook() {
+  if (!paletteCatalogue) return;
+  const { palette, fabrics } = paletteCatalogue;
+  $("fit-palette").innerHTML = `<button type="button" class="swatch-pick${fitLook.palette ? "" : " on"}" data-pal="">Garment's own</button>`
+    + palette.map((c) => `<button type="button" class="swatch-pick${fitLook.palette === c.id ? " on" : ""}"
+        data-pal="${c.id}" title="${c.name} ${c.hex}"><span class="swatch" style="background:${c.hex}"></span>${c.name}</button>`).join("");
+  $("fit-fabric").innerHTML = '<option value="">Garment\'s own fabric</option>'
+    + fabrics.map((f) => `<option value="${f.fabric}"${fitLook.fabric === f.fabric ? " selected" : ""}>${f.name} — ${f.fibre}</option>`).join("");
+  $("fit-fabric-chart").innerHTML = `<table class="chart"><tr><th>Fabric</th><th>Fibre</th><th>Weight</th><th>Drape</th><th>Stretch</th><th>Care</th><th>Typical use</th></tr>`
+    + fabrics.map((f) => `<tr class="${fitLook.fabric === f.fabric ? "on" : ""}"><td>${f.name}</td><td>${f.fibre}</td>
+        <td>${f.weight_gsm} g/m²</td><td>${f.drape}</td><td>${f.stretch}</td><td>${f.care}</td><td>${f.use}</td></tr>`).join("")
+    + "</table>";
+  const colour = palette.find((c) => c.id === fitLook.palette);
+  const fabric = fabrics.find((f) => f.fabric === fitLook.fabric);
+  $("fit-look-note").textContent =
+    `Fitting will use ${colour ? colour.name : "the garment's own colour"} and ${fabric ? fabric.name : "the garment's own fabric"}`;
+}
+
+$("fit-palette").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pal]");
+  if (!b) return;
+  fitLook.palette = b.dataset.pal;
+  renderLook();
+});
+$("fit-fabric").addEventListener("change", () => { fitLook.fabric = $("fit-fabric").value; renderLook(); });
+
 async function refreshFitSelectors() {
   $("fit-avatar-note").textContent = "loading…";
   $("fit-outfit-note").textContent = "loading…";
@@ -279,9 +394,12 @@ async function refreshFitSelectors() {
     $("fit-outfit-note").textContent = `cannot load outfits: ${e.message}`;
   });
   loadWalkAssetsIntoFit();
+  loadLookCatalogue();
+  syncFitMode();
 }
 
-/* Ramp walk assets in the Fit screen: a cached stage and a reusable walk type. */
+/* Ramp walk assets in the Fit screen. A reusable walk type appears in the list only
+   once its cache exists (owner, 24 Dec) — an unbuilt type is never offered. */
 let fitStagesCache = [];
 let fitWalksCache = [];
 
@@ -298,10 +416,10 @@ async function loadWalkAssetsIntoFit() {
     $("fit-stage-note").textContent = `cannot load stages: ${e.message}`;
   }
   try {
-    fitWalksCache = await api("/api/walks");
+    fitWalksCache = (await api("/api/walks")).filter((w) => w.built);
     $("fit-walk-type").innerHTML = '<option value="">Automatic — match this avatar\'s sex and age</option>'
       + fitWalksCache.map((w) =>
-        `<option value="${w.type_id}">${w.name || w.type_id} — ${w.built ? "cached, reused" : "not built yet"}</option>`).join("");
+        `<option value="${w.type_id}">${w.name || w.type_id} — cached, reused</option>`).join("");
     suggestWalkType();
   } catch (e) {
     $("fit-walk-type").innerHTML = '<option value="">Automatic</option>';
@@ -311,51 +429,54 @@ async function loadWalkAssetsIntoFit() {
 
 function suggestWalkType() {
   // When the avatar changes, preselect its matching walk category if it is already
-  // built. Each category carries its own sex (null = unisex) and age range.
+  // cached. Each category carries its own sex (null = unisex) and age range.
   const avatar = fitAvatarsCache.find((a) => a.avatar_id === $("fit-avatar").value);
   const sel = $("fit-walk-type");
-  if (!avatar || !fitWalksCache.length) return;
+  if (!avatar) return;
   const age = Number(avatar.age || 30);
   const sex = String(avatar.sex || "female");
-  const fits = (w) => (!w.sex || w.sex === sex)
-    && age >= w.min_age && age <= w.max_age;
-  const category = fitWalksCache.find(fits);
-  const match = category && category.built ? category : null;
+  const fits = (w) => (!w.sex || w.sex === sex) && age >= w.min_age && age <= w.max_age;
+  const match = fitWalksCache.find(fits);
   if (match) {
     sel.value = match.type_id;
-    $("fit-walk-type-note").textContent = `${match.name || match.type_id} is built — it will be reused`;
+    $("fit-walk-type-note").textContent = `${match.name || match.type_id} is cached — it will be reused`;
   } else {
     sel.value = "";
-    $("fit-walk-type-note").textContent = category
-      ? `${category.name || category.type_id} matches this avatar — it is created on first use, or build it in Assets → Ramp walks`
-      : "no cached walk for this avatar yet — it is created on first use, or build one in Assets → Ramp walks";
+    $("fit-walk-type-note").textContent =
+      "no cached walk for this avatar yet — the job walks it with the matching ramp style";
   }
 }
+
 $("fit-filter").addEventListener("input", () => fitOutfitOptions(fitGalleryCache));
 $("fit-outfit").addEventListener("change", () => showFitOutfitPreview());
 $("fit-avatar").addEventListener("change", () => {
   suggestWalkType();
+  renderEaseInputs();
   fitOutfitOptions(fitGalleryCache);   // a new avatar means a new valid-garment list
 });
 $("fit-outfit-all").addEventListener("change", () => fitOutfitOptions(fitGalleryCache));
-$("fit-mode").addEventListener("change", () => {
-  $("fit-ease").style.display = $("fit-mode").value === "custom_tailored" ? "" : "none";
-});
+$("fit-mode").addEventListener("change", syncFitMode);
+/* the walk length belongs to the ramp-walk video only (owner, 24 Dec) */
+$("fit-walk").addEventListener("change", () => { $("fit-seconds-box").hidden = !$("fit-walk").checked; });
 
 $("fit-start").addEventListener("click", async () => {
   const avatarId = $("fit-avatar").value;
   const outfitId = $("fit-outfit").value;
-  if (!avatarId || !outfitId) return say("fit-result", "pick an avatar and an outfit");
+  if (!avatarId || !outfitId) {
+    say("fit-result", "pick an avatar and an outfit");
+    return raiseAlert("pick an avatar and an outfit first");
+  }
   try {
     say("fit-result", "starting…");
     const [avatars, gallery] = await Promise.all([api("/api/avatars"), api("/api/gallery")]);
     const avatar = avatars.find((a) => a.avatar_id === avatarId);
     const outfit = gallery.find((o) => o.outfit_id === outfitId);
+    const walk = $("fit-walk").checked;
     const req = {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
-      seconds: Number($("fit-seconds").value), video: $("fit-walk").checked,
-      stage_id: $("fit-stage").value || "white_cyclorama",
+      video: walk, stage_id: $("fit-stage").value || "white_cyclorama",
     };
+    if (walk) req.seconds = Number($("fit-seconds").value);
     if ($("fit-walk-type").value) req.walk_type = $("fit-walk-type").value;
     // The API may hand `spec` back already parsed — never assume a string.
     const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;
@@ -364,14 +485,26 @@ $("fit-start").addEventListener("click", async () => {
     req.variant = outfit.variant || ""; // there, and falls back to the spec otherwise
     req.name = outfit.name;
     if ($("fit-mode").value === "custom_tailored") {
-      req.ease = { chest: Number($("ease-chest").value), waist: Number($("ease-waist").value) };
+      const ease = {};
+      document.querySelectorAll("[data-ease]:not([disabled])").forEach((inp) => {
+        const part = EASE_PART[inp.dataset.ease];
+        if (part && inp.value !== "") ease[part] = Number(inp.value);
+      });
+      req.ease = ease;
     }
+    const look = {};
+    if (fitLook.palette) look.palette_id = fitLook.palette;
+    if (fitLook.fabric) look.fabric = fitLook.fabric;
+    if (Object.keys(look).length) req.look = look;
     const run = await api("/api/agent/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
     });
-    follow(run.job_id, "fit-result");
-  } catch (e) { say("fit-result", `could not start: ${e.message}`); }
+    follow(run.job_id, "fit-result", "the fitting");
+  } catch (e) {
+    say("fit-result", `could not start: ${e.message}`);
+    raiseAlert(`the fitting could not be started: ${e.message}`);
+  }
 });
 
 /* ---------------------------------------------------------------- 10.1: jobs */
@@ -586,6 +719,26 @@ const fmtSecs = (s) => s == null ? ""
   : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
   : `${Number.isInteger(Number(s)) ? Number(s) : Number(s).toFixed(1)}s`;
 
+/* the panel's plain-text copy (owner, 24 Dec): pipeline steps and the raw event stream,
+   ready to paste into a message for deep debugging */
+const copyBuf = {};   // job_id -> plain text of the last pipeline log drawn
+
+function logAsText(jobId, log, j) {
+  const out = [`Pipeline log — ${jobId}`, `status: ${log.status}`,
+    log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
+  if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
+  (log.steps || []).forEach((s) => {
+    out.push("", `${s.n}. ${s.title} — ${s.status}${s.seconds != null ? ` — ${fmtSecs(s.seconds)}` : ""}`);
+    if (s.detail) out.push(`   ${s.detail}`);
+    (s.items || []).forEach((it) => out.push(`   - ${it.source === "cached" ? "used cached" : "created"}: ${it.label}${it.seconds != null ? ` (${fmtSecs(it.seconds)})` : ""}`));
+    (s.errors || []).forEach((er) => out.push(`   ERROR: ${er}`));
+  });
+  (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
+  out.push("", "Raw event stream");
+  (j.events || []).forEach((e) => out.push(`${e.at ?? ""}  ${e.status}  ${e.detail || ""}`));
+  return out.join("\n");
+}
+
 async function jobLogHtml(jobId) {
   const [log, j] = await Promise.all([api(`/api/jobs/${jobId}/log`), api(`/api/jobs/${jobId}`)]);
   const steps = (log.steps || []).map((s) => {
@@ -617,9 +770,11 @@ async function jobLogHtml(jobId) {
     `<a class="jlog-file" href="/api/jobs/${jobId}/artifacts/${f}" download>${f}</a>`).join("");
   const raw = (j.events || []).map((e) =>
     `<div class="log-line">${e.at ?? ""}  ${e.status}  ${String(e.detail || "").replace(/</g, "&lt;")}</div>`).join("");
+  copyBuf[jobId] = logAsText(jobId, log, j);
   return `<div class="jlog">
     <div class="jlog-top">
       <h3>Pipeline log — ${jobId}</h3>
+      <button class="link jlog-copy" data-copy-log="${jobId}">Copy log</button>
       <div class="jlog-meta">
         <span class="pill ${log.status === "DONE" ? "ok" : TERMINAL.includes(log.status) && log.status !== "NEEDS_REVIEW" && log.status !== "CANCELLED" ? "fail" : log.status === "RUNNING" ? "run" : "pending"}">${log.status}</span>
         ${log.workflow ? `<span class="jlog-chip">workflow ${log.workflow}</span>` : `<span class="jlog-chip">${log.template || "job"}</span>`}
@@ -633,6 +788,16 @@ async function jobLogHtml(jobId) {
       <div class="log-lines">${raw || '<div class="log-line">no events</div>'}</div></details>
   </div>`;
 }
+
+/* one delegated listener for the panel's Copy button */
+$("job-detail").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copy-log]");
+  if (!b) return;
+  const id = b.dataset.copyLog;
+  copyText(copyBuf[id] || "");
+  b.textContent = "copied";
+  setTimeout(() => { b.textContent = "Copy log"; }, 1200);
+});
 
 async function showJob(jobId) {
   selectedJobId = jobId;
@@ -657,117 +822,103 @@ async function refreshSelectedJob() {
   } catch { /* keep the last log on screen */ }
 }
 
-/* ---------------------------------------------------------------- boot */
-// The 3D viewer is a CDN component. On a fully offline LAN it may not load —
-// say so plainly and lean on the Download link; never a silent dead button.
-window.addEventListener("load", () => {
-  setTimeout(() => {
-    if (!customElements.get("model-viewer")) {
-      const v = $("glb-viewer");
-      if (v) v.style.display = "none";
-      viewerNote("the interactive 3D preview needs the model-viewer script " +
-        "(first load with internet). The Download link works regardless.");
-    }
-  }, 2500);
-});
+/* ---------------------------------------------------------------- popup window */
+/* Every 3D view, video and pattern opens in this popup (owner, 24 Dec): the Fit tab,
+   the Outputs tab and the Assets tab each show their own things in it. A fresh viewer
+   is made for each open, so no earlier model can linger in it. */
+const MODEL_VIEWER_NOTE = "the interactive 3D preview needs the model-viewer script " +
+  "(first load with internet). The Download link works regardless.";
 
-/* ---------------------------------------------------------------- 10.2: outputs */
-const viewerNote = (msg) => { $("viewer-note").textContent = msg; };
-const showGlb = (url) => {
-  $("mp4-player").style.display = "none";
-  $("dl").href = url;
-  $("dl").textContent = `Download ${url.split("/").pop()}`;
-  $("viewer").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  viewerNote("");
+function openPopup(title, dl) {
+  $("popup-title").textContent = title;
+  const body = $("popup-body");
+  body.innerHTML = "";
+  const link = $("popup-dl");
+  link.hidden = !dl;
+  if (dl) { link.href = dl; link.textContent = `Download ${dl.split("/").pop()}`; }
+  $("popup").classList.remove("hidden");
+  return body;
+}
+
+function closePopup() {
+  $("popup").classList.add("hidden");
+  $("popup-body").innerHTML = "";
+}
+$("popup-close").addEventListener("click", closePopup);
+$("popup").addEventListener("click", (e) => { if (e.target === $("popup")) closePopup(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePopup(); });
+
+/* a 3D file in the popup; `note` says what the viewer is for */
+function popupGlb(url, title, note) {
+  const body = openPopup(title, url);
   if (!customElements.get("model-viewer")) {
-    $("glb-viewer").style.display = "none";
-    viewerNote("the interactive 3D preview needs the model-viewer script " +
-      "(first load with internet). The Download link works regardless.");
+    body.innerHTML = `<p class="hint">${MODEL_VIEWER_NOTE}</p>`;
     return;
   }
-  const v = $("glb-viewer");
-  v.style.display = "";
-  v.setAttribute("src", url);   // the attribute — upgrades pick it up too
-  v.addEventListener("error", () => {
-    viewerNote(`could not load ${url.split("/").pop()} — the file is missing or damaged`);
+  body.innerHTML = `<model-viewer src="${url}" camera-controls touch-action="pan-y"
+      alt="3D preview" style="width:100%;height:62vh"></model-viewer>
+    <p class="hint">${note || "drag to turn, pinch or scroll to zoom"}</p>`;
+  body.querySelector("model-viewer").addEventListener("error", () => {
+    body.insertAdjacentHTML("beforeend", '<p class="hint">this 3D file could not be loaded — it is missing or damaged</p>');
   }, { once: true });
-};
-const showMp4 = (url) => {
-  $("glb-viewer").style.display = "none";
-  $("mp4-player").style.display = "";
-  $("mp4-player").src = url;
-  $("dl").href = url;
-  $("dl").textContent = `Download ${url.split("/").pop()}`;
-  $("viewer").scrollIntoView({ behavior: "smooth", block: "nearest" });
-  viewerNote("");
-};
-
-/* The Assets tab has its OWN viewer (owner, 24 Dec): garments, stage pictures and
-   walk pictures open right here — the Outputs viewer is only ever used for actual
-   outputs, so browsing assets never hijacks the Outputs screen. */
-function showAsset(kind, url, title) {
-  $("assets-viewer").classList.remove("hidden");
-  $("asset-viewer-title").textContent = title || "asset preview";
-  const mv = $("asset-glb-viewer"), img = $("asset-img-viewer"), mp4 = $("asset-mp4-player");
-  mv.style.display = "none"; img.style.display = "none"; mp4.style.display = "none";
-  const note = (m) => { $("asset-viewer-note").textContent = m; };
-  if (kind === "glb") {
-    $("asset-dl").href = url;
-    if (!customElements.get("model-viewer")) {
-      note("the interactive 3D preview needs the model-viewer script " +
-        "(first load with internet). The Download link works regardless.");
-    } else {
-      mv.style.display = "block";
-      mv.setAttribute("src", url);
-      if (title && /ramp walk/i.test(title)) {
-        mv.setAttribute("autoplay", "");           // the walk plays itself
-        mv.setAttribute("camera-controls", "");
-        note("the ramp walk plays by itself — drag to turn the view, pinch or scroll to zoom");
-      } else {
-        mv.removeAttribute("autoplay");
-        note("3D garment preview — drag to turn, pinch or scroll to zoom");
-      }
-    }
-  } else if (kind === "mp4") {
-    mp4.style.display = "block"; mp4.src = url; $("asset-dl").href = url;
-    note("video preview");
-  } else {
-    img.style.display = "block"; img.src = url; $("asset-dl").href = url;
-    note("picture preview");
-  }
-  $("assets-viewer").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
-$("asset-viewer-close").addEventListener("click", () =>
-  $("assets-viewer").classList.add("hidden"));
+
+/* a video in the popup (the ramp-walk video, Output 3) */
+function popupVideo(url, title) {
+  const body = openPopup(title, url);
+  body.innerHTML = `<video src="${url}" controls playsinline style="width:100%;border-radius:14px"></video>`;
+}
+
+/* ---------------------------------------------------------------- outputs */
+/* A plain avatar thumbnail (owner, 24 Dec): the body's own picture when one exists,
+   otherwise a drawn figure in the avatar's proportions — never a letters placeholder. */
+function avatarThumb(a) {
+  const img = (a.artifacts || []).find((f) => /\.(jpe?g|png|webp)$/i.test(f));
+  if (img) return `<img class="avatar-photo" alt="your avatar" src="/api/avatars/${a.avatar_id}/artifacts/${img}">`;
+  const m = a.measurements || {};
+  const h = Number(a.height) || 170;
+  const k = 140 / h;                                  // 140 units tall, to scale
+  const sw = Math.min(Math.max((Number(m.shoulder_width) || 0.23 * h) / 2, 0.15 * h), 0.24 * h) * k;
+  const hip = Math.min(Math.max((Number(m.hip) || 0.9 * h) / (2 * Math.PI), 0.14 * h), 0.22 * h) * k;
+  const waist = hip * 0.82;
+  const r = 0.055 * h * k;                            // head radius
+  const cx = 50;
+  const shoulderY = 0.18 * h * k, waistY = 0.36 * h * k, hipY = 0.52 * h * k, feetY = 0.97 * h * k;
+  const legGap = hip * 0.18;
+  const torso = `M${cx - sw},${shoulderY} L${cx + sw},${shoulderY} L${cx + waist},${waistY} L${cx + hip},${hipY}`
+    + ` L${cx + hip * 0.78},${feetY} L${cx + legGap},${feetY} L${cx},${hipY + 6} L${cx - legGap},${feetY}`
+    + ` L${cx - hip * 0.78},${feetY} L${cx - hip},${hipY} L${cx - waist},${waistY} Z`;
+  return `<svg class="avatar-photo avatar-figure" viewBox="0 0 100 140" role="img" aria-label="your avatar">
+    <defs><linearGradient id="fg${a.avatar_id.replace(/[^A-Za-z0-9]/g, "")}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e2f0"/></linearGradient></defs>
+    <circle cx="${cx}" cy="${r + 3}" r="${r}" fill="#cfd8e6"/>
+    <path d="${torso}" fill="#cfd8e6" stroke="#9aa8bf" stroke-width="0.6"/></svg>`;
+}
 
 async function refreshOutputs() {
   try {
     // the created avatar (Output 1) leads the section — newest first
     const avatars = [...(await api("/api/avatars"))].reverse();
-    $("out-avatars").innerHTML = avatars.map((a) => {
+    $("out-avatars").innerHTML = avatars.map((a, i) => {
       const m = a.measurements || {};
-      // the builder writes no photo for base avatars — show a clean placeholder,
-      // never a broken image; video/photo avatars carry thumbnail/avatar images
-      const img = (a.artifacts || []).find((f) => /\.(jpe?g|png|webp)$/i.test(f));
-      const photo = img
-        ? `<img class="avatar-photo" alt="" src="/api/avatars/${a.avatar_id}/artifacts/${img}">`
-        : `<div class="avatar-photo avatar-initials">${a.avatar_id.slice(0, 2).toUpperCase()}</div>`;
       return `<div class="avatar-card">
-        ${photo}
+        ${avatarThumb(a)}
         <div>
-          <b>${a.avatar_id}</b>${a === avatars[0] ? ' <span class="badge">newest</span>' : ""}<br>
-          <small>${a.sex || "?"} · ${a.age || "?"} yrs · ${a.height || "?"} cm${m.weight ? ` · ${m.weight} kg` : ""} ·
+          <b>${sexWord(a.sex) === "male" ? "Male" : "Female"} avatar</b>${i === 0 ? ' <span class="badge">newest</span>' : ""}<br>
+          <small>${sexWord(a.sex)} · ${ageWord(a.age)} · ${a.height || "?"} cm${m.weight ? ` · ${m.weight} kg` : ""} ·
             chest ${m.chest ?? "?"} · waist ${m.waist ?? "?"} · hip ${m.hip ?? "?"}</small>
           <div class="row">
-            <button class="link" data-av-glb="/api/avatars/${a.avatar_id}/artifacts/avatar.glb">View body (Output 1)</button>
+            <button class="link" data-av-glb="${a.avatar_id}">View body (Output 1)</button>
             <button class="link" data-av-fit="${a.avatar_id}">Fit outfits on this avatar</button>
             <button class="link danger" data-av-del="${a.avatar_id}">Delete</button>
           </div>
         </div>
       </div>`;
     }).join("") || '<p class="hint">no avatar yet — build one on the Base or Video tab</p>';
+    // "View body" is always the plain avatar — the file made for this avatar alone
     $("out-avatars").querySelectorAll("[data-av-glb]").forEach((b) =>
-      b.addEventListener("click", () => showGlb(b.dataset.avGlb)));
+      b.addEventListener("click", () => popupGlb(`/api/avatars/${b.dataset.avGlb}/artifacts/avatar.glb`,
+        "Your body — plain avatar, no outfit", "your body with no clothes on — drag to turn, pinch or scroll to zoom")));
     $("out-avatars").querySelectorAll("[data-av-fit]").forEach((b) =>
       b.addEventListener("click", () => {
         fitPreset = b.dataset.avFit;   // the select picks it up when the list lands
@@ -775,25 +926,22 @@ async function refreshOutputs() {
       }));
     $("out-avatars").querySelectorAll("[data-av-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm(`Delete avatar ${b.dataset.avDel} and its files?`)) return;
+        if (!confirm("Delete this avatar and its files?")) return;
         try { await api(`/api/avatars/${b.dataset.avDel}`, { method: "DELETE" }); }
         catch (e) { alert(e.message); }
         refreshOutputs();
       }));
 
-    // (owner, 24 Dec) gallery assets live in the Assets tab only — the Outputs
-    // tab shows nothing but actual outputs, each one its own card below
+    // The permanent outputs history: every output ever made stays listed until it is
+    // deleted. Each one opens in a popup window, downloads on its own, and its Delete
+    // removes exactly that output. No ids are shown.
     const jobs = await api("/api/outputs");
-    // The permanent outputs history (owner, 24 Dec): every output ever made stays
-    // listed until it is deleted — no hundred-job cap, nothing replaced. Each card
-    // opens in the viewer below without touching the list, downloads on its own,
-    // and its Delete removes exactly that output.
     $("out-jobs").innerHTML = jobs.map((o) => {
       const when = o.created_at ? new Date(o.created_at).toLocaleString() : "";
       const size = o.size ? ` · ${(o.size / 1048576).toFixed(1)} MB` : "";
-      const view = o.kind === "walk" ? `data-mp4="${o.url}"`
+      const view = o.kind === "walk" ? `data-mp4="${o.url}" data-title="${o.label}"`
         : o.kind === "measurements" ? `data-json="${o.url}"`
-        : `data-glb="${o.url}"`;
+        : `data-glb="${o.url}" data-title="${o.label}"`;
       const thumb = o.thumbnail_url
         ? `<img class="outfit-thumb-small" alt="" src="${o.thumbnail_url}">` : "";
       const delTarget = o.kind === "outfit" && o.outfit_id
@@ -803,16 +951,16 @@ async function refreshOutputs() {
         ${thumb}
         <div class="output-text">
           <button class="link" ${view}>${o.label}</button>
-          <div class="hint">${o.job_id}${when ? ` · ${when}` : ""}${size}${o.job_status ? ` · ${o.job_status}` : ""}</div>
+          <div class="hint">${when}${size}${o.job_status ? ` · ${o.job_status}` : ""}</div>
         </div>
         <a class="link" href="${o.url}" download>Download</a>
         <button class="link danger" ${delTarget}>Delete</button>
       </div>`;
     }).join("") || '<p class="hint">no outputs yet — build an avatar, fit an outfit or build one from a photo</p>';
     $("out-jobs").querySelectorAll("[data-glb]").forEach((b) =>
-      b.addEventListener("click", () => showGlb(b.dataset.glb)));
+      b.addEventListener("click", () => popupGlb(b.dataset.glb, b.dataset.title || "3D view")));
     $("out-jobs").querySelectorAll("[data-mp4]").forEach((b) =>
-      b.addEventListener("click", () => showMp4(b.dataset.mp4)));
+      b.addEventListener("click", () => popupVideo(b.dataset.mp4, b.dataset.title || "video")));
     $("out-jobs").querySelectorAll("[data-json]").forEach((b) =>
       b.addEventListener("click", async () => {
         const d = await api(b.dataset.json);
@@ -822,7 +970,7 @@ async function refreshOutputs() {
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {
         const [jobId, name] = b.dataset.fileDel.split("|");
-        if (!confirm(`Delete ${name} from ${jobId}? This removes the file for good.`)) return;
+        if (!confirm(`Delete ${name} from this run? This removes the file for good.`)) return;
         try {
           await api(`/api/jobs/${jobId}/artifacts/${name}`, { method: "DELETE" });
         } catch (e) { alert(e.message); }
@@ -830,7 +978,7 @@ async function refreshOutputs() {
       }));
     $("out-jobs").querySelectorAll("[data-outfit-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm(`Delete outfit ${b.dataset.outfitDel} and its files?`)) return;
+        if (!confirm("Delete this outfit and its files?")) return;
         try { await api(`/api/gallery/${b.dataset.outfitDel}`, { method: "DELETE" }); }
         catch (e) { alert(e.message); }
         refreshOutputs();
@@ -838,94 +986,8 @@ async function refreshOutputs() {
   } catch (e) { $("out-jobs").innerHTML = e.message; }
 }
 
-/* ---------------------------------------------------------------- assets */
-/* Outfits, ramp walk stages and reusable ramp walks. A stage or a walk type is built
-   once and cached; every job that selects it reuses the cache instead of generating. */
-document.querySelectorAll("#screen-assets .subtabs button").forEach((b) =>
-  b.addEventListener("click", () => {
-    document.querySelectorAll("#screen-assets .subtabs button").forEach((x) =>
-      x.classList.remove("active"));
-    b.classList.add("active");
-    for (const name of ["outfits", "stages", "walks"]) {
-      $(`assets-${name}`).hidden = b.dataset.subtab !== name;
-    }
-    refreshAssets();
-  }));
-
-async function refreshAssets() {
-  try {
-    const gallery = await api("/api/gallery?built=1");
-    $("assets-outfit-list").innerHTML = gallery.map((o) =>
-      `<div class="row">${o.thumbnail
-          ? `<img class="outfit-thumb-small" alt="" src="/api/gallery/${o.outfit_id}/artifacts/${o.thumbnail}">` : ""}
-        <button class="link" data-aglb="/api/gallery/${o.outfit_id}/artifacts/${o.preview}"
-                data-atitle="${o.name}">${o.name} — ${o.category} · view in 3D</button></div>`).join("")
-      || '<p class="hint">nothing built yet — use the Outfit tab</p>';
-    $("assets-outfit-list").querySelectorAll("[data-aglb]").forEach((b) =>
-      b.addEventListener("click", () => showAsset("glb", b.dataset.aglb, `${b.dataset.atitle} — 3D garment`)));
-  } catch (e) { $("assets-outfit-list").innerHTML = e.message; }
-
-  try {
-    const stages = await api("/api/stages");
-    $("assets-stage-list").innerHTML = stages.map((st) =>
-      `<div class="row asset-row">
-         ${st.preview ? `<img class="thumb zoomable" alt="click to enlarge" data-img="/api/stages/${st.stage_id}/artifacts/${st.preview}" data-title="${st.name} — stage picture" src="/api/stages/${st.stage_id}/artifacts/${st.preview}">`
-                      : '<span class="thumb placeholder">no picture yet</span>'}
-         <div><b>${st.name}</b>${st.default ? ' <span class="badge">default</span>' : ""}
-           <div class="hint">cached ${st.builtin ? "out of the box" : new Date(st.created_at * 1000).toLocaleString()}</div>
-           ${st.description ? `<details class="spec"><summary>the stage in detail</summary>
-             <div class="hint spec-text">${st.description}</div></details>` : ""}
-         </div>
-       </div>`).join("");
-    $("assets-stage-list").querySelectorAll("[data-img]").forEach((el) =>
-      el.addEventListener("click", () => showAsset("img", el.dataset.img, el.dataset.title)));
-  } catch (e) { $("assets-stage-list").innerHTML = e.message; }
-
-  try {
-    const walks = await api("/api/walks");
-    $("assets-walk-list").innerHTML = walks.map((w) =>
-      `<div class="row asset-row${w.reference ? " reference-row" : ""}">
-         ${w.preview ? `<img class="thumb zoomable" alt="click to enlarge" data-img="/api/walks/${w.type_id}/artifacts/${w.preview}" data-title="${w.name || w.type_id} — walk picture" src="/api/walks/${w.type_id}/artifacts/${w.preview}">`
-                     : '<span class="thumb placeholder">no picture yet</span>'}
-         <div><b>${w.name || w.type_id}</b>
-           ${w.reference ? '<span class="badge">replicated from your Dress.abc</span>' : ""}
-           ${w.built ? '<span class="badge">built — cached, reused by jobs</span>'
-                     : '<span class="badge dim">not built</span>'}
-           <div class="hint">${w.type_id} · ${w.preset.replace(/_/g, " ")} · ages ${Math.floor(w.min_age)}–${Math.floor(w.max_age)}</div>
-           ${w.reference ? '<div class="hint">the exact out-and-back ramp walk from your Dress.abc: 10.4 s, the 180° pivot turn and the walk back — generated and ready</div>' : ""}
-           ${w.description ? `<details class="spec"><summary>the walk &amp; cloth behaviour</summary>
-             <div class="hint spec-text">${w.description}</div></details>` : ""}
-         </div>
-         ${w.reference && w.built ? `<button class="link" data-watch-walk="/api/walks/${w.type_id}/artifacts/ramp_walk.glb" data-title="${w.name || w.type_id}">▶ Watch the walk (3D)</button>` : ""}
-         ${w.built ? "" : `<button class="link" data-build-walk="${w.type_id}">Build &amp; cache</button>`}
-       </div>`).join("");
-    $("assets-walk-list").querySelectorAll("[data-watch-walk]").forEach((b) =>
-      b.addEventListener("click", () =>
-        showAsset("glb", b.dataset.watchWalk, `${b.dataset.title} — ramp walk`)));
-    $("assets-walk-list").querySelectorAll("[data-build-walk]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        say("walk-build-result", `building ${b.dataset.buildWalk}…`);
-        try {
-          await api(`/api/walks/${b.dataset.buildWalk}/build`, { method: "POST" });
-          say("walk-build-result", `${b.dataset.buildWalk} is built and cached — every job can now reuse it`);
-          refreshAssets();
-        } catch (e) { say("walk-build-result", `could not build: ${e.message}`); }
-      }));
-    $("assets-walk-list").querySelectorAll("[data-img]").forEach((el) =>
-      el.addEventListener("click", () => showAsset("img", el.dataset.img, el.dataset.title)));
-  } catch (e) { $("assets-walk-list").innerHTML = e.message; }
-}
-
-$("stage-create").addEventListener("click", async () => {
-  const name = $("stage-name").value.trim();
-  if (!name) return say("stage-result", "give the stage a name");
-  try {
-    const st = await api("/api/stages", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description: $("stage-desc").value.trim() }),
-    });
-    say("stage-result", `stage "${st.name}" is created and cached — it can now be selected in the Fit tab`);
-    $("stage-name").value = ""; $("stage-desc").value = "";
-    refreshAssets();
-  } catch (e) { say("stage-result", `could not create: ${e.message}`); }
-});
+/* ---------------------------------------------------------------- boot */
+// The 3D viewer is a CDN component. On a fully offline LAN it may not load — the popup
+// says so when a 3D view is opened, and the Download link always works. It is not an
+// alert: the bottom bar is for real job and start problems only.
+renderAlert();
