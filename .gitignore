@@ -16,3 +16,7 @@ __pycache__/
 /server/fits/
 /server/app.db
 /server/app.db-*
+
+# Particle studio build artifacts
+/particle-studio/node_modules/
+/particle-studio/dist/
