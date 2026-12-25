@@ -61,7 +61,7 @@
 
   // brain-cell mesh: a cylindrical lattice of nodes + connecting edges
   // (mesh geometry stays constant; the lattice is denser so the smaller cells fill it)
-  const NR = 40, NC = 88;
+  const NR = 80, NC = 176;
   const cells = [];
   for (let i = 0; i < NR; i++) {
     const yt = -Hh / 2 + (i / (NR - 1)) * Hh;
@@ -239,7 +239,7 @@
         if (diff < band) glow += (1 - diff / band) * 0.95;
       }
       if (glow > 1) glow = 1;
-      const size = 2.4 * 0.000125 * (minDim / 700) * (camZ / p.depth);  // cell size = 5% of its current size
+      const size = 2.4 * 0.00000125 * (minDim / 700) * (camZ / p.depth);  // cell size = 1/100 of its current size
       ctx.globalAlpha = glow * 0.06;                            // faint speck
       ctx.drawImage(glowSprite, p.sx - size/2, p.sy - size/2, size, size);
     }
