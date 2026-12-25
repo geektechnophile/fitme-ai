@@ -58,7 +58,7 @@ MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
 MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 CLIENT = Path(__file__).resolve().parents[3] / "client"
-CLIENT_FILES = {"index.html", "app.js", "style.css"}
+CLIENT_FILES = {"index.html", "app.js", "style.css", "brain.html"}
 
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
@@ -142,6 +142,8 @@ class App:
         if method == "GET" and (path == "/app" or path.startswith("/app/")):
             name = "index.html" if path == "/app" else path[len("/app/"):]
             return self._client(name)
+        if method == "GET" and path == "/brain":
+            return self._client("brain.html")
         if method == "GET" and path == "/api/health":
             queued = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'").fetchone()[0]
             running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
