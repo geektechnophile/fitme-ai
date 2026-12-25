@@ -117,18 +117,18 @@
     g.fillRect(0, 0, GS, GS);
   })();
 
-  // ---- the neon glow sprite (used to light up cells on hover) ---------------
-  // Same radial-glow shape as the normal sprite but in the neon colour, so the
-  // hovered cells light up with the neon colour instead of their default blue.
+  // ---- the neon glow sprite (used to light up cells on click) ---------------
+  // Same radial-glow shape as the normal sprite but in the neon-red colour, so
+  // the clicked cells light up in neon red.
   const neonSprite = document.createElement("canvas");
   neonSprite.width = neonSprite.height = GS;
   (() => {
     const g = neonSprite.getContext("2d");
     const grad = g.createRadialGradient(GS/2, GS/2, 0, GS/2, GS/2, GS/2);
     grad.addColorStop(0.0, "rgba(255,255,255,1)");
-    grad.addColorStop(0.22, "rgba(210,255,245,0.95)");
-    grad.addColorStop(0.55, "rgba(0,255,214,0.55)");
-    grad.addColorStop(1.0, "rgba(0,255,214,0)");
+    grad.addColorStop(0.22, "rgba(255,180,170,0.95)");
+    grad.addColorStop(0.55, "rgba(255,40,60,0.55)");
+    grad.addColorStop(1.0, "rgba(255,0,30,0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, GS, GS);
   })();
@@ -153,18 +153,34 @@
     if (e.touches.length) { e.preventDefault(); sendWave(e.touches[0].clientX, e.touches[0].clientY); }
   }, { passive: false });
 
-  // ---- mouse hover: reveal only the 10 nearest lattice cells ----------------
-  // The lattice is transparent / no-colour by default. When the mouse is over
-  // a lattice cell, that cell and its 10 nearest grid neighbours light up with
-  // their normal colour and fade smoothly back out when the mouse leaves.
-  const mouse = { x: -1, y: -1, inside: false };
-  cv.addEventListener("mousemove", (e) => {
+  // ---- click selection: reveal only the 10 nearest lattice cells -----------
+  // The lattice is transparent / no-colour by default. When the user clicks a
+  // lattice cell, that cell and its 10 nearest grid neighbours light up in the
+  // neon-red colour. The selection stays lit and smoothly moves to a new cell
+  // when another cell is clicked, or fades out when empty space is clicked.
+  const click = { idx: -1 };
+
+  // find the lattice cell nearest a screen point (at the current rotation),
+  // or -1 if no cell is within the hit radius
+  function findNearestCell(sx, sy) {
+    let best = -1, bestD = (0.18 * minDim) ** 2;
+    for (let i = 0; i < cells.length; i++) {
+      const p = project(cells[i].x, cells[i].y, cells[i].z, rot);
+      if (!p) continue;
+      const d = (p.sx - sx) ** 2 + (p.sy - sy) ** 2;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function selectAt(clientX, clientY) {
     const r = cv.getBoundingClientRect();
-    mouse.x = e.clientX - r.left;
-    mouse.y = e.clientY - r.top;
-    mouse.inside = true;
-  });
-  cv.addEventListener("mouseleave", () => { mouse.inside = false; mouse.x = -1; mouse.y = -1; });
+    click.idx = findNearestCell(clientX - r.left, clientY - r.top);
+  }
+  cv.addEventListener("mousedown", (e) => selectAt(e.clientX, e.clientY));
+  cv.addEventListener("touchstart", (e) => {
+    if (e.touches.length) { e.preventDefault(); selectAt(e.touches[0].clientX, e.touches[0].clientY); }
+  }, { passive: false });
 
   // grid distance between two lattice cells (column axis wraps around the cylinder)
   function gridDist(i1, j1, i2, j2) {
@@ -185,10 +201,10 @@
     return out.slice(0, 10).map(o => o[1]);
   }
 
-  // per-frame: ease each cell's reveal toward the hover target
-  function updateReveal(projected, hoverIdx) {
+  // per-frame: ease each cell's reveal toward the clicked target
+  function updateReveal(projected, selIdx) {
     let highlight = new Set();
-    if (hoverIdx >= 0) highlight = new Set(nearestTen(hoverIdx));
+    if (selIdx >= 0) highlight = new Set(nearestTen(selIdx));
     for (const { i } of projected) {
       const c = cells[i];
       const target = highlight.has(i) ? 1 : 0;
@@ -276,7 +292,7 @@
     // connect two currently-highlighted cells are drawn (with their colour)
     ctx.globalCompositeOperation = "lighter";
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(0,255,214,0.45)";         // neon colour for highlighted edges
+    ctx.strokeStyle = "rgba(255,40,60,0.45)";         // neon-red colour for highlighted edges
     ctx.beginPath();
     for (const [a, b] of edges) {
       const ra = cells[a].rev, rb = cells[b].rev;
@@ -291,8 +307,8 @@
     ctx.globalAlpha = 1;
     ctx.stroke();
 
-    // mesh cells: transparent / no colour by default; only the cells near the
-    // hovered lattice point light up with their current colour, fading smoothly
+    // mesh cells: transparent / no colour by default; only the 10 cells near
+    // the clicked lattice point light up in neon-red, fading smoothly
     const projected = [];
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i];
@@ -301,19 +317,7 @@
     }
     projected.sort((a, b) => b.p.depth - a.p.depth);
 
-    // find the lattice cell nearest the mouse (only when the mouse is inside)
-    let hoverIdx = -1;
-    if (mouse.inside && projected.length) {
-      let best = 1e9;
-      for (const { i, p } of projected) {
-        const d = (p.sx - mouse.x) ** 2 + (p.sy - mouse.y) ** 2;
-        if (d < best) { best = d; hoverIdx = i; }
-      }
-      if (Math.hypot(projected[hoverIdx].p.sx - mouse.x, projected[hoverIdx].p.sy - mouse.y) > 0.18 * minDim) {
-        hoverIdx = -1;   // mouse is far from any cell — nothing highlighted
-      }
-    }
-    updateReveal(projected, hoverIdx);
+    updateReveal(projected, click.idx);
 
     ctx.globalCompositeOperation = "lighter";
     for (const { i, p } of projected) {
@@ -328,7 +332,7 @@
       if (glow > 1) glow = 1;
       const size = 2.4 * 0.00000125 * (minDim / 700) * (camZ / p.depth);  // cell size = 1/100 of its current size
       ctx.globalAlpha = c.rev * glow;                    // colour appears only while highlighted
-      ctx.drawImage(neonSprite, p.sx - size/2, p.sy - size/2, size, size);  // neon colour on hover
+      ctx.drawImage(neonSprite, p.sx - size/2, p.sy - size/2, size, size);  // neon-red on click
     }
 
     // the 3-6 cell end points: bright, randomly placed across the mesh
