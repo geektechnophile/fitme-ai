@@ -117,6 +117,22 @@
     g.fillRect(0, 0, GS, GS);
   })();
 
+  // ---- the neon glow sprite (used to light up cells on hover) ---------------
+  // Same radial-glow shape as the normal sprite but in the neon colour, so the
+  // hovered cells light up with the neon colour instead of their default blue.
+  const neonSprite = document.createElement("canvas");
+  neonSprite.width = neonSprite.height = GS;
+  (() => {
+    const g = neonSprite.getContext("2d");
+    const grad = g.createRadialGradient(GS/2, GS/2, 0, GS/2, GS/2, GS/2);
+    grad.addColorStop(0.0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.22, "rgba(210,255,245,0.95)");
+    grad.addColorStop(0.55, "rgba(0,255,214,0.55)");
+    grad.addColorStop(1.0, "rgba(0,255,214,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, GS, GS);
+  })();
+
   // ---- the click wave --------------------------------------------------------
   // A smooth glow wave starts at the mouse hit point and travels out across the
   // mesh. Its radius begins at 5% of the viewport and expands until it leaves.
@@ -260,7 +276,7 @@
     // connect two currently-highlighted cells are drawn (with their colour)
     ctx.globalCompositeOperation = "lighter";
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(110,170,255,0.35)";
+    ctx.strokeStyle = "rgba(0,255,214,0.45)";         // neon colour for highlighted edges
     ctx.beginPath();
     for (const [a, b] of edges) {
       const ra = cells[a].rev, rb = cells[b].rev;
@@ -312,7 +328,7 @@
       if (glow > 1) glow = 1;
       const size = 2.4 * 0.00000125 * (minDim / 700) * (camZ / p.depth);  // cell size = 1/100 of its current size
       ctx.globalAlpha = c.rev * glow;                    // colour appears only while highlighted
-      ctx.drawImage(glowSprite, p.sx - size/2, p.sy - size/2, size, size);
+      ctx.drawImage(neonSprite, p.sx - size/2, p.sy - size/2, size, size);  // neon colour on hover
     }
 
     // the 3-6 cell end points: bright, randomly placed across the mesh
