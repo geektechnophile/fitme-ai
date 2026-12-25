@@ -133,10 +133,11 @@ def _frame(path: Path, figure_rows: tuple[int, int], colour: tuple[int, int, int
 def test_post_render_video_qc_finds_the_failing_cut_and_its_repair(tmp_path):
     for i in range(4):
         _frame(tmp_path / f"f_{i:06d}.png", (25, 95), (60, 60, 70))      # front: well framed
-    _frame(tmp_path / "f_000004.png", (0, 50), (10, 10, 10))             # side: head cut off, dark
-    _frame(tmp_path / "f_000005.png", (0, 50), (10, 10, 10))
+    # side: the figure fills the frame and the head is cut off at the top edge
+    _frame(tmp_path / "f_000004.png", (0, 115), (10, 10, 10))
+    _frame(tmp_path / "f_000005.png", (0, 115), (10, 10, 10))
     _frame(tmp_path / "f_000006.png", (0, 1), (0, 0, 0))                 # a black frame
-    _frame(tmp_path / "f_000007.png", (0, 50), (10, 10, 10))
+    _frame(tmp_path / "f_000007.png", (0, 115), (10, 10, 10))
     report = {"cuts": [{"name": "front", "first": 0, "last": 3},
                        {"name": "side", "first": 4, "last": 7}],
               "blank_frames": [str(tmp_path / "f_000006.png")]}
@@ -144,7 +145,8 @@ def test_post_render_video_qc_finds_the_failing_cut_and_its_repair(tmp_path):
     assert not v["passed"] and v["repairable"]
     assert [c["cut"] for c in v["per_cut"]] == ["side"]  # the affected cut only
     repair = v["repair"]
-    assert repair["distance_scale"] == 1.15   # pull the camera back
+    # the camera is pulled back by the measured overshoot (adaptive, not a fixed guess)
+    assert 1.0 < repair["distance_scale"] <= 2.5
     assert repair["exposure_ev"] == 0.75      # lift the exposure
     assert repair["frame_spans"] == [[4, 8]]  # re-render just that cut
     assert any("blank" in f for f in v["faults"])

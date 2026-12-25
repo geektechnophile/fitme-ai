@@ -27,6 +27,7 @@ SIM_CEIL = {"cloth_substeps": 40, "collision_margin": 0.02,
 # framing and exposure bands for a rendered cut
 TOO_TIGHT = 0.94      # figure taller than this fraction of the frame → head/feet at risk
 TOO_LOOSE = 0.35      # figure smaller than this fraction → camera too far away
+TARGET_FRAC = 0.78    # the figure height fraction the camera distance is corrected toward
 DARK_MEAN = 45.0      # 8-bit luminance of the figure region
 LIGHT_MEAN = 215.0
 FRAME_RE = re.compile(r"f_(\d+)\.png$")
@@ -190,10 +191,17 @@ def post_render_video_qc(report: dict, frames_dir: str | Path | None = None,
                 frac = max(m["figure_height_fraction"] for m in metrics)
                 if any(m["cut_off_top"] or m["cut_off_bottom"] for m in metrics) or frac > TOO_TIGHT:
                     problems.append("the head or feet are cut off at the frame edge")
-                    repair["distance_scale"] = 1.15  # pull the camera back
+                    # Pull the camera back by the measured overshoot: a figure filling
+                    # `frac` of the frame needs roughly frac / TARGET_FRAC the distance.
+                    # The renderer frames geometrically, so this only fires for stages
+                    # with unusual lenses or cameras — and it now converges in one pass
+                    # instead of a fixed guess that could still leave the head clipped.
+                    repair["distance_scale"] = round(
+                        min(2.5, max(1.05, frac / TARGET_FRAC)), 3)
                 elif frac < TOO_LOOSE:
                     problems.append("the figure is too small in the frame")
-                    repair["distance_scale"] = 0.87  # move the camera in
+                    repair["distance_scale"] = round(
+                        max(0.6, min(0.95, frac / TARGET_FRAC)), 3)
             if exposure:
                 mean = float(np.mean(exposure))
                 if mean < DARK_MEAN:

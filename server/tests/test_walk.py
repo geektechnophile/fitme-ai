@@ -40,6 +40,55 @@ def test_cut_plan_partitions_everything():
         walk.cut_plan(3)
 
 
+def test_the_camera_frames_the_whole_avatar():
+    """The ramp-walk camera must keep head and feet inside the vertical field of view.
+
+    Aiming at the chest (0.37 * stature) put the head outside the frame on the higher
+    cuts — the real run cut off side_profile and rear_walk_away and the QC pull-back
+    could not fix it. Aiming at the vertical centre and framing each cut geometrically
+    keeps every standard angle inside the lens.
+    """
+    stature = 1.72
+    pixels = (1920, 1080)
+    half_fov = walk.half_vertical_fov(50.0, pixels)
+    assert 0.1 < half_fov < 0.25                      # ~11-14 degrees, a 50 mm lens
+
+    def fits(offset, aim, limit):
+        cam = np.asarray(offset, dtype=float)
+        target = np.array([0.0, 0.0, aim]) - cam
+        nt = float(np.linalg.norm(target))
+        for p in (np.array([0.0, 0.0, stature]), np.array([0.0, 0.0, 0.0])):
+            w = p - cam
+            nw = float(np.linalg.norm(w))
+            if nw < 1e-9:
+                continue
+            cosang = float(np.dot(target, w) / (nt * nw))
+            if np.arccos(np.clip(cosang, -1.0, 1.0)) > limit:
+                return False
+        return True
+
+    limit = half_fov * 0.92
+    aim = 0.5 * stature
+    for cut in walk.CUTS:
+        framed = walk.frame_offset(cut.offset, stature, half_fov, aim)
+        assert fits(framed, aim, limit), cut.name
+        # never moves closer than the artistic offset
+        assert np.linalg.norm(framed) >= np.linalg.norm(cut.offset) - 1e-9, cut.name
+        # and the chest aim really did fail for the high cuts (the regression)
+        chest = 0.37 * stature
+        assert not fits(cut.offset, chest, limit) or cut.name == "three_quarter"
+
+
+def test_a_tall_avatar_is_framed_from_further_away():
+    """A taller body needs the same shot from further away or the head leaves the frame."""
+    stature = 2.20
+    half_fov = walk.half_vertical_fov(50.0, (1920, 1080))
+    aim = 0.5 * stature
+    for cut in walk.CUTS:
+        framed = walk.frame_offset(cut.offset, stature, half_fov, aim)
+        assert np.linalg.norm(framed) > np.linalg.norm(cut.offset), cut.name
+
+
 def test_cache_frame_maps_video_to_cache():
     assert walk.cache_frame(0, 1, 24) == 0
     assert walk.cache_frame(10, 1, 24) == 10

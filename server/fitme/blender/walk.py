@@ -71,6 +71,70 @@ def cut_plan(frames: int, cuts: tuple[Cut, ...] = CUTS) -> list[Segment]:
     return out
 
 
+def half_vertical_fov(lens_mm: float, pixels: tuple[int, int],
+                      sensor_mm: float = 36.0) -> float:
+    """The camera's vertical half field of view, from the lens and the render size.
+
+    Blender's AUTO sensor fit spans the sensor across the wider render dimension, so
+    the vertical angle follows the aspect ratio: a 50 mm lens on 1920x1080 sees about
+    11.2 degrees above and below the view axis.
+    """
+    w, h = float(pixels[0]), float(pixels[1])
+    sensor_h = sensor_mm * h / w
+    return float(np.arctan(sensor_h / (2.0 * max(lens_mm, 1.0))))
+
+
+def frame_offset(offset, stature: float, half_fov: float,
+                 aim_height: float | None = None, margin: float = 0.92):
+    """The camera offset that keeps the whole avatar inside the vertical field of view.
+
+    Keeps the cut's direction; grows the distance until the head and the feet both sit
+    within `margin` of the half field of view around the aim point. Never moves the
+    camera closer than the given offset. A pure-math helper so the framing is testable
+    without Blender: aiming at the chest (0.37 * stature) put the head outside the
+    frame on the higher cuts, and the QC pull-back could not fix it.
+    """
+    v = np.asarray(offset, dtype=float)
+    n = float(np.linalg.norm(v))
+    if n < 1e-9:
+        return v
+    direction = v / n
+    aim = 0.5 * stature if aim_height is None else float(aim_height)
+    limit = half_fov * margin
+    head = np.array([0.0, 0.0, stature])
+    feet = np.array([0.0, 0.0, 0.0])
+
+    def fits(k: float) -> bool:
+        cam = k * direction                    # camera position, relative to the root
+        target = np.array([0.0, 0.0, aim]) - cam
+        nt = float(np.linalg.norm(target))
+        if nt < 1e-9:
+            return False
+        for p in (head, feet):
+            w = p - cam
+            nw = float(np.linalg.norm(w))
+            if nw < 1e-9:
+                continue
+            cosang = float(np.dot(target, w) / (nt * nw))
+            if np.arccos(np.clip(cosang, -1.0, 1.0)) > limit:
+                return False
+        return True
+
+    if fits(n):
+        return v
+    hi = 16.0 * max(n, 1.0)
+    if not fits(hi):
+        return direction * hi                  # even the widest step cannot frame it
+    lo = n
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if fits(mid):
+            hi = mid
+        else:
+            lo = mid
+    return direction * hi
+
+
 def save_meta(cache_dir, cloths, gait: Gait, bake_report: dict) -> Path:
     """Cache folders carry their topology and timing: the render rebuilds everything from
     cache + this file alone."""
@@ -692,10 +756,11 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     meta = load_meta(folder)
     first_time = float(meta.get("first_time", 0.0))
     gait.clip = (first_time, first_time + (cached - 1) / gait.fps)  # the ending plays here
-    height = 0.37 * body.stature  # chest height to aim at
-    # The cameras frame the avatar, not a fixed height: a tall body needs the same
-    # shot from further away, otherwise the head or feet land outside the frame and
-    # the whole render runs a second time to fix it.
+    # The cameras frame the avatar, not a fixed height: the aim sits at the figure's
+    # vertical centre and every cut's distance is grown until the head and the feet
+    # both fit the lens's vertical field of view. A tall body or a high camera angle
+    # needs the same shot from further away, otherwise the head or feet land outside
+    # the frame and the whole render runs a second time to fix it.
     stature_scale = float(np.clip(body.stature / 1.72, 0.55, 1.6))
     # the stage's camera physics: telephoto compression steps back with a long lens,
     # the low-angle shot drops down to catch the water reflection below the avatar
@@ -703,7 +768,8 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     cam_style = str(stage_params.get("camera_style", "eye_level"))
     telephoto = 1.35 if cam_style == "telephoto" else 1.0
     low_angle = 0.42 if cam_style == "low_angle" else 1.0
-    aim_height = height * (0.72 if cam_style == "low_angle" else 1.0)
+    aim_height = 0.5 * body.stature * (0.72 if cam_style == "low_angle" else 1.0)
+    half_fov = half_vertical_fov(float(cam.data.lens), pixels)
 
     def root_at(step: int) -> Vector:
         return Vector(gait.pose(first_time + step / gait.fps)[1])
@@ -731,8 +797,12 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 o.data.update()
             bpy.context.view_layer.update()  # deformed meshes must reach the session
             base = static_at if static_at is not None else root
-            offset = Vector(seg.cut.offset) * float(distance_scale) * stature_scale * telephoto
-            offset.z *= low_angle
+            artistic = Vector(seg.cut.offset) * stature_scale * telephoto
+            artistic.z *= low_angle
+            # Frame the whole avatar: the cut's direction is kept, the distance grows
+            # until the head and the feet both fit the vertical field of view.
+            framed = frame_offset(artistic, body.stature, half_fov, aim_height)
+            offset = Vector(framed) * float(distance_scale)
             cam.location = Vector(base) + offset
             target = Vector(root) + Vector((0, 0, aim_height))
             cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()

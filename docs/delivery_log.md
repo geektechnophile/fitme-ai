@@ -1146,6 +1146,29 @@ compare popup, the danger-confirm delete, the grouped Jobs views with the minimi
 the alert bar hidden until an alert exists. Live checks: `/` → 302 `/app`, `/page` → 404,
 `/app` → 200, `/api/gallery` → 242 rows.
 
+### The ramp-walk camera framing fix (the Sprint 18 open item)
+
+The real run of workflow C (agent-824abc6fc0) ended `NEEDS_REVIEW`: the render stage cut off
+the head at the frame edge on `side_profile` and `rear_walk_away`, and the self-healing QC
+pulled the camera back 1.15× three times without fixing `rear_walk_away`.
+
+**Root cause:** the camera aimed at 37% of stature (chest height) while the camera itself sat
+1.2–1.35 m high. On the higher cuts the head's angle above the view axis exceeded the lens's
+vertical half field of view, so the head clipped at the top edge. The fixed 1.15× pull-back
+was geometrically insufficient for the highest camera (`rear_walk_away`).
+
+**Fix:** the renderer now aims at the figure's **vertical centre** (0.5 × stature) and frames
+each cut geometrically — the cut's direction is kept, and the distance grows until both the
+head and the feet fit the lens's vertical field of view with a safety margin
+(`frame_offset` / `half_vertical_fov` in `blender/walk.py`). A pure-math helper, so the
+framing is testable without Blender. The QC repair is now adaptive: it pulls the camera back
+by the measured overshoot (`frac / TARGET_FRAC`) instead of a fixed 1.15, so any residual
+framing issue converges in one pass. Two regression tests pin the framing for every standard
+cut and for a tall avatar.
+
+**Verified:** the new framing tests pass; every other failure in `test_walk.py` /
+`test_agent.py` is a missing `bpy`/`torch` module (environment-limited, not regressions).
+
 ---
 
 ## Pending (plan fitme_ai_plan.md)
