@@ -91,14 +91,14 @@
                      ph: Math.random() * 6.28 });
   }
 
-  // 2D projection: lattice spreads flat on the cylinder surface (no 3D depth).
-  // Horizontal screen x = rotated x position; vertical = y. Constant scale, so
-  // the grid sits as a 2D layout on the cylinder and the rotation scrolls it.
+  // perspective projection with a vertical (Y-axis) rotation
   function project(x, y, z, rot) {
     const c = Math.cos(rot), s = Math.sin(rot);
-    const xr = x * c + z * s;       // horizontal position after Y rotation
-    const depth = camZ;             // 2D: no per-cell depth variation
-    const k = focal / depth;        // constant 2D scale
+    const xr = x * c + z * s;
+    const zr = -x * s + z * c;
+    const depth = camZ - zr;
+    if (depth <= 0.01) return null;
+    const k = focal / depth;
     return { sx: cx + xr * k, sy: cy - y * k, depth, k };
   }
 
@@ -197,10 +197,9 @@
     const dt = Math.min(60, now - last);
     last = now;
     const t = now / 1000;
-    // dynamically rotating: a continuous vertical spin with a gently breathing speed,
-    // at 1/3 of the previous speed
+    // dynamically rotating: a continuous vertical spin with a gently breathing speed
     const spin = 0.55 + 0.2 * Math.sin(t * 0.8);
-    rot += dt * 0.001 * spin * (1 / 3);
+    rot += dt * 0.001 * spin;
 
     // pitch-black background, the whole page
     ctx.fillStyle = "#000";
