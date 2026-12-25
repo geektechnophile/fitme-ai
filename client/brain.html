@@ -70,7 +70,7 @@
       const r = R * (1 + 0.07 * noise(i, j));
       const y = yt + 0.05 * noise(i + 9, j);
       cells.push({ x: r * Math.cos(a), y, z: r * Math.sin(a),
-                   ph: noise(i, j + 3) * 3.14 });
+                   ph: noise(i, j + 3) * 3.14, rev: 0 });
     }
   }
   const edges = [];
@@ -136,6 +136,51 @@
   cv.addEventListener("touchstart", (e) => {
     if (e.touches.length) { e.preventDefault(); sendWave(e.touches[0].clientX, e.touches[0].clientY); }
   }, { passive: false });
+
+  // ---- mouse hover: reveal only the 10 nearest lattice cells ----------------
+  // The lattice is transparent / no-colour by default. When the mouse is over
+  // a lattice cell, that cell and its 10 nearest grid neighbours light up with
+  // their normal colour and fade smoothly back out when the mouse leaves.
+  const mouse = { x: -1, y: -1, inside: false };
+  cv.addEventListener("mousemove", (e) => {
+    const r = cv.getBoundingClientRect();
+    mouse.x = e.clientX - r.left;
+    mouse.y = e.clientY - r.top;
+    mouse.inside = true;
+  });
+  cv.addEventListener("mouseleave", () => { mouse.inside = false; mouse.x = -1; mouse.y = -1; });
+
+  // grid distance between two lattice cells (column axis wraps around the cylinder)
+  function gridDist(i1, j1, i2, j2) {
+    const dr = Math.abs(i1 - i2);
+    const dc = Math.min(Math.abs(j1 - j2), NC - Math.abs(j1 - j2));
+    return dr + dc;
+  }
+
+  // the 10 nearest cells to a given cell index (cell itself + 9 neighbours)
+  function nearestTen(idx) {
+    const i = Math.floor(idx / NC), j = idx % NC;
+    const out = [];
+    for (let k = 0; k < cells.length; k++) {
+      if (out.length >= 10) break;
+      out.push([gridDist(i, j, Math.floor(k / NC), k % NC), k]);
+    }
+    out.sort((a, b) => a[0] - b[0]);
+    return out.slice(0, 10).map(o => o[1]);
+  }
+
+  // per-frame: ease each cell's reveal toward the hover target
+  function updateReveal(projected, hoverIdx) {
+    let highlight = new Set();
+    if (hoverIdx >= 0) highlight = new Set(nearestTen(hoverIdx));
+    for (const { i } of projected) {
+      const c = cells[i];
+      const target = highlight.has(i) ? 1 : 0;
+      // smooth ease toward target
+      c.rev += (target - c.rev) * 0.18;
+      if (Math.abs(c.rev - target) < 0.001) c.rev = target;
+    }
+  }
 
   // ---- the glassy circle lids with a neon-glowing edge ----------------------
   const TAU = Math.PI * 2;
@@ -211,19 +256,27 @@
     const waveR = waveR0 + wave.t * WAVE_SPEED * minDim;
     const band = WAVE_BAND * minDim;
 
-    // mesh edges: one faint stroke over the whole lattice
-    ctx.globalCompositeOperation = "source-over";
+    // mesh edges: transparent / no colour by default; only the edges that
+    // connect two currently-highlighted cells are drawn (with their colour)
+    ctx.globalCompositeOperation = "lighter";
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(110,170,255,0.10)";
+    ctx.strokeStyle = "rgba(110,170,255,0.35)";
     ctx.beginPath();
     for (const [a, b] of edges) {
+      const ra = cells[a].rev, rb = cells[b].rev;
+      if (ra < 0.02 || rb < 0.02) continue;       // skip transparent edges
       const pa = project(cells[a].x, cells[a].y, cells[a].z, rot);
       const pb = project(cells[b].x, cells[b].y, cells[b].z, rot);
-      if (pa && pb) { ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy); }
+      if (pa && pb) {
+        ctx.globalAlpha = Math.min(ra, rb) * 0.6;
+        ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy);
+      }
     }
+    ctx.globalAlpha = 1;
     ctx.stroke();
 
-    // mesh cells: each drawn ~95% smaller — a delicate, faint lattice
+    // mesh cells: transparent / no colour by default; only the cells near the
+    // hovered lattice point light up with their current colour, fading smoothly
     const projected = [];
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i];
@@ -231,9 +284,26 @@
       if (p) projected.push({ i, p });
     }
     projected.sort((a, b) => b.p.depth - a.p.depth);
+
+    // find the lattice cell nearest the mouse (only when the mouse is inside)
+    let hoverIdx = -1;
+    if (mouse.inside && projected.length) {
+      let best = 1e9;
+      for (const { i, p } of projected) {
+        const d = (p.sx - mouse.x) ** 2 + (p.sy - mouse.y) ** 2;
+        if (d < best) { best = d; hoverIdx = i; }
+      }
+      if (Math.hypot(projected[hoverIdx].p.sx - mouse.x, projected[hoverIdx].p.sy - mouse.y) > 0.18 * minDim) {
+        hoverIdx = -1;   // mouse is far from any cell — nothing highlighted
+      }
+    }
+    updateReveal(projected, hoverIdx);
+
     ctx.globalCompositeOperation = "lighter";
     for (const { i, p } of projected) {
-      let glow = 0.5 + 0.35 * Math.sin(t * 1.6 + cells[i].ph);
+      const c = cells[i];
+      if (c.rev < 0.01) continue;                        // transparent when not highlighted
+      let glow = 0.5 + 0.35 * Math.sin(t * 1.6 + c.ph);
       if (wave.active) {
         const dx = p.sx - wave.x, dy = p.sy - wave.y;
         const diff = Math.abs(Math.hypot(dx, dy) - waveR);
@@ -241,7 +311,7 @@
       }
       if (glow > 1) glow = 1;
       const size = 2.4 * 0.00000125 * (minDim / 700) * (camZ / p.depth);  // cell size = 1/100 of its current size
-      ctx.globalAlpha = glow * 0.06;                            // faint speck
+      ctx.globalAlpha = c.rev * glow;                    // colour appears only while highlighted
       ctx.drawImage(glowSprite, p.sx - size/2, p.sy - size/2, size, size);
     }
 
