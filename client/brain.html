@@ -197,9 +197,10 @@
     const dt = Math.min(60, now - last);
     last = now;
     const t = now / 1000;
-    // dynamically rotating: a continuous vertical spin with a gently breathing speed
+    // dynamically rotating: a continuous vertical spin with a gently breathing speed,
+    // at 1/2 of the previous speed
     const spin = 0.55 + 0.2 * Math.sin(t * 0.8);
-    rot += dt * 0.001 * spin;
+    rot += dt * 0.001 * spin * (1 / 2);
 
     // pitch-black background, the whole page
     ctx.fillStyle = "#000";
