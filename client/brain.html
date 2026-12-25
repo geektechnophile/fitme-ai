@@ -50,7 +50,7 @@
   // ---- the scene -------------------------------------------------------------
   const R = 1.8;        // cylinder radius (world units)
   const Hh = 3.6;       // cylinder height
-  const Rr = R + 0.22;  // glass-ring radius (a touch wider than the mesh)
+  const Rr = R + 0.22;  // glass-lid radius (a touch wider than the mesh)
   const camZ = 6.5;     // camera distance from the origin
 
   // deterministic pseudo-noise so the cell layout is stable across frames
@@ -59,7 +59,7 @@
     return (s - Math.floor(s)) * 2 - 1;
   };
 
-  // brain-cell mesh: a cylindrical lattice of glowing nodes + connecting edges
+  // brain-cell mesh: a cylindrical lattice of nodes + connecting edges
   const NR = 10, NC = 22;
   const cells = [];
   for (let i = 0; i < NR; i++) {
@@ -80,6 +80,16 @@
       if (i + 1 < NR) edges.push([k, (i + 1) * NC + j]); // to the next ring
     }
 
+  // cell end points: 3 to 6, placed randomly across the mesh
+  const END_COUNT = 3 + Math.floor(Math.random() * 4);   // 3..6
+  const pool = cells.map((_, i) => i);
+  const endpoints = [];
+  for (let k = 0; k < END_COUNT && pool.length; k++) {
+    const idx = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    endpoints.push({ x: cells[idx].x, y: cells[idx].y, z: cells[idx].z,
+                     ph: Math.random() * 6.28 });
+  }
+
   // perspective projection with a vertical (Y-axis) rotation
   function project(x, y, z, rot) {
     const c = Math.cos(rot), s = Math.sin(rot);
@@ -93,10 +103,10 @@
 
   // ---- the glow sprite (drawn once, reused for every cell) ------------------
   const GS = 64;
-  const glow = document.createElement("canvas");
-  glow.width = glow.height = GS;
+  const glowSprite = document.createElement("canvas");
+  glowSprite.width = glowSprite.height = GS;
   (() => {
-    const g = glow.getContext("2d");
+    const g = glowSprite.getContext("2d");
     const grad = g.createRadialGradient(GS/2, GS/2, 0, GS/2, GS/2, GS/2);
     grad.addColorStop(0.0, "rgba(255,255,255,1)");
     grad.addColorStop(0.22, "rgba(160,225,255,0.85)");
@@ -126,74 +136,69 @@
     if (e.touches.length) { e.preventDefault(); sendWave(e.touches[0].clientX, e.touches[0].clientY); }
   }, { passive: false });
 
-  // ---- the glass circles: 3 glowing split-gaps ------------------------------
-  // Each circle is split into 3 gaps (each 20% of the circumference); the gaps
-  // shine with glowing light, the rest is translucent glass.
+  // ---- the glassy circle lids with a neon-glowing edge ----------------------
   const TAU = Math.PI * 2;
-  const gapHalf = 0.2 * Math.PI;   // 20% of the circle, half on each side
-  const inGap = (a) => {
-    let aa = ((a % TAU) + TAU) % TAU;
-    for (let c = 0; c < 3; c++) {
-      const center = c * TAU / 3;
-      let d = Math.abs(aa - center);
-      if (d > Math.PI) d = TAU - d;
-      if (d <= gapHalf) return true;
-    }
-    return false;
-  };
+  const NEON = "rgba(0,255,214,0.95)";        // neon edge colour
+  const NEON_GLOW = "rgba(0,255,214,0.9)";
 
-  function drawRing(y, rot, t) {
-    const N = 120;
+  function drawLid(y, rot, t) {
+    const N = 96;
     const pts = [];
     for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU;
       const p = project(Rr * Math.cos(a), y, Rr * Math.sin(a), rot);
-      pts.push({ a, p });
+      if (p) pts.push(p);
     }
-    const segment = (pred, style, lineWidth) => {
-      ctx.lineWidth = lineWidth;
-      ctx.strokeStyle = style;
-      ctx.lineCap = "round";
-      let pen = false;
-      ctx.beginPath();
-      for (const { a, p } of pts) {
-        if (!p) continue;
-        if (pred(a)) { if (!pen) { ctx.moveTo(p.sx, p.sy); pen = true; } else ctx.lineTo(p.sx, p.sy); }
-        else if (pen) { ctx.stroke(); ctx.beginPath(); pen = false; }
-      }
-      if (pen) ctx.stroke();
-    };
-    // translucent glass + a brighter inner rim
+    if (pts.length < 2) return;
+    const cp = project(0, y, 0, rot);           // projected centre of the lid
+    const ccx = cp ? cp.sx : cx;
+    const ccy = cp ? cp.sy : cy;
+    const lidR = Math.max(1, Rr * focal / camZ);
+
+    // glassy disc fill (translucent, glass-like)
     ctx.globalCompositeOperation = "source-over";
-    segment((a) => !inGap(a), "rgba(140,190,255,0.30)", 2.4);
-    segment((a) => !inGap(a), "rgba(205,232,255,0.55)", 1.0);
-    // glowing light through the 3 gaps (additive bloom)
+    ctx.beginPath();
+    ctx.moveTo(pts[0].sx, pts[0].sy);
+    for (const p of pts) ctx.lineTo(p.sx, p.sy);
+    ctx.closePath();
+    const grad = ctx.createRadialGradient(ccx, ccy, 0, ccx, ccy, lidR);
+    grad.addColorStop(0.0, "rgba(130,190,255,0.10)");
+    grad.addColorStop(0.7, "rgba(80,140,220,0.18)");
+    grad.addColorStop(1.0, "rgba(60,110,200,0.28)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // a soft inner highlight for the glass
     ctx.globalCompositeOperation = "lighter";
-    for (const { a, p } of pts) {
-      if (!p || !inGap(a)) continue;
-      const pulse = 0.55 + 0.45 * Math.sin(t * 3 + a * 2);
-      ctx.globalAlpha = 0.9 * pulse;
-      const size = (10 + pulse * 12) * (minDim / 700);
-      ctx.drawImage(glow, p.sx - size/2, p.sy - size/2, size, size);
-    }
-    // bright gap arcs with a soft glow
-    ctx.globalCompositeOperation = "source-over";
+    ctx.beginPath();
+    ctx.ellipse(ccx, ccy, lidR * 0.55, lidR * 0.22, 0, 0, TAU);
+    ctx.fillStyle = "rgba(180,225,255,0.06)";
+    ctx.fill();
+
+    // neon-glowing edge of the lid
+    ctx.globalCompositeOperation = "lighter";
     ctx.lineWidth = 2.6;
-    ctx.strokeStyle = "rgba(185,242,255,0.95)";
-    ctx.shadowColor = "rgba(120,205,255,0.9)";
-    ctx.shadowBlur = 14;
-    segment((a) => inGap(a), "rgba(185,242,255,0.95)", 2.6);
+    ctx.strokeStyle = NEON;
+    ctx.shadowColor = NEON_GLOW;
+    ctx.shadowBlur = 16 + 4 * Math.sin(t * 2.4);   // gentle neon pulse
+    ctx.beginPath();
+    ctx.moveTo(pts[0].sx, pts[0].sy);
+    for (const p of pts) ctx.lineTo(p.sx, p.sy);
+    ctx.closePath();
+    ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.globalCompositeOperation = "source-over";
   }
 
   // ---- the render loop -------------------------------------------------------
   let last = performance.now();
+  let rot = 0;                                // accumulated vertical rotation
   function frame(now) {
     const dt = Math.min(60, now - last);
     last = now;
     const t = now / 1000;
-    const rot = t * 0.5;                    // rotate vertically around Y
+    // dynamically rotating: a continuous vertical spin with a gently breathing speed
+    const spin = 0.55 + 0.2 * Math.sin(t * 0.8);
+    rot += dt * 0.001 * spin;
 
     // pitch-black background, the whole page
     ctx.fillStyle = "#000";
@@ -216,7 +221,7 @@
     }
     ctx.stroke();
 
-    // glowing cells, far first, with the smooth base glow + the click wave
+    // mesh cells: each drawn ~95% smaller — a delicate, faint lattice
     const projected = [];
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i];
@@ -233,16 +238,32 @@
         if (diff < band) glow += (1 - diff / band) * 0.95;
       }
       if (glow > 1) glow = 1;
-      const size = (6 + glow * 13) * (minDim / 700) * (camZ / p.depth);
-      ctx.globalAlpha = glow;
-      ctx.drawImage(glow, p.sx - size/2, p.sy - size/2, size, size);
+      const size = 2.4 * (minDim / 700) * (camZ / p.depth);   // ~95% smaller cell
+      ctx.globalAlpha = glow * 0.06;                            // faint speck
+      ctx.drawImage(glowSprite, p.sx - size/2, p.sy - size/2, size, size);
+    }
+
+    // the 3-6 cell end points: bright, randomly placed across the mesh
+    for (const e of endpoints) {
+      const p = project(e.x, e.y, e.z, rot);
+      if (!p) continue;
+      let g = 0.7 + 0.3 * Math.sin(t * 2 + e.ph);
+      if (wave.active) {
+        const dx = p.sx - wave.x, dy = p.sy - wave.y;
+        const diff = Math.abs(Math.hypot(dx, dy) - waveR);
+        if (diff < band) g += (1 - diff / band) * 0.95;
+      }
+      if (g > 1) g = 1;
+      const size = (16 + g * 14) * (minDim / 700) * (camZ / p.depth);
+      ctx.globalAlpha = g;
+      ctx.drawImage(glowSprite, p.sx - size/2, p.sy - size/2, size, size);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
 
-    // glass circles at the top and the bottom, each with 3 glowing gaps
-    drawRing(Hh / 2, rot, t);
-    drawRing(-Hh / 2, rot, t);
+    // glassy circle lids at the top and the bottom, each with a neon-glowing edge
+    drawLid(Hh / 2, rot, t);
+    drawLid(-Hh / 2, rot, t);
 
     if (wave.active && waveR > 1.4 * minDim) wave.active = false;
     requestAnimationFrame(frame);
