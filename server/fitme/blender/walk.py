@@ -918,10 +918,11 @@ def main(job_file: str) -> int:
         # stage (past time counts against it): the job must end predictably.
         budget = float(job.get("time_budget_s") or
                        (360 if seconds <= 15 else 540 if seconds <= 30 else 1200))
-        # Start at higher walk quality; the retry ladder raises it if it explodes.
-        sim = {"cloth_substeps": job.get("cloth_substeps", 10),
+        # A short preview simulates at Blender's default quality (5) — about half the
+        # cost of the full-length setting; the retry ladder raises it if it explodes.
+        sim = {"cloth_substeps": job.get("cloth_substeps", 5 if seconds <= 30 else 10),
                "collision_margin": job.get("collision_margin", 0.003),
-               "collision_quality": job.get("collision_quality", 6),
+               "collision_quality": job.get("collision_quality", 2),
                "air": job.get("air", 2.0),
                "ramp_scale": job.get("ramp_scale", 1.0),
                "max_retries": job.get("max_retries", 2),
@@ -977,7 +978,7 @@ def main(job_file: str) -> int:
                 # Cheapest stabilisers first (they cost no run time): a bigger
                 # collision gap and thicker air, then a gentler ramp and better
                 # collision solves, and only last more quality steps.
-                sim = sim | {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
+                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
                        "collision_margin": min(0.02, round(sim["collision_margin"] * 1.5, 5)),
                        "collision_quality": min(8, int(sim.get("collision_quality", 2)) + 2),
                        "air": min(6.0, round(float(sim.get("air", 2.0)) + 1.5, 1)),
@@ -991,7 +992,7 @@ def main(job_file: str) -> int:
                               "timed_out": bool(report.get("timed_out")),
                               "torn_early": bool(report.get("torn_early")),
                               "stopped_at": report.get("stopped_at", 0),
-                              "attempts": attempts, "setup_diagnostics": report.get("setup_diagnostics", {})}
+                              "attempts": attempts}
             # the cloth's own health: over-stretched cloth reads as tears in the video,
             # and a torn garment must never reach the render
             from fitme.garment.check import TOO_TORN, torn_pieces
