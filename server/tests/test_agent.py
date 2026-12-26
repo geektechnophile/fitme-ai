@@ -805,3 +805,18 @@ def test_a_torn_garment_never_reaches_the_render():
     assert out["outcome"] == "needs_review" and out["skipped"]
     assert any("too tight for this avatar" in f for f in out["faults"])
     assert any("not rendered" in f for f in out["faults"])
+
+
+def test_geometry_framing_ignores_stage_shadows_and_detects_clipping(tmp_path):
+    for i in range(3):
+        # A dark stage shadow touches the bottom edge; the subject itself does not.
+        _frame(tmp_path / f"f_{i:06d}.png", (20, 120), (100, 100, 100))
+    bounds = {"left": -0.25, "right": 0.25, "bottom": -0.7, "top": 0.7}
+    report = {"cuts": [{"name": "rear", "first": 0, "last": 2}],
+              "geometry_framing": {str(i): dict(bounds) for i in range(3)}}
+    assert qc.post_render_video_qc(report, tmp_path)["passed"]
+    report["geometry_framing"]["2"]["top"] = 1.1
+    verdict = qc.post_render_video_qc(report, tmp_path)
+    assert not verdict["passed"]
+    assert verdict["repair"]["frame_spans"] == [[0, 3]]
+    assert verdict["repair"]["distance_scale"] == 1.15

@@ -186,9 +186,22 @@ def post_render_video_qc(report: dict, frames_dir: str | Path | None = None,
                                                    for i in picks) if a is not None]
             exposure = [exposure_mean(a) for a in (_load(folder / f"f_{i:06d}.png")
                                                    for i in picks) if a is not None]
-            if metrics:
+            projected = report.get("geometry_framing") or {}
+            geometry = [projected.get(str(i)) for i in picks]
+            # Use the subject mesh bounds when all sampled frames have them. Image
+            # masks on white stages include shadows and can produce false clipping.
+            if all(isinstance(m, dict) for m in geometry):
+                frac = max((m.get("top", 1) - m.get("bottom", -1)) / 2 for m in geometry)
+                clipped = any(m.get("behind_camera") or m.get("top", 1) >= 1 or
+                              m.get("bottom", -1) <= -1 or m.get("left", -1) <= -1 or
+                              m.get("right", 1) >= 1 for m in geometry)
+            elif metrics:
                 frac = max(m["figure_height_fraction"] for m in metrics)
-                if any(m["cut_off_top"] or m["cut_off_bottom"] for m in metrics) or frac > TOO_TIGHT:
+                clipped = any(m["cut_off_top"] or m["cut_off_bottom"] for m in metrics)
+            else:
+                frac, clipped = None, False
+            if frac is not None:
+                if clipped or frac > TOO_TIGHT:
                     problems.append("the head or feet are cut off at the frame edge")
                     repair["distance_scale"] = 1.15  # pull the camera back
                 elif frac < TOO_LOOSE:

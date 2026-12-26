@@ -146,7 +146,7 @@
 .walk-toggle input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
 .walk-toggle span{border:1px solid currentColor;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:12px}
 .walk-toggle:has(input:checked){color:#32ca77}.walk-toggle:has(input:focus-visible){outline:2px solid white}
-#outfit-search,#outfit-select{width:100%;padding:9px;border:1px solid #ffffff80;border-radius:8px;background:#ffffffc9;color:#202a36}
+#outfit-search,#outfit-select,#wardrobe-avatar{width:100%;padding:9px;border:1px solid #ffffff80;border-radius:8px;background:#ffffffc9;color:#202a36}
 .notification-trigger{position:absolute;right:24px;top:20px;z-index:10;border:1px solid #ffffff70;border-radius:20px;padding:8px 12px;background:#37424d80;color:white}
 .notification-panel{position:absolute;right:24px;top:68px;z-index:10;width:min(340px,calc(100vw - 48px));max-height:60vh;overflow:auto;padding:18px;border-radius:16px;color:#24313d;background:#f4f7faeb;box-shadow:0 8px 35px #2225}
 .notification-panel[hidden]{display:none}.notification-panel h2{font-size:18px;margin:0 0 12px}.notification-item{padding:10px 0;border-top:1px solid #73808a44;font-size:13px}.notification-item button{color:#1266ad;background:none;border:0;text-decoration:underline;padding:4px 0}
@@ -162,13 +162,13 @@
 .garment-heading{color:#fff;font-size:12px;font-weight:600;letter-spacing:.08em}
 .garment-hint,.garment-status{color:#ffffffe0;font-size:12px;line-height:1.45}
 .garment-field-label{margin:6px 0 0;color:#ffffffd9;font-size:10px;letter-spacing:.09em}
-#outfit-search,#outfit-select{
+#outfit-search,#outfit-select,#wardrobe-avatar{
   width:100%;min-width:0;padding:7px 0;color:#fff;background:transparent;
   border:0;border-bottom:1px solid #ffffff80;border-radius:0;box-shadow:none;
 }
 #outfit-search::placeholder{color:#ffffffba;opacity:1}
-#outfit-search:focus-visible,#outfit-select:focus-visible{outline:2px solid #fff;outline-offset:4px}
-#outfit-select option{color:#202a36;background:#f5f7fa}
+#outfit-search:focus-visible,#outfit-select:focus-visible,#wardrobe-avatar:focus-visible{outline:2px solid #fff;outline-offset:4px}
+#outfit-select option,#wardrobe-avatar option{color:#202a36;background:#f5f7fa}
 .garment-actions{justify-content:flex-start;gap:12px;padding-top:4px}
 .garment-actions button{color:#fff}.garment-actions button:hover{opacity:.7}
 .garment-actions button:disabled{opacity:.5;cursor:wait}
@@ -195,3 +195,5 @@ main.wardrobe-open{--wardrobe-rail:min(46vw,260px);min-height:0}
 .upgrade-home svg{width:20px;height:20px}.upgrade-home:focus-visible,.upgrade-top-actions button:focus-visible{outline:2px solid white;outline-offset:3px}
 #find-job{display:grid;gap:6px;margin-bottom:12px;font-size:12px}#find-job div{display:flex;gap:6px}#find-job-id{min-width:0;flex:1;padding:7px;border:1px solid #8896a5;border-radius:6px}#find-job button{padding:7px;border:0;border-radius:6px;background:#526475;color:#fff}#find-job-error:empty{display:none}#find-job-error{font-size:12px;color:#a42626}
 .pipeline-actions{display:flex;gap:8px;margin-bottom:10px}.pipeline-actions button{padding:8px;border:1px solid #a8b5c1;border-radius:8px;background:#fff;color:#253342}.pipeline-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;font:12px/1.5 ui-monospace,monospace;background:#e7edf2;padding:12px;border-radius:8px}
+
+.entry-options button{display:flex;align-items:center;gap:10px;white-space:nowrap}.entry-options svg{width:24px;height:24px;flex:none}.garment-panel select:disabled{opacity:.72;cursor:not-allowed}

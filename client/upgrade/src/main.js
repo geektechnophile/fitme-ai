@@ -174,7 +174,11 @@ function sampleObject(root, sizeFactor = 1) {
     return result;
 }
 const avatarButtons = [...document.querySelectorAll('[data-avatar]')];
-const avatarOptions=document.querySelector('.avatar-options');
+const entryOptions=document.querySelector('#entry-options');
+const avatarOptions=document.querySelector('#avatar-options');
+const avatarSelect=document.querySelector('#wardrobe-avatar');
+let wardrobeOrigin='avatar';
+let cachedAvatars=[];
 const avatarForm=document.querySelector('#avatar-form');
 const garmentPanel=document.querySelector('#garment-panel');
 const ageInput=document.querySelector('#avatar-age');
@@ -184,7 +188,7 @@ function positionMenus(){
   const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
   // The wardrobe has its own reserved rail, rather than following the lid.
-  for(const menu of [avatarOptions,avatarForm]){
+  for(const menu of [entryOptions,avatarOptions,avatarForm]){
     if(menu.hidden) continue;
     const bounds=menu.getBoundingClientRect();
     menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
@@ -278,6 +282,28 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     return false;
   }finally{signalStart();}
 }
+document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
+document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
+document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
+  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=false;
+  document.querySelector('#avatar-lock-note').hidden=true;
+  avatarSelect.replaceChildren(new Option('Loading avatars…',''));
+  setWardrobeLayout(true);
+  await transitionMenu(entryOptions,garmentPanel);
+  garmentWorkflow.activate();
+  try {
+    const response=await fetch('/api/avatars');
+    if(!response.ok)throw new Error('Could not load avatars.');
+    cachedAvatars=await response.json();
+    avatarSelect.replaceChildren(new Option(cachedAvatars.length?'Choose an avatar':'No saved avatars — create one first',''));
+    for(const row of cachedAvatars) avatarSelect.add(new Option(`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,row.avatar_id));
+  } catch(error) {avatarSelect.replaceChildren(new Option('Could not load avatars',''));document.querySelector('#garment-status').textContent=error.message;}
+});
+avatarSelect.addEventListener('change',()=>{
+  if(wardrobeOrigin!=='direct')return;
+  const row=cachedAvatars.find(item=>item.avatar_id===avatarSelect.value);
+  currentAvatar=row?{avatar_id:row.avatar_id,type:row.sex==='male'?(Number(row.age)<18?'boy':'man'):(Number(row.age)<18?'girl':'woman')}:null;
+});
 avatarButtons.forEach(button=>button.addEventListener('click',()=>{
   chosenAvatar=button.dataset.avatar;
   let signalStart;
@@ -313,6 +339,10 @@ avatarForm.addEventListener('submit',async event=>{
     currentAvatar={...job,type};track(job,'avatar');
     const success=await applyShape(chosenAvatar,measurements);
     if(success){
+      wardrobeOrigin='avatar';
+      avatarSelect.replaceChildren(new Option(`${type} · ${job.avatar_id}`,job.avatar_id));
+      avatarSelect.value=job.avatar_id; avatarSelect.disabled=true;
+      document.querySelector('#avatar-lock-note').hidden=false;
       setWardrobeLayout(true);
       await transitionMenu(avatarForm,garmentPanel);
       garmentWorkflow.activate();
@@ -388,10 +418,10 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
 const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(outfitId,video){
-  if(!currentAvatar)throw new Error('Build an avatar first.');
+  if(!currentAvatar)throw new Error('Choose a saved avatar first.');
   const avatar=currentAvatar;
   document.querySelector('#garment-status').textContent='Waiting for avatar to finish…';
-  await waitForJob(avatar.job_id);
+  if(avatar.job_id) await waitForJob(avatar.job_id);
   if(avatar!==currentAvatar)throw new Error('The avatar changed; please submit again.');
   const job=await post('/api/upgrade/fit-job',{avatar_id:avatar.avatar_id,avatar_type:avatar.type,outfit_id:outfitId,video});
   track(job,'fit');
@@ -402,7 +432,7 @@ const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(out
 }});
 document.querySelector('#garment-back').addEventListener('click',async()=>{
   garmentWorkflow.deactivate();
-  await transitionMenu(garmentPanel,avatarForm);
+  await transitionMenu(garmentPanel,wardrobeOrigin==='direct'?entryOptions:avatarForm);
   setWardrobeLayout(false);
 });
 let elapsed = 0, last = performance.now();
@@ -502,15 +532,15 @@ requestAnimationFrame(animate);
 
 async function revealInitialMenu(){
   positionMenus();
-  avatarOptions.classList.remove('menu-waiting');
+  entryOptions.classList.remove('menu-waiting');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(!reduced && avatarOptions.animate){
-    const animation=avatarOptions.animate([
+  if(!reduced && entryOptions.animate){
+    const animation=entryOptions.animate([
       {opacity:.2,filter:'blur(16px)'},{opacity:1,filter:'blur(0px)'}
     ],{duration:500,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
-    await Promise.all([animation.finished,revealMenuItems(avatarOptions)]);
+    await Promise.all([animation.finished,revealMenuItems(entryOptions)]);
   }
-  avatarOptions.inert=false;
+  entryOptions.inert=false;
 }
 async function initializeModels(){
   try {
