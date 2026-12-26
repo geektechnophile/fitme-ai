@@ -60,3 +60,103 @@ def test_bad_topology_or_sewing_is_not_silently_accepted():
         Pattern((bad,), ()).check()
     with pytest.raises(ValueError):
         pattern().check(float('nan'))
+
+
+def curved_panel(name):
+    # x=100t, y=100t². Exact length is integral 100*sqrt(1+4t²) dt.
+    return Panel(name, (
+        Edge('curve', (0, 0), (100, 100), ((100/3, 0), (200/3, 100/3))),
+        Edge('top', (100, 100), (0, 100)), Edge('side', (0, 100), (0, 0))))
+
+
+def test_cubic_length_against_analytic_parabola_and_edit_keeps_tangents():
+    p = Pattern((curved_panel('front'),), ())
+    expected = 50*math.sqrt(5) + 25*math.asinh(2)
+    assert p.panels[0].edges[0].length == pytest.approx(expected, abs=1e-6)
+    p.check()
+    edited = p.move_vertex('front', 'curve', (5, 3))
+    assert edited.panels[0].edges[0].controls[0] == pytest.approx((100/3+5, 3))
+    assert edited.panels[0].edges[-1].end == (5, 3)
+    assert p.panels[0].edges[0].start == (0, 0)
+
+
+def test_curve_seams_and_document_round_trip():
+    p = Pattern((curved_panel('a'), curved_panel('b')),
+                (Seam('curve-seam', (EdgeRef('a', 'curve'),),
+                      (EdgeRef('b', 'curve', True),)),))
+    result = Pattern.from_json(p.to_json())
+    assert result == p
+    assert result.check()['all_seams_within_tolerance']
+    assert result.seams[0].second[0].reversed is True
+    updated = result.move_vertex('b', 'top', (102, 100))
+    assert updated.panels[1].edges[0].controls[1] == pytest.approx((200/3+2, 100/3))
+    assert not updated.check(tolerance_mm=.001)['all_seams_within_tolerance']
+
+
+def test_document_rejects_bad_units_schema_unknown_fields_and_nonfinite_data():
+    import json
+
+    original = json.loads(Pattern((curved_panel('a'),), ()).to_json())
+    for key, value in [('units', 'inches'), ('schema', 'unsupported'), ('extra', 5)]:
+        doc = dict(original)
+        doc[key] = value
+        with pytest.raises(ValueError):
+            Pattern.from_json(json.dumps(doc))
+    original['panels'][0]['edges'][0]['controls'][0][0] = float('nan')
+    with pytest.raises(ValueError):
+        Pattern.from_json(json.dumps(original))
+
+
+def test_extract_existing_flat_panels_without_guessing_seams():
+    import numpy as np
+    from types import SimpleNamespace
+    from fitme.garment.pattern2d import from_flat_cloth
+
+    cloth = SimpleNamespace(panels=['front'], panel=np.array([0]),
+                            flat=np.array([[[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]]]))
+    p = from_flat_cloth(cloth)
+    assert len(p.panels) == 1 and p.panels[0].id == 'front'
+    assert sorted(e.length for e in p.panels[0].edges) == [100, 100, 200, 200]
+    assert not p.seams and not p.check()['all_seams_within_tolerance']
+    assert Pattern.from_json(p.to_json()) == p
+
+
+def test_extraction_rejects_disconnected_outlines():
+    import numpy as np
+    from types import SimpleNamespace
+    from fitme.garment.pattern2d import from_flat_cloth
+
+    cloth = SimpleNamespace(panels=['front'], panel=np.array([0, 0]),
+        flat=np.array([[[0, 0], [1, 0], [1, 1], [0, 1]], [[2, 0], [3, 0], [3, 1], [2, 1]]]))
+    with pytest.raises(ValueError, match='one closed outline'):
+        from_flat_cloth(cloth)
+
+
+def test_seam_segment_order_and_direction_must_be_contiguous():
+    a, b = rectangle('a'), rectangle('b')
+    bad = Pattern((a, b), (Seam('bad', (EdgeRef('a', '0'), EdgeRef('a', '2')),
+                                     (EdgeRef('b', '0'),)),))
+    with pytest.raises(ValueError, match='not connected'):
+        bad.check()
+    bad = Pattern((a, b), (Seam('bad', (EdgeRef('a', '0'), EdgeRef('a', '1', True)),
+                                     (EdgeRef('b', '0'),)),))
+    with pytest.raises(ValueError, match='sewing direction'):
+        bad.check()
+
+
+def test_cli_exports_saved_cloth(tmp_path):
+    import subprocess
+    import sys
+    import numpy as np
+    from fitme.garment.mesh import Cloth
+
+    flat = np.array([[[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]]])
+    cloth = Cloth('example', np.array([[0, 1, 2, 3]]), np.array([0]), ['front'], flat,
+                  np.zeros((4, 3)), np.zeros((4, 3)), np.zeros(4))
+    source, target = tmp_path / 'cloth.npz', tmp_path / 'pattern.json'
+    cloth.save(source)
+    run = subprocess.run([sys.executable, '-m', 'fitme.garment.pattern2d', str(source), str(target)],
+                         capture_output=True, text=True, check=True)
+    assert '0 inferred seams' in run.stdout
+    loaded = Pattern.from_json(target.read_text())
+    assert loaded.panels[0].id == 'front' and not loaded.seams

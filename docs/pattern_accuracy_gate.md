@@ -2,7 +2,7 @@
 
 Status: **not passed**. The existing garment builder produces flattened simulation
 panels, not a validated, editable patternmaking model. The experimental
-`fitme.garment.pattern2d` module is a separate, straight-edge-only foundation; it
+`fitme.garment.pattern2d` module is a separate experimental foundation; it
 does not change dress generation or the UI and does not demonstrate parity.
 
 ## Public product references
@@ -46,13 +46,25 @@ for review and refinement against actual references, not vendor claims:
 
 ## Current increment
 
-`pattern2d` adds explicit straight-edged panels, named seam references, whole-seam
-length checks, declared ease and a vertex edit that preserves connectivity. Its
-unit tests use synthetic rectangles only. It does **not** support curved edges,
-seam subsegments, darts, allowance generation, import/export, persistence,
-garment UI integration, real reference comparison or sewing/fit validation.
-The sewing direction flag is stored but not validated. It cannot yet be used to
-claim point 1 is finished or to move on to point 2.
+`pattern2d` now supports straight and cubic Bézier stitch-line edges, named seam
+references, whole-seam length checks with declared ease, connected vertex edits,
+and validated experimental JSON save/load (millimetres). Cubic length uses
+adaptive numerical integration; an analytic parabola is part of the tests.
+Topology checks approximate curves with short straight segments and are **not**
+a proof that curves do not intersect. An adapter extracts the current flat mesh
+panel outlines into editable polygonal edges; it deliberately infers no seams,
+rejects disconnected outlines and holes, and cannot recover original curves.
+
+Run `python -m fitme.garment.pattern2d cloth.npz pattern.json` for an existing
+`Cloth.save` NPZ. The resulting file is experimental, not a manufacturing pattern;
+it is not yet connected to the UI or simulated output. An actual catalogue Wrap
+dress was tested for extraction and JSON round-trip, not for reference accuracy.
+
+It still lacks seam subsegments, darts, allowance generation, production
+interchange, a garment UI, real reference comparisons and sewing/fit validation.
+Direction is checked for continuity of adjacent references on the same panel, but
+correct sewing orientation between panels still requires review. It cannot yet
+be used to claim point 1 is finished or to move on to point 2.
 
 ## Current dress diagnostic baseline
 
