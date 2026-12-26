@@ -19,17 +19,29 @@ export function createStage(canvas) {
   ctx.putImageData(image,0,0);
   const grainMap=new THREE.CanvasTexture(grain); grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping; grainMap.repeat.set(8,8); grainMap.colorSpace=THREE.SRGBColorSpace;
   const face=new THREE.MeshStandardMaterial({color:0x8c96a2,roughness:.78,metalness:.16,map:grainMap});
-  const outerFace=face.clone();
-  // Fade both edges of the outer lip into the cool-grey scene background.
-  outerFace.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float stageRadius;\nvarying float stageNormalY;').replace('#include <begin_vertex>','#include <begin_vertex>\nstageRadius=length(position.xz);\nstageNormalY=normal.y;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float stageRadius;\nvarying float stageNormalY;').replace('#include <color_fragment>','#include <color_fragment>\nif(stageRadius>3.975 && abs(stageNormalY)<0.4) discard;\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.57,0.60,0.65),max(1.0-smoothstep(1.6,2.35,stageRadius),smoothstep(2.7,4.0,stageRadius)));');
-  };
+  // Screen-aligned equivalent of the requested CSS gradient. Transparent
+  // stops allow the actual page background to show through the outer ring.
+  const outerFace=new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    uniforms:{canvasLeft:{value:0},pixelRatio:{value:renderer.getPixelRatio()},viewportWidth:{value:window.innerWidth}},
+    vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`
+      uniform float canvasLeft; uniform float pixelRatio; uniform float viewportWidth;
+      void main(){
+        float x=clamp((canvasLeft+gl_FragCoord.x/pixelRatio)/viewportWidth,0.0,1.0);
+        float leftAlpha=.12*(1.0-clamp(x/.3,0.0,1.0));
+        float rightAlpha=.08*clamp((x-.75)/.25,0.0,1.0);
+        float alpha=leftAlpha+rightAlpha;
+        vec3 dark=vec3(66.0,74.0,89.0)/255.0;
+        vec3 color=alpha>0.0?(dark*leftAlpha+vec3(1.0)*rightAlpha)/alpha:vec3(0.0);
+        gl_FragColor=vec4(color,alpha);
+      }`
+  });
   const seam=new THREE.MeshStandardMaterial({color:0x3a424b,roughness:.85,metalness:.1});
   const bevel=new THREE.MeshStandardMaterial({color:0xb8c4d0,roughness:.7,metalness:.18});
   const neonWall=new THREE.MeshStandardMaterial({color:0xf4faff,emissive:0xd7eeff,emissiveIntensity:1.3,roughness:.45,metalness:.05});
   const neonHalo=new THREE.MeshBasicMaterial({color:0xa8c8e8,transparent:true,opacity:.12,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
-  function plate(radius, top, height, innerRadius=0, isOuter=false) {
+  function plate(radius, top, height, innerRadius=0, isOuter=false, gradientWall=false) {
     const chamfer=.025;
     const points=innerRadius>0 ? [
       new THREE.Vector2(innerRadius,top-height),new THREE.Vector2(radius-chamfer,top-height),
@@ -41,14 +53,14 @@ export function createStage(canvas) {
     const mesh=new THREE.Mesh(new THREE.LatheGeometry(points,128),isOuter?outerFace:face);result.add(mesh);
     // An open cylinder covers only the outside wall, leaving the upper face matte.
     const wallHeight=Math.max(.001,height-2*chamfer);
-    const wall=new THREE.Mesh(new THREE.CylinderGeometry(radius+.001,radius+.001,wallHeight,128,1,true),neonWall);
-    wall.position.y=top-height*.5;if(!isOuter) result.add(wall);
+    const wall=new THREE.Mesh(new THREE.CylinderGeometry(radius+.001,radius+.001,wallHeight,128,1,true),(isOuter||gradientWall)?outerFace:neonWall);
+    wall.position.y=top-height*.5;result.add(wall);
     const wallHalo=new THREE.Mesh(new THREE.CylinderGeometry(radius+.008,radius+.008,wallHeight+.018,128,1,true),neonHalo);
-    wallHalo.position.y=wall.position.y;if(!isOuter) result.add(wallHalo);
+    wallHalo.position.y=wall.position.y;if(!isOuter&&!gradientWall) result.add(wallHalo);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(radius-.012,.009,8,128),bevel);rim.rotation.x=Math.PI/2;rim.position.y=top-.007;if(!isOuter) result.add(rim);
     if(innerRadius>0){
       const inside=new THREE.Mesh(new THREE.TorusGeometry(innerRadius+.01,.012,8,128),seam);
-      inside.rotation.x=Math.PI/2;inside.position.y=top-.012;result.add(inside);
+      inside.rotation.x=Math.PI/2;inside.position.y=top-.012;if(!isOuter) result.add(inside);
     } else {
       const dark=new THREE.Mesh(new THREE.CylinderGeometry(radius+.025,radius+.025,.025,128),seam);
       dark.position.y=top-height+.007;result.add(dark);
@@ -66,16 +78,11 @@ export function createStage(canvas) {
   const plates=radii.map((r,i)=>{
     const height=.09*1.8*3*(i>=5?1.5:.5);
     const top=-.12+i*.045+(i===6?height*.5:0);
-    return plate(R*r,top,height*(i===6?.4536:1),i<5?R*radii[i+1]+.025:0,i===0);
+    return plate(R*r,top,height*(i===6?.4536:1)*2/3,i<5?R*radii[i+1]+.025:0,i===0,i===1);
   });
   let motionTime=0;
-  const lightRadius=R*radii[1]+.035;
-  const luminous=new THREE.Mesh(new THREE.TorusGeometry(lightRadius,.055,12,160),new THREE.MeshBasicMaterial({color:0xe6f2ff}));
-  luminous.rotation.x=Math.PI/2; luminous.position.y=-.10; scene.add(luminous);
-  const halo=new THREE.Mesh(new THREE.TorusGeometry(lightRadius,.10,12,160),new THREE.MeshBasicMaterial({color:0xa8c8e8,transparent:true,opacity:.18,depthWrite:false,blending:THREE.AdditiveBlending}));
-  halo.rotation.x=Math.PI/2;halo.position.y=-.095;scene.add(halo);
   return {
-    resize(){const {width,height}=canvas.getBoundingClientRect();if(width>0&&height>0)renderer.setSize(width,height,false);},
+    resize(){const rect=canvas.getBoundingClientRect();if(rect.width>0&&rect.height>0)renderer.setSize(rect.width,rect.height,false);outerFace.uniforms.canvasLeft.value=rect.left;outerFace.uniforms.viewportWidth.value=window.innerWidth;outerFace.uniforms.pixelRatio.value=renderer.getPixelRatio();},
     render(dt){
       // The center and outermost rings stay fixed; rings 2–6 retain their staggered motion.
       motionTime+=dt;
