@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-B9J7wcXN.js"></script>
-  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-H4AVKkLR.css">
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-BFPjAOW5.js"></script>
+  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-BlAV45xD.css">
 </head><body><div id="app">
 <main><div class="scene-bg"><div class="ambient"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
 <div class="entry-options avatar-options menu-waiting" id="entry-options" inert role="group" aria-label="Choose a workflow">
@@ -11,7 +11,7 @@
   <button type="button" data-avatar="woman.obj" aria-pressed="false">Woman</button>
   <button type="button" data-avatar="boy.obj" aria-pressed="false">Boy</button>
   <button type="button" data-avatar="girl.obj" aria-pressed="false">Girl</button>
-  <button type="button" id="options-back">← Back</button>
+  <button type="button" id="options-back" aria-label="Back" title="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
 </div>
 <form class="avatar-form" id="avatar-form" hidden>
   <label class="range-control" for="avatar-height"><span>Height</span><output id="height-value" for="avatar-height">170 cm</output><input id="avatar-height" type="range" min="60" max="230" value="170"></label>
@@ -52,6 +52,6 @@
 <div class="upgrade-top-actions"><a class="upgrade-home" href="/app" aria-label="Home: open FitMe app" title="Open FitMe app"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M9.5 19.5v-6h5v6"/></svg></a><button class="notification-trigger" id="notification-trigger" type="button" aria-label="Notifications" aria-expanded="false" title="Notifications">☷ <span id="notification-count"></span></button></div>
 <section class="notification-panel" id="notification-panel" aria-label="Notifications" hidden><h2>Notifications</h2><form id="find-job"><label for="find-job-id">Open pipeline log by job ID</label><div><input id="find-job-id" type="text" required pattern="[A-Za-z0-9_-]+" placeholder="agent-avatar-…"><button type="submit">Open</button></div></form><p id="find-job-error" role="status"></p><div id="notification-list"></div></section>
 <dialog id="result-dialog" class="result-dialog"><button type="button" id="result-close" aria-label="Close">×</button><h2 id="result-title"></h2><div id="result-content"></div></dialog>
-<dialog id="submitted-dialog" class="result-dialog"><h2>Submitted</h2><p>Your job was submitted. You’ll be notified here when the avatar or video is ready.</p><button type="button" id="submitted-close">OK</button></dialog>
+<dialog id="submitted-dialog" class="upgrade-dialog"><span class="dialog-icon" aria-hidden="true">✓</span><h2>Job submitted</h2><p>Your job was submitted. You’ll be notified here when the avatar or video is ready.</p><button type="button" id="submitted-close">Got it</button></dialog>
 </main>
 </div></body></html>

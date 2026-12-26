@@ -13,6 +13,26 @@ const api = async (path, options) => {
   return data;
 };
 
+// Native dialog with the application's glass styling; destructive actions always require confirmation.
+function appDialog(message, {confirm = false, title = confirm ? "Please confirm" : "Notice"} = {}) {
+  return new Promise(resolve => {
+    const dialog=$("app-message"), ok=$("app-message-ok"), cancel=$("app-message-cancel");
+    $("app-message-title").textContent=title; $("app-message-text").textContent=message;
+    cancel.hidden=!confirm; ok.textContent=confirm?"Delete":"OK";
+    let accepted=false;
+    const finish=()=>{dialog.removeEventListener("close",finish);resolve(accepted);};
+    ok.onclick=()=>{accepted=true;dialog.close();}; cancel.onclick=()=>dialog.close();
+    dialog.addEventListener("close",finish); dialog.showModal();
+  });
+}
+const appNotice = message => appDialog(String(message));
+const appConfirm = message => appDialog(message, {confirm:true});
+
+document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventListener('click',()=>{
+  const target=$(button.dataset.viewTarget);target.dataset.view=button.dataset.view;
+  document.querySelectorAll(`[data-view-target="${button.dataset.viewTarget}"]`).forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+}));
+
 /* ---------------------------------------------------------------- screens */
 const ALERT_SCREENS = ["base", "video", "outfit", "fit"];
 
@@ -665,13 +685,13 @@ $("job-list").addEventListener("click", async (e) => {
   if (btn && btn.dataset.cancel !== undefined) {
     btn.disabled = true;
     try { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); }
-    catch (err) { alert(err.message); }
+    catch (err) { await appNotice(err.message); }
     return refreshJobs();
   }
   if (btn && btn.dataset.del !== undefined) {
-    if (!confirm(`Delete ${id} and all its files?`)) return;
+    if (!await appConfirm(`Delete ${id} and all its files?`)) return;
     try { await api(`/api/jobs/${id}`, { method: "DELETE" }); }
-    catch (err) { alert(err.message); }
+    catch (err) { await appNotice(err.message); }
     return refreshJobs();
   }
   showJob(id);
@@ -701,6 +721,22 @@ async function refreshJobs() {
     refreshSelectedJob();
   } catch (e) { $("job-list").innerHTML = `<li>${e.message}</li>`; }
 }
+$("jobs-delete-all").addEventListener("click", async () => {
+  if (!await appConfirm("Delete all finished jobs and their files, including their outputs? Running and queued jobs will be kept. This cannot be undone.")) return;
+  try {
+    const result=await api("/api/jobs", {method:"DELETE"});
+    await appNotice(`Deleted ${result.deleted.length} jobs. Kept ${result.skipped_active.length} active jobs.${result.errors.length ? ` ${result.errors.length} deletions failed.` : ""}`);
+  } catch(e) { await appNotice(e.message); }
+  await refreshJobs();
+});
+$("outputs-delete-all").addEventListener("click", async () => {
+  if (!await appConfirm("Delete all listed output files? Shared gallery 3D previews may also disappear. Avatar records and job logs are kept; outputs of active jobs are skipped. This cannot be undone.")) return;
+  try {
+    const result=await api("/api/outputs", {method:"DELETE"});
+    await appNotice(`Deleted ${result.deleted.length} outputs. Kept ${result.skipped_active.length} active-job outputs.${result.errors.length ? ` ${result.errors.length} deletions failed.` : ""}`);
+  } catch(e) { await appNotice(e.message); }
+  await refreshOutputs();
+});
 setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
 /* The enterprise pipeline log (owner, 24 Dec): the five steps — avatar, outfit, fit,
@@ -989,9 +1025,9 @@ async function refreshOutputs() {
       }));
     $("out-avatars").querySelectorAll("[data-av-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm("Delete this avatar and its files?")) return;
+        if (!await appConfirm("Delete this avatar and its files?")) return;
         try { await api(`/api/avatars/${b.dataset.avDel}`, { method: "DELETE" }); }
-        catch (e) { alert(e.message); }
+        catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
 
@@ -1045,17 +1081,17 @@ async function refreshOutputs() {
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {
         const [jobId, name] = b.dataset.fileDel.split("|");
-        if (!confirm(`Delete ${name} from this run? This removes the file for good.`)) return;
+        if (!await appConfirm(`Delete ${name} from this run? This removes the file for good.`)) return;
         try {
           await api(`/api/jobs/${jobId}/artifacts/${name}`, { method: "DELETE" });
-        } catch (e) { alert(e.message); }
+        } catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
     $("out-jobs").querySelectorAll("[data-outfit-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm("Delete this outfit and its files?")) return;
+        if (!await appConfirm("Delete this outfit and its files?")) return;
         try { await api(`/api/gallery/${b.dataset.outfitDel}`, { method: "DELETE" }); }
-        catch (e) { alert(e.message); }
+        catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
   } catch (e) { $("out-jobs").innerHTML = e.message; }

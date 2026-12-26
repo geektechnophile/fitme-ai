@@ -226,3 +226,59 @@ def test_avatar_log_does_not_claim_outputs_on_failure(tmp_path):
     job["status"] = "RUNNING"
     job["error"] = ""
     assert build_job_log(job, tmp_path)["steps"][0]["status"] == "running"
+
+
+def test_delete_all_jobs_skips_active_and_has_no_hundred_job_limit(app):
+    for i in range(103):
+        job_id = f"bulk-{i}"
+        folder = app.root.job(job_id)
+        folder.mkdir()
+        (folder / "output2.glb").write_bytes(b"output")
+        app.db.submit_job(job_id, "test", {}, str(folder))
+        if i != 102:
+            app.db.mark_done(job_id, 0)
+    result = json.loads(get(app, "/api/jobs", "DELETE").body)
+    assert len(result["deleted"]) == 102
+    assert result["skipped_active"] == ["bulk-102"]
+    assert not result["errors"]
+    assert app.db.job("bulk-102") is not None
+    assert (app.root.job("bulk-102") / "output2.glb").exists()
+    assert app.db.job("bulk-0") is None
+
+
+def test_delete_outputs_only_deletes_listed_finished_files_and_retains_job(app):
+    for job_id, complete in (("finished", True), ("active", False)):
+        folder = app.root.job(job_id)
+        folder.mkdir()
+        (folder / "output2.glb").write_bytes(b"model")
+        (folder / "log.txt").write_text("keep")
+        app.db.submit_job(job_id, "test", {}, str(folder))
+        if complete:
+            app.db.mark_done(job_id, 0)
+    result = json.loads(get(app, "/api/outputs", "DELETE").body)
+    assert result["deleted"] == [{"job_id": "finished", "file": "output2.glb"}]
+    assert result["skipped_active"] == [{"job_id": "active", "file": "output2.glb"}]
+    assert not result["errors"]
+    assert app.db.job("finished") is not None
+    assert (app.root.job("finished") / "log.txt").read_text() == "keep"
+    assert not (app.root.job("finished") / "output2.glb").exists()
+    assert (app.root.job("active") / "output2.glb").exists()
+
+
+def test_delete_outputs_removes_built_preview_without_deleting_gallery_record(app):
+    folder = app.root.job("photo-job")
+    sub = folder / "photo-outfit"
+    sub.mkdir(parents=True)
+    (sub / "outfit.glb").write_bytes(b"mesh")
+    (sub / "outfit.json").write_text(json.dumps({"outfit_id": "photo-outfit", "name": "Photo"}))
+    app.db.submit_job("photo-job", "test", {}, str(folder))
+    app.db.mark_done("photo-job", 0)
+    app.db.upsert_outfit({"outfit_id": "photo-outfit", "name": "Photo", "variant": "",
+        "category": "dress", "sex": "female", "age_group": "adult", "min_age": 18,
+        "max_age": 80, "simulation_wave": 1, "default_fabric": "cotton", "built": 1,
+        "view_coverage": "front_back", "status": "passed",
+        "folder": str(sub), "preview": "outfit.glb"})
+    result = json.loads(get(app, "/api/outputs", "DELETE").body)
+    assert result["deleted"] == [{"job_id": "photo-job", "file": "photo-outfit/outfit.glb"}]
+    assert (sub / "outfit.json").exists()
+    assert app.db.outfit("photo-outfit")["preview"] is None

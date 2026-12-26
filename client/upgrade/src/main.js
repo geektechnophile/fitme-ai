@@ -303,7 +303,7 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
 document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
 document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
 document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
-  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=true; avatarPicker.setDisabled(false);
+  wardrobeOrigin='direct'; currentAvatar=null; garmentWorkflow.setAvatar(null); avatarSelect.disabled=true; avatarPicker.setDisabled(false);
   avatarPicker.render([]);
   document.querySelector('#avatar-picker').hidden=true;
   const avatarMessage=document.querySelector('#avatar-picker-message');
@@ -330,7 +330,8 @@ document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
 avatarSelect.addEventListener('change',()=>{
   if(wardrobeOrigin!=='direct')return;
   const row=cachedAvatars.find(item=>item.avatar_id===avatarSelect.value);
-  currentAvatar=row?{avatar_id:row.avatar_id,type:row.sex==='male'?(Number(row.age)<18?'boy':'man'):(Number(row.age)<18?'girl':'woman')}:null;
+  currentAvatar=row?{avatar_id:row.avatar_id,sex:row.sex,age:Number(row.age),type:row.sex==='male'?(Number(row.age)<18?'boy':'man'):(Number(row.age)<18?'girl':'woman')}:null;
+  garmentWorkflow.setAvatar(currentAvatar);
 });
 avatarButtons.forEach(button=>button.addEventListener('click',()=>{
   chosenAvatar=button.dataset.avatar;
@@ -364,7 +365,7 @@ avatarForm.addEventListener('submit',async event=>{
   avatarForm.inert=true;
   try {
     const job=await post('/api/upgrade/avatar-job',{sex,...measurements});
-    currentAvatar={...job,type};track(job,'avatar');
+    currentAvatar={...job,type,sex,age:measurements.age}; garmentWorkflow.setAvatar(currentAvatar);track(job,'avatar');
     const success=await applyShape(chosenAvatar,measurements);
     if(success){
       wardrobeOrigin='avatar';

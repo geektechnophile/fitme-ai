@@ -758,3 +758,11 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 .compare-model h3{font-size:13px;line-height:1.35;overflow-wrap:anywhere;margin:0 0 8px}
 .popup-card #popup-body .compare-model model-viewer{display:block;width:100%;height:min(38vh,340px);min-height:180px;background:#e7ecf3}
 @media(max-width:480px){.compare-toolbar button{margin-left:0}.compare-grid{gap:8px}.compare-model{padding:7px}.popup-card #popup-body .compare-model model-viewer{height:32vh}}
+/* View choices and confirmations use the same glass language as the app. */
+.view-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.view-toolbar span{font-size:13px;color:var(--muted)}.view-toolbar [aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep)}
+#job-list[data-view=list]{grid-template-columns:1fr}
+#out-jobs[data-view=grid]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+#out-jobs[data-view=grid] .output-row{align-content:flex-start;align-items:flex-start;flex-direction:column;margin:0;padding:14px;border:1px solid var(--stroke);border-radius:var(--r-md);background:var(--glass-dim)}
+#out-jobs[data-view=grid] .output-text{width:100%;overflow-wrap:anywhere}
+.app-message{max-width:min(92vw,460px);padding:24px;border:1px solid var(--stroke);border-radius:var(--r-lg);background:var(--glass-strong);color:var(--ink);box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.app-message::backdrop{background:#1b263e88}.app-message h2{margin:0;font-size:20px}.app-message p{white-space:pre-wrap}.app-message .row{justify-content:flex-end}

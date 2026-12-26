@@ -172,8 +172,12 @@ class App:
                        "queued": queued, "running": running})
         if method == "GET" and path == "/api/runtime":
             return ok(probe(self.root.root))
-        if method == "GET" and path == "/api/outputs":
-            return self.outputs()
+        if path == "/api/outputs":
+            if method == "DELETE":
+                return self.delete_outputs()
+            if method == "GET":
+                return self.outputs()
+            return bad(405, "GET or DELETE outputs here")
         if method == "POST" and path == "/api/uploads":
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
@@ -398,6 +402,21 @@ class App:
     # ---- jobs
 
     def jobs(self, method: str, body: bytes, query: dict) -> Response:
+        if method == "DELETE":
+            deleted, skipped, errors = [], [], []
+            for row in self.db.jobs(limit=None):
+                job_id = row["job_id"]
+                try:
+                    removed = self.db.delete_job(job_id)  # refuses live jobs
+                    shutil.rmtree(removed["folder"])
+                    deleted.append(job_id)
+                except ValueError:
+                    skipped.append(job_id)
+                except FileNotFoundError:
+                    deleted.append(job_id)
+                except Exception as e:
+                    errors.append({"job_id": job_id, "error": str(e)})
+            return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
         if method == "GET":
             status = (query.get("status") or [None])[0]
             rows = []
@@ -439,6 +458,37 @@ class App:
             if r.get("thumbnail"):
                 r["thumbnail_url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['thumbnail']}"
         return ok(rows)
+
+    def delete_outputs(self) -> Response:
+        """Delete only listed output files; preserve avatars, job logs and live jobs."""
+        from fitme.server.gallery import collect_outputs
+
+        deleted, skipped, errors = [], [], []
+        for output in collect_outputs(self.db, self.root.root / "jobs"):
+            job_id, name = output["job_id"], output["file"]
+            row = self.db.job(job_id)
+            if not row or row["status"] in ("QUEUED", "RUNNING"):
+                skipped.append({"job_id": job_id, "file": name})
+                continue
+            try:
+                target = self.root.artifact(Path(row["folder"]), name)
+                target.unlink()
+                if output["kind"] == "outfit":
+                    # A gallery record may point at this very same file. Preserve
+                    # the catalogue record but do not advertise a deleted preview.
+                    for outfit in self.db.conn.execute(
+                            "SELECT outfit_id, folder FROM outfits WHERE folder IS NOT NULL AND preview=?",
+                            (target.name,)).fetchall():
+                        if Path(outfit["folder"]).resolve() == target.parent:
+                            self.db.conn.execute("UPDATE outfits SET preview=NULL WHERE outfit_id=?",
+                                                 (outfit["outfit_id"],))
+                    self.db.conn.commit()
+                deleted.append({"job_id": job_id, "file": name})
+            except FileNotFoundError:
+                pass
+            except Exception as e:
+                errors.append({"job_id": job_id, "file": name, "error": str(e)})
+        return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
 
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)

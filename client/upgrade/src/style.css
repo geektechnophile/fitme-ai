@@ -235,3 +235,9 @@ dialog.picker-dialog .picker-close{position:absolute;right:12px;top:10px;border:
 .picker-controls{display:flex;align-items:center;gap:12px;margin:12px 0}.picker-controls input{flex:1;min-width:0;accent-color:#fff}
 dialog.picker-dialog .picker-choose{width:100%;background:#f5f3ed;color:#242934;font-weight:600}
 @media(max-width:700px){#avatar-options{width:min(180px,35vw)}}
+
+#avatar-options #options-back{width:30px;height:30px;min-width:0;padding:4px;display:grid;place-items:center}#options-back svg{width:22px;height:22px}
+.upgrade-dialog,.result-dialog{box-sizing:border-box;border:1px solid #ffffff55;border-radius:18px;color:#fff;background:#252a32;max-width:min(90vw,700px);padding:24px;box-shadow:0 18px 60px #0008}
+.upgrade-dialog::backdrop,.result-dialog::backdrop{background:#0b111bc4}.upgrade-dialog p{color:#ffffffd4;line-height:1.5;max-width:320px}.upgrade-dialog h2{margin:10px 0;font-size:18px}.upgrade-dialog button,.result-dialog #result-close{border:1px solid #ffffff70;border-radius:9px;padding:8px 16px;background:#ffffff18;color:white;cursor:pointer}.dialog-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #b4f3cb;border-radius:50%;color:#b4f3cb}
+
+.result-dialog .pipeline-text{color:#24313d}
