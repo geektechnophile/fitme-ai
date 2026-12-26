@@ -30,7 +30,7 @@ Choose `garment.glb` in the studio. The optional final argument selects the fram
 
 ### Particle shapes
 
-Use the **Shape** selector to switch between the supplied mascot, sculpted 3D standing polar-bear and penguin forms, and the supplied character image. **Upload image** accepts PNG, JPEG or WebP; images with a transparent or plain contrasting background work best. Image shapes are inflated into approximate rounded 3D reliefs; a single image does not provide the true back or sides. The bear and penguin are procedural 3D sculptures. Image files stay in your browser. Use **Load garment** for a GLB mesh instead.
+Use the **Shape** selector to switch between the supplied mascot, a sculpted 3D polar bear and a penguin sampled from the supplied OBJ mesh, and the supplied character image. **Upload image** accepts PNG, JPEG or WebP; images with a transparent or plain contrasting background work best. Image shapes are inflated into approximate rounded 3D reliefs; a single image does not provide the true back or sides. The bear is a procedural 3D sculpture; the penguin is sampled from the supplied 3D OBJ mesh. Image files stay in your browser. Use **Load garment** for a GLB mesh instead.
 
 ### Blender penguin chick rig
 
@@ -42,3 +42,7 @@ blender --background --python blender/create_penguin.py -- penguin.blend penguin
 ```
 
 The `.blend` is the editable master; the optional `.glb` can be loaded into the particle studio. The script has not been run here because Blender isn't installed. It is a starting rig, **not** a complete production reconstruction: the skin uses overlapping editable surfaces rather than a unified retopologized quad mesh; weights are proximity-based rather than Blender automatic weights with manual cleanup; the waddle isn't a verified planted-foot 20 cm stride; and down fur, subsurface scattering, custom control shapes, exact anatomical proportions, and export interoperability require Blender-side work. The particle studio samples a static GLB mesh and does not play its rig animation.
+
+The penguin generator now uses a tapered, mostly-quad torso profile (approximately 45 × 26 × 26 cm), curved flipper profiles (approximately 18 cm long), and modeled legs, toes, and tail informed by the turnaround sheets. These are manually inferred shapes, not the original master mesh; individual parts still overlap and require Blender-side cleanup and validation. Re-run the generator to create updated output files.
+
+The built-in penguin option loads `EmperorSketchfab.obj` and samples its 3D mesh surface into the particle simulation. It is separate from the editable Blender penguin generator. Confirm you have the right to use and distribute the OBJ asset.

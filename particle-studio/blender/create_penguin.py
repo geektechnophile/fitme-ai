@@ -55,24 +55,68 @@ def ellipsoid(name, location, scale, mat, rotation_y=0):
         polygon.use_smooth = True
     return obj
 
-# Blender's Z axis is up and the chick faces -Y. All dimensions below are metres.
-# Feet to crown are approximately 0.60 m; the torso is ~0.45 m and 0.28 m deep.
-body = ellipsoid('Chick · torso', (0, 0, .274), (.145, .14, .222), gray)
+def ring_mesh(name, rings, mat, segments=32):
+    """Build a smooth, mostly-quad mesh from (center x,y,z, radius x,y) rings."""
+    vertices, faces = [], []
+    for cx, cy, z, rx, ry in rings:
+        for i in range(segments):
+            angle=2*math.pi*i/segments
+            vertices.append((cx+rx*math.cos(angle), cy+ry*math.sin(angle), z))
+    for row in range(len(rings)-1):
+        for i in range(segments):
+            j=(i+1)%segments
+            faces.append((row*segments+i,row*segments+j,(row+1)*segments+j,(row+1)*segments+i))
+    # Close the ends; intermediate surface consists of quads.
+    faces.append(tuple(reversed(range(segments))))
+    faces.append(tuple((len(rings)-1)*segments+i for i in range(segments)))
+    mesh=bpy.data.meshes.new(name+' · mesh'); mesh.from_pydata(vertices, [], faces); mesh.update()
+    obj=bpy.data.objects.new(name, mesh); bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    for polygon in mesh.polygons: polygon.use_smooth=True
+    return obj
+
+# Z is up; the face points toward -Y. Dimensions are in metres. Profiles are
+# inferred from the turnaround sheets, not measured original mesh topology.
+# Torso: approximately 45 cm high, 26 cm wide and 26 cm deep, fuller below.
+body=ring_mesh('Chick · sculpted torso', [
+    (0,.004,.035,.045,.045), (0,.004,.045,.078,.073),
+    (0,.004,.065,.101,.097), (0,.003,.095,.118,.115),
+    (0,.002,.13,.127,.126), (0,.001,.18,.130,.130),
+    (0,0,.23,.128,.129), (0,0,.28,.121,.125),
+    (0,.002,.33,.109,.113), (0,.003,.38,.094,.097),
+    (0,.004,.42,.081,.083), (0,.004,.455,.072,.073),
+    (0,.004,.485,.060,.061)
+], gray, 48)
 head = ellipsoid('Chick · crown', (0, 0, .516), (.084, .079, .084), black)
-# Face patches are separate material surfaces to keep the mesh editable.
 cheeks = [ellipsoid('Cheek.L', (.036, -.065, .511), (.037, .018, .048), white),
           ellipsoid('Cheek.R', (-.036, -.065, .511), (.037, .018, .048), white)]
-flippers = []
-for sign, side in [(1, 'L'), (-1, 'R')]:
-    flippers.append(ellipsoid('Flipper.' + side, (sign*.151, 0, .316), (.038, .055, .132), gray, sign*.36))
-feet = [ellipsoid('Foot.' + side, (sign*.052, -.032, .023), (.036, .065, .020), keratin)
-        for sign, side in [(1, 'L'), (-1, 'R')]]
-body_parts = [body, head, *cheeks, *flippers, *feet]
+# Curved, tapered flippers, ~18 cm long and ~6 cm across their widest side.
+flippers=[]
+for sign, side in [(1,'L'),(-1,'R')]:
+    profile=[(.191,.0,.224,.005,.006),(.187,.0,.234,.010,.013),
+             (.179,.0,.254,.015,.022),(.168,.0,.278,.019,.029),
+             (.155,.0,.305,.021,.030),(.142,.0,.333,.021,.028),
+             (.129,.0,.360,.019,.025),(.119,.0,.385,.016,.022),
+             (.113,.0,.406,.013,.017)]
+    flippers.append(ring_mesh('Flipper.'+side, [(sign*x,y,z,rx,ry) for x,y,z,rx,ry in profile], gray, 24))
+# Legs sit partly inside the torso; the 14 cm leg height includes the hidden
+# upper portion. Three individual toes and claws make the foot silhouette legible.
+feet=[]; legs=[]; toes=[]
+for sign,side in [(1,'L'),(-1,'R')]:
+    x=sign*.052
+    legs.append(ring_mesh('Leg.'+side, [
+        (x,.002,.025,.018,.022),(x,.001,.04,.020,.023),
+        (x,.008,.065,.017,.020),(x,.008,.09,.018,.020),
+        (x,.002,.12,.025,.025),(x,0,.155,.034,.031)],keratin,24))
+    feet.append(ellipsoid('Foot.'+side, (x,-.028,.021), (.035,.052,.018),keratin))
+    for n in range(3):
+        toes.append((ellipsoid('Toe.'+side+'.'+str(n+1), (x+(n-1)*.022,-.065,.014), (.012,.033,.012),keratin),side))
+tail=ellipsoid('Chick · tail', (0,.116,.07), (.045,.043,.028),gray)
 rigid = []
 for sign, side in [(1, 'L'), (-1, 'R')]:
     rigid.append((ellipsoid('Eye.' + side, (sign*.037, -.083, .522), (.010, .008, .011), eye_mat), 'Head'))
     for n in range(3):
-        rigid.append((ellipsoid('Claw.' + side + '.' + str(n+1), (sign*.052+(n-1)*.019, -.087, .018), (.007, .015, .006), keratin), 'Foot.' + side))
+        rigid.append((ellipsoid('Claw.' + side + '.' + str(n+1), (sign*.052+(n-1)*.022, -.096, .013), (.007, .011, .006), keratin), 'Toes.' + side))
 rigid.append((ellipsoid('Beak_Upper', (0, -.099, .486), (.027, .035, .013), keratin), 'Beak_Upper'))
 rigid.append((ellipsoid('Beak_Lower', (0, -.098, .477), (.024, .029, .008), keratin), 'Beak_Lower'))
 
@@ -153,12 +197,15 @@ def bind_region(obj, influences):
         for name, weight in zip(influences, raw):
             if weight / total > .001: groups[name].add([vert.index], weight/total, 'REPLACE')
 
-bind_region(body, ['Pelvis','Spine_01','Spine_02','Chest','Neck'])
+bind_region(body, ['Pelvis','Spine_01','Spine_02','Chest'])
 bind_region(head, ['Neck','Head'])
 for obj in cheeks: bind_region(obj, ['Head'])
 for obj, side in zip(flippers, ('L','R')):
     bind_region(obj, ['Clavicle.'+side, 'Flipper_Upper.'+side, 'Flipper_Lower.'+side, 'Flipper_Tip.'+side])
 for obj, side in zip(feet, ('L','R')): bind_region(obj, ['Foot.'+side, 'Toes.'+side])
+for obj, side in zip(legs, ('L','R')): bind_region(obj, ['Thigh.'+side, 'Shin.'+side, 'Foot.'+side])
+for obj, side in toes: bind_region(obj, ['Toes.'+side])
+bind_region(tail, ['Pelvis', 'Tail'])
 for obj, name in rigid: bind_region(obj, [name])
 
 # In-place preview waddle: approximately 12-degree lean, alternating foot IK.

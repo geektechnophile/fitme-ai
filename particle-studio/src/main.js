@@ -1,9 +1,11 @@
 import './style.css';
 import mascotDepthUrl from './assets/mascot-depth.png';
 import characterUrl from './assets/character.png';
+import penguinObjUrl from '../EmperorSketchfab.obj?url';
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
 const canvas = document.querySelector('#scene');
@@ -135,53 +137,12 @@ variable.material.uniforms.interaction = { value: 0 };
 variable.material.uniforms.pointerForce = { value: new THREE.Vector2() };
 const error = gpu.init();
 if (error) { notice.hidden = false; notice.textContent = 'GPU particle simulation is unavailable on this device.'; console.error(error); }
-const shapeSelect=document.querySelector('#shape-select');
-const imageInput=document.querySelector('#image-file');
-const shapeUrls={mascot:mascotDepthUrl,character:characterUrl};
-let lastShape='mascot', loadVersion=0;
-async function applyShape(url, selected) {
-  const version=++loadVersion;
-  try {
-    notice.hidden=false; notice.textContent='Loading shape…';
-    if(selected==='bear' || selected==='penguin') {
-      sampleSculpture(selected);
-    } else {
-      const image=new Image(); image.src=url; await image.decode();
-      if(version!==loadVersion) return;
-      await sampleImage(url);
-    }
-    if(version!==loadVersion) return;
-    if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
-    lastShape=selected; notice.hidden=true;
-  } catch(err){ if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load shape: ${err.message}`;shapeSelect.value=lastShape;} }
-}
-shapeSelect.addEventListener('change',()=>{
-  if(shapeSelect.value==='custom'){ imageInput.click(); return; }
-  applyShape(shapeUrls[shapeSelect.value],shapeSelect.value);
-});
-imageInput.addEventListener('change',async()=>{
-  const file=imageInput.files?.[0];
-  if(!file){shapeSelect.value=lastShape;return;}
-  const url=URL.createObjectURL(file);
-  try { await applyShape(url,'custom'); } finally {URL.revokeObjectURL(url);imageInput.value='';}
-});
-imageInput.addEventListener('cancel',()=>{shapeSelect.value=lastShape;});
-
-// Import a self-contained Blender-exported GLB and distribute points over all
-// mesh surfaces in proportion to their world-space surface area.
-const garmentInput = document.querySelector('#garment-file');
-garmentInput.addEventListener('change', async () => {
-  const file = garmentInput.files?.[0];
-  if (!file) return;
-  let url;
-  try {
-    if (!file.name.toLowerCase().endsWith('.glb')) throw new Error('Please choose a self-contained .glb file.');
-    notice.hidden = false; notice.textContent = 'Loading garment…';
-    url = URL.createObjectURL(file);
-    const gltf = await new GLTFLoader().loadAsync(url);
-    gltf.scene.updateMatrixWorld(true);
+// Sample mesh surfaces in proportion to their area, preserving the model's
+// actual 3D geometry while normalizing its overall size for the stage.
+function sampleObject(root) {
+    root.updateMatrixWorld(true);
     const meshes = [], box = new THREE.Box3();
-    gltf.scene.traverse(object => {
+    root.traverse(object => {
       if (!object.isMesh || !object.geometry?.attributes.position) return;
       // Bake node transforms before sampling so multiple meshes align correctly.
       const geometry = object.geometry.clone();
@@ -219,6 +180,56 @@ garmentInput.addEventListener('change', async () => {
       gpu.renderTexture(initial, variable.renderTargets[1]);
     }
     meshes.forEach(item => item.mesh.geometry.dispose());
+}
+const shapeSelect=document.querySelector('#shape-select');
+const imageInput=document.querySelector('#image-file');
+const shapeUrls={mascot:mascotDepthUrl,character:characterUrl};
+let lastShape='mascot', loadVersion=0;
+async function applyShape(url, selected) {
+  const version=++loadVersion;
+  try {
+    notice.hidden=false; notice.textContent='Loading shape…';
+    if(selected==='penguin') {
+      const model=await new OBJLoader().loadAsync(penguinObjUrl);
+      if(version!==loadVersion) {model.traverse(o=>{if(o.geometry)o.geometry.dispose();});return;}
+      try { sampleObject(model); } finally { model.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}}); }
+    } else if(selected==='bear') {
+      sampleSculpture(selected);
+    } else {
+      const image=new Image(); image.src=url; await image.decode();
+      if(version!==loadVersion) return;
+      await sampleImage(url);
+    }
+    if(version!==loadVersion) return;
+    if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
+    lastShape=selected; notice.hidden=true;
+  } catch(err){ if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load shape: ${err.message}`;shapeSelect.value=lastShape;} }
+}
+shapeSelect.addEventListener('change',()=>{
+  if(shapeSelect.value==='custom'){ imageInput.click(); return; }
+  applyShape(shapeUrls[shapeSelect.value],shapeSelect.value);
+});
+imageInput.addEventListener('change',async()=>{
+  const file=imageInput.files?.[0];
+  if(!file){shapeSelect.value=lastShape;return;}
+  const url=URL.createObjectURL(file);
+  try { await applyShape(url,'custom'); } finally {URL.revokeObjectURL(url);imageInput.value='';}
+});
+imageInput.addEventListener('cancel',()=>{shapeSelect.value=lastShape;});
+
+// Import a self-contained Blender-exported GLB and distribute points over all
+// mesh surfaces in proportion to their world-space surface area.
+const garmentInput = document.querySelector('#garment-file');
+garmentInput.addEventListener('change', async () => {
+  const file = garmentInput.files?.[0];
+  if (!file) return;
+  let url;
+  try {
+    if (!file.name.toLowerCase().endsWith('.glb')) throw new Error('Please choose a self-contained .glb file.');
+    notice.hidden = false; notice.textContent = 'Loading garment…';
+    url = URL.createObjectURL(file);
+    const gltf = await new GLTFLoader().loadAsync(url);
+    sampleObject(gltf.scene);
     notice.textContent = 'Garment loaded';
     setTimeout(() => { notice.hidden = true; }, 2200);
   } catch (err) { notice.hidden = false; notice.textContent = `Could not load garment: ${err.message}`; }
