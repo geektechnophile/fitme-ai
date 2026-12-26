@@ -190,3 +190,8 @@ main.wardrobe-open{--wardrobe-rail:min(46vw,260px);min-height:0}
 }
 .wardrobe-open .garment-actions{flex-wrap:wrap}
 @media(max-height:300px){.wardrobe-open .garment-panel{top:12px;max-height:calc(100% - 24px)}}
+.upgrade-top-actions{position:absolute;right:24px;top:20px;z-index:10;display:flex;align-items:center;gap:8px}
+.upgrade-home,.upgrade-top-actions .notification-trigger{position:static;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:38px;border:1px solid #ffffff70;border-radius:20px;padding:8px 12px;background:#37424d80;color:white;text-decoration:none}
+.upgrade-home svg{width:20px;height:20px}.upgrade-home:focus-visible,.upgrade-top-actions button:focus-visible{outline:2px solid white;outline-offset:3px}
+#find-job{display:grid;gap:6px;margin-bottom:12px;font-size:12px}#find-job div{display:flex;gap:6px}#find-job-id{min-width:0;flex:1;padding:7px;border:1px solid #8896a5;border-radius:6px}#find-job button{padding:7px;border:0;border-radius:6px;background:#526475;color:#fff}#find-job-error:empty{display:none}#find-job-error{font-size:12px;color:#a42626}
+.pipeline-actions{display:flex;gap:8px;margin-bottom:10px}.pipeline-actions button{padding:8px;border:1px solid #a8b5c1;border-radius:8px;background:#fff;color:#253342}.pipeline-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto;font:12px/1.5 ui-monospace,monospace;background:#e7edf2;padding:12px;border-radius:8px}

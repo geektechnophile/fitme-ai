@@ -734,6 +734,7 @@ function logAsText(jobId, log, j) {
     (s.errors || []).forEach((er) => out.push(`   ERROR: ${er}`));
   });
   (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
+  (log.recommendations || []).forEach((advice) => out.push(`FIX: ${advice}`));
   out.push("", "Raw event stream");
   (j.events || []).forEach((e) => out.push(`${e.at ?? ""}  ${e.status}  ${e.detail || ""}`));
   return out.join("\n");
@@ -766,6 +767,8 @@ async function jobLogHtml(jobId) {
   }).join("");
   const jobErrs = (log.errors || []).map((er) =>
     `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
+  const advice = (log.recommendations || []).map((text) =>
+    `<div class="jlog-detail">${String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
   const files = (j.artifacts || []).map((f) =>
     `<a class="jlog-file" href="/api/jobs/${jobId}/artifacts/${f}" download>${f}</a>`).join("");
   const raw = (j.events || []).map((e) =>
@@ -783,6 +786,7 @@ async function jobLogHtml(jobId) {
     </div>
     ${steps}
     ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
+    ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
     ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}
     <details class="spec jlog-raw"><summary>raw event stream (for deep debugging)</summary>
       <div class="log-lines">${raw || '<div class="log-line">no events</div>'}</div></details>

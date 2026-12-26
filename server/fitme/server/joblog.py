@@ -18,6 +18,7 @@ and the event stream; pure Python, testable without Blender.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 STEP_TITLES = {1: ("avatar", "Avatar"), 2: ("outfit", "Outfit"), 3: ("fit", "Fit outfit on avatar"),
@@ -27,7 +28,7 @@ STEP_TITLES = {1: ("avatar", "Avatar"), 2: ("outfit", "Outfit"), 3: ("fit", "Fit
 STAGE_STEP = {"video_to_avatar": 1, "photo_to_asset": 2, "fit_outfit": 3,
               "walk_bake": 4, "walk_render": 5}
 # worker-queue template -> the one step it runs
-TEMPLATE_STEP = {"avatar_build": 1, "garment_validate": 2, "outfit_fit": 3,
+TEMPLATE_STEP = {"avatar_build": 1, "agent_avatar": 1, "garment_validate": 2, "outfit_fit": 3,
                  "walk_bake": 4, "walk_render": 5}
 # what a job's event stream calls each agent stage (for a still-running job)
 EVENT_STAGE = {"video_to_avatar": 1, "photo_to_asset": 2, "fit_outfit": 3,
@@ -113,7 +114,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         included = {2}
         workflow = workflow or "B"
     elif workflow == "C" or request.get("avatar") or request.get("outfit") or request.get("spec"):
-        included = {1, 2, 3, 4} | ({5} if request.get("video") else set())
+        included = {1, 2, 3} | ({4} if not request.get("fit_only") or request.get("video") else set()) | ({5} if request.get("video") else set())
         workflow = workflow or "C"
     else:
         included = {TEMPLATE_STEP.get(template, 0)} - {0}
@@ -138,14 +139,18 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s["items"].append({"label": "body model + measurements from the capture",
                                "source": "created", "seconds": st.get("seconds")})
             s["errors"] = _errors_of(st)
-        elif template == "avatar_build":     # a direct build job
+        elif template in ("avatar_build", "agent_avatar"):  # typed-measurement build
             secs = telemetry.get("seconds") or (fit_check.get("seconds") if fit_check else None)
-            s.update(status="done" if status == "DONE" else
-                     ("failed" if status in ("BROKE", "REFUSED") else "running"
-                      if status == "RUNNING" else "pending"),
-                     seconds=secs, detail="built from the typed measurements")
-            s["items"].append({"label": "avatar.glb + body.npz + measurements.json",
-                               "source": "created", "seconds": secs})
+            step_status = ("done" if status == "DONE" else "failed" if status in ("BROKE", "REFUSED")
+                           else "review" if status in ("CANCELLED", "NEEDS_REVIEW")
+                           else "running" if status == "RUNNING" else "pending")
+            s.update(status=step_status, seconds=secs,
+                     detail="building from typed measurements" if step_status in ("running", "pending")
+                     else "built from typed measurements" if step_status == "done"
+                     else "avatar creation did not complete")
+            if step_status == "done":
+                s["items"].append({"label": "avatar.glb + body.npz + measurements.json",
+                                   "source": "created", "seconds": secs})
             if job.get("error"):
                 s["errors"].append(str(job["error"]))
         else:                                # workflow C: read from the avatar cache
@@ -358,6 +363,17 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
     if total is None and started and finished:
         total = round(float(finished) - float(started), 1)
 
+    # Older avatar jobs wrapped the underlying error as JSON text. Preserve the
+    # original evidence while adding actionable advice for missing dependencies.
+    recommendations = []
+    combined = "\n".join(row_errors)
+    missing = sorted(set(re.findall(r"No module named [\"']([^\"']+)[\"']", combined)))
+    for module in missing:
+        package = {"warp": "warp-lang==1.20.1", "scipy": "scipy==1.17.1"}.get(module, module)
+        recommendations.append(f"Missing module {module} (package {package}). In the server's "
+                               "Python environment run `python -m pip install -e .`, restart "
+                               "the server and submit a new job.")
+
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
             "workflow": workflow or None, "status": status, "seconds": total,
-            "steps": steps, "errors": row_errors}
+            "steps": steps, "errors": row_errors, "recommendations": recommendations}

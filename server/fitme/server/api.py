@@ -39,9 +39,11 @@ recorded subfolder), never elsewhere.
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -63,6 +65,11 @@ CLIENT_FILES = {"index.html", "app.js", "style.css"}
 UPGRADE_ROOT = CLIENT / "upgrade"
 UPGRADE_DIST = UPGRADE_ROOT / "built"
 UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
+AVATAR_DEPENDENCIES = {
+    "scipy": "scipy==1.17.1", "warp": "warp-lang==1.20.1", "anny": "anny==0.6.2",
+    "torch": "torch==2.16.0", "bpy": "bpy==4.5.18", "numpy": "numpy==1.26.4",
+    "PIL": "pillow==13.0.0", "pydantic": "pydantic==2.14.4",
+}
 UPGRADE_ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
@@ -110,6 +117,7 @@ class App:
     def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
                  builder=None, agent=None, preview_builder=None):
         self.db, self.root, self.queue = db, root, queue
+        self._default_avatar_builder = builder is None
         if builder is None:
             from fitme import avatar as av
             builder = av.build_avatar
@@ -170,6 +178,10 @@ class App:
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
+        if path == "/api/upgrade/diagnostics":
+            if method != "GET":
+                return bad(405, "GET diagnostics here")
+            return ok(self.upgrade_diagnostics())
         if path == "/api/upgrade/avatar-job":
             return self.upgrade_avatar_job(method, body)
         if path == "/api/upgrade/fit-job":
@@ -226,6 +238,8 @@ class App:
             built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
         except FileExistsError as e:
             return bad(409, str(e))
+        except ModuleNotFoundError as e:
+            return bad(422, self._avatar_dependency_error(e.name))
         except Exception as e:
             return bad(422, f"the avatar could not be built: {e}")
         if user_id:
@@ -237,6 +251,30 @@ class App:
                            measurements, str(folder))
         return ok(self._avatar_record(avatar_id))
 
+    @staticmethod
+    def upgrade_diagnostics() -> dict:
+        """Check presence without importing heavyweight modules or exposing personal data."""
+        dependencies = []
+        for module, package in AVATAR_DEPENDENCIES.items():
+            try:
+                present = importlib.util.find_spec(module) is not None
+            except (ValueError, ImportError, ModuleNotFoundError):
+                present = False
+            dependencies.append({"module": module, "package": package, "present": present})
+        return {"python": sys.version.split()[0], "dependencies": dependencies,
+                "note": "Presence only; binary compatibility and runtime functionality are not tested.",
+                "install": "python -m pip install -e ."}
+
+    @staticmethod
+    def _avatar_dependency_error(names: str | list[str] | None) -> str:
+        if isinstance(names, str):
+            names = [names]
+        names = names or ["a required package"]
+        missing = ", ".join(f"{name} ({AVATAR_DEPENDENCIES.get(name, name)})" for name in names)
+        return (f"Avatar creation is missing Python modules: {missing}. Stop the server; "
+                "from the server directory run `python -m pip install -e .` using the same "
+                "Python used to start it, then restart the server and submit a new job.")
+
     def upgrade_avatar_job(self, method: str, body: bytes) -> Response:
         """Build a typed avatar asynchronously and expose it as a normal job."""
         if method != "POST":
@@ -247,6 +285,13 @@ class App:
             person = Person(**data)
         except Exception as e:
             return bad(400, f"the measurements do not check out: {e}")
+        # Fail before creating a job if a required runtime dependency is absent.
+        # An injected builder is independent of the production body solver.
+        if self._default_avatar_builder:
+            diagnostics = self.upgrade_diagnostics()
+            missing = [item["module"] for item in diagnostics["dependencies"] if not item["present"]]
+            if missing:
+                return bad(503, self._avatar_dependency_error(missing))
         avatar_id = uuid.uuid4().hex[:12]
         job_id = f"agent-avatar-{uuid.uuid4().hex[:10]}"
         folder = self.root.job(job_id)
@@ -259,7 +304,11 @@ class App:
             try:
                 result = self.avatars("POST", json.dumps(data | {"avatar_id": avatar_id}).encode())
                 if result.status != 200:
-                    raise ValueError(str(result.body))
+                    try:
+                        message = json.loads(result.body).get("error") or str(result.body)
+                    except (ValueError, AttributeError, TypeError):
+                        message = str(result.body)
+                    raise RuntimeError(message)
                 avatar_folder = self.root.avatar(avatar_id)
                 for name in ("avatar.glb", "measurements.json"):
                     source = avatar_folder / name

@@ -44,6 +44,48 @@ async function showOutput(id,file){
     stopViewer=()=>{cancelAnimationFrame(frame);model.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());});renderer.dispose();};
   }catch(error){message.textContent=`Cannot display this 3D output: ${error.message}`;}
 }
+async function showLog(id){
+  if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error('Enter a valid job ID.');
+  const encoded=encodeURIComponent(id);
+  const [log,job,diagnostics]=await Promise.all([
+    api(`/api/jobs/${encoded}/log`),api(`/api/jobs/${encoded}`),
+    api('/api/upgrade/diagnostics').catch(()=>null)
+  ]);
+  stopViewer();stopViewer=()=>{};content.replaceChildren();
+  $('#result-title').textContent='Pipeline log';
+  const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
+  if(log.seconds!=null)lines.push(`Total: ${log.seconds}s`);
+  for(const step of log.steps||[]){
+    lines.push('',`${step.n}. ${step.title} — ${step.status}`,`   ${step.detail||''}`);
+    for(const item of step.items||[])lines.push(`   ${item.source}: ${item.label}`);
+    for(const error of step.errors||[])lines.push(`   ERROR: ${error}`);
+  }
+  if(log.errors?.length)lines.push('','Errors:',...log.errors);
+  if(log.recommendations?.length)lines.push('','Suggested fixes:',...log.recommendations);
+  if(diagnostics){
+    lines.push('','Current server dependency check:',`Python ${diagnostics.python}`);
+    for(const dep of diagnostics.dependencies||[])lines.push(`${dep.present?'Present':'MISSING'}: ${dep.module} (${dep.package})`);
+    lines.push(diagnostics.note||'',`Install from server directory: ${diagnostics.install}`);
+  }
+  lines.push('','Raw event stream:');
+  for(const event of job.events||[])lines.push(`${event.at??''}  ${event.status}  ${event.detail||''}`);
+  const text=lines.join('\n');
+  const actions=document.createElement('div');actions.className='pipeline-actions';
+  const copy=document.createElement('button');copy.type='button';copy.textContent='Copy log';
+  copy.addEventListener('click',async()=>{
+    try{await navigator.clipboard.writeText(text);copy.textContent='Copied';}
+    catch{copy.textContent='Select the log text to copy';}
+  });
+  const reload=document.createElement('button');reload.type='button';reload.textContent='Refresh';
+  reload.addEventListener('click',()=>showLog(id).catch(error=>{reload.textContent=error.message;}));
+  actions.append(copy,reload);
+  const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
+  content.append(actions,pre);if(!dialog.open)dialog.showModal();
+}
+$('#find-job').addEventListener('submit',async event=>{
+  event.preventDefault();const error=$('#find-job-error');error.textContent='';
+  try{await showLog($('#find-job-id').value.trim());}catch(e){error.textContent=e.message;}
+});
 async function refresh(){
   const list=$('#notification-list');
   await Promise.all(tracked.map(async entry=>{try{entry.job=await api(`/api/jobs/${encodeURIComponent(entry.id)}`);entry.status=entry.job.status;}catch{entry.job=null;}}));
@@ -53,6 +95,9 @@ async function refresh(){
     const box=document.createElement('div');box.className='notification-item';
     const label=document.createElement('div');label.textContent=`${entry.kind==='avatar'?'Avatar':'Outfit'} · ${entry.status||'unavailable'}`;box.append(label);
     if(entry.job?.error){const error=document.createElement('p');error.textContent=entry.job.error;box.append(error);}
+    const logButton=document.createElement('button');logButton.type='button';logButton.textContent='Pipeline log';
+    logButton.addEventListener('click',()=>showLog(entry.id).catch(e=>{label.textContent=`Cannot open log: ${e.message}`;}));
+    box.append(logButton,document.createElement('br'));
     for(const file of (entry.job?.artifacts||[]).filter(f=>['avatar.glb','output2.glb','output3.mp4'].includes(f))){
       const button=document.createElement('button');button.textContent=file==='output3.mp4'?'Open video':file==='output2.glb'?'Open fitted avatar':'Open avatar';button.addEventListener('click',()=>showOutput(entry.id,file));box.append(button,document.createElement('br'));
     }

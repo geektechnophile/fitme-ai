@@ -32,6 +32,20 @@ python -m fitme.server --root . --port 8080
 
 Then visit `http://localhost:8080/upgrade`. The existing app remains at `/app`. The build icon submits an avatar job; choose one catalogue outfit and submit a fitting job, optionally with a 10-second ramp walk. The notifications panel tracks jobs submitted from the current browser. Fitting and video generation require the configured Blender/FFmpeg runtime; a submitted job is not a guarantee that it will succeed.
 
+### Missing Python modules during avatar creation
+
+SciPy and Warp are required server dependencies, not browser dependencies. If an avatar job reports `No module named 'scipy'` or `No module named 'warp'`, stop the server and install the server package into **the same Python environment** used to run it:
+
+```bash
+cd server
+# Activate the same virtual environment used to start the server, if applicable.
+python -m pip install -e .
+python -c "import sys, scipy, warp; print(sys.executable, scipy.__version__, warp.__version__)"
+python -m fitme.server --root . --port 8080
+```
+
+Then submit a new avatar job; old failed jobs do not restart automatically. If only Warp is missing and the other dependencies are already installed, `python -m pip install warp-lang==1.20.1` is a targeted repair (the import name is `warp`, but the package is `warp-lang`). The equivalent targeted SciPy repair is `python -m pip install scipy==1.17.1`. The upgrade notifications panel has a pipeline-log view with a dependency-presence check; presence alone does not verify binary compatibility. A package installed into a different Python or virtual environment will not fix the server.
+
 For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
 
 ## Make an avatar

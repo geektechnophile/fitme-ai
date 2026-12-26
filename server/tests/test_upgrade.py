@@ -165,3 +165,64 @@ def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
     assert [stage.name for stage in build_workflow("C", run).stages] == ["fit_outfit"]
     request["avatar_type"] = "girl"
     assert post(app, "/api/upgrade/fit-job", request).status == 400
+
+
+def test_missing_scipy_rejected_before_avatar_job(app, monkeypatch):
+    app._default_avatar_builder = True
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda name: None)
+    response = post(app, "/api/upgrade/avatar-job", {"sex": "female", "age": 25, "height": 170})
+    assert response.status == 503
+    error = json.loads(response.body)["error"]
+    assert "scipy" in error and "python -m pip install -e ." in error
+    assert not app.db.jobs()
+
+
+def test_avatar_job_log_reports_actual_failure(app, tmp_path):
+    from fitme.server.joblog import build_job_log
+    job = {"template": "agent_avatar", "status": "BROKE", "error": "No module named 'scipy'"}
+    log = build_job_log(job, tmp_path)
+    assert log["steps"][0]["status"] == "failed"
+    assert "scipy" in log["steps"][0]["errors"][0]
+    assert all(step["status"] == "skipped" for step in log["steps"][1:])
+
+
+def test_direct_avatar_reports_missing_dependency(app):
+    def missing(*args, **kwargs):
+        raise ModuleNotFoundError("No module named 'scipy'", name="scipy")
+    app.builder = missing
+    response = post(app, "/api/avatars", {"sex": "female", "age": 25, "height": 170})
+    assert response.status == 422
+    assert "python -m pip install -e ." in json.loads(response.body)["error"]
+
+
+def test_preflight_reports_all_missing_packages_and_maps_warp(app, monkeypatch):
+    app._default_avatar_builder = True
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda name: None if name in ("warp", "scipy") else object())
+    diagnostics = json.loads(get(app, "/api/upgrade/diagnostics").body)
+    assert {item["module"] for item in diagnostics["dependencies"] if not item["present"]} == {"warp", "scipy"}
+    assert "Presence only" in diagnostics["note"]
+    response = post(app, "/api/upgrade/avatar-job", {"sex": "female", "age": 25, "height": 170})
+    assert response.status == 503
+    text = json.loads(response.body)["error"]
+    assert "warp-lang==1.20.1" in text and "scipy==1.17.1" in text
+    assert not app.db.jobs()
+
+
+def test_old_warp_error_has_avatar_step_and_repair_advice(app, tmp_path):
+    from fitme.server.joblog import build_job_log
+    error = '''ValueError: {"error": "the avatar could not be built: No module named 'warp'"}'''
+    log = build_job_log({"template": "agent_avatar", "status": "BROKE", "error": error}, tmp_path)
+    assert log["steps"][0]["status"] == "failed"
+    assert "warp-lang==1.20.1" in log["recommendations"][0]
+    assert "python -m pip install -e ." in log["recommendations"][0]
+    assert error in log["errors"]
+
+
+def test_avatar_log_does_not_claim_outputs_on_failure(tmp_path):
+    from fitme.server.joblog import build_job_log
+    job = {"template": "agent_avatar", "status": "BROKE", "error": "missing module"}
+    step = build_job_log(job, tmp_path)["steps"][0]
+    assert step["status"] == "failed" and not step["items"]
+    job["status"] = "RUNNING"
+    job["error"] = ""
+    assert build_job_log(job, tmp_path)["steps"][0]["status"] == "running"
