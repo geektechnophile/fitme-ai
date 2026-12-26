@@ -89,6 +89,8 @@ h3 {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+.upgrade-link { position: absolute; right: 22px; top: 18px; color: var(--accent-deep); text-decoration: none; font-size: 14px; font-weight: 600; }
+.upgrade-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
 .dot { font-size: 13px; vertical-align: 3px; color: var(--muted); }
 .dot.ok { color: var(--ok); text-shadow: 0 0 8px rgba(31, 170, 89, 0.5); }
 .dot.bad { color: var(--bad); text-shadow: 0 0 8px rgba(224, 53, 46, 0.5); }

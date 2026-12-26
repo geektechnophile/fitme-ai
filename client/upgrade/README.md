@@ -1,14 +1,14 @@
 # Form — a FitMe AI particle study
 
-An independent prototype inspired by the supplied particle-sculpture references. It does not change the existing fitting application.
+The particle-based upgrade page for FitMe AI. Its wardrobe and avatar submission remain a local prototype, separate from the existing fitting API. It requires Node.js 20.19+ or 22.12+.
 
 ```sh
-cd particle-studio
+cd client/upgrade
 npm install
 npm run dev
 ```
 
-Open the URL printed by Vite. `npm run build` creates a production build. Choose an avatar, adjust the measurements, and use the build icon to enter the wardrobe prototype.
+The development URL is printed by Vite (normally `/upgrade/`). For the FitMe server, run `npm ci && npm run build` here, then open `/upgrade` on the server. Rebuild after changing the page or OBJ assets. Choose an avatar, adjust the measurements, and use the build icon to enter the wardrobe prototype.
 
 ## Implementation
 
@@ -31,7 +31,7 @@ Building an avatar is simulated locally. Select up to four colored avatar region
 The blueprint-inspired Blender 4.x generator creates a roughly 60 cm tall chick, a named armature with leg IK and switchable (muted by default) flipper IK, editable initial region weights, separate beak/eyes/claws, materials and a basic in-place waddle action:
 
 ```sh
-cd particle-studio
+cd client/upgrade
 blender --background --python blender/create_penguin.py -- penguin.blend penguin.glb
 ```
 

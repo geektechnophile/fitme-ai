@@ -22,6 +22,7 @@ The contract (all JSON unless said otherwise):
     GET  /api/outputs                         every output ever made, newest first
     GET  /api/palette                         the colour palette and the fabric chart
     GET  /page                                the outfit gallery page (also /)
+    GET  /upgrade                             particle-based upgrade prototype
     POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
     POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
 
@@ -59,6 +60,13 @@ MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 CLIENT = Path(__file__).resolve().parents[3] / "client"
 CLIENT_FILES = {"index.html", "app.js", "style.css"}
+UPGRADE_DIST = CLIENT / "upgrade" / "dist"
+UPGRADE_ASSET_TYPES = {
+    ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
+    ".woff": "font/woff", ".woff2": "font/woff2", ".wasm": "application/wasm",
+}
 
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
@@ -132,6 +140,10 @@ class App:
         if method == "GET" and path in ("/", "/page"):
             # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy
             return Response(200, self.page(query), "text/html; charset=utf-8")
+        if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
+            return self._upgrade()
+        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
+            return self._upgrade(path[len("/upgrade/assets/"):])
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
@@ -633,6 +645,30 @@ class App:
         ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
                  "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
         return Response(200, path.read_text(), ctype)
+
+    def _upgrade(self, asset: str | None = None) -> Response:
+        """Serve only the built upgrade page and its generated, flat asset files."""
+        if asset is None:
+            page = UPGRADE_DIST / "index.html"
+            if not page.resolve().is_relative_to(UPGRADE_DIST.resolve()) or not page.is_file():
+                return Response(503, "<!doctype html><title>Upgrade not built</title>"
+                                "<h1>Upgrade page is not built</h1>"
+                                "<p>Run <code>npm ci &amp;&amp; npm run build</code> "
+                                "in <code>client/upgrade</code>, then reload.</p>",
+                                "text/html; charset=utf-8")
+            return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
+            return bad(404, "no such upgrade asset")
+        ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
+        if ctype is None:
+            return bad(404, "no such upgrade asset")
+        dist_root = UPGRADE_DIST.resolve()
+        asset_root = (dist_root / "assets").resolve()
+        path = (asset_root / asset).resolve()
+        if (not asset_root.is_relative_to(dist_root) or
+                not path.is_relative_to(asset_root) or not path.is_file()):
+            return bad(404, "no such upgrade asset")
+        return Response(200, path.read_bytes(), ctype)
 
     def page(self, query: dict) -> str:
         from fitme.server.gallery import render_page

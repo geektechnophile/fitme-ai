@@ -21,6 +21,18 @@ python3.11 -m venv .venv
 pip install -e ".[test]"
 ```
 
+## Upgrade page
+
+The particle-based prototype is integrated as a separate page at **`/upgrade`** on the FitMe server. It requires Node.js 20.19+ or 22.12+. Build its frontend once after checkout, and again after changing it:
+
+```bash
+cd client/upgrade
+npm ci
+npm run build
+```
+
+Then run the FitMe server as usual and visit `http://localhost:8080/upgrade` (or `/upgrade` on your deployed server). The existing app remains at `/app`. The page is a local prototype: its wardrobe selections, fitting action and optional walk-video request are not connected to the backend. For frontend development, run `npm run dev` in `client/upgrade` and open the printed URL with `/upgrade/`.
+
 ## Make an avatar
 
 Lengths are in centimetres and weight is in kilograms. Sex, age and height are required, and every other size you add makes the body closer to the person. [How to measure](docs/measurements.md) lists all of them.
