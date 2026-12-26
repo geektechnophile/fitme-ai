@@ -1,4 +1,5 @@
 import './style.css';
+import { createStage } from './stage.js';
 import mascotDepthUrl from './assets/mascot-depth.png';
 import characterUrl from './assets/character.png';
 import penguinObjUrl from '../EmperorSketchfab.obj?url';
@@ -15,6 +16,11 @@ try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true 
 catch (error) { notice.hidden = false; notice.textContent = 'This experience requires a browser with WebGL support.'; throw error; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0x000000, 0);
+let stage=null;
+try {
+  stage=createStage(document.querySelector('#stage'));
+  document.querySelector('.floor').classList.add('stage-ready');
+} catch (error) { console.warn('Using CSS pedestal fallback:',error); }
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .1, 100);
 camera.position.set(0, .15, 6.8);
@@ -110,31 +116,42 @@ function sampleSculpture(kind) {
 }
 await sampleImage(mascotDepthUrl);
 const variable = gpu.addVariable('texturePosition', `
-uniform sampler2D original; uniform float time; uniform float spread; uniform float delta; uniform float interaction; uniform vec2 pointerForce;
+uniform sampler2D original; uniform float delta; uniform float time; uniform float selectedParticles[35];
 void main(){
- vec2 uv=gl_FragCoord.xy/resolution.xy; vec4 base=texture2D(original,uv); vec4 current=texture2D(texturePosition,uv);
- float seed=base.w*6.28318; vec3 p=base.xyz;
- vec3 drift=vec3(0.0);
- vec3 cloud=vec3(sin(seed*4.2+p.y*2.0),cos(seed*2.7+p.x*4.0),sin(seed*3.8+p.y*3.0))*vec3(.85,.68,.55);
- cloud+=vec3(sin(time*.3+seed),cos(time*.25+seed),sin(time*.2+seed*2.))*.18;
- vec3 target=p+drift+cloud*spread;
- float phase=seed*4.0+p.y*2.4+time*.8;
- float radius=1.03*sqrt(fract(base.w*37.73+abs(p.y)*.31));
- float swirlAngle=phase+time*.6+p.y*.9;
- vec3 vortex=vec3(cos(swirlAngle)*radius,clamp(p.y+sin(phase+time*.55)*.55,-1.55,1.55),sin(swirlAngle)*radius);
- vortex.xz+=pointerForce*.13;
- float radial=length(vortex.xz); if(radial>1.08) vortex.xz*=1.08/radial;
- target=mix(target,vortex,interaction);
- current.xyz+=(target-current.xyz)*min(1.0,delta*(2.0+interaction*1.5));
+ vec2 uv=gl_FragCoord.xy/resolution.xy;
+ vec4 base=texture2D(original,uv); vec4 current=texture2D(texturePosition,uv);
+ // Thirty-five staggered origins drag particles in random tangent directions,
+ // generating moving surface waves without pulling particles off the body.
+ vec2 radial=normalize(base.xz+vec2(.0001));
+ vec3 around=normalize(vec3(-radial.y,0.0,radial.x));
+ vec3 vertical=vec3(0.0,1.0,0.0);
+ vec3 flow=vec3(0.0);
+ for(int i=0;i<35;i++){
+   float id=selectedParticles[i];
+   vec2 sampleUv=(vec2(mod(id,resolution.x),floor(id/resolution.x))+.5)/resolution.xy;
+   vec3 origin=texture2D(original,sampleUv).xyz;
+   float localPhase=fract(time*.903474+float(i)/35.0);
+   float envelope=pow(sin(3.14159265*localPhase),2.0);
+   float d=length(base.xyz-origin);
+   float falloff=1.0-smoothstep(.08,.48,d);
+   float randomAngle=fract(sin(id*12.9898+78.233)*43758.5453)*6.2831853;
+   vec3 drag=around*cos(randomAngle)+vertical*sin(randomAngle);
+   float wave=sin(localPhase*6.2831853-d*18.0)*envelope*falloff;
+   flow+=drag*wave*.065;
+ }
+ float flowLength=length(flow);
+ if(flowLength>.11) flow*=.11/flowLength;
+ vec3 target=base.xyz+flow;
+ current.xyz+=(target-current.xyz)*min(1.0,delta*6.0);
  gl_FragColor=vec4(current.xyz,base.w);
 }`, initial);
 gpu.setVariableDependencies(variable, [variable]);
 variable.material.uniforms.original = { value: initial };
-variable.material.uniforms.time = { value: 0 };
-variable.material.uniforms.spread = { value: 0 };
 variable.material.uniforms.delta = { value: .016 };
-variable.material.uniforms.interaction = { value: 0 };
-variable.material.uniforms.pointerForce = { value: new THREE.Vector2() };
+variable.material.uniforms.time = { value: 0 };
+const selectedParticles = new Float32Array(35).fill(-1);
+variable.material.uniforms.selectedParticles = { value: selectedParticles };
+const circulationCycles = new Int32Array(35).fill(-1);
 const error = gpu.init();
 if (error) { notice.hidden = false; notice.textContent = 'GPU particle simulation is unavailable on this device.'; console.error(error); }
 // Sample mesh surfaces in proportion to their area, preserving the model's
@@ -230,6 +247,7 @@ garmentInput.addEventListener('change', async () => {
     url = URL.createObjectURL(file);
     const gltf = await new GLTFLoader().loadAsync(url);
     sampleObject(gltf.scene);
+    lastShape=null; shapeSelect.selectedIndex=-1;
     notice.textContent = 'Garment loaded';
     setTimeout(() => { notice.hidden = true; }, 2200);
   } catch (err) { notice.hidden = false; notice.textContent = `Could not load garment: ${err.message}`; }
@@ -240,12 +258,17 @@ for (let i = 0; i < COUNT; i++) { refs[i*2] = (i % WIDTH + .5) / WIDTH; refs[i*2
 const geometry = new THREE.BufferGeometry();
 geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 geometry.setAttribute('reference', new THREE.BufferAttribute(refs, 2));
-const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
- attribute vec2 reference; uniform sampler2D positions; uniform float pixelRatio; varying float shade; varying float alpha;
+const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, original: { value: initial }, penguinStyle: { value: 0 }, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
+ attribute vec2 reference; uniform sampler2D positions; uniform sampler2D original; uniform float pixelRatio; uniform float penguinStyle; varying float shade; varying float alpha; varying float formLight;
  void main(){ vec4 p=texture2D(positions,reference); vec4 mv=modelViewMatrix*vec4(p.xyz,1.); gl_Position=projectionMatrix*mv;
- gl_PointSize=(2.0 + p.w*1.9)*pixelRatio*(6.5/-mv.z); shade=clamp(.58 + p.z*.55 + p.x*.22 + p.y*.09,0.,1.); alpha=.5+p.w*.5; }
+ vec4 rest=texture2D(original,reference); float moving=smoothstep(.02,.10,length(p.xyz-rest.xyz));
+ float coreSize=mix(2.0+p.w*1.9,1.5+p.w*1.5,penguinStyle);
+ gl_PointSize=coreSize*(1.0+moving*.65)*pixelRatio*(6.5/-mv.z);
+ shade=clamp(.58+p.z*.55+p.x*.22+p.y*.09+moving*.18,0.,1.);
+ formLight=clamp(.48+rest.y*.20+rest.z*.28-rest.x*.08,0.,1.);
+ alpha=mix(.5+p.w*.5,.84+p.w*.16,penguinStyle); }
 `, fragmentShader: `
- varying float shade; varying float alpha;
+ uniform float penguinStyle; varying float shade; varying float alpha; varying float formLight;
  void main(){
    vec2 p=gl_PointCoord*2.0-1.0; float r=length(p); if(r>1.0) discard;
    // A softly lit, rough ice bead rather than a flat point sprite.
@@ -256,30 +279,39 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
    float frost=.94+.06*sin(p.x*17.0+p.y*13.0+alpha*19.0);
    vec3 ice=mix(vec3(.30,.37,.44),vec3(.79,.87,.91),shade);
    ice=ice*(.60+.36*diffuse)*frost+vec3(.13,.16,.17)*softSpec;
+   // Cool slate shadows, blue-grey midtones and frost-white overhead light.
+   // Diffuse impostor shading gives the penguin a powdery, non-metallic finish.
+   vec3 shadow=vec3(.239,.267,.298); // #3D444C
+   vec3 midtone=vec3(.541,.580,.627); // #8A94A0
+   vec3 highlight=vec3(.878,.902,.929); // #E0E6ED
+   vec3 matte=mix(shadow,midtone,smoothstep(.1,.67,formLight));
+   matte=mix(matte,highlight,smoothstep(.48,.95,formLight)*.7);
+   matte*=.72+.28*diffuse;
+   ice=mix(ice,matte,penguinStyle);
    float edge=1.0-smoothstep(.82,1.0,r);
    gl_FragColor=vec4(ice,alpha*edge);
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; group.add(points);
-// Transparent cylinder is raycast-only: it never draws or blocks the particles.
-const interactionMesh = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.08, 1.08, 3.3, 32, 1, true),
-  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
-);
-group.add(interactionMesh);
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2(2, 2), force = new THREE.Vector2();
-let pointerPresent = false, interaction = 0;
-window.addEventListener('pointermove', event => {
-  const x = event.clientX / innerWidth * 2 - 1, y = -(event.clientY / innerHeight) * 2 + 1;
-  if (pointerPresent) force.set(THREE.MathUtils.clamp((x - pointer.x) * 12, -1, 1), THREE.MathUtils.clamp((y - pointer.y) * 12, -1, 1));
-  pointer.set(x, y); pointerPresent = true;
-});
-window.addEventListener('pointerout', event => { if (!event.relatedTarget) pointerPresent = false; });
-window.addEventListener('blur', () => { pointerPresent = false; });
-
 let index = 0, playing = true, elapsed = 0, last = performance.now();
-const names = ['The silhouette', 'Dissolving form', 'The reassembly'];
+let boundsVersion=-1, avatarBottom=0;
+function placeAvatarNearStage(){
+  // Recompute only when the particle source changes (including GLB imports).
+  if(boundsVersion!==initial.version){
+    avatarBottom=Infinity;
+    for(let i=0;i<COUNT;i++) avatarBottom=Math.min(avatarBottom,data[i*4+1]);
+    boundsVersion=initial.version;
+  }
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.height || !Number.isFinite(avatarBottom)) return;
+  const center=stage?.centerScreenY() ?? document.querySelector('.disc-6').getBoundingClientRect().top;
+  const projected=new THREE.Vector3(0,avatarBottom,0).project(camera);
+  const bottom=rect.top+(1-projected.y)*rect.height*.5;
+  const gap=Math.max(0,center-bottom);
+  const pixelsPerUnit=rect.height/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.position.z);
+  group.position.y=-(gap*.8)/pixelsPerUnit;
+}
+const names = ['The silhouette', 'The form', 'The detail'];
 function select(i) { index = (i + 3) % 3; document.querySelectorAll('.selector button').forEach((b,n)=>b.classList.toggle('active',n===index)); document.querySelector('#scene-name').textContent=names[index]; document.querySelector('#scene-index').textContent=`0${index+1} / 03`; }
 document.querySelectorAll('.selector button').forEach(button=>button.addEventListener('click',()=>select(Number(button.dataset.index))));
 document.querySelector('#prev').addEventListener('click',()=>select(index-1));
@@ -289,7 +321,7 @@ document.querySelector('#motion').addEventListener('click',event=>{
  event.currentTarget.innerHTML=`<span class="sound-icon">◌</span> ${playing?'ROTATION: ON':'STANDING: REST'}`;
  event.currentTarget.setAttribute('aria-pressed', String(playing));
  if (!playing) {
-   interaction=0; force.set(0,0); group.rotation.y=0; group.position.y=0;
+   group.rotation.y=0; group.position.y=0;
    if (!error) { gpu.renderTexture(initial,variable.renderTargets[0]); gpu.renderTexture(initial,variable.renderTargets[1]); material.uniforms.positions.value=gpu.getCurrentRenderTarget(variable).texture; }
  }
 });
@@ -298,24 +330,30 @@ document.querySelector('#about').addEventListener('click',()=>{modal.hidden=fals
 document.querySelector('#close').addEventListener('click',()=>{modal.hidden=true; document.querySelector('#about').focus();});
 modal.addEventListener('click',e=>{if(e.target===modal) modal.hidden=true;});
 window.addEventListener('keydown',e=>{if(e.key==='Escape') modal.hidden=true; if(!modal.hidden)return; if(e.key==='ArrowLeft')select(index-1); if(e.key==='ArrowRight')select(index+1);});
-function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); }
+function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); stage?.resize(); }
 window.addEventListener('resize',resize); resize();
 function animate(now){
  requestAnimationFrame(animate);
  const dt=Math.min((now-last)/1000,.05); last=now;
  if(playing){
    elapsed+=dt;
-   const spread=index===1 ? 1 : index===2 ? .16+.16*(1+Math.sin(elapsed*.6)) : 0;
-   variable.material.uniforms.time.value=elapsed; variable.material.uniforms.delta.value=dt; variable.material.uniforms.spread.value=spread;
-   group.updateMatrixWorld(true); raycaster.setFromCamera(pointer,camera);
-   const hovering=pointerPresent && raycaster.intersectObject(interactionMesh,false).length>0;
-   interaction=THREE.MathUtils.damp(interaction,hovering?1:0,hovering?2.3:1.1,dt);
-   force.multiplyScalar(Math.exp(-dt*3));
-   variable.material.uniforms.interaction.value=interaction; variable.material.uniforms.pointerForce.value.copy(force);
-   canvas.style.cursor=hovering?'crosshair':'default';
+   variable.material.uniforms.delta.value=dt;
+   variable.material.uniforms.time.value=elapsed;
+   for(let i=0;i<35;i++){
+     const cycle=Math.floor(elapsed*.903474+i/35);
+     if(cycle!==circulationCycles[i]){
+       circulationCycles[i]=cycle;
+       let id;
+       do { id=Math.floor(Math.random()*COUNT); } while(selectedParticles.includes(id));
+       selectedParticles[i]=id;
+     }
+   }
    if(!error){gpu.compute(); material.uniforms.positions.value=gpu.getCurrentRenderTarget(variable).texture;}
-   group.rotation.y=elapsed*.25; group.position.y=0;
- } else { canvas.style.cursor='default'; }
+   group.rotation.y=elapsed*.25;
+ }
+ placeAvatarNearStage();
+ stage?.render(dt);
+ material.uniforms.penguinStyle.value=lastShape==='penguin'?1:0;
  renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);

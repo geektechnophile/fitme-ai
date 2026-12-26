@@ -12,7 +12,7 @@ Open the URL printed by Vite. `npm run build` creates a production build. Use th
 
 ## Implementation
 
-Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point framebuffer textures (FBOs) to update particle positions on the GPU; the point shader reads that texture directly. The stage is layered CSS, and the default mascot is sampled from the supplied depth image into an approximate rounded 3D particle relief. WebGL 2 and floating-point render-target support are required. The current implementation is WebGL-based; WebGPU is not implemented.
+Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point framebuffer textures (FBOs) to update particle positions on the GPU; the point shader reads that texture directly. The stage uses seven solid Three.js disks with a CSS fallback, and the default mascot is sampled from the supplied depth image into an approximate rounded 3D particle relief. WebGL 2 and floating-point render-target support are required. The current implementation is WebGL-based; WebGPU is not implemented.
 
 ## Blender workflow
 
@@ -46,3 +46,4 @@ The `.blend` is the editable master; the optional `.glb` can be loaded into the 
 The penguin generator now uses a tapered, mostly-quad torso profile (approximately 45 × 26 × 26 cm), curved flipper profiles (approximately 18 cm long), and modeled legs, toes, and tail informed by the turnaround sheets. These are manually inferred shapes, not the original master mesh; individual parts still overlap and require Blender-side cleanup and validation. Re-run the generator to create updated output files.
 
 The built-in penguin option loads `EmperorSketchfab.obj` and samples its 3D mesh surface into the particle simulation. It is separate from the editable Blender penguin generator. Confirm you have the right to use and distribute the OBJ asset.
+
