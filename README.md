@@ -23,15 +23,16 @@ pip install -e ".[test]"
 
 ## Upgrade page
 
-The particle-based prototype is integrated as a separate page at **`/upgrade`** on the FitMe server. It requires Node.js 20.19+ or 22.12+. Build its frontend once after checkout, and again after changing it:
+The particle-based prototype is integrated as a separate page at **`/upgrade`** on the FitMe server. Its browser files are included in the project, so there is no separate client build or server to start. Run FitMe as usual:
 
 ```bash
-cd client/upgrade
-npm ci
-npm run build
+cd server
+python -m fitme.server --root . --port 8080
 ```
 
-Then run the FitMe server as usual and visit `http://localhost:8080/upgrade` (or `/upgrade` on your deployed server). The existing app remains at `/app`. The page is a local prototype: its wardrobe selections, fitting action and optional walk-video request are not connected to the backend. For frontend development, run `npm run dev` in `client/upgrade` and open the printed URL with `/upgrade/`.
+Then visit `http://localhost:8080/upgrade`. The existing app remains at `/app`. The page is a local prototype: its wardrobe selections, fitting action and optional walk-video request are not connected to the backend.
+
+For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
 
 ## Make an avatar
 

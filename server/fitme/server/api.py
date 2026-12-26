@@ -60,7 +60,9 @@ MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 CLIENT = Path(__file__).resolve().parents[3] / "client"
 CLIENT_FILES = {"index.html", "app.js", "style.css"}
-UPGRADE_DIST = CLIENT / "upgrade" / "dist"
+UPGRADE_ROOT = CLIENT / "upgrade"
+UPGRADE_DIST = UPGRADE_ROOT / "built"
+UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
 UPGRADE_ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
@@ -142,6 +144,10 @@ class App:
             return Response(200, self.page(query), "text/html; charset=utf-8")
         if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
             return self._upgrade()
+        if method in ("GET", "HEAD") and path == "/upgrade/models.json":
+            return self._upgrade_models()
+        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets-obj/"):
+            return self._upgrade_models(path[len("/upgrade/assets-obj/"):])
         if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
             return self._upgrade(path[len("/upgrade/assets/"):])
         if method == "GET" and path == "/api/palette":
@@ -648,13 +654,15 @@ class App:
 
     def _upgrade(self, asset: str | None = None) -> Response:
         """Serve only the built upgrade page and its generated, flat asset files."""
+        dist_root = UPGRADE_DIST.resolve()
         if asset is None:
             page = UPGRADE_DIST / "index.html"
-            if not page.resolve().is_relative_to(UPGRADE_DIST.resolve()) or not page.is_file():
-                return Response(503, "<!doctype html><title>Upgrade not built</title>"
-                                "<h1>Upgrade page is not built</h1>"
-                                "<p>Run <code>npm ci &amp;&amp; npm run build</code> "
-                                "in <code>client/upgrade</code>, then reload.</p>",
+            if (not dist_root.is_relative_to(UPGRADE_ROOT.resolve()) or
+                    not page.resolve().is_relative_to(dist_root) or not page.is_file()):
+                return Response(503, "<!doctype html><title>Upgrade unavailable</title>"
+                                "<h1>Upgrade page files are missing</h1>"
+                                "<p>Restore the supplied <code>client/upgrade/built</code> "
+                                "files and reload.</p>",
                                 "text/html; charset=utf-8")
             return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
@@ -662,13 +670,33 @@ class App:
         ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
         if ctype is None:
             return bad(404, "no such upgrade asset")
-        dist_root = UPGRADE_DIST.resolve()
+        if not dist_root.is_relative_to(UPGRADE_ROOT.resolve()):
+            return bad(404, "no such upgrade asset")
         asset_root = (dist_root / "assets").resolve()
         path = (asset_root / asset).resolve()
         if (not asset_root.is_relative_to(dist_root) or
                 not path.is_relative_to(asset_root) or not path.is_file()):
             return bad(404, "no such upgrade asset")
         return Response(200, path.read_bytes(), ctype)
+
+    def _upgrade_models(self, name: str | None = None) -> Response:
+        """List and serve only OBJ models inside the upgrade asset directory."""
+        root = UPGRADE_ROOT.resolve()
+        models = UPGRADE_MODELS.resolve()
+        if not models.is_relative_to(root) or not models.is_dir():
+            return bad(404, "upgrade models are unavailable")
+        if name is None:
+            files = sorted(path.name for path in models.iterdir()
+                           if path.suffix.lower() == ".obj" and path.is_file()
+                           and path.resolve().is_relative_to(models))
+            return ok({"models": files})
+        if (not name or "/" in name or "\\" in name or "\0" in name or
+                Path(name).suffix.lower() != ".obj"):
+            return bad(404, "no such upgrade model")
+        path = (models / name).resolve()
+        if not path.is_relative_to(models) or not path.is_file():
+            return bad(404, "no such upgrade model")
+        return Response(200, path.read_bytes(), "text/plain; charset=utf-8")
 
     def page(self, query: dict) -> str:
         from fitme.server.gallery import render_page

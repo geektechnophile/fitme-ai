@@ -7,8 +7,8 @@ import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
-// Eager URL discovery includes both .obj and .OBJ files; geometry loads on selection.
-const objAssets=import.meta.glob(['../assets-obj/*.obj','../assets-obj/*.OBJ'], {eager:true,query:'?url',import:'default'});
+// The FitMe server supplies the OBJ list at runtime; models load on selection.
+const shapeEntries=[];
 
 const canvas = document.querySelector('#scene');
 const notice = document.querySelector('#notice');
@@ -191,7 +191,6 @@ function positionMenus(){
 }
 const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);
 let chosenAvatar=null;
-const shapeEntries = Object.entries(objAssets).map(([path,url])=>({file:path.split('/').pop(),url}));
 const sampledShapes=new Map();
 const pendingShapes=new Map();
 let lastShape=null, loadVersion=0, transition=null;
@@ -470,7 +469,6 @@ function animate(now){
 }
 requestAnimationFrame(animate);
 
-const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
 async function revealInitialMenu(){
   positionMenus();
   avatarOptions.classList.remove('menu-waiting');
@@ -483,5 +481,22 @@ async function revealInitialMenu(){
   }
   avatarOptions.inert=false;
 }
-if(defaultShape) applyShape(defaultShape.file).then(()=>{revealInitialMenu();preloadSelectableAvatars();});
-else {notice.hidden=false;notice.textContent='Penguin avatar not found in assets-obj.';revealInitialMenu();}
+async function initializeModels(){
+  try {
+    const base=import.meta.env.BASE_URL;
+    const response=await fetch(`${base}models.json`);
+    if(!response.ok) throw new Error(`Model list unavailable (${response.status}).`);
+    const manifest=await response.json();
+    if(!Array.isArray(manifest.models)) throw new Error('Invalid model list.');
+    shapeEntries.push(...manifest.models.filter(file=>typeof file==='string' && /\.obj$/i.test(file))
+      .map(file=>({file,url:`${base}assets-obj/${encodeURIComponent(file)}`})));
+    const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
+    if(!defaultShape) throw new Error('Penguin avatar not found in assets-obj.');
+    await applyShape(defaultShape.file);
+    revealInitialMenu();preloadSelectableAvatars();
+  } catch(err) {
+    notice.hidden=false;notice.textContent=`Could not load avatars: ${err.message}`;
+    revealInitialMenu();
+  }
+}
+initializeModels();

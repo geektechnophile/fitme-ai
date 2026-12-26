@@ -1,14 +1,16 @@
 # Form — a FitMe AI particle study
 
-The particle-based upgrade page for FitMe AI. Its wardrobe and avatar submission remain a local prototype, separate from the existing fitting API. It requires Node.js 20.19+ or 22.12+.
+The particle-based upgrade page is served at `/upgrade` by the FitMe Python server. The browser bundle in `built/` is included in the project, so running the server requires no separate frontend build or server. Wardrobe and avatar submission remain a local prototype, separate from the fitting API.
+
+For frontend development (Node.js 20.19+ or 22.12+):
 
 ```sh
 cd client/upgrade
-npm install
+npm ci
 npm run dev
 ```
 
-The development URL is printed by Vite (normally `/upgrade/`). For the FitMe server, run `npm ci && npm run build` here, then open `/upgrade` on the server. Rebuild after changing the page or OBJ assets. Choose an avatar, adjust the measurements, and use the build icon to enter the wardrobe prototype.
+Run `npm run build` after changing the frontend and include the updated `built/` files in the same change. The Python server discovers `.obj` and `.OBJ` files in `assets-obj/` at runtime; these models are not duplicated in `built/`. Choose an avatar, adjust measurements, and use the build icon to enter the wardrobe prototype.
 
 ## Implementation
 
