@@ -15,5 +15,35 @@
     <button type="button" id="avatar-back" aria-label="Back" title="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
   </div>
 </form>
+<div id="garment-zones" class="garment-zones" hidden aria-label="Garment regions">
+  <button type="button" data-zone="0" aria-label="Select upper outerwear region" title="Upper outerwear"></button>
+  <button type="button" data-zone="1" aria-label="Select upper innerwear region" title="Upper innerwear"></button>
+  <button type="button" data-zone="2" aria-label="Select lower outerwear region" title="Lower outerwear"></button>
+  <button type="button" data-zone="3" aria-label="Select lower innerwear region" title="Lower innerwear"></button>
+</div>
+<section class="garment-panel" id="garment-panel" aria-label="Garment selection" hidden>
+  <div class="garment-heading"><span>THE WARDROBE</span><span id="garment-count">0 / 4</span></div>
+  <p class="garment-hint" id="garment-hint">Select a colored area on the avatar. The darker right side represents innerwear.</p>
+  <div id="garment-editor" hidden>
+    <div class="garment-region-title"><span id="garment-region-name"></span><button type="button" id="garment-remove" aria-label="Remove garment from region">Remove</button></div>
+    <label class="garment-field-label" for="garment-search">GARMENT</label>
+    <div class="garment-search-wrap"><input id="garment-search" type="text" placeholder=" " autocomplete="off" aria-describedby="garment-search-help"><span class="garment-typing" aria-hidden="true"><span>...</span><i></i></span></div>
+    <small id="garment-search-help">Type at least 3 letters to search.</small>
+    <div class="garment-suggestions" id="garment-suggestions" aria-label="Matching garments"></div>
+    <div id="garment-options" hidden>
+      <span class="garment-field-label">QUIET LUXURY · TONAL NEUTRALS</span>
+      <div id="garment-palette" class="garment-palette" role="group" aria-label="Garment color"></div>
+      <label class="garment-field-label" for="garment-fabric">FABRIC · CLASSIC MONOCHROME</label>
+      <select id="garment-fabric"></select>
+      <details class="fabric-details"><summary>Material details</summary><dl id="fabric-specs"></dl></details>
+    </div>
+  </div>
+  <label class="walk-option"><input type="checkbox" id="walk-video"><span>Make the ramp-walk video</span></label>
+  <div class="garment-actions">
+    <button type="button" id="garment-back" aria-label="Back to avatar settings" title="Back to avatar settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
+    <button type="button" id="fit-it" aria-label="FIT it" title="FIT it"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 5.5a2.7 2.7 0 1 1 4.6 1.9c-.7.6-1.5 1-1.5 2v.5L3 16.1c-.9.6-.5 2 .6 2h10.1"/><path d="m15.2 18.6 2 2 4.2-4.5"/></svg><span>FIT it</span></button>
+  </div>
+  <p class="garment-status" id="garment-status" role="status"></p>
+</section>
 <div class="notice" id="notice" hidden role="status"></div></main>
 </div><script type="module" src="/src/main.js"></script></body></html>

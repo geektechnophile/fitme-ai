@@ -8,7 +8,7 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite. `npm run build` creates a production build. Use the arrows or the three labels to move between studies; motion can be paused. Arrow keys work too.
+Open the URL printed by Vite. `npm run build` creates a production build. Choose an avatar, adjust the measurements, and use the build icon to enter the wardrobe prototype.
 
 ## Implementation
 
@@ -16,11 +16,15 @@ Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point fra
 
 ## Blender workflow
 
-The app can also load a Blender-exported GLB using `GLTFLoader` and `MeshSurfaceSampler`, then write the sampled positions into the FBO texture. Keep exported assets appropriately licensed and avoid committing private body data.
+The scripts below are separate Blender tools. The current page displays OBJ surfaces and does not import GLB files. Keep exported assets appropriately licensed and avoid committing private body data.
 
 ### Particle shapes
 
 The penguin loads by default. Select Man, Woman, Boy, or Girl beside the avatar to open the measurement form. The build button applies an approximate height and weight scale to the selected OBJ; age is collected in the interface but does not change the mesh. Boy and Girl start at two-thirds scale, and switching avatars uses a particle transition. After the penguin loads, the four selectable OBJ avatars are preloaded in the background and their sampled positions are cached for the current page session. Mesh colors, textures, rigging, and animation are not shown in the particle rendering. Large OBJ files may take time and memory to load. Confirm you have the right to use and distribute these assets.
+
+### Wardrobe prototype
+
+Building an avatar is simulated locally. Select up to four colored avatar regions (upper/lower and outer/inner), search for a garment using at least three letters, then choose a neutral color and fabric for each region. Material specifications are representative examples from the supplied matrix, not guarantees about a specific product. The FIT it control keeps selections in the current page session; it does not perform garment fitting. The optional 15-second plain-road walk video is a preference only: no video, asynchronous job, or backend integration is created.
 
 ### Blender penguin chick rig
 

@@ -1,5 +1,6 @@
 import './style.css';
 import { createStage } from './stage.js';
+import { createGarmentWorkflow } from './garment-workflow.js';
 import { createMenuTransition, revealMenuItems } from './menu-transition.js';
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
@@ -174,13 +175,14 @@ function sampleObject(root, sizeFactor = 1) {
 const avatarButtons = [...document.querySelectorAll('[data-avatar]')];
 const avatarOptions=document.querySelector('.avatar-options');
 const avatarForm=document.querySelector('#avatar-form');
+const garmentPanel=document.querySelector('#garment-panel');
 const ageInput=document.querySelector('#avatar-age');
 function positionMenus(){
   const rect=canvas.getBoundingClientRect();
   if(!rect.width || !rect.height) return;
   const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
-  for(const menu of [avatarOptions,avatarForm]){
+  for(const menu of [avatarOptions,avatarForm,garmentPanel]){
     if(menu.hidden) continue;
     const bounds=menu.getBoundingClientRect();
     menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
@@ -235,12 +237,12 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
   let signaled=false;
   const signalStart=(activeTransition=null)=>{if(!signaled){signaled=true;onStart(activeTransition);}};
   const entry=shapeEntries.find(item=>item.file===selected);
-  if(!entry){notice.hidden=false;notice.textContent=`Avatar ${selected} is unavailable.`;signalStart();return;}
+  if(!entry){notice.hidden=false;notice.textContent=`Avatar ${selected} is unavailable.`;signalStart();return false;}
   const version=++loadVersion;
   try{
     notice.hidden=false;notice.textContent=`Loading ${entry.file.replace(/\.obj$/i,'')}…`;
     let sampled=await getSampledShape(entry);
-    if(version!==loadVersion)return;
+    if(version!==loadVersion)return false;
     if(measurements){
       // Approximate dimensions without changing or pretending to regenerate the OBJ.
       const child=/^(boy|girl)\.obj$/i.test(entry.file);
@@ -269,8 +271,10 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
         signalStart(transition);
       });
     }
+    return true;
   }catch(err){
     if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load ${entry.file}: ${err.message}`;setSelected(lastShape);}
+    return false;
   }finally{signalStart();}
 }
 avatarButtons.forEach(button=>button.addEventListener('click',()=>{
@@ -296,14 +300,20 @@ document.querySelector('#avatar-back').addEventListener('click',()=>{
   const ready=applyShape('EmperorSketchfab.obj',null,signalStart);
   transitionMenu(avatarForm,avatarOptions,ready,started);
 });
-avatarForm.addEventListener('submit',event=>{
+avatarForm.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(!chosenAvatar || !avatarForm.reportValidity())return;
-  applyShape(chosenAvatar,{
+  if(!chosenAvatar || !avatarForm.reportValidity() || avatarForm.inert)return;
+  avatarForm.inert=true;
+  // Prototype success: no submission or body data is sent to a service.
+  const success=await applyShape(chosenAvatar,{
     height:Number(document.querySelector('#avatar-height').value),
     weight:Number(document.querySelector('#avatar-weight').value),
     age:Number(ageInput.value)
   });
+  avatarForm.inert=false;
+  if(!success)return;
+  await transitionMenu(avatarForm,garmentPanel);
+  garmentWorkflow.activate();
 });
 
 const positions = new Float32Array(COUNT * 3), refs = new Float32Array(COUNT * 2);
@@ -311,8 +321,10 @@ for (let i = 0; i < COUNT; i++) { refs[i*2] = (i % WIDTH + .5) / WIDTH; refs[i*2
 const geometry = new THREE.BufferGeometry();
 geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 geometry.setAttribute('reference', new THREE.BufferAttribute(refs, 2));
-const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, original: { value: initial }, penguinStyle: { value: 0 }, transitionGlow: { value: 0 }, focusTime: { value: 0 }, focusBase: { value: 0 }, focusHeight: { value: chamberHeight }, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
- attribute vec2 reference; uniform sampler2D positions; uniform sampler2D original; uniform float pixelRatio; uniform float penguinStyle; uniform float transitionGlow; uniform float focusTime; uniform float focusBase; uniform float focusHeight; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
+const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, original: { value: initial }, penguinStyle: { value: 0 }, transitionGlow: { value: 0 }, focusTime: { value: 0 }, focusBase: { value: 0 }, focusHeight: { value: chamberHeight }, garmentMode: { value: 0 }, garmentBounds: { value: new THREE.Vector2(0,1) },
+ garmentColor0: {value:new THREE.Color('#cbbdaa')}, garmentColor1: {value:new THREE.Color('#938579')},
+ garmentColor2: {value:new THREE.Color('#a9a39a')}, garmentColor3: {value:new THREE.Color('#65594f')}, garmentSelected: {value:new THREE.Vector4()}, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
+ attribute vec2 reference; uniform sampler2D positions; uniform sampler2D original; uniform float pixelRatio; uniform float penguinStyle; uniform float transitionGlow; uniform float focusTime; uniform float focusBase; uniform float focusHeight; uniform float garmentMode; uniform vec2 garmentBounds; uniform vec3 garmentColor0; uniform vec3 garmentColor1; uniform vec3 garmentColor2; uniform vec3 garmentColor3; uniform vec4 garmentSelected; varying vec3 regionColor; varying float regionMix; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
  void main(){ vec4 p=texture2D(positions,reference); vec4 mv=modelViewMatrix*vec4(p.xyz,1.); gl_Position=projectionMatrix*mv;
  vec3 world=(modelMatrix*vec4(p.xyz,1.0)).xyz;
  // Rotating RGB bands travel in a spiral over the particle surface.
@@ -322,14 +334,23 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
  float pulse=.62+.38*(.5+.5*sin(focusTime*4.0));
  vec3 rgb=.5+.5*cos(vec3(0.0,2.0944,4.1888)+focusTime*1.6+y*3.0);
  danceLight=rgb*band*pulse;
- vec4 rest=texture2D(original,reference); float moving=smoothstep(.02,.10,length(p.xyz-rest.xyz));
+ vec4 rest=texture2D(original,reference);
+ float bodyY=(rest.y-garmentBounds.x)/max(.001,garmentBounds.y-garmentBounds.x);
+ bool inside=world.x>=0.0;
+ bool upper=bodyY>=.48;
+ regionColor=upper ? (inside ? garmentColor1 : garmentColor0) : (inside ? garmentColor3 : garmentColor2);
+ float chosen=upper ? (inside ? garmentSelected.y : garmentSelected.x) : (inside ? garmentSelected.w : garmentSelected.z);
+ regionColor*=inside ? .70 : 1.0;
+ regionColor=mix(regionColor,vec3(1.0),chosen*.12);
+ regionMix=garmentMode*step(.02,bodyY)*(1.0-step(.82,bodyY))*(.68+chosen*.14);
+ float moving=smoothstep(.02,.10,length(p.xyz-rest.xyz));
  float coreSize=mix(2.0+p.w*1.9,1.5+p.w*1.5,penguinStyle);
  gl_PointSize=coreSize*(1.0+moving*.65)*mix(1.0,1.0/80.0,transitionGlow)*pixelRatio*(6.5/-mv.z);
  shade=clamp(.58+p.z*.55+p.x*.22+p.y*.09+moving*.18,0.,1.);
  formLight=clamp(.48+rest.y*.20+rest.z*.28-rest.x*.08,0.,1.);
  alpha=mix(.5+p.w*.5,.84+p.w*.16,penguinStyle); }
 `, fragmentShader: `
- uniform float penguinStyle; uniform float transitionGlow; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
+ uniform float penguinStyle; uniform float transitionGlow; varying vec3 regionColor; varying float regionMix; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
  void main(){
    vec2 p=gl_PointCoord*2.0-1.0; float r=length(p); if(r>1.0) discard;
    // A softly lit, rough ice bead rather than a flat point sprite.
@@ -350,6 +371,7 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
    matte*=.72+.28*diffuse;
    ice=mix(ice,matte,penguinStyle);
    ice=mix(ice,danceLight,clamp(length(danceLight)*.65,0.0,.7));
+   ice=mix(ice,regionColor,regionMix);
    float edge=1.0-smoothstep(.82,1.0,r);
    // Crisp neon-white transition points, retaining the normal soft shading at rest.
    float sharpEdge=1.0-smoothstep(.97,1.0,r);
@@ -360,8 +382,17 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
+const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,onRegionsChange({active,colors,selected}){
+  material.uniforms.garmentMode.value=active?1:0;
+  colors.forEach((color,index)=>material.uniforms[`garmentColor${index}`].value.set(color));
+  material.uniforms.garmentSelected.value.set(...selected.map(value=>value?1:0));
+}});
+document.querySelector('#garment-back').addEventListener('click',()=>{
+  garmentWorkflow.deactivate();
+  transitionMenu(garmentPanel,avatarForm);
+});
 let elapsed = 0, last = performance.now();
-let boundsVersion=-1, avatarBottom=0, avatarTop=NaN;
+let boundsVersion=-1, avatarBottom=0, avatarTop=NaN, avatarRadius=0;
 function avatarPositionForBottom(avatarBase){
   const rect=canvas.getBoundingClientRect();
   if(!rect.height || !Number.isFinite(avatarBase)) return 0;
@@ -374,8 +405,11 @@ function avatarPositionForBottom(avatarBase){
 }
 function placeAvatarNearStage(){
   if(boundsVersion!==initial.version){
-    avatarBottom=Infinity;avatarTop=-Infinity;
-    for(let i=0;i<COUNT;i++){avatarBottom=Math.min(avatarBottom,data[i*4+1]);avatarTop=Math.max(avatarTop,data[i*4+1]);}
+    avatarBottom=Infinity;avatarTop=-Infinity;avatarRadius=0;
+    for(let i=0;i<COUNT;i++){
+      avatarBottom=Math.min(avatarBottom,data[i*4+1]);avatarTop=Math.max(avatarTop,data[i*4+1]);
+      avatarRadius=Math.max(avatarRadius,Math.hypot(data[i*4],data[i*4+2]));
+    }
     boundsVersion=initial.version;
   }
   if(transition){
@@ -422,6 +456,8 @@ function animate(now){
  placeAvatarNearStage();
  alignChamber();
  positionMenus();
+ if(Number.isFinite(avatarBottom) && Number.isFinite(avatarTop)) material.uniforms.garmentBounds.value.set(avatarBottom,avatarTop);
+ garmentWorkflow.layout(avatarBottom,avatarTop,avatarRadius);
  variable.material.uniforms.chamberRadius.value=chamber.scale.x;
  variable.material.uniforms.chamberHeight.value=chamberHeight*chamber.scale.y;
  variable.material.uniforms.chamberBottom.value=chamber.position.y-group.position.y;

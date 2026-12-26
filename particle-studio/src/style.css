@@ -87,3 +87,57 @@
 }
 .avatar-options button{font-family:inherit;font-size:inherit}
 @media(max-width:700px){.avatar-options,.avatar-form{font-size:12px}}
+
+/* Wardrobe prototype: quiet-luxury neutrals and monochrome fabric controls. */
+.garment-zones[hidden],.garment-panel[hidden],#garment-editor[hidden],#garment-options[hidden]{display:none}
+.garment-zones{position:absolute;inset:0;z-index:2;pointer-events:none}
+.garment-zones button{position:absolute;pointer-events:auto;cursor:pointer;background:transparent;border:0;padding:0;color:transparent}
+.garment-zones button:focus-visible{outline:2px solid #f6f1e9;outline-offset:-3px;border-radius:12px}
+.garment-panel{position:absolute;z-index:3;display:flex;flex-direction:column;gap:12px;width:min(290px,43vw);max-height:min(78svh,650px);overflow-y:auto;overscroll-behavior:contain;padding:18px;color:#f5f1eb;background:rgba(48,47,46,.65);border:1px solid rgba(242,236,224,.17);border-radius:14px;box-shadow:0 14px 36px #38342f35;font:13px 'SF Pro Text',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;scrollbar-width:thin;scrollbar-color:#c4beb4 transparent}
+.garment-panel button,.garment-panel input,.garment-panel select{font:inherit}
+.garment-heading{display:flex;justify-content:space-between;gap:10px;font-size:10px;letter-spacing:.14em;color:#e3dbce}
+.garment-hint,.garment-status{margin:0;color:#dfd8cd;font-size:12px;line-height:1.5}
+.garment-region-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px;font-size:15px;font-weight:500}
+.garment-region-title button{border:0;padding:3px;background:none;color:#ded4c7;font-size:11px;cursor:pointer}
+.garment-region-title button:hover{color:#fff}
+.garment-field-label{display:block;margin:13px 0 7px;color:#cfc5b7;font-size:9px;letter-spacing:.11em;line-height:1.4}
+.garment-search-wrap{position:relative}
+.garment-search-wrap input{width:100%;padding:8px 2px;color:#fff;background:transparent;border:0;border-bottom:1px solid #ddd3c683;outline:none;caret-color:#fff}
+.garment-search-wrap input:focus{border-bottom-color:#f5f1eb}
+.garment-typing{position:absolute;left:2px;top:50%;transform:translateY(-50%);display:flex;align-items:center;pointer-events:none;color:#e6dfd5}
+.garment-typing span{display:inline-block;overflow:hidden;white-space:nowrap;width:0;animation:garment-type-dots 2.4s steps(3,end) infinite}
+.garment-typing i{display:block;height:1em;border-left:1px solid currentColor;animation:garment-caret .8s step-end infinite}
+.garment-search-wrap input:focus+.garment-typing,.garment-search-wrap input:not(:placeholder-shown)+.garment-typing{display:none}
+#garment-search-help{display:block;margin-top:7px;color:#c5bcaf;font-size:10px}
+.garment-suggestions{display:flex;flex-direction:column;gap:2px;max-height:140px;overflow:auto}
+.garment-suggestions:empty{display:none}
+.garment-suggestions p{margin:8px 0;color:#d3cabe;font-size:11px}
+.garment-suggestion{border:0;border-bottom:1px solid #ffffff1a;background:transparent;text-align:left;color:#f4eee6;padding:8px 2px;cursor:pointer}
+.garment-suggestion:hover,.garment-suggestion:focus-visible{color:#fff;background:#ffffff14}
+.garment-suggestion span{display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;vertical-align:bottom;animation:garment-suggestion-type .55s steps(24,end) both}
+.garment-palette{display:flex;flex-wrap:wrap;gap:9px;margin:9px 0 15px}
+.palette-swatch{width:22px;height:22px;padding:0;border-radius:50%;background:var(--swatch);border:1px solid #ffffff9c;cursor:pointer}
+.palette-swatch[aria-pressed="true"]{outline:2px solid #f5f1eb;outline-offset:3px}
+#garment-fabric{width:100%;color:#fff;background:#222;border:1px solid #aaaaaa;border-radius:3px;padding:7px 8px;font-size:11px}
+#garment-fabric option{color:#fff;background:#222}
+.fabric-details{margin-top:10px;color:#ded8d1;font-size:11px;line-height:1.5}
+.fabric-details summary{cursor:pointer}
+.fabric-details dl{display:grid;grid-template-columns:58px 1fr;gap:6px;margin:10px 0 0}
+.fabric-details dt{color:#bfb7ac}.fabric-details dd{margin:0}
+.walk-option{position:relative;cursor:pointer;color:#f5f1eb;font-size:12px}
+.walk-option input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.walk-option span{opacity:.4;transition:opacity .2s}
+.walk-option input:checked+span{opacity:1}
+.walk-option input:focus-visible+span{outline:2px solid #fff;outline-offset:4px}
+.garment-actions{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.garment-actions button{display:inline-flex;align-items:center;gap:7px;padding:3px;border:0;background:none;color:#f5f1eb;cursor:pointer}
+.garment-actions button:hover{color:#fff}
+.garment-actions button:focus-visible,.palette-swatch:focus-visible,.garment-region-title button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.garment-actions svg{width:22px;height:22px}
+#fit-it span{font-size:11px;letter-spacing:.06em}
+.garment-status:empty{display:none}
+@keyframes garment-type-dots{0%,12%{width:0}65%,85%{width:3ch}100%{width:0}}
+@keyframes garment-caret{50%{opacity:0}}
+@keyframes garment-suggestion-type{from{max-width:0}to{max-width:100%}}
+@media(max-width:700px){.garment-panel{width:min(245px,44vw);max-height:75svh;padding:12px;gap:9px;font-size:12px}.garment-region-title{font-size:13px}.fabric-details dl{grid-template-columns:1fr;gap:2px}.fabric-details dd{margin-bottom:5px}}
+@media(prefers-reduced-motion:reduce){.garment-typing span{width:3ch;animation:none}.garment-typing i,.garment-suggestion span{animation:none}}
