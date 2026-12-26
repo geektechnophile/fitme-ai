@@ -1,13 +1,13 @@
 import './style.css';
 import { createStage } from './stage.js';
-import mascotDepthUrl from './assets/mascot-depth.png';
-import characterUrl from './assets/character.png';
-import penguinObjUrl from '../EmperorSketchfab.obj?url';
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
+
+// Eager URL discovery includes both .obj and .OBJ files; geometry loads on selection.
+const objAssets=import.meta.glob(['../assets-obj/*.obj','../assets-obj/*.OBJ'], {eager:true,query:'?url',import:'default'});
 
 const canvas = document.querySelector('#scene');
 const notice = document.querySelector('#notice');
@@ -29,92 +29,6 @@ const WIDTH = 160, COUNT = WIDTH * WIDTH;
 const gpu = new GPUComputationRenderer(WIDTH, WIDTH, renderer);
 const initial = gpu.createTexture();
 const data = initial.image.data;
-// Inflate an image silhouette into a rounded front-and-back relief.
-async function sampleImage(url) {
-  const image = new Image(); image.src = url; await image.decode();
-  const surface = document.createElement('canvas');
-  const factor = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight));
-  surface.width = Math.max(1, Math.round(image.naturalWidth * factor));
-  surface.height = Math.max(1, Math.round(image.naturalHeight * factor));
-  const context = surface.getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, 0, 0, surface.width, surface.height);
-  const pixels = context.getImageData(0, 0, surface.width, surface.height).data;
-  const corner = [pixels[0], pixels[1], pixels[2], pixels[3]];
-  const transparentBackground = corner[3] < 64;
-  const backgroundBrightness = (corner[0]+corner[1]+corner[2])/3;
-  const candidates = [];
-  const mask = new Uint8Array(surface.width * surface.height);
-  for (let y=0; y<surface.height; y+=2) for (let x=0; x<surface.width; x+=2) {
-    const k=(y*surface.width+x)*4, alpha=pixels[k+3]/255;
-    const brightness=(pixels[k]+pixels[k+1]+pixels[k+2])/3;
-    const contrast=Math.abs(brightness-backgroundBrightness);
-    if (alpha > .15 && (transparentBackground || contrast > 20)) {
-      if (url===mascotDepthUrl && y>surface.height*.91 && x>surface.width*.84) continue;
-      candidates.push([x,y,brightness/255]);
-      mask[y*surface.width+x]=1;
-    }
-  }
-  if (!candidates.length) throw new Error('No visible shape found. Try an image with a plain background or transparency.');
-  let minX=surface.width, maxX=0, minY=surface.height, maxY=0;
-  for (const [x,y] of candidates) { minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
-  const span=Math.max(maxX-minX,maxY-minY,1);
-  // Approximate the distance to the outline on the sampled grid. This creates
-  // curved sides and a substantial rounded back rather than a flat slab.
-  const w=surface.width, h=surface.height, distance=new Float32Array(w*h);
-  for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2) distance[y*w+x]=mask[y*w+x]?1e6:0;
-  for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2) if(mask[y*w+x]) {
-    const k=y*w+x;
-    distance[k]=Math.min(distance[k],x>=2?distance[k-2]+2:0,y>=2?distance[k-2*w]+2:0);
-  }
-  for(let y=(h-1)-(h-1)%2;y>=0;y-=2) for(let x=(w-1)-(w-1)%2;x>=0;x-=2) if(mask[y*w+x]) {
-    const k=y*w+x;
-    distance[k]=Math.min(distance[k],x+2<w?distance[k+2]+2:0,y+2<h?distance[k+2*w]+2:0);
-  }
-  for (let i=0;i<COUNT;i++) {
-    const [x,y,brightness]=candidates[Math.floor(Math.random()*candidates.length)];
-    const j=i*4;
-    data[j]=(x-(minX+maxX)/2)/span*2.72;
-    data[j+1]=((minY+maxY)/2-y)/span*2.72;
-    const roundedDepth=Math.min(.62, Math.sqrt(distance[y*w+x]/span)*1.3);
-    data[j+2]=(Math.random()<.5?-1:1)*roundedDepth*(.88+.12*brightness);
-    data[j+3]=Math.random();
-  }
-  initial.needsUpdate=true;
-}
-// The built-in animals are sampled from volumetric ellipsoid sculptures, not
-// image cards. Overlapping parts form the torso, head, limbs, ears and muzzle.
-function sampleSculpture(kind) {
-  const bear=kind==='bear';
-  const parts=bear ? [
-    [0,-.18,0,.62,.83,.46,0], [0,.83,0,.42,.42,.34,0],
-    [-.32,1.12,0,.16,.16,.14,0],[.32,1.12,0,.16,.16,.14,0],
-    [0,.73,.31,.24,.17,.18,0],
-    [-.61,-.12,0,.19,.60,.20,-.22],[.61,-.12,0,.19,.60,.20,.22],
-    [-.29,-1.02,0,.25,.38,.29,-.06],[.29,-1.02,0,.25,.38,.29,.06]
-  ] : [
-    [0,-.12,0,.62,.92,.44,0], [0,.84,0,.37,.40,.33,0],
-    [-.62,-.14,0,.14,.68,.15,-.32],[.62,-.14,0,.14,.68,.15,.32],
-    [-.26,-1.12,.12,.25,.12,.30,0],[.26,-1.12,.12,.25,.12,.30,0],
-    [0,.76,.35,.14,.09,.20,0]
-  ];
-  const meshes=parts.map(([x,y,z,sx,sy,sz,rotation])=>{
-    const geometry=new THREE.SphereGeometry(1,32,24);
-    geometry.scale(sx,sy,sz); geometry.rotateZ(rotation); geometry.translate(x,y,z);
-    const mesh=new THREE.Mesh(geometry);
-    // Knud Thomsen's ellipsoid area approximation for sampling weights.
-    const p=1.6075, area=4*Math.PI*Math.pow((Math.pow(sx*sy,p)+Math.pow(sx*sz,p)+Math.pow(sy*sz,p))/3,1/p);
-    return {geometry,sampler:new MeshSurfaceSampler(mesh).build(),area};
-  });
-  const area=meshes.reduce((sum,item)=>sum+item.area,0), point=new THREE.Vector3();
-  for(let i=0;i<COUNT;i++) {
-    let choice=Math.random()*area, part=meshes[meshes.length-1];
-    for(const item of meshes){choice-=item.area;if(choice<=0){part=item;break;}}
-    part.sampler.sample(point);
-    const j=i*4; data[j]=point.x;data[j+1]=point.y;data[j+2]=point.z;data[j+3]=Math.random();
-  }
-  meshes.forEach(item=>item.geometry.dispose()); initial.needsUpdate=true;
-}
-await sampleImage(mascotDepthUrl);
 const variable = gpu.addVariable('texturePosition', `
 uniform sampler2D original; uniform float delta; uniform float time; uniform float selectedParticles[35];
 void main(){
@@ -168,13 +82,14 @@ function sampleObject(root) {
       const position = geometry.getAttribute('position');
       const idx = geometry.index;
       const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const triangle = new THREE.Triangle();
       let area = 0;
       const length = idx ? idx.count : position.count;
       for (let n = 0; n + 2 < length; n += 3) {
         a.fromBufferAttribute(position, idx ? idx.getX(n) : n);
         b.fromBufferAttribute(position, idx ? idx.getX(n+1) : n+1);
         c.fromBufferAttribute(position, idx ? idx.getX(n+2) : n+2);
-        area += new THREE.Triangle(a,b,c).getArea();
+        area += triangle.set(a,b,c).getArea();
       }
       geometry.computeBoundingBox(); box.union(geometry.boundingBox);
       if (area > 0) meshes.push({ mesh, area, sampler: new MeshSurfaceSampler(mesh).build() });
@@ -183,12 +98,15 @@ function sampleObject(root) {
     if (!meshes.length || box.isEmpty()) throw new Error('No usable mesh surface found in this file.');
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const scale = 2.72 / Math.max(size.x, size.y, size.z);
-    const totalArea = meshes.reduce((sum, item) => sum + item.area, 0);
+    let totalArea=0;
+    const cumulative=new Float64Array(meshes.length);
+    meshes.forEach((item,i)=>{totalArea+=item.area;cumulative[i]=totalArea;});
     const point = new THREE.Vector3();
     for (let i = 0; i < COUNT; i++) {
-      let choice = Math.random() * totalArea, selected = meshes[meshes.length - 1];
-      for (const item of meshes) { choice -= item.area; if (choice <= 0) { selected = item; break; } }
-      selected.sampler.sample(point); point.sub(center).multiplyScalar(scale);
+      const choice=Math.random()*totalArea;
+      let low=0, high=meshes.length-1;
+      while(low<high){const mid=(low+high)>>>1;if(choice<cumulative[mid])high=mid;else low=mid+1;}
+      meshes[low].sampler.sample(point); point.sub(center).multiplyScalar(scale);
       const j = i * 4; data[j] = point.x; data[j+1] = point.y; data[j+2] = point.z; data[j+3] = Math.random();
     }
     initial.needsUpdate = true;
@@ -199,40 +117,47 @@ function sampleObject(root) {
     meshes.forEach(item => item.mesh.geometry.dispose());
 }
 const shapeSelect=document.querySelector('#shape-select');
-const imageInput=document.querySelector('#image-file');
-const shapeUrls={mascot:mascotDepthUrl,character:characterUrl};
-let lastShape='mascot', loadVersion=0;
-async function applyShape(url, selected) {
-  const version=++loadVersion;
-  try {
-    notice.hidden=false; notice.textContent='Loading shape…';
-    if(selected==='penguin') {
-      const model=await new OBJLoader().loadAsync(penguinObjUrl);
-      if(version!==loadVersion) {model.traverse(o=>{if(o.geometry)o.geometry.dispose();});return;}
-      try { sampleObject(model); } finally { model.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}}); }
-    } else if(selected==='bear') {
-      sampleSculpture(selected);
-    } else {
-      const image=new Image(); image.src=url; await image.decode();
-      if(version!==loadVersion) return;
-      await sampleImage(url);
-    }
-    if(version!==loadVersion) return;
-    if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
-    lastShape=selected; notice.hidden=true;
-  } catch(err){ if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load shape: ${err.message}`;shapeSelect.value=lastShape;} }
+const shapeEntries=Object.entries(objAssets).map(([path,url])=>{
+  const file=path.split('/').pop();
+  return {file,url,label:file.replace(/\.obj$/i,'').replace(/[_-]+/g,' ')};
+}).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true,sensitivity:'base'}));
+const sampledShapes=new Map();
+let lastShape=null, loadVersion=0;
+shapeSelect.replaceChildren();
+for(const entry of shapeEntries){
+  const option=document.createElement('option'); option.value=entry.file; option.textContent=entry.label; shapeSelect.append(option);
 }
-shapeSelect.addEventListener('change',()=>{
-  if(shapeSelect.value==='custom'){ imageInput.click(); return; }
-  applyShape(shapeUrls[shapeSelect.value],shapeSelect.value);
-});
-imageInput.addEventListener('change',async()=>{
-  const file=imageInput.files?.[0];
-  if(!file){shapeSelect.value=lastShape;return;}
-  const url=URL.createObjectURL(file);
-  try { await applyShape(url,'custom'); } finally {URL.revokeObjectURL(url);imageInput.value='';}
-});
-imageInput.addEventListener('cancel',()=>{shapeSelect.value=lastShape;});
+shapeSelect.disabled=shapeEntries.length===0;
+function disposeModel(model){
+  model.traverse(object=>{
+    if(object.geometry)object.geometry.dispose();
+    if(object.material)(Array.isArray(object.material)?object.material:[object.material]).forEach(material=>material.dispose());
+  });
+}
+async function applyShape(selected){
+  const entry=shapeEntries.find(item=>item.file===selected);
+  if(!entry) return;
+  const version=++loadVersion;
+  try{
+    notice.hidden=false;notice.textContent=`Loading ${entry.label}…`;
+    if(sampledShapes.has(entry.file)){
+      data.set(sampledShapes.get(entry.file));initial.needsUpdate=true;
+    }else{
+      const model=await new OBJLoader().loadAsync(entry.url);
+      try{
+        if(version!==loadVersion)return;
+        sampleObject(model);
+        sampledShapes.set(entry.file,new Float32Array(data));
+      }finally{disposeModel(model);}
+    }
+    if(version!==loadVersion)return;
+    if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
+    lastShape=entry.file;shapeSelect.value=entry.file;points.visible=true;notice.hidden=true;
+  }catch(err){
+    if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load ${entry.label}: ${err.message}`;if(lastShape)shapeSelect.value=lastShape;}
+  }
+}
+shapeSelect.addEventListener('change',()=>applyShape(shapeSelect.value));
 
 // Import a self-contained Blender-exported GLB and distribute points over all
 // mesh surfaces in proportion to their world-space surface area.
@@ -245,8 +170,11 @@ garmentInput.addEventListener('change', async () => {
     if (!file.name.toLowerCase().endsWith('.glb')) throw new Error('Please choose a self-contained .glb file.');
     notice.hidden = false; notice.textContent = 'Loading garment…';
     url = URL.createObjectURL(file);
+    const version=++loadVersion;
     const gltf = await new GLTFLoader().loadAsync(url);
-    sampleObject(gltf.scene);
+    if(version!==loadVersion){disposeModel(gltf.scene);return;}
+    try {sampleObject(gltf.scene);} finally {disposeModel(gltf.scene);}
+    points.visible=true;
     lastShape=null; shapeSelect.selectedIndex=-1;
     notice.textContent = 'Garment loaded';
     setTimeout(() => { notice.hidden = true; }, 2200);
@@ -292,7 +220,7 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
    gl_FragColor=vec4(ice,alpha*edge);
  }
 ` });
-const points = new THREE.Points(geometry, material); points.frustumCulled = false; group.add(points);
+const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
 let index = 0, playing = true, elapsed = 0, last = performance.now();
 let boundsVersion=-1, avatarBottom=0;
 function placeAvatarNearStage(){
@@ -353,7 +281,11 @@ function animate(now){
  }
  placeAvatarNearStage();
  stage?.render(dt);
- material.uniforms.penguinStyle.value=lastShape==='penguin'?1:0;
+ material.uniforms.penguinStyle.value=lastShape?.toLowerCase()==='emperorsketchfab.obj'?1:0;
  renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
+
+const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj')||shapeEntries[0];
+if(defaultShape){shapeSelect.value=defaultShape.file;applyShape(defaultShape.file);}
+else{notice.hidden=false;notice.textContent='No OBJ files found in assets-obj.';}

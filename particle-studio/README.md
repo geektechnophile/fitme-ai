@@ -12,11 +12,11 @@ Open the URL printed by Vite. `npm run build` creates a production build. Use th
 
 ## Implementation
 
-Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point framebuffer textures (FBOs) to update particle positions on the GPU; the point shader reads that texture directly. The stage uses seven solid Three.js disks with a CSS fallback, and the default mascot is sampled from the supplied depth image into an approximate rounded 3D particle relief. WebGL 2 and floating-point render-target support are required. The current implementation is WebGL-based; WebGPU is not implemented.
+Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point framebuffer textures (FBOs) to update particle positions on the GPU; the point shader reads that texture directly. The stage uses seven Three.js disks and rings with a CSS fallback. The default shape is sampled from the supplied penguin OBJ mesh. WebGL 2 and floating-point render-target support are required. The current implementation is WebGL-based; WebGPU is not implemented.
 
 ## Blender workflow
 
-The initial image-derived mascot is an approximate extrusion, not a Blender asset. The app can also load a Blender-exported GLB using `GLTFLoader` and `MeshSurfaceSampler`, then write the sampled positions into the FBO texture. Keep exported assets appropriately licensed and avoid committing private body data.
+The app can also load a Blender-exported GLB using `GLTFLoader` and `MeshSurfaceSampler`, then write the sampled positions into the FBO texture. Keep exported assets appropriately licensed and avoid committing private body data.
 
 ### Loading a Blender garment
 
@@ -30,7 +30,7 @@ Choose `garment.glb` in the studio. The optional final argument selects the fram
 
 ### Particle shapes
 
-Use the **Shape** selector to switch between the supplied mascot, a sculpted 3D polar bear and a penguin sampled from the supplied OBJ mesh, and the supplied character image. **Upload image** accepts PNG, JPEG or WebP; images with a transparent or plain contrasting background work best. Image shapes are inflated into approximate rounded 3D reliefs; a single image does not provide the true back or sides. The bear is a procedural 3D sculpture; the penguin is sampled from the supplied 3D OBJ mesh. Image files stay in your browser. Use **Load garment** for a GLB mesh instead.
+Use the **Shape** selector to switch between all `.obj` and `.OBJ` files in `assets-obj/`. The application discovers models at build time and loads the selected file on demand, samples its 3D surface, and caches its particle positions for this page session. Add or remove OBJ files before restarting the development server or rebuilding. The separate **Load garment** control still accepts local GLB files. Mesh colors, textures, rigging, and animation are not shown in the particle rendering. Large OBJ files may take time and memory to load. Confirm you have the right to use and distribute these assets.
 
 ### Blender penguin chick rig
 
@@ -45,5 +45,5 @@ The `.blend` is the editable master; the optional `.glb` can be loaded into the 
 
 The penguin generator now uses a tapered, mostly-quad torso profile (approximately 45 × 26 × 26 cm), curved flipper profiles (approximately 18 cm long), and modeled legs, toes, and tail informed by the turnaround sheets. These are manually inferred shapes, not the original master mesh; individual parts still overlap and require Blender-side cleanup and validation. Re-run the generator to create updated output files.
 
-The built-in penguin option loads `EmperorSketchfab.obj` and samples its 3D mesh surface into the particle simulation. It is separate from the editable Blender penguin generator. Confirm you have the right to use and distribute the OBJ asset.
+The built-in penguin option loads `assets-obj/EmperorSketchfab.obj` and samples its 3D mesh surface into the particle simulation. It is separate from the editable Blender penguin generator. Confirm you have the right to use and distribute the OBJ asset.
 
