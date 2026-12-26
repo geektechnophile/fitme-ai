@@ -14,3 +14,17 @@ def test_direct_and_locked_avatar_paths_are_wired():
     assert 'avatarSelect.disabled=true' in js
     assert 'avatarSelect.disabled=false' in js
     assert 'if(avatar.job_id) await waitForJob(avatar.job_id)' in js
+
+
+def test_upgrade_uses_touch_scroll_pickers_and_a_labeled_video_control():
+    root = Path(__file__).resolve().parents[2] / 'client/upgrade'
+    html = (root / 'index.html').read_text()
+    css = (root / 'src/style.css').read_text()
+    js = (root / 'src/main.js').read_text()
+    workflow = (root / 'src/garment-workflow.js').read_text()
+    assert 'id="avatar-picker"' in html and 'id="outfit-picker"' in html
+    assert 'RAMP WALK VIDEO' in html and 'id="walk-video"' in html
+    assert 'scroll-snap-type:x mandatory' in css
+    assert 'garmentPanel.style.top=' in js and 'lidY' in js
+    assert "addEventListener('input',render)" in workflow
+    assert 'encodeURIComponent(row.thumbnail)' in workflow

@@ -1,6 +1,8 @@
 import { post, track, waitForJob } from './jobs.js';
 import './style.css';
 import { createStage } from './stage.js';
+import { imagePicker } from './image-picker.js';
+import { avatarThumbnail, presetThumbnail } from './avatar-thumbnail.js';
 import { createGarmentWorkflow } from './garment-workflow.js';
 import { createMenuTransition, revealMenuItems } from './menu-transition.js';
 import * as THREE from 'three';
@@ -179,6 +181,9 @@ const avatarOptions=document.querySelector('#avatar-options');
 const avatarSelect=document.querySelector('#wardrobe-avatar');
 let wardrobeOrigin='avatar';
 let cachedAvatars=[];
+const avatarPicker=imagePicker({container:document.querySelector('#avatar-picker'),select:avatarSelect,
+  imageFor:row=>row.ready ? avatarThumbnail(row.value) : null,
+  labelFor:row=>row.label,emptyText:'No saved avatars — create one first.'});
 const avatarForm=document.querySelector('#avatar-form');
 const garmentPanel=document.querySelector('#garment-panel');
 const ageInput=document.querySelector('#avatar-age');
@@ -187,12 +192,21 @@ function positionMenus(){
   if(!rect.width || !rect.height) return;
   const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
-  // The wardrobe has its own reserved rail, rather than following the lid.
+  // Both menus follow the lid; the wardrobe is constrained to its separate rail.
   for(const menu of [entryOptions,avatarOptions,avatarForm]){
     if(menu.hidden) continue;
     const bounds=menu.getBoundingClientRect();
     menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
     menu.style.top=`${THREE.MathUtils.clamp(lidY,12,Math.max(12,rect.height-bounds.height-12))}px`;
+  }
+  if(!garmentPanel.hidden){
+    const main=document.querySelector('main').getBoundingClientRect();
+    const bounds=garmentPanel.getBoundingClientRect();
+    const railStart=rect.right-main.left+8;
+    garmentPanel.style.left=`${THREE.MathUtils.clamp(lidX+20+rect.left-main.left,railStart,Math.max(railStart,main.width-bounds.width-12))}px`;
+    const top=THREE.MathUtils.clamp(lidY+rect.top-main.top,12,Math.max(12,main.height-110));
+    garmentPanel.style.top=`${top}px`;
+    garmentPanel.style.maxHeight=`${Math.max(80,main.height-top-12)}px`;
   }
 }
 const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);
@@ -282,10 +296,22 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     return false;
   }finally{signalStart();}
 }
-document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
+document.querySelector('#open-avatar').addEventListener('click',()=>{
+  transitionMenu(entryOptions,avatarOptions);
+  for(const button of avatarButtons){
+    const picture=button.querySelector('.preset-picture');
+    if(picture.dataset.requested)continue;
+    picture.dataset.requested='1';
+    presetThumbnail(button.dataset.avatar).then(url=>{
+      if(!url)return;
+      const image=document.createElement('img');image.src=url;image.alt='';picture.replaceChildren(image);picture.classList.remove('placeholder');
+    });
+  }
+});
 document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
 document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
-  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=false;
+  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=false; avatarPicker.setDisabled(false);
+  avatarPicker.render([]);
   document.querySelector('#avatar-lock-note').hidden=true;
   avatarSelect.replaceChildren(new Option('Loading avatars…',''));
   setWardrobeLayout(true);
@@ -297,6 +323,7 @@ document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
     cachedAvatars=await response.json();
     avatarSelect.replaceChildren(new Option(cachedAvatars.length?'Choose an avatar':'No saved avatars — create one first',''));
     for(const row of cachedAvatars) avatarSelect.add(new Option(`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,row.avatar_id));
+    avatarPicker.render(cachedAvatars.map(row=>({value:row.avatar_id,label:`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,ready:(row.artifacts||[]).includes('avatar.glb')})));
   } catch(error) {avatarSelect.replaceChildren(new Option('Could not load avatars',''));document.querySelector('#garment-status').textContent=error.message;}
 });
 avatarSelect.addEventListener('change',()=>{
@@ -342,6 +369,12 @@ avatarForm.addEventListener('submit',async event=>{
       wardrobeOrigin='avatar';
       avatarSelect.replaceChildren(new Option(`${type} · ${job.avatar_id}`,job.avatar_id));
       avatarSelect.value=job.avatar_id; avatarSelect.disabled=true;
+      avatarPicker.render([{value:job.avatar_id,label:`${type} · ${job.avatar_id}`,ready:false}]);
+      avatarPicker.setDisabled(true);
+      waitForJob(job.job_id).then(()=>{
+        if(currentAvatar?.job_id===job.job_id && wardrobeOrigin==='avatar')
+          avatarPicker.render([{value:job.avatar_id,label:`${type} · ${job.avatar_id}`,ready:true}]);
+      }).catch(()=>{});
       document.querySelector('#avatar-lock-note').hidden=false;
       setWardrobeLayout(true);
       await transitionMenu(avatarForm,garmentPanel);
