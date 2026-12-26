@@ -1,6 +1,7 @@
 import { post, track, waitForJob } from './jobs.js';
 import './style.css';
 import { createStage } from './stage.js';
+import { wardrobePosition } from './wardrobe-position.js';
 import { imagePicker } from './image-picker.js';
 import { avatarThumbnail, presetThumbnail } from './avatar-thumbnail.js';
 import { createGarmentWorkflow } from './garment-workflow.js';
@@ -190,7 +191,11 @@ const ageInput=document.querySelector('#avatar-age');
 function positionMenus(){
   const rect=canvas.getBoundingClientRect();
   if(!rect.width || !rect.height) return;
-  const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
+  // Project the actual mesh transform after camera and chamber changes, so
+  // the menu follows the lid while the avatar switches or the viewport resizes.
+  camera.updateMatrixWorld();
+  chamber.updateMatrixWorld(true);
+  const lidPoint=chamber.localToWorld(new THREE.Vector3(1, chamberHeight, 0)).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
   // Both menus follow the lid; the wardrobe is constrained to its separate rail.
   for(const menu of [entryOptions,avatarOptions,avatarForm]){
@@ -202,11 +207,10 @@ function positionMenus(){
   if(!garmentPanel.hidden){
     const main=document.querySelector('main').getBoundingClientRect();
     const bounds=garmentPanel.getBoundingClientRect();
-    const railStart=rect.right-main.left+8;
-    garmentPanel.style.left=`${THREE.MathUtils.clamp(lidX+20+rect.left-main.left,railStart,Math.max(railStart,main.width-bounds.width-12))}px`;
-    const top=THREE.MathUtils.clamp(lidY+rect.top-main.top,12,Math.max(12,main.height-110));
+    const {left,top,maxHeight}=wardrobePosition({lidX,lidY,canvasRect:rect,mainRect:main,panelWidth:bounds.width});
+    garmentPanel.style.left=`${left}px`;
     garmentPanel.style.top=`${top}px`;
-    garmentPanel.style.maxHeight=`${Math.max(80,main.height-top-12)}px`;
+    garmentPanel.style.maxHeight=`${maxHeight}px`;
   }
 }
 const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);

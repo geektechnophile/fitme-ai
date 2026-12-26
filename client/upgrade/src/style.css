@@ -184,12 +184,11 @@ main.wardrobe-open{--wardrobe-rail:min(46vw,260px);min-height:0}
 .wardrobe-open #scene{width:calc(100% - var(--wardrobe-rail))}
 .wardrobe-open .floor{transform:translateX(calc(var(--wardrobe-rail) / -2))}
 .wardrobe-open .garment-panel{
-  left:auto;right:12px;top:68px;width:calc(var(--wardrobe-rail) - 24px);
+  left:auto;right:auto;width:calc(var(--wardrobe-rail) - 24px);
   max-height:max(0px,calc(100% - 80px));overflow-y:auto;overflow-x:hidden;
   overscroll-behavior:contain;scrollbar-width:thin;
 }
 .wardrobe-open .garment-actions{flex-wrap:wrap}
-@media(max-height:300px){.wardrobe-open .garment-panel{top:12px;max-height:calc(100% - 24px)}}
 .upgrade-top-actions{position:absolute;right:24px;top:20px;z-index:10;display:flex;align-items:center;gap:8px}
 .upgrade-home,.upgrade-top-actions .notification-trigger{position:static;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:38px;border:1px solid #ffffff70;border-radius:20px;padding:8px 12px;background:#37424d80;color:white;text-decoration:none}
 .upgrade-home svg{width:20px;height:20px}.upgrade-home:focus-visible,.upgrade-top-actions button:focus-visible{outline:2px solid white;outline-offset:3px}
