@@ -3,12 +3,21 @@ from fitme.body.sizes import mannequin
 from fitme.garment.catalogue import entries
 from fitme.garment.outfit import assemble, frame_for
 from fitme.garment.pattern2d import Pattern, from_flat_cloth
+from fitme.garment.drawing import audit_shared_edges
 
 
 def test_existing_wrap_dress_outlines_are_editable_but_not_certified():
     entry = next(e for e in entries() if e.id == 'young-adults-female-wrap-shift-bodycon-maxi-dress')
     body = frame_for(mannequin('young_adults', 'female', 'M'))
     cloth = assemble(entry.variants[0][1], body, body).cloths[0]
+    audit = audit_shared_edges(cloth)
+    # Separate side and shoulder paths: grouping all four front/back contacts
+    # together would mask their very different length errors.
+    front_back = [p for p in audit['paths'] if p['panels'] == ['front', 'back']]
+    assert len(front_back) == 4
+    assert all(p['kind'] == 'open' and p['exceeds_tolerance'] for p in front_back)
+    assert sorted(round(p['difference_mm']) for p in front_back) == [-31, -31, 8, 10]
+    assert len(audit['paths']) == 8
     pattern = from_flat_cloth(cloth)
     assert [p.id for p in pattern.panels] == cloth.panels
     assert len(pattern.panels) == 4

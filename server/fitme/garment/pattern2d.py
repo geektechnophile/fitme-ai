@@ -201,6 +201,53 @@ class Pattern:
         except (KeyError, TypeError, OverflowError) as exc:
             raise ValueError("invalid pattern document") from exc
 
+    def move_control(self, panel_id: str, edge_id: str, control: int,
+                     point: tuple[float, float]) -> Pattern:
+        """Edit one Bézier handle, rejecting invalid resulting boundaries."""
+        if type(control) is not int or control not in (0, 1):
+            raise ValueError("control must be 0 or 1")
+        point = _point(point)
+        panels = list(self.panels)
+        for n, panel in enumerate(panels):
+            if panel.id != panel_id:
+                continue
+            edges = list(panel.edges)
+            index = next((i for i, edge in enumerate(edges) if edge.id == edge_id), None)
+            if index is None:
+                raise ValueError("unknown edge")
+            if edges[index].controls is None:
+                raise ValueError("edge has no Bézier controls")
+            controls = list(edges[index].controls)
+            controls[control] = point
+            edges[index] = replace(edges[index], controls=tuple(controls))
+            panels[n] = replace(panel, edges=tuple(edges))
+            result = replace(self, panels=tuple(panels))
+            result.check()
+            return result
+        raise ValueError("unknown panel")
+
+    def set_seam(self, seam: Seam) -> Pattern:
+        """Add or replace a named seam, validating its refs, order and ease."""
+        if not isinstance(seam, Seam) or not isinstance(seam.id, str) or not seam.id:
+            raise ValueError("seam needs a non-empty ID")
+        seams = list(self.seams)
+        index = next((i for i, old in enumerate(seams) if old.id == seam.id), None)
+        if index is None:
+            seams.append(seam)
+        else:
+            seams[index] = seam
+        result = replace(self, seams=tuple(seams))
+        result.check()
+        return result
+
+    def remove_seam(self, seam_id: str) -> Pattern:
+        """Remove a seam explicitly; it will not be silently inferred again."""
+        if not any(seam.id == seam_id for seam in self.seams):
+            raise ValueError("unknown seam")
+        result = replace(self, seams=tuple(seam for seam in self.seams if seam.id != seam_id))
+        result.check()
+        return result
+
     def move_vertex(self, panel_id: str, edge_id: str, point: tuple[float, float]) -> Pattern:
         """Move the start of one edge and the preceding edge's end; keep IDs and seams."""
         if len(point) != 2 or not all(isfinite(v) for v in point):

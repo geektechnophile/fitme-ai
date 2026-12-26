@@ -160,3 +160,36 @@ def test_cli_exports_saved_cloth(tmp_path):
     assert '0 inferred seams' in run.stdout
     loaded = Pattern.from_json(target.read_text())
     assert loaded.panels[0].id == 'front' and not loaded.seams
+
+
+def test_edit_curve_handle_rechecks_lengths_and_preserves_original():
+    original = Pattern((curved_panel('front'), curved_panel('back')),
+                       (Seam('curve', (EdgeRef('front', 'curve'),),
+                             (EdgeRef('back', 'curve'),)),))
+    updated = original.move_control('back', 'curve', 0, (40, 10))
+    assert original.panels[1].edges[0].controls[0] == pytest.approx((100/3, 0))
+    assert updated.panels[1].edges[0].controls[0] == (40, 10)
+    assert not updated.check(tolerance_mm=.01)['all_seams_within_tolerance']
+    assert Pattern.from_json(updated.to_json()) == updated
+    for args in [('back', 'curve', 2, (1, 1)), ('back', 'top', 0, (1, 1)),
+                 ('back', 'curve', 0, (float('nan'), 1)), ('missing', 'curve', 0, (1, 1))]:
+        with pytest.raises(ValueError):
+            original.move_control(*args)
+
+
+def test_seams_can_be_added_replaced_and_removed_without_mutating_original():
+    base = Pattern((rectangle('front'), rectangle('back', height=198)), ())
+    seam = Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '1', True),))
+    added = base.set_seam(seam)
+    assert not base.seams and not added.check()['all_seams_within_tolerance']
+    adjusted = added.set_seam(Seam('side', seam.first, seam.second, 2))
+    assert adjusted.check()['all_seams_within_tolerance']
+    assert Pattern.from_json(adjusted.to_json()) == adjusted
+    assert not adjusted.remove_seam('side').seams
+    with pytest.raises(ValueError, match='unknown seam'):
+        base.remove_seam('side')
+    with pytest.raises(ValueError, match='unknown edge'):
+        added.set_seam(Seam('bad', (EdgeRef('x', '1'),), seam.second))
+    with pytest.raises(ValueError, match='sewn more than once'):
+        added.set_seam(Seam('duplicate', seam.first, seam.second))
+    assert added.seams == (seam,)

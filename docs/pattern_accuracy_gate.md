@@ -48,8 +48,9 @@ for review and refinement against actual references, not vendor claims:
 ## Current increment
 
 `pattern2d` now supports straight and cubic Bézier stitch-line edges, named seam
-references, whole-seam length checks with declared ease, connected vertex edits,
-and validated experimental JSON save/load (millimetres). Cubic length uses
+references, whole-seam length checks with declared ease, connected vertex and
+Bézier-control edits, explicit seam add/replace/remove operations, and validated
+experimental JSON save/load (millimetres). Cubic length uses
 adaptive numerical integration; an analytic parabola is part of the tests.
 Topology checks approximate curves with short straight segments and are **not**
 a proof that curves do not intersect. An adapter extracts the current flat mesh
@@ -96,3 +97,23 @@ and measurement, not our dress drafting. Sophie is a different style and its
 measurements are not mapped to our mannequin, so comparing its outlines to the
 existing Wrap dress would be misleading. The existing generator is unchanged and
 point 1 remains open.
+
+## Connected-boundary diagnostics on the Wrap benchmark
+
+The drawing now splits shared-topology observations into connected components
+instead of presenting only totals per panel pair. It reports net length difference
+and sum of absolute segment differences separately; discrepancies in disjoint
+boundaries can otherwise cancel. Branching or closed topology is labelled, not
+silently treated as a single ordered sewing seam. These observations still cannot
+establish seam identity, sewing direction, intentional ease or fit.
+
+On the young-adult female M Wrap benchmark, front/back has four distinct open
+boundaries. Two are approximately -30.9 mm each; the other two are +7.9 mm and
++9.8 mm. There are four additional front/back-to-sleeve observations, all beyond
+3 mm net difference, for eight observations overall. This confirms the current
+mesh-derived draft fails even this preliminary diagnostic; it does **not** prove
+how much correction should be applied to the real sewing construction. Changing
+flattening without respecting 3D rest geometry risks making the drawing and
+simulation disagree, so no cosmetic flattening change has been substituted for a
+correct pattern-to-mesh workflow. New pattern SVGs include these diagnostics;
+existing cached SVGs are unchanged until their garment is rebuilt.
