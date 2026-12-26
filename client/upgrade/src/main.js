@@ -1,5 +1,9 @@
+import { post, track, waitForJob } from './jobs.js';
 import './style.css';
 import { createStage } from './stage.js';
+import { wardrobePosition } from './wardrobe-position.js';
+import { imagePicker } from './image-picker.js';
+import { avatarThumbnail } from './avatar-thumbnail.js';
 import { createGarmentWorkflow } from './garment-workflow.js';
 import { createMenuTransition, revealMenuItems } from './menu-transition.js';
 import * as THREE from 'three';
@@ -7,8 +11,8 @@ import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
-// Eager URL discovery includes both .obj and .OBJ files; geometry loads on selection.
-const objAssets=import.meta.glob(['../assets-obj/*.obj','../assets-obj/*.OBJ'], {eager:true,query:'?url',import:'default'});
+// The FitMe server supplies the OBJ list at runtime; models load on selection.
+const shapeEntries=[];
 
 const canvas = document.querySelector('#scene');
 const notice = document.querySelector('#notice');
@@ -173,25 +177,44 @@ function sampleObject(root, sizeFactor = 1) {
     return result;
 }
 const avatarButtons = [...document.querySelectorAll('[data-avatar]')];
-const avatarOptions=document.querySelector('.avatar-options');
+const entryOptions=document.querySelector('#entry-options');
+const avatarOptions=document.querySelector('#avatar-options');
+const avatarSelect=document.querySelector('#wardrobe-avatar');
+let wardrobeOrigin='avatar';
+let cachedAvatars=[];
+const avatarPicker=imagePicker({container:document.querySelector('#avatar-picker'),select:avatarSelect,
+  imageFor:row=>row.ready ? avatarThumbnail(row.value) : null,
+  labelFor:row=>row.label,emptyText:'No saved avatars — create one first.'});
 const avatarForm=document.querySelector('#avatar-form');
 const garmentPanel=document.querySelector('#garment-panel');
 const ageInput=document.querySelector('#avatar-age');
 function positionMenus(){
   const rect=canvas.getBoundingClientRect();
   if(!rect.width || !rect.height) return;
-  const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
+  // Project the actual mesh transform after camera and chamber changes, so
+  // the menu follows the lid while the avatar switches or the viewport resizes.
+  camera.updateMatrixWorld();
+  chamber.updateMatrixWorld(true);
+  const lidPoint=chamber.localToWorld(new THREE.Vector3(1, chamberHeight, 0)).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
-  for(const menu of [avatarOptions,avatarForm,garmentPanel]){
+  // Both menus follow the lid; the wardrobe is constrained to its separate rail.
+  for(const menu of [entryOptions,avatarOptions,avatarForm]){
     if(menu.hidden) continue;
     const bounds=menu.getBoundingClientRect();
     menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
     menu.style.top=`${THREE.MathUtils.clamp(lidY,12,Math.max(12,rect.height-bounds.height-12))}px`;
   }
+  if(!garmentPanel.hidden){
+    const main=document.querySelector('main').getBoundingClientRect();
+    const bounds=garmentPanel.getBoundingClientRect();
+    const {left,top,maxHeight}=wardrobePosition({lidX,lidY,canvasRect:rect,mainRect:main,panelWidth:bounds.width});
+    garmentPanel.style.left=`${left}px`;
+    garmentPanel.style.top=`${top}px`;
+    garmentPanel.style.maxHeight=`${maxHeight}px`;
+  }
 }
 const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);
-let chosenAvatar=null;
-const shapeEntries = Object.entries(objAssets).map(([path,url])=>({file:path.split('/').pop(),url}));
+let chosenAvatar=null, currentAvatar=null;
 const sampledShapes=new Map();
 const pendingShapes=new Map();
 let lastShape=null, loadVersion=0, transition=null;
@@ -277,6 +300,39 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     return false;
   }finally{signalStart();}
 }
+document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
+document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
+document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
+  wardrobeOrigin='direct'; currentAvatar=null; garmentWorkflow.setAvatar(null); avatarSelect.disabled=true; avatarPicker.setDisabled(false);
+  avatarPicker.render([]);
+  document.querySelector('#avatar-picker').hidden=true;
+  const avatarMessage=document.querySelector('#avatar-picker-message');
+  avatarMessage.hidden=false; avatarMessage.textContent='Loading avatars…';
+  document.querySelector('#avatar-lock-note').hidden=true;
+  avatarSelect.replaceChildren(new Option('Loading avatars…',''));
+  setWardrobeLayout(true);
+  await transitionMenu(entryOptions,garmentPanel);
+  garmentWorkflow.activate();
+  try {
+    const response=await fetch('/api/avatars');
+    if(!response.ok)throw new Error('Could not load avatars.');
+    cachedAvatars=await response.json();
+    if(wardrobeOrigin!=='direct' || garmentPanel.hidden)return;
+    avatarSelect.disabled=cachedAvatars.length===0;
+    document.querySelector('#avatar-picker').hidden=cachedAvatars.length===0;
+    avatarMessage.hidden=cachedAvatars.length>0;
+    avatarMessage.textContent='No saved avatars — create one first.';
+    avatarSelect.replaceChildren(new Option(cachedAvatars.length?'Choose an avatar':'No saved avatars — create one first',''));
+    for(const row of cachedAvatars) avatarSelect.add(new Option(`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,row.avatar_id));
+    avatarPicker.render(cachedAvatars.map(row=>({value:row.avatar_id,label:`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,ready:(row.artifacts||[]).includes('avatar.glb')})));
+  } catch(error) {avatarSelect.disabled=true;document.querySelector('#avatar-picker').hidden=true;avatarMessage.hidden=false;avatarMessage.textContent='Could not load avatars.';document.querySelector('#garment-status').textContent=error.message;}
+});
+avatarSelect.addEventListener('change',()=>{
+  if(wardrobeOrigin!=='direct')return;
+  const row=cachedAvatars.find(item=>item.avatar_id===avatarSelect.value);
+  currentAvatar=row?{avatar_id:row.avatar_id,sex:row.sex,age:Number(row.age),type:row.sex==='male'?(Number(row.age)<18?'boy':'man'):(Number(row.age)<18?'girl':'woman')}:null;
+  garmentWorkflow.setAvatar(currentAvatar);
+});
 avatarButtons.forEach(button=>button.addEventListener('click',()=>{
   chosenAvatar=button.dataset.avatar;
   let signalStart;
@@ -289,7 +345,7 @@ for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar
   input.addEventListener('input',()=>{value.value=input.value+unit;});
 }
 document.querySelector('#avatar-back').addEventListener('click',()=>{
-  chosenAvatar=null;
+  chosenAvatar=null;currentAvatar=null;
   for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
     const input=document.getElementById(id);
     input.value=input.defaultValue;
@@ -303,17 +359,33 @@ document.querySelector('#avatar-back').addEventListener('click',()=>{
 avatarForm.addEventListener('submit',async event=>{
   event.preventDefault();
   if(!chosenAvatar || !avatarForm.reportValidity() || avatarForm.inert)return;
+  const measurements={height:Number(document.querySelector('#avatar-height').value),weight:Number(document.querySelector('#avatar-weight').value),age:Number(ageInput.value)};
+  const type=chosenAvatar.replace(/\.obj$/i,'');
+  const sex=['man','boy'].includes(type)?'male':'female';
   avatarForm.inert=true;
-  // Prototype success: no submission or body data is sent to a service.
-  const success=await applyShape(chosenAvatar,{
-    height:Number(document.querySelector('#avatar-height').value),
-    weight:Number(document.querySelector('#avatar-weight').value),
-    age:Number(ageInput.value)
-  });
-  avatarForm.inert=false;
-  if(!success)return;
-  await transitionMenu(avatarForm,garmentPanel);
-  garmentWorkflow.activate();
+  try {
+    const job=await post('/api/upgrade/avatar-job',{sex,...measurements});
+    currentAvatar={...job,type,sex,age:measurements.age}; garmentWorkflow.setAvatar(currentAvatar);track(job,'avatar');
+    const success=await applyShape(chosenAvatar,measurements);
+    if(success){
+      wardrobeOrigin='avatar';
+      avatarSelect.replaceChildren(new Option(`${type} · ${job.avatar_id}`,job.avatar_id));
+      avatarSelect.value=job.avatar_id; avatarSelect.disabled=true;
+      document.querySelector('#avatar-picker').hidden=false;
+      document.querySelector('#avatar-picker-message').hidden=true;
+      avatarPicker.render([{value:job.avatar_id,label:`${type} · ${job.avatar_id}`,ready:false}]);
+      avatarPicker.setDisabled(true);
+      waitForJob(job.job_id).then(()=>{
+        if(currentAvatar?.job_id===job.job_id && wardrobeOrigin==='avatar')
+          avatarPicker.render([{value:job.avatar_id,label:`${type} · ${job.avatar_id}`,ready:true}]);
+      }).catch(()=>{});
+      document.querySelector('#avatar-lock-note').hidden=false;
+      setWardrobeLayout(true);
+      await transitionMenu(avatarForm,garmentPanel);
+      garmentWorkflow.activate();
+    }
+  }catch(error){notice.hidden=false;notice.textContent=`Could not submit avatar: ${error.message}`;}
+  finally{avatarForm.inert=false;}
 });
 
 const positions = new Float32Array(COUNT * 3), refs = new Float32Array(COUNT * 2);
@@ -382,14 +454,23 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
-const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,onRegionsChange({active,colors,selected}){
+const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(outfitId,video){
+  if(!currentAvatar)throw new Error('Choose a saved avatar first.');
+  const avatar=currentAvatar;
+  document.querySelector('#garment-status').textContent='Waiting for avatar to finish…';
+  if(avatar.job_id) await waitForJob(avatar.job_id);
+  if(avatar!==currentAvatar)throw new Error('The avatar changed; please submit again.');
+  const job=await post('/api/upgrade/fit-job',{avatar_id:avatar.avatar_id,avatar_type:avatar.type,outfit_id:outfitId,video});
+  track(job,'fit');
+},onRegionsChange({active,colors,selected}){
   material.uniforms.garmentMode.value=active?1:0;
   colors.forEach((color,index)=>material.uniforms[`garmentColor${index}`].value.set(color));
-  material.uniforms.garmentSelected.value.set(...selected.map(value=>value?1:0));
+  material.uniforms.garmentSelected.value.set(...[0,1,2,3].map(index=>selected[index]?1:0));
 }});
-document.querySelector('#garment-back').addEventListener('click',()=>{
+document.querySelector('#garment-back').addEventListener('click',async()=>{
   garmentWorkflow.deactivate();
-  transitionMenu(garmentPanel,avatarForm);
+  await transitionMenu(garmentPanel,wardrobeOrigin==='direct'?entryOptions:avatarForm);
+  setWardrobeLayout(false);
 });
 let elapsed = 0, last = performance.now();
 let boundsVersion=-1, avatarBottom=0, avatarTop=NaN, avatarRadius=0;
@@ -419,7 +500,23 @@ function placeAvatarNearStage(){
     group.position.y=avatarPositionForBottom(avatarBottom);
   }
 }
-function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); stage?.resize(); }
+function setWardrobeLayout(enabled){
+  document.querySelector('main').classList.toggle('wardrobe-open',enabled);
+  resize();
+}
+function resize(){
+  // The wardrobe rail is outside the particle canvas. Project into the actual
+  // remaining scene area, not the window, so narrow screens cannot overlap it.
+  const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height;
+  if(!w||!h)return;
+  renderer.setSize(w,h,false);camera.aspect=w/h;
+  const baseZ=innerWidth<700?8.6:6.8;
+  const radius=Number.isFinite(avatarRadius)?avatarRadius:0;
+  const fitZ=(radius+.3)/(Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.aspect);
+  camera.position.z=document.querySelector('main').classList.contains('wardrobe-open')?Math.max(baseZ,fitZ):baseZ;
+  camera.position.y=innerWidth<700?-.25:.15;
+  camera.updateProjectionMatrix();stage?.resize();
+}
 window.addEventListener('resize',resize); resize();
 function animate(now){
  requestAnimationFrame(animate);
@@ -470,18 +567,34 @@ function animate(now){
 }
 requestAnimationFrame(animate);
 
-const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
 async function revealInitialMenu(){
   positionMenus();
-  avatarOptions.classList.remove('menu-waiting');
+  entryOptions.classList.remove('menu-waiting');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(!reduced && avatarOptions.animate){
-    const animation=avatarOptions.animate([
+  if(!reduced && entryOptions.animate){
+    const animation=entryOptions.animate([
       {opacity:.2,filter:'blur(16px)'},{opacity:1,filter:'blur(0px)'}
     ],{duration:500,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
-    await Promise.all([animation.finished,revealMenuItems(avatarOptions)]);
+    await Promise.all([animation.finished,revealMenuItems(entryOptions)]);
   }
-  avatarOptions.inert=false;
+  entryOptions.inert=false;
 }
-if(defaultShape) applyShape(defaultShape.file).then(()=>{revealInitialMenu();preloadSelectableAvatars();});
-else {notice.hidden=false;notice.textContent='Penguin avatar not found in assets-obj.';revealInitialMenu();}
+async function initializeModels(){
+  try {
+    const base=import.meta.env.BASE_URL;
+    const response=await fetch(`${base}models.json`);
+    if(!response.ok) throw new Error(`Model list unavailable (${response.status}).`);
+    const manifest=await response.json();
+    if(!Array.isArray(manifest.models)) throw new Error('Invalid model list.');
+    shapeEntries.push(...manifest.models.filter(file=>typeof file==='string' && /\.obj$/i.test(file))
+      .map(file=>({file,url:`${base}assets-obj/${encodeURIComponent(file)}`})));
+    const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
+    if(!defaultShape) throw new Error('Penguin avatar not found in assets-obj.');
+    await applyShape(defaultShape.file);
+    revealInitialMenu();preloadSelectableAvatars();
+  } catch(err) {
+    notice.hidden=false;notice.textContent=`Could not load avatars: ${err.message}`;
+    revealInitialMenu();
+  }
+}
+initializeModels();

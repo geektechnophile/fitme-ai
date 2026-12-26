@@ -307,18 +307,26 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         now = [positions(o) for o in objs]
         q, p = transforms(body, *gait.pose((f - 1) / fps))
         bv = skin(body, q, p)
-        if n % check == 0:
-            measured = checker.measure(now, bv)
+        raw = checker.measure(now, bv) if n % check == 0 else None
+        if raw and any(r["exploded"] for r in raw):
+            for i, r in enumerate(raw):
+                seen[i].append(r | {"escaped": 0})
+            broken, stopped_at = True, n
+            break
+        cleaned = checker.tidy(now, bv)
+        if raw is not None:
+            # The cached/rendered frame is the tidied mesh, not the raw solver
+            # mesh. Check both so cleanup cannot hide or introduce a tear.
+            from fitme.garment.check import merge_walk_frame_checks, should_abort_tearing, torn_pieces
+
+            measured = merge_walk_frame_checks(raw, checker.measure(cleaned, bv))
             for i, r in enumerate(measured):
-                seen[i].append(r | {"escaped": 0 if r["exploded"] else guards[i].escaped(now[i], p)})
+                seen[i].append(r | {"escaped": 0 if r["exploded"] else guards[i].escaped(cleaned[i], p)})
                 broken |= r["exploded"]
             if broken:
                 stopped_at = n
                 break
-            # A decisive tear must stop the bake in seconds, not after all 422 frames
-            # (owner, 24 Dec): two measured checkpoints in a row past the tear limit.
-            from fitme.garment.check import should_abort_tearing, torn_pieces
-
+            # Two consecutive measurements over the limit stop the bake early.
             torn_now = torn_pieces([r | {"piece": c.name}
                                     for r, c in zip(measured, cloths, strict=True)])
             torn_history.append(torn_now)
@@ -329,7 +337,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
                     "detail": f"the cloth is torn ({', '.join(torn_now)}) — stopping the "
                               f"bake early at frame {n + 1} of {keep}"}), flush=True)
                 break
-        for i, v in enumerate(checker.tidy(now, bv)):
+        for i, v in enumerate(cleaned):
             files[i][n] = v
         if progress and n % 24 == 0:
             progress(n / keep)

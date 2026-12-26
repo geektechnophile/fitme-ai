@@ -122,6 +122,8 @@
   <!-- 10.1: job progress view -->
   <section id="screen-jobs" class="screen">
     <h2>Jobs</h2>
+    <div class="view-toolbar"><span>View</span><button type="button" class="link" data-view-target="job-list" data-view="grid" aria-pressed="true">Cards</button><button type="button" class="link" data-view-target="job-list" data-view="list" aria-pressed="false">List</button><button type="button" class="link danger" id="jobs-delete-all">Delete all jobs</button></div>
+    <p class="hint">Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
     <ul id="job-list" class="cards"></ul>
     <div id="job-detail"></div>
   </section>
@@ -131,10 +133,16 @@
     <h2>Outputs</h2>
     <p class="hint">Output 1: avatar .glb + measurements · Output 2: fitted .glb ·
       Output 3: 60s 1080p .mp4 · Output 4: outfit .glb</p>
+    <div class="card compare-toolbar" aria-label="Compare 3D models">
+      <div><b>Compare 3D models</b><p class="hint">Select 2–4 avatars, fitted models or outfits from the lists below.</p></div>
+      <button type="button" id="compare-open" disabled>Compare selected</button>
+      <span id="compare-count" role="status" aria-live="polite">0 of 4 selected</span>
+    </div>
     <h3>Your avatar</h3>
     <div id="out-avatars"><p class="hint">no avatar yet — build one on the Base or Video tab</p></div>
     <div class="cards">
       <div class="card wide"><h3>All my outputs</h3>
+        <div class="view-toolbar"><span>View</span><button type="button" class="link" data-view-target="out-jobs" data-view="list" aria-pressed="true">List</button><button type="button" class="link" data-view-target="out-jobs" data-view="grid" aria-pressed="false">Cards</button><button type="button" class="link danger" id="outputs-delete-all">Delete all outputs</button></div>
         <p class="hint">every output stays here until you delete it — opening one never replaces the list</p>
         <div id="out-jobs"></div></div>
     </div>
@@ -177,6 +185,7 @@
   <button data-screen="assets">Assets</button>
 </nav>
 
+<dialog id="app-message" class="app-message"><h2 id="app-message-title"></h2><p id="app-message-text"></p><div class="row"><button type="button" id="app-message-cancel">Cancel</button><button type="button" id="app-message-ok">OK</button></div></dialog>
 <!-- the live log window (Jobs → Log) -->
 <div id="log-modal" class="modal hidden">
   <div class="modal-card">

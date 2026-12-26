@@ -237,8 +237,9 @@ main.embed { padding: 14px; }
 .seg { display: inline-flex; background: rgba(29,36,51,.07); border-radius: 999px; padding: 3px; }
 .seg button { background: transparent; border: 0; box-shadow: none; color: var(--muted); padding: 6px 14px; }
 .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(29,36,51,.12); }
-.marker { background: #fff; border-radius: 16px; padding: 12px; overflow: auto; text-align: left; }
-.marker img { display: block; max-width: none; }
+.marker { width: 100%; min-width: 0; max-width: 100%; background: #fff; border-radius: 16px;
+  padding: 12px; overflow: hidden; text-align: center; }
+.marker img { display: block; width: auto; max-width: 100%; height: auto; margin: 0 auto; }
 .sheet h3 { font-size: 14px; margin: 18px 0 6px; font-weight: 650; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(29,36,51,.08); vertical-align: top; }
@@ -283,22 +284,19 @@ async function openPreview(id, mode) {
     ? `<tr><td>${k}</td><td>${esc(size[k + "_cm"][0])} – ${esc(size[k + "_cm"][1])} cm</td></tr>` : "").join("");
   body.innerHTML = `
     <h3>2D Sewing Pattern Marker (100% Scale)</h3>
-    <div class="marker"><img src="/api/gallery/${encodeURIComponent(id)}/artifacts/${esc(o.pattern)}" alt="2D sewing pattern marker at 100% scale"></div>
-    <p class="note">Printed at 100% scale, the pieces are the true size of the garment. Check one square against a ruler before cutting.</p>
+    <div class="marker"><img src="/api/gallery/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(o.pattern)}" alt="2D sewing pattern marker, scaled to fit the preview"></div>
+    <p class="note">The on-screen preview is scaled to fit. Download the original and print at 100% for true-size pieces; check one square against a ruler before cutting.</p>
+    <a class="pill-btn" href="/api/gallery/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(o.pattern)}" download>Download original pattern</a>
     <h3>Cut Piece Layouts</h3>
     <table><tr><th>Piece</th><th>Fabric</th><th>Measured</th></tr>${layouts || '<tr><td colspan="3">no piece list yet</td></tr>'}</table>
     <h3>Seam Allowances</h3>
-    <table><tr><th>Seam</th><th>Allowance</th></tr>
-      <tr><td>Side, shoulder and sleeve seams</td><td>1.0 cm</td></tr>
-      <tr><td>Hems</td><td>3.0 cm</td></tr>
-      <tr><td>Neck and armhole edges</td><td>0.8 cm</td></tr></table>
-    <p class="note">Studio standard, added to every edge when the fabric is cut. The drawn outline is the finished shape.</p>
+    <p class="note">Seam and hem allowances are not calculated or drawn. The marker is an approximate draft, not a validated cutting pattern. Have a qualified patternmaker check construction, seam lengths and allowances before cutting.</p>
     <h3>Measurement Specs for Cutting</h3>
     <table><tr><th>Piece</th><th>Point</th><th>Finished size</th></tr>${cutRows || '<tr><td colspan="3">no measurements yet</td></tr>'}</table>
     <h3>Measurement Specs for Stitching</h3>
     <table><tr><th>Size</th><th>Body range</th></tr>
       <tr><td>Tier</td><td>${esc(size.label || size.tier || "")} (height ${esc(size.height_cm ?? "")} cm)</td></tr>${sizeRows}</table>
-    <p class="note">Stitch to these finished sizes. Sew the seams with a 1.0 cm allowance and press each seam before the next is joined.</p>`;
+    <p class="note">These dimensions are estimates; verify them against the draft and intended construction before stitching.</p>`;
 }
 document.querySelectorAll("[data-preview]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.preview, b.dataset.mode)));
 """

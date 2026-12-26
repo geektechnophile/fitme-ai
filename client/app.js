@@ -13,6 +13,26 @@ const api = async (path, options) => {
   return data;
 };
 
+// Native dialog with the application's glass styling; destructive actions always require confirmation.
+function appDialog(message, {confirm = false, title = confirm ? "Please confirm" : "Notice"} = {}) {
+  return new Promise(resolve => {
+    const dialog=$("app-message"), ok=$("app-message-ok"), cancel=$("app-message-cancel");
+    $("app-message-title").textContent=title; $("app-message-text").textContent=message;
+    cancel.hidden=!confirm; ok.textContent=confirm?"Delete":"OK";
+    let accepted=false;
+    const finish=()=>{dialog.removeEventListener("close",finish);resolve(accepted);};
+    ok.onclick=()=>{accepted=true;dialog.close();}; cancel.onclick=()=>dialog.close();
+    dialog.addEventListener("close",finish); dialog.showModal();
+  });
+}
+const appNotice = message => appDialog(String(message));
+const appConfirm = message => appDialog(message, {confirm:true});
+
+document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventListener('click',()=>{
+  const target=$(button.dataset.viewTarget);target.dataset.view=button.dataset.view;
+  document.querySelectorAll(`[data-view-target="${button.dataset.viewTarget}"]`).forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+}));
+
 /* ---------------------------------------------------------------- screens */
 const ALERT_SCREENS = ["base", "video", "outfit", "fit"];
 
@@ -665,13 +685,13 @@ $("job-list").addEventListener("click", async (e) => {
   if (btn && btn.dataset.cancel !== undefined) {
     btn.disabled = true;
     try { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); }
-    catch (err) { alert(err.message); }
+    catch (err) { await appNotice(err.message); }
     return refreshJobs();
   }
   if (btn && btn.dataset.del !== undefined) {
-    if (!confirm(`Delete ${id} and all its files?`)) return;
+    if (!await appConfirm(`Delete ${id} and all its files?`)) return;
     try { await api(`/api/jobs/${id}`, { method: "DELETE" }); }
-    catch (err) { alert(err.message); }
+    catch (err) { await appNotice(err.message); }
     return refreshJobs();
   }
   showJob(id);
@@ -701,6 +721,22 @@ async function refreshJobs() {
     refreshSelectedJob();
   } catch (e) { $("job-list").innerHTML = `<li>${e.message}</li>`; }
 }
+$("jobs-delete-all").addEventListener("click", async () => {
+  if (!await appConfirm("Delete all finished jobs and their files, including their outputs? Running and queued jobs will be kept. This cannot be undone.")) return;
+  try {
+    const result=await api("/api/jobs", {method:"DELETE"});
+    await appNotice(`Deleted ${result.deleted.length} jobs. Kept ${result.skipped_active.length} active jobs.${result.errors.length ? ` ${result.errors.length} deletions failed.` : ""}`);
+  } catch(e) { await appNotice(e.message); }
+  await refreshJobs();
+});
+$("outputs-delete-all").addEventListener("click", async () => {
+  if (!await appConfirm("Delete all listed output files? Shared gallery 3D previews may also disappear. Avatar records and job logs are kept; outputs of active jobs are skipped. This cannot be undone.")) return;
+  try {
+    const result=await api("/api/outputs", {method:"DELETE"});
+    await appNotice(`Deleted ${result.deleted.length} outputs. Kept ${result.skipped_active.length} active-job outputs.${result.errors.length ? ` ${result.errors.length} deletions failed.` : ""}`);
+  } catch(e) { await appNotice(e.message); }
+  await refreshOutputs();
+});
 setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
 /* The enterprise pipeline log (owner, 24 Dec): the five steps — avatar, outfit, fit,
@@ -734,6 +770,7 @@ function logAsText(jobId, log, j) {
     (s.errors || []).forEach((er) => out.push(`   ERROR: ${er}`));
   });
   (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
+  (log.recommendations || []).forEach((advice) => out.push(`FIX: ${advice}`));
   out.push("", "Raw event stream");
   (j.events || []).forEach((e) => out.push(`${e.at ?? ""}  ${e.status}  ${e.detail || ""}`));
   return out.join("\n");
@@ -766,6 +803,8 @@ async function jobLogHtml(jobId) {
   }).join("");
   const jobErrs = (log.errors || []).map((er) =>
     `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
+  const advice = (log.recommendations || []).map((text) =>
+    `<div class="jlog-detail">${String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
   const files = (j.artifacts || []).map((f) =>
     `<a class="jlog-file" href="/api/jobs/${jobId}/artifacts/${f}" download>${f}</a>`).join("");
   const raw = (j.events || []).map((e) =>
@@ -783,6 +822,7 @@ async function jobLogHtml(jobId) {
     </div>
     ${steps}
     ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
+    ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
     ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}
     <details class="spec jlog-raw"><summary>raw event stream (for deep debugging)</summary>
       <div class="log-lines">${raw || '<div class="log-line">no events</div>'}</div></details>
@@ -895,6 +935,58 @@ function avatarThumb(a) {
     <path d="${torso}" fill="#cfd8e6" stroke="#9aa8bf" stroke-width="0.6"/></svg>`;
 }
 
+// Compare independent GLB outputs without modifying or replacing the originals.
+const compareModels = new Map();
+function updateCompareControls() {
+  const count = compareModels.size;
+  $("compare-count").textContent = `${count} of 4 selected${count === 1 ? " — select at least one more" : ""}`;
+  $("compare-open").disabled = count < 2 || count > 4;
+  document.querySelectorAll('[data-compare-url]').forEach((input) => {
+    input.checked = compareModels.has(input.dataset.compareUrl);
+    input.disabled = count >= 4 && !input.checked;
+  });
+}
+function addCompareControl(container, model) {
+  const label = document.createElement("label");label.className = "compare-choice";
+  const input = document.createElement("input");input.type = "checkbox";
+  input.dataset.compareUrl = model.url;input.setAttribute("aria-label", `Select ${model.title} for comparison`);
+  input.checked = compareModels.has(model.url);
+  input.addEventListener("change", () => {
+    if (input.checked && compareModels.size < 4) compareModels.set(model.url, model);
+    else if (!input.checked) compareModels.delete(model.url);
+    updateCompareControls();
+  });
+  label.append(input, document.createTextNode("Compare"));container.replaceChildren(label);
+}
+$("compare-open").addEventListener("click", () => {
+  if (compareModels.size < 2 || compareModels.size > 4) return;
+  const body = openPopup("Compare 3D models", null);
+  const hint = document.createElement("p");hint.className = "hint";
+  hint.textContent = "Drag or zoom each model independently. Models are not aligned to a shared scale.";
+  body.append(hint);
+  const grid = document.createElement("div");grid.className = "compare-grid";
+  for (const model of compareModels.values()) {
+    const card = document.createElement("section");card.className = "compare-model";
+    const title = document.createElement("h3");title.textContent = model.title;card.append(title);
+    if (customElements.get("model-viewer")) {
+      const viewer = document.createElement("model-viewer");viewer.src = model.url;
+      viewer.setAttribute("camera-controls", "");viewer.setAttribute("touch-action", "pan-y");
+      viewer.setAttribute("alt", model.title);
+      viewer.addEventListener("error", () => {
+        const error = document.createElement("p");error.className = "hint";
+        error.textContent = "This model could not be loaded.";card.append(error);
+      }, {once: true});
+      card.append(viewer);
+    } else {
+      const note = document.createElement("p");note.className = "hint";note.textContent = MODEL_VIEWER_NOTE;card.append(note);
+    }
+    const download = document.createElement("a");download.href = model.url;
+    download.setAttribute("download", "");download.className = "link";download.textContent = "Download";card.append(download);
+    grid.append(card);
+  }
+  body.append(grid);
+});
+
 async function refreshOutputs() {
   try {
     // the created avatar (Output 1) leads the section — newest first
@@ -909,12 +1001,19 @@ async function refreshOutputs() {
             chest ${m.chest ?? "?"} · waist ${m.waist ?? "?"} · hip ${m.hip ?? "?"}</small>
           <div class="row">
             <button class="link" data-av-glb="${a.avatar_id}">View body (Output 1)</button>
+            <span data-compare-avatar-index="${i}"></span>
             <button class="link" data-av-fit="${a.avatar_id}">Fit outfits on this avatar</button>
             <button class="link danger" data-av-del="${a.avatar_id}">Delete</button>
           </div>
         </div>
       </div>`;
     }).join("") || '<p class="hint">no avatar yet — build one on the Base or Video tab</p>';
+    $("out-avatars").querySelectorAll("[data-compare-avatar-index]").forEach((slot) => {
+      const a = avatars[Number(slot.dataset.compareAvatarIndex)];
+      if (!a || !(a.artifacts || []).includes("avatar.glb")) return;
+      addCompareControl(slot, {url: `/api/avatars/${encodeURIComponent(a.avatar_id)}/artifacts/avatar.glb`,
+        title: `${sexWord(a.sex)} avatar · ${a.height || "?"} cm · ${a.avatar_id}`});
+    });
     // "View body" is always the plain avatar — the file made for this avatar alone
     $("out-avatars").querySelectorAll("[data-av-glb]").forEach((b) =>
       b.addEventListener("click", () => popupGlb(`/api/avatars/${b.dataset.avGlb}/artifacts/avatar.glb`,
@@ -926,9 +1025,9 @@ async function refreshOutputs() {
       }));
     $("out-avatars").querySelectorAll("[data-av-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm("Delete this avatar and its files?")) return;
+        if (!await appConfirm("Delete this avatar and its files?")) return;
         try { await api(`/api/avatars/${b.dataset.avDel}`, { method: "DELETE" }); }
-        catch (e) { alert(e.message); }
+        catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
 
@@ -936,7 +1035,7 @@ async function refreshOutputs() {
     // deleted. Each one opens in a popup window, downloads on its own, and its Delete
     // removes exactly that output. No ids are shown.
     const jobs = await api("/api/outputs");
-    $("out-jobs").innerHTML = jobs.map((o) => {
+    $("out-jobs").innerHTML = jobs.map((o, index) => {
       const when = o.created_at ? new Date(o.created_at).toLocaleString() : "";
       const size = o.size ? ` · ${(o.size / 1048576).toFixed(1)} MB` : "";
       const view = o.kind === "walk" ? `data-mp4="${o.url}" data-title="${o.label}"`
@@ -953,10 +1052,22 @@ async function refreshOutputs() {
           <button class="link" ${view}>${o.label}</button>
           <div class="hint">${when}${size}${o.job_status ? ` · ${o.job_status}` : ""}</div>
         </div>
+        <span data-compare-output-index="${index}"></span>
         <a class="link" href="${o.url}" download>Download</a>
         <button class="link danger" ${delTarget}>Delete</button>
       </div>`;
     }).join("") || '<p class="hint">no outputs yet — build an avatar, fit an outfit or build one from a photo</p>';
+    const available = new Set(avatars.filter(a => (a.artifacts || []).includes("avatar.glb"))
+      .map(a => `/api/avatars/${encodeURIComponent(a.avatar_id)}/artifacts/avatar.glb`));
+    $("out-jobs").querySelectorAll("[data-compare-output-index]").forEach((slot) => {
+      const output = jobs[Number(slot.dataset.compareOutputIndex)];
+      if (!output || !["avatar", "fit", "outfit"].includes(output.kind) || !/\.glb$/i.test(output.file || "")) return;
+      available.add(output.url);
+      const when = output.created_at ? new Date(output.created_at).toLocaleString() : output.job_id;
+      addCompareControl(slot, {url: output.url, title: `${output.label} · ${when}`});
+    });
+    for (const url of compareModels.keys()) if (!available.has(url)) compareModels.delete(url);
+    updateCompareControls();
     $("out-jobs").querySelectorAll("[data-glb]").forEach((b) =>
       b.addEventListener("click", () => popupGlb(b.dataset.glb, b.dataset.title || "3D view")));
     $("out-jobs").querySelectorAll("[data-mp4]").forEach((b) =>
@@ -970,17 +1081,17 @@ async function refreshOutputs() {
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {
         const [jobId, name] = b.dataset.fileDel.split("|");
-        if (!confirm(`Delete ${name} from this run? This removes the file for good.`)) return;
+        if (!await appConfirm(`Delete ${name} from this run? This removes the file for good.`)) return;
         try {
           await api(`/api/jobs/${jobId}/artifacts/${name}`, { method: "DELETE" });
-        } catch (e) { alert(e.message); }
+        } catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
     $("out-jobs").querySelectorAll("[data-outfit-del]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm("Delete this outfit and its files?")) return;
+        if (!await appConfirm("Delete this outfit and its files?")) return;
         try { await api(`/api/gallery/${b.dataset.outfitDel}`, { method: "DELETE" }); }
-        catch (e) { alert(e.message); }
+        catch (e) { await appNotice(e.message); }
         refreshOutputs();
       }));
   } catch (e) { $("out-jobs").innerHTML = e.message; }

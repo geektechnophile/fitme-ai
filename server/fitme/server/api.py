@@ -39,9 +39,11 @@ recorded subfolder), never elsewhere.
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import re
 import shutil
+import sys
 import threading
 import time
 import uuid
@@ -60,7 +62,14 @@ MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 CLIENT = Path(__file__).resolve().parents[3] / "client"
 CLIENT_FILES = {"index.html", "app.js", "style.css"}
-UPGRADE_DIST = CLIENT / "upgrade" / "dist"
+UPGRADE_ROOT = CLIENT / "upgrade"
+UPGRADE_DIST = UPGRADE_ROOT / "built"
+UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
+AVATAR_DEPENDENCIES = {
+    "scipy": "scipy==1.17.1", "warp": "warp-lang==1.20.1", "anny": "anny==0.6.2",
+    "torch": "torch==2.16.0", "bpy": "bpy==4.5.18", "numpy": "numpy==1.26.4",
+    "PIL": "pillow==13.0.0", "pydantic": "pydantic==2.14.4",
+}
 UPGRADE_ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
@@ -108,6 +117,7 @@ class App:
     def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
                  builder=None, agent=None, preview_builder=None):
         self.db, self.root, self.queue = db, root, queue
+        self._default_avatar_builder = builder is None
         if builder is None:
             from fitme import avatar as av
             builder = av.build_avatar
@@ -142,6 +152,10 @@ class App:
             return Response(200, self.page(query), "text/html; charset=utf-8")
         if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
             return self._upgrade()
+        if method in ("GET", "HEAD") and path == "/upgrade/models.json":
+            return self._upgrade_models()
+        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets-obj/"):
+            return self._upgrade_models(path[len("/upgrade/assets-obj/"):])
         if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
             return self._upgrade(path[len("/upgrade/assets/"):])
         if method == "GET" and path == "/api/palette":
@@ -158,12 +172,24 @@ class App:
                        "queued": queued, "running": running})
         if method == "GET" and path == "/api/runtime":
             return ok(probe(self.root.root))
-        if method == "GET" and path == "/api/outputs":
-            return self.outputs()
+        if path == "/api/outputs":
+            if method == "DELETE":
+                return self.delete_outputs()
+            if method == "GET":
+                return self.outputs()
+            return bad(405, "GET or DELETE outputs here")
         if method == "POST" and path == "/api/uploads":
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
+        if path == "/api/upgrade/diagnostics":
+            if method != "GET":
+                return bad(405, "GET diagnostics here")
+            return ok(self.upgrade_diagnostics())
+        if path == "/api/upgrade/avatar-job":
+            return self.upgrade_avatar_job(method, body)
+        if path == "/api/upgrade/fit-job":
+            return self.upgrade_fit_job(method, body)
         if path == "/api/avatars":
             return self.avatars(method, body)
         if path == "/api/jobs":
@@ -216,6 +242,8 @@ class App:
             built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
         except FileExistsError as e:
             return bad(409, str(e))
+        except ModuleNotFoundError as e:
+            return bad(422, self._avatar_dependency_error(e.name))
         except Exception as e:
             return bad(422, f"the avatar could not be built: {e}")
         if user_id:
@@ -226,6 +254,112 @@ class App:
         self.db.add_avatar(avatar_id, user_id, person.sex, person.age, person.height,
                            measurements, str(folder))
         return ok(self._avatar_record(avatar_id))
+
+    @staticmethod
+    def upgrade_diagnostics() -> dict:
+        """Check presence without importing heavyweight modules or exposing personal data."""
+        dependencies = []
+        for module, package in AVATAR_DEPENDENCIES.items():
+            try:
+                present = importlib.util.find_spec(module) is not None
+            except (ValueError, ImportError, ModuleNotFoundError):
+                present = False
+            dependencies.append({"module": module, "package": package, "present": present})
+        return {"python": sys.version.split()[0], "dependencies": dependencies,
+                "note": "Presence only; binary compatibility and runtime functionality are not tested.",
+                "install": "python -m pip install -e ."}
+
+    @staticmethod
+    def _avatar_dependency_error(names: str | list[str] | None) -> str:
+        if isinstance(names, str):
+            names = [names]
+        names = names or ["a required package"]
+        missing = ", ".join(f"{name} ({AVATAR_DEPENDENCIES.get(name, name)})" for name in names)
+        return (f"Avatar creation is missing Python modules: {missing}. Stop the server; "
+                "from the server directory run `python -m pip install -e .` using the same "
+                "Python used to start it, then restart the server and submit a new job.")
+
+    def upgrade_avatar_job(self, method: str, body: bytes) -> Response:
+        """Build a typed avatar asynchronously and expose it as a normal job."""
+        if method != "POST":
+            return bad(405, "POST measurements here")
+        from fitme.avatar import Person
+        try:
+            data = json.loads(body or b"{}")
+            person = Person(**data)
+        except Exception as e:
+            return bad(400, f"the measurements do not check out: {e}")
+        # Fail before creating a job if a required runtime dependency is absent.
+        # An injected builder is independent of the production body solver.
+        if self._default_avatar_builder:
+            diagnostics = self.upgrade_diagnostics()
+            missing = [item["module"] for item in diagnostics["dependencies"] if not item["present"]]
+            if missing:
+                return bad(503, self._avatar_dependency_error(missing))
+        avatar_id = uuid.uuid4().hex[:12]
+        job_id = f"agent-avatar-{uuid.uuid4().hex[:10]}"
+        folder = self.root.job(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.db.submit_job(job_id, "agent_avatar", person.model_dump(mode="json"),
+                           str(folder), avatar_id=avatar_id)
+        self.db.mark_running(job_id)
+
+        def build():
+            try:
+                result = self.avatars("POST", json.dumps(data | {"avatar_id": avatar_id}).encode())
+                if result.status != 200:
+                    try:
+                        message = json.loads(result.body).get("error") or str(result.body)
+                    except (ValueError, AttributeError, TypeError):
+                        message = str(result.body)
+                    raise RuntimeError(message)
+                avatar_folder = self.root.avatar(avatar_id)
+                for name in ("avatar.glb", "measurements.json"):
+                    source = avatar_folder / name
+                    if source.is_file():
+                        shutil.copyfile(source, folder / name)
+                if not (folder / "avatar.glb").is_file():
+                    raise ValueError("avatar builder did not produce avatar.glb")
+                self.db.mark_done(job_id, 0)
+            except Exception as e:
+                self.db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
+        threading.Thread(target=build, daemon=True).start()
+        return Response(202, json.dumps({"job_id": job_id, "avatar_id": avatar_id}))
+
+    def upgrade_fit_job(self, method: str, body: bytes) -> Response:
+        """Submit one real gallery outfit with a matching cached ramp style."""
+        if method != "POST":
+            return bad(405, "POST a fit request here")
+        try:
+            data = json.loads(body or b"{}")
+            if not isinstance(data, dict) or not isinstance(data.get("video", False), bool):
+                raise ValueError("invalid fit request")
+            avatar = self.db.avatar(str(data.get("avatar_id") or ""))
+            outfit = self.db.outfit(str(data.get("outfit_id") or ""))
+            category = data.get("avatar_type")
+            categories = {"man": "adult_male", "woman": "adult_female",
+                          "boy": "kids_boy", "girl": "kids_girl"}
+            if not avatar or not outfit or category not in categories:
+                raise ValueError("choose a ready avatar and a catalogue outfit")
+            if avatar["sex"] != ("male" if category in ("man", "boy") else "female"):
+                raise ValueError("avatar type does not match the built avatar")
+            outfit = clean(dict(outfit), "spec")
+            req = {"workflow": "C", "avatar": avatar["folder"],
+                   "outfit": outfit["outfit_id"], "variant": outfit.get("variant") or "",
+                   "name": outfit.get("name"), "mode": "auto_size_tier",
+                   "video": data.get("video", False), "fit_only": not data.get("video", False)}
+            if outfit.get("spec"):
+                req["spec"] = outfit["spec"]
+            if req["video"]:
+                assets = self._assets()
+                assets.ensure_default()
+                for walk_type in categories.values():
+                    if not assets.walk_record(walk_type):
+                        assets.build_walk(walk_type)
+                req.update(stage_id="white_cyclorama", walk_type=categories[category], seconds=10)
+        except (ValueError, TypeError, json.JSONDecodeError) as e:
+            return bad(400, str(e))
+        return self.agent_run(json.dumps(req).encode())
 
     def _avatar_row(self, row: dict) -> dict:
         """An avatar record: typed values plus the build's fitted measurements (the
@@ -268,6 +402,21 @@ class App:
     # ---- jobs
 
     def jobs(self, method: str, body: bytes, query: dict) -> Response:
+        if method == "DELETE":
+            deleted, skipped, errors = [], [], []
+            for row in self.db.jobs(limit=None):
+                job_id = row["job_id"]
+                try:
+                    removed = self.db.delete_job(job_id)  # refuses live jobs
+                    shutil.rmtree(removed["folder"])
+                    deleted.append(job_id)
+                except ValueError:
+                    skipped.append(job_id)
+                except FileNotFoundError:
+                    deleted.append(job_id)
+                except Exception as e:
+                    errors.append({"job_id": job_id, "error": str(e)})
+            return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
         if method == "GET":
             status = (query.get("status") or [None])[0]
             rows = []
@@ -309,6 +458,37 @@ class App:
             if r.get("thumbnail"):
                 r["thumbnail_url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['thumbnail']}"
         return ok(rows)
+
+    def delete_outputs(self) -> Response:
+        """Delete only listed output files; preserve avatars, job logs and live jobs."""
+        from fitme.server.gallery import collect_outputs
+
+        deleted, skipped, errors = [], [], []
+        for output in collect_outputs(self.db, self.root.root / "jobs"):
+            job_id, name = output["job_id"], output["file"]
+            row = self.db.job(job_id)
+            if not row or row["status"] in ("QUEUED", "RUNNING"):
+                skipped.append({"job_id": job_id, "file": name})
+                continue
+            try:
+                target = self.root.artifact(Path(row["folder"]), name)
+                target.unlink()
+                if output["kind"] == "outfit":
+                    # A gallery record may point at this very same file. Preserve
+                    # the catalogue record but do not advertise a deleted preview.
+                    for outfit in self.db.conn.execute(
+                            "SELECT outfit_id, folder FROM outfits WHERE folder IS NOT NULL AND preview=?",
+                            (target.name,)).fetchall():
+                        if Path(outfit["folder"]).resolve() == target.parent:
+                            self.db.conn.execute("UPDATE outfits SET preview=NULL WHERE outfit_id=?",
+                                                 (outfit["outfit_id"],))
+                    self.db.conn.commit()
+                deleted.append({"job_id": job_id, "file": name})
+            except FileNotFoundError:
+                pass
+            except Exception as e:
+                errors.append({"job_id": job_id, "file": name, "error": str(e)})
+        return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
 
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)
@@ -632,7 +812,7 @@ class App:
             return bad(404, f"no {what} artifact {name}")
         ctype = {"json": "application/json", "npz": "application/octet-stream",
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
-                 "svg": "image/svg+xml"}.get(path.suffix.lstrip("."), "application/octet-stream")
+                 "svg": "image/svg+xml", "mp4": "video/mp4"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
     def _client(self, name: str) -> Response:
@@ -648,13 +828,15 @@ class App:
 
     def _upgrade(self, asset: str | None = None) -> Response:
         """Serve only the built upgrade page and its generated, flat asset files."""
+        dist_root = UPGRADE_DIST.resolve()
         if asset is None:
             page = UPGRADE_DIST / "index.html"
-            if not page.resolve().is_relative_to(UPGRADE_DIST.resolve()) or not page.is_file():
-                return Response(503, "<!doctype html><title>Upgrade not built</title>"
-                                "<h1>Upgrade page is not built</h1>"
-                                "<p>Run <code>npm ci &amp;&amp; npm run build</code> "
-                                "in <code>client/upgrade</code>, then reload.</p>",
+            if (not dist_root.is_relative_to(UPGRADE_ROOT.resolve()) or
+                    not page.resolve().is_relative_to(dist_root) or not page.is_file()):
+                return Response(503, "<!doctype html><title>Upgrade unavailable</title>"
+                                "<h1>Upgrade page files are missing</h1>"
+                                "<p>Restore the supplied <code>client/upgrade/built</code> "
+                                "files and reload.</p>",
                                 "text/html; charset=utf-8")
             return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
@@ -662,13 +844,33 @@ class App:
         ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
         if ctype is None:
             return bad(404, "no such upgrade asset")
-        dist_root = UPGRADE_DIST.resolve()
+        if not dist_root.is_relative_to(UPGRADE_ROOT.resolve()):
+            return bad(404, "no such upgrade asset")
         asset_root = (dist_root / "assets").resolve()
         path = (asset_root / asset).resolve()
         if (not asset_root.is_relative_to(dist_root) or
                 not path.is_relative_to(asset_root) or not path.is_file()):
             return bad(404, "no such upgrade asset")
         return Response(200, path.read_bytes(), ctype)
+
+    def _upgrade_models(self, name: str | None = None) -> Response:
+        """List and serve only OBJ models inside the upgrade asset directory."""
+        root = UPGRADE_ROOT.resolve()
+        models = UPGRADE_MODELS.resolve()
+        if not models.is_relative_to(root) or not models.is_dir():
+            return bad(404, "upgrade models are unavailable")
+        if name is None:
+            files = sorted(path.name for path in models.iterdir()
+                           if path.suffix.lower() == ".obj" and path.is_file()
+                           and path.resolve().is_relative_to(models))
+            return ok({"models": files})
+        if (not name or "/" in name or "\\" in name or "\0" in name or
+                Path(name).suffix.lower() != ".obj"):
+            return bad(404, "no such upgrade model")
+        path = (models / name).resolve()
+        if not path.is_relative_to(models) or not path.is_file():
+            return bad(404, "no such upgrade model")
+        return Response(200, path.read_bytes(), "text/plain; charset=utf-8")
 
     def page(self, query: dict) -> str:
         from fitme.server.gallery import render_page

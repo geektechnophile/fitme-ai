@@ -63,6 +63,7 @@ def test_the_client_screens_are_served(world):
     app, *_ = world
     page = get(app, "/app")
     assert page.status == 200 and "FitMe AI" in page.body
+    assert 'id="compare-open"' in page.body and "Select 2–4" in page.body
     for name, marker in (("app.js", "thin mobile client"),
                       ("style.css", "iPad-glass")):
         served = get(app, f"/app/{name}")

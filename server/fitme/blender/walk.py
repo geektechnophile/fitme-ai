@@ -711,6 +711,19 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
     written = []
     wanted = (None if frame_spans is None
               else [(int(a), int(b)) for a, b in frame_spans])
+    # Persist sampled geometry framing across partial cut repairs. Unlike image
+    # differencing this excludes cyclorama shadows, stage lines and reflections.
+    metrics_path = Path(out_dir) / "framing.json"
+    framing = {}
+    if wanted is not None and metrics_path.is_file():
+        try:
+            framing = json.loads(metrics_path.read_text())
+        except (OSError, ValueError):
+            framing = {}
+    framing_samples = set()
+    for segment in plan:
+        framing_samples.update(np.linspace(segment.first, segment.last - 1,
+                                          min(3, segment.last - segment.first)).astype(int))
     samples_used = samples
     frame_times: list[float] = []
     t_render0 = time.time()
@@ -736,6 +749,21 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
             cam.location = Vector(base) + offset
             target = Vector(root) + Vector((0, 0, aim_height))
             cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+            if f in framing_samples:
+                bpy.context.view_layer.update()
+                projection = np.asarray(cam.calc_matrix_camera(
+                    bpy.context.evaluated_depsgraph_get(), x=pixels[0], y=pixels[1],
+                    scale_x=1.0, scale_y=1.0), dtype=float)
+                view = np.asarray(cam.matrix_world.inverted(), dtype=float)
+                all_verts = np.concatenate([verts] + [np.asarray(arr[step]) for _, arr in cloth_os])
+                hom = np.column_stack((all_verts, np.ones(len(all_verts))))
+                clip = hom @ (projection @ view).T
+                if np.all(clip[:, 3] > 1e-6):
+                    xy = clip[:, :2] / clip[:, 3, None]
+                    framing[str(f)] = {"left": float(xy[:, 0].min()), "right": float(xy[:, 0].max()),
+                                       "bottom": float(xy[:, 1].min()), "top": float(xy[:, 1].max())}
+                else:
+                    framing[str(f)] = {"behind_camera": True}
             if cam.data.dof.use_dof:
                 # the shallow-focus stages keep the avatar razor-sharp at any distance
                 cam.data.dof.focus_distance = float((target - cam.location).length)
@@ -762,8 +790,11 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                     _set_render_samples(scene, new)
             if progress:
                 progress(f, frames, seg.cut.name)
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_path.write_text(json.dumps(framing))
     return {
         "schema_version": "1.0",
+        "geometry_framing": framing,
         "cache": str(folder),
         "cache_frames": int(cached),
         "frames": frames,
