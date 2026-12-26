@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-BMYCNWbz.js"></script>
-  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-B3_0Q6uv.css">
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-HiTuG1yq.js"></script>
+  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-BpV6WdFC.css">
 </head><body><div id="app">
 <main><div class="scene-bg"><div class="ambient"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
 <div class="entry-options avatar-options menu-waiting" id="entry-options" inert role="group" aria-label="Choose a workflow">
@@ -7,10 +7,14 @@
   <button type="button" id="open-wardrobe" aria-label="Open the wardrobe"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9.3 5.5a2.7 2.7 0 1 1 4.6 1.9c-.7.6-1.5 1-1.5 2v.5L3 16.1c-.9.6-.5 2 .6 2h16.8c1.1 0 1.5-1.4.6-2L12.4 10"/></svg><span>THE WARDROBE</span></button>
 </div>
 <div class="avatar-options" id="avatar-options" role="group" aria-label="Choose an avatar" hidden>
-  <button type="button" data-avatar="man.obj" aria-pressed="false"><span class="preset-picture placeholder" aria-hidden="true"></span><span>Man</span></button>
-  <button type="button" data-avatar="woman.obj" aria-pressed="false"><span class="preset-picture placeholder" aria-hidden="true"></span><span>Woman</span></button>
-  <button type="button" data-avatar="boy.obj" aria-pressed="false"><span class="preset-picture placeholder" aria-hidden="true"></span><span>Boy</span></button>
-  <button type="button" data-avatar="girl.obj" aria-pressed="false"><span class="preset-picture placeholder" aria-hidden="true"></span><span>Girl</span></button>
+  <select class="picker-native" id="preset-select" aria-label="Choose avatar type"><option value="">Choose an avatar</option><option value="man.obj">Man</option><option value="woman.obj">Woman</option><option value="boy.obj">Boy</option><option value="girl.obj">Girl</option></select>
+  <div id="preset-picker" aria-label="Choose avatar type"></div>
+  <div hidden aria-hidden="true">
+    <button type="button" data-avatar="man.obj" aria-pressed="false">Man</button>
+    <button type="button" data-avatar="woman.obj" aria-pressed="false">Woman</button>
+    <button type="button" data-avatar="boy.obj" aria-pressed="false">Boy</button>
+    <button type="button" data-avatar="girl.obj" aria-pressed="false">Girl</button>
+  </div>
   <button type="button" id="options-back">← Back</button>
 </div>
 <form class="avatar-form" id="avatar-form" hidden>
@@ -33,13 +37,13 @@
   <p class="garment-hint" id="garment-hint">Choose one real outfit from the catalogue.</p>
   <label class="garment-field-label" for="wardrobe-avatar">AVATAR</label>
   <select class="picker-native" id="wardrobe-avatar" aria-label="Choose avatar"><option value="">Loading avatars…</option></select>
-  <div class="image-picker" id="avatar-picker" role="group" aria-label="Saved avatars; scroll to browse"></div>
+  <div class="popup-picker" id="avatar-picker" role="group" aria-label="Choose a saved avatar"></div>
   <p class="garment-hint" id="avatar-lock-note" hidden>Current avatar locked</p>
   <label class="garment-field-label" for="outfit-search">SEARCH THE CATALOGUE</label>
   <input id="outfit-search" type="search" placeholder="Search outfits" autocomplete="off">
   <label class="garment-field-label" for="outfit-select">ONE OUTFIT</label>
   <select class="picker-native" id="outfit-select" aria-label="Choose one catalogue outfit"><option value="">Loading outfits…</option></select>
-  <div class="image-picker" id="outfit-picker" role="group" aria-label="Catalogue outfits; scroll to browse"></div>
+  <div class="popup-picker" id="outfit-picker" role="group" aria-label="Choose an outfit"></div>
   <div class="garment-actions">
     <button type="button" id="garment-back" aria-label="Back to avatar settings" title="Back to avatar settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
     <label class="walk-toggle" title="Include a 10-second ramp walk video"><input type="checkbox" id="walk-video" aria-label="Include a 10-second ramp walk video"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="14" rx="2"/><path d="m15.5 9 6-3v12l-6-3zM7.5 9l4 3-4 3z"/></svg></span><span class="walk-label">RAMP WALK VIDEO</span></label>

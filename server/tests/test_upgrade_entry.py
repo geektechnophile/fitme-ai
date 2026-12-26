@@ -23,8 +23,13 @@ def test_upgrade_uses_touch_scroll_pickers_and_a_labeled_video_control():
     js = (root / 'src/main.js').read_text()
     workflow = (root / 'src/garment-workflow.js').read_text()
     assert 'id="avatar-picker"' in html and 'id="outfit-picker"' in html
+    assert 'id="preset-picker"' in html
     assert 'RAMP WALK VIDEO' in html and 'id="walk-video"' in html
-    assert 'scroll-snap-type:x mandatory' in css
+    picker = (root / 'src/image-picker.js').read_text()
+    assert "document.createElement('dialog')" in picker
+    assert "range.type='range'" in picker
+    assert "select.dispatchEvent(new Event('change'" in picker
+    assert 'picker-popup-image' in css
     assert 'garmentPanel.style.top=' in js and 'lidY' in js
     assert "addEventListener('input',render)" in workflow
     assert 'encodeURIComponent(row.thumbnail)' in workflow

@@ -300,18 +300,14 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     return false;
   }finally{signalStart();}
 }
-document.querySelector('#open-avatar').addEventListener('click',()=>{
-  transitionMenu(entryOptions,avatarOptions);
-  for(const button of avatarButtons){
-    const picture=button.querySelector('.preset-picture');
-    if(picture.dataset.requested)continue;
-    picture.dataset.requested='1';
-    presetThumbnail(button.dataset.avatar).then(url=>{
-      if(!url)return;
-      const image=document.createElement('img');image.src=url;image.alt='';picture.replaceChildren(image);picture.classList.remove('placeholder');
-    });
-  }
+const presetSelect=document.querySelector('#preset-select');
+const presetPicker=imagePicker({container:document.querySelector('#preset-picker'),select:presetSelect,
+  imageFor:row=>presetThumbnail(row.value),labelFor:row=>row.label,emptyText:'No avatar types available.'});
+presetPicker.render(avatarButtons.map(button=>({value:button.dataset.avatar,label:button.textContent.trim()})));
+presetSelect.addEventListener('change',()=>{
+  avatarButtons.find(button=>button.dataset.avatar===presetSelect.value)?.click();
 });
+document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
 document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
 document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
   wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=false; avatarPicker.setDisabled(false);
@@ -347,7 +343,7 @@ for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar
   input.addEventListener('input',()=>{value.value=input.value+unit;});
 }
 document.querySelector('#avatar-back').addEventListener('click',()=>{
-  chosenAvatar=null;currentAvatar=null;
+  chosenAvatar=null;currentAvatar=null; presetSelect.value=''; presetPicker.sync();
   for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
     const input=document.getElementById(id);
     input.value=input.defaultValue;

@@ -222,3 +222,25 @@ main.wardrobe-open{--wardrobe-rail:min(46vw,260px);min-height:0}
 .preset-picture img{width:100%;height:100%;object-fit:contain}
 .preset-picture.placeholder::before{content:'NO PREVIEW';font-size:8px;color:#ffffffb0}
 @media(max-width:700px){#avatar-options{width:min(190px,40vw)}}
+/* Pickers stay compact until opened; the popup presents exactly one image. */
+#avatar-options{display:flex;flex-direction:column;align-items:stretch;width:180px;overflow:visible;padding:0}
+#avatar-options[hidden]{display:none}
+#avatar-options #options-back{flex:none;align-self:flex-start}
+.popup-picker,#preset-picker{width:100%;min-width:0}
+.garment-panel .picker-trigger,#avatar-options .picker-trigger{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;border-bottom:1px solid #ffffff80;border-radius:0;background:transparent;color:white;padding:9px 0;font:inherit;cursor:pointer}
+.picker-trigger:disabled{opacity:.7;cursor:default!important}
+.picker-trigger:focus-visible{outline:2px solid white;outline-offset:3px}
+dialog.picker-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(370px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:1px solid #ffffff55;border-radius:18px;background:#252a32;color:#fff;box-shadow:0 18px 60px #0008;text-align:center;font:14px system-ui,sans-serif}
+dialog.picker-dialog::backdrop{background:#0b111bc4}
+dialog.picker-dialog h2{font-size:15px;margin:0 30px 16px;line-height:1.35}
+dialog.picker-dialog button{position:static;width:auto;min-width:0;height:auto;border:1px solid #ffffff60;border-radius:8px;padding:8px 14px;background:#ffffff14;color:#fff;font:inherit;cursor:pointer;text-align:center}
+dialog.picker-dialog button:disabled{opacity:.35;cursor:default}
+dialog.picker-dialog button:focus-visible,dialog.picker-dialog input:focus-visible{outline:2px solid white;outline-offset:3px}
+dialog.picker-dialog .picker-close{position:absolute;right:12px;top:10px;border:0;background:transparent;font-size:24px;padding:0 6px}
+.picker-popup-image{height:min(35vh,230px);min-height:110px;display:grid;place-items:center;border-radius:12px;background:#ffffff12;overflow:hidden;touch-action:pan-y}
+.picker-popup-image img{display:block;width:100%;height:100%;object-fit:contain}
+.picker-popup-image.placeholder::before{content:'NO PREVIEW';font-size:11px;letter-spacing:.1em;color:#ffffffa0}
+.picker-popup-name{min-height:2.6em;line-height:1.3;overflow-wrap:anywhere;margin:12px 0 4px}.picker-count{display:block;color:#ffffffb0;font-size:12px}
+.picker-controls{display:flex;align-items:center;gap:12px;margin:12px 0}.picker-controls input{flex:1;min-width:0;accent-color:#fff}
+dialog.picker-dialog .picker-choose{width:100%;background:#f5f3ed;color:#242934;font-weight:600}
+@media(max-width:700px){#avatar-options{width:min(180px,35vw)}}
