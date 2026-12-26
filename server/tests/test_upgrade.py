@@ -108,3 +108,60 @@ def test_shipped_upgrade_bundle_and_models_work_without_node(tmp_path):
     models = json.loads(get(application, "/upgrade/models.json").body)["models"]
     assert "EmperorSketchfab.obj" in models
     assert get(application, "/upgrade/assets-obj/EmperorSketchfab.obj").status == 200
+
+
+def post(app, path, data):
+    return app.dispatch("POST", path, {}, json.dumps(data).encode())
+
+
+def test_avatar_job_builds_and_registers_output(app):
+    import time
+    from types import SimpleNamespace
+
+    def builder(person, parent, avatar_id):
+        folder = parent / avatar_id
+        folder.mkdir(parents=True)
+        (folder / "avatar.glb").write_bytes(b"avatar")
+        (folder / "measurements.json").write_text("{}")
+        return SimpleNamespace(measurements={})
+
+    app.builder = builder
+    response = post(app, "/api/upgrade/avatar-job", {"sex": "female", "age": 25, "height": 170, "weight": 65})
+    assert response.status == 202
+    job = json.loads(response.body)
+    for _ in range(100):
+        row = app.db.job(job["job_id"])
+        if row["status"] not in ("QUEUED", "RUNNING"):
+            break
+        time.sleep(.01)
+    assert row["status"] == "DONE", row.get("error")
+    assert app.db.avatar(job["avatar_id"])
+    assert get(app, f"/api/jobs/{job['job_id']}/artifacts/avatar.glb").body == b"avatar"
+    assert post(app, "/api/upgrade/avatar-job", {"sex": "female", "age": 100, "height": 170}).status == 400
+
+
+def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
+    from fitme.agent.machine import build_workflow
+    from fitme.server.gallery import seed_catalogue
+    seed_catalogue(app.db)
+    app.db.add_avatar("testavatar", None, "male", 30, 170, {"height": 170}, str(app.root.avatar("testavatar")))
+    outfit = app.db.gallery()[0]
+    submitted = []
+    def agent_run(body):
+        submitted.append(json.loads(body))
+        return api.Response(202, '{"job_id":"agent-test"}')
+    monkeypatch.setattr(app, "agent_run", agent_run)
+    request = {"avatar_id": "testavatar", "avatar_type": "man", "outfit_id": outfit["outfit_id"], "video": True}
+    assert post(app, "/api/upgrade/fit-job", request).status == 202
+    run = submitted[-1]
+    assert (run["outfit"], run["seconds"], run["walk_type"], run["stage_id"]) == (outfit["outfit_id"], 10, "adult_male", "white_cyclorama")
+    for kind in ("adult_male", "adult_female", "kids_boy", "kids_girl"):
+        assert app._assets().walk_record(kind)
+    assert [stage.name for stage in build_workflow("C", run).stages] == ["fit_outfit", "walk_bake", "walk_render"]
+    request["video"] = False
+    assert post(app, "/api/upgrade/fit-job", request).status == 202
+    run = submitted[-1]
+    assert "walk_type" not in run and "seconds" not in run
+    assert [stage.name for stage in build_workflow("C", run).stages] == ["fit_outfit"]
+    request["avatar_type"] = "girl"
+    assert post(app, "/api/upgrade/fit-job", request).status == 400

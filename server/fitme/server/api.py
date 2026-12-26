@@ -170,6 +170,10 @@ class App:
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
+        if path == "/api/upgrade/avatar-job":
+            return self.upgrade_avatar_job(method, body)
+        if path == "/api/upgrade/fit-job":
+            return self.upgrade_fit_job(method, body)
         if path == "/api/avatars":
             return self.avatars(method, body)
         if path == "/api/jobs":
@@ -232,6 +236,77 @@ class App:
         self.db.add_avatar(avatar_id, user_id, person.sex, person.age, person.height,
                            measurements, str(folder))
         return ok(self._avatar_record(avatar_id))
+
+    def upgrade_avatar_job(self, method: str, body: bytes) -> Response:
+        """Build a typed avatar asynchronously and expose it as a normal job."""
+        if method != "POST":
+            return bad(405, "POST measurements here")
+        from fitme.avatar import Person
+        try:
+            data = json.loads(body or b"{}")
+            person = Person(**data)
+        except Exception as e:
+            return bad(400, f"the measurements do not check out: {e}")
+        avatar_id = uuid.uuid4().hex[:12]
+        job_id = f"agent-avatar-{uuid.uuid4().hex[:10]}"
+        folder = self.root.job(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.db.submit_job(job_id, "agent_avatar", person.model_dump(mode="json"),
+                           str(folder), avatar_id=avatar_id)
+        self.db.mark_running(job_id)
+
+        def build():
+            try:
+                result = self.avatars("POST", json.dumps(data | {"avatar_id": avatar_id}).encode())
+                if result.status != 200:
+                    raise ValueError(str(result.body))
+                avatar_folder = self.root.avatar(avatar_id)
+                for name in ("avatar.glb", "measurements.json"):
+                    source = avatar_folder / name
+                    if source.is_file():
+                        shutil.copyfile(source, folder / name)
+                if not (folder / "avatar.glb").is_file():
+                    raise ValueError("avatar builder did not produce avatar.glb")
+                self.db.mark_done(job_id, 0)
+            except Exception as e:
+                self.db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
+        threading.Thread(target=build, daemon=True).start()
+        return Response(202, json.dumps({"job_id": job_id, "avatar_id": avatar_id}))
+
+    def upgrade_fit_job(self, method: str, body: bytes) -> Response:
+        """Submit one real gallery outfit with a matching cached ramp style."""
+        if method != "POST":
+            return bad(405, "POST a fit request here")
+        try:
+            data = json.loads(body or b"{}")
+            if not isinstance(data, dict) or not isinstance(data.get("video", False), bool):
+                raise ValueError("invalid fit request")
+            avatar = self.db.avatar(str(data.get("avatar_id") or ""))
+            outfit = self.db.outfit(str(data.get("outfit_id") or ""))
+            category = data.get("avatar_type")
+            categories = {"man": "adult_male", "woman": "adult_female",
+                          "boy": "kids_boy", "girl": "kids_girl"}
+            if not avatar or not outfit or category not in categories:
+                raise ValueError("choose a ready avatar and a catalogue outfit")
+            if avatar["sex"] != ("male" if category in ("man", "boy") else "female"):
+                raise ValueError("avatar type does not match the built avatar")
+            outfit = clean(dict(outfit), "spec")
+            req = {"workflow": "C", "avatar": avatar["folder"],
+                   "outfit": outfit["outfit_id"], "variant": outfit.get("variant") or "",
+                   "name": outfit.get("name"), "mode": "auto_size_tier",
+                   "video": data.get("video", False), "fit_only": not data.get("video", False)}
+            if outfit.get("spec"):
+                req["spec"] = outfit["spec"]
+            if req["video"]:
+                assets = self._assets()
+                assets.ensure_default()
+                for walk_type in categories.values():
+                    if not assets.walk_record(walk_type):
+                        assets.build_walk(walk_type)
+                req.update(stage_id="white_cyclorama", walk_type=categories[category], seconds=10)
+        except (ValueError, TypeError, json.JSONDecodeError) as e:
+            return bad(400, str(e))
+        return self.agent_run(json.dumps(req).encode())
 
     def _avatar_row(self, row: dict) -> dict:
         """An avatar record: typed values plus the build's fitted measurements (the
@@ -638,7 +713,7 @@ class App:
             return bad(404, f"no {what} artifact {name}")
         ctype = {"json": "application/json", "npz": "application/octet-stream",
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
-                 "svg": "image/svg+xml"}.get(path.suffix.lstrip("."), "application/octet-stream")
+                 "svg": "image/svg+xml", "mp4": "video/mp4"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
     def _client(self, name: str) -> Response:

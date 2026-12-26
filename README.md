@@ -30,7 +30,7 @@ cd server
 python -m fitme.server --root . --port 8080
 ```
 
-Then visit `http://localhost:8080/upgrade`. The existing app remains at `/app`. The page is a local prototype: its wardrobe selections, fitting action and optional walk-video request are not connected to the backend.
+Then visit `http://localhost:8080/upgrade`. The existing app remains at `/app`. The build icon submits an avatar job; choose one catalogue outfit and submit a fitting job, optionally with a 10-second ramp walk. The notifications panel tracks jobs submitted from the current browser. Fitting and video generation require the configured Blender/FFmpeg runtime; a submitted job is not a guarantee that it will succeed.
 
 For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
 

@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title></head><body><div id="app">
-<main><div class="scene-bg"><div class="ambient"></div><div class="horizon"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
+<main><div class="scene-bg"><div class="ambient"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
 <div class="avatar-options menu-waiting" inert role="group" aria-label="Choose an avatar">
   <button type="button" data-avatar="man.obj" aria-pressed="false">Man</button>
   <button type="button" data-avatar="woman.obj" aria-pressed="false">Woman</button>
@@ -7,9 +7,9 @@
   <button type="button" data-avatar="girl.obj" aria-pressed="false">Girl</button>
 </div>
 <form class="avatar-form" id="avatar-form" hidden>
-  <label class="range-control" for="avatar-height"><span>Height</span><output id="height-value" for="avatar-height">170 cm</output><input id="avatar-height" type="range" min="60" max="250" value="170"></label>
+  <label class="range-control" for="avatar-height"><span>Height</span><output id="height-value" for="avatar-height">170 cm</output><input id="avatar-height" type="range" min="60" max="230" value="170"></label>
   <label class="range-control" for="avatar-weight"><span>Weight</span><output id="weight-value" for="avatar-weight">65 kg</output><input id="avatar-weight" type="range" min="10" max="100" value="65"></label>
-  <label class="range-control" for="avatar-age"><span>Age</span><output id="age-value" for="avatar-age">25</output><input id="avatar-age" type="range" min="1" max="100" value="25"></label>
+  <label class="range-control" for="avatar-age"><span>Age</span><output id="age-value" for="avatar-age">25</output><input id="avatar-age" type="range" min="1" max="80" value="25"></label>
   <div class="avatar-actions">
     <button type="submit" aria-label="Build avatar" title="Build avatar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.4"/><path d="M3.5 20v-1.8c0-3 2.9-5.1 6.5-5.1 1.4 0 2.7.3 3.8.9M18 14v7m-3.5-3.5h7"/></svg></button>
     <button type="button" id="avatar-back" aria-label="Back" title="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
@@ -22,28 +22,23 @@
   <button type="button" data-zone="3" aria-label="Select lower innerwear region" title="Lower innerwear"></button>
 </div>
 <section class="garment-panel" id="garment-panel" aria-label="Garment selection" hidden>
-  <div class="garment-heading"><span>THE WARDROBE</span><span id="garment-count">0 / 4</span></div>
-  <p class="garment-hint" id="garment-hint">Select a colored area on the avatar. The darker right side represents innerwear.</p>
-  <div id="garment-editor" hidden>
-    <div class="garment-region-title"><span id="garment-region-name"></span><button type="button" id="garment-remove" aria-label="Remove garment from region">Remove</button></div>
-    <label class="garment-field-label" for="garment-search">GARMENT</label>
-    <div class="garment-search-wrap"><input id="garment-search" type="text" placeholder=" " autocomplete="off" aria-describedby="garment-search-help"><span class="garment-typing" aria-hidden="true"><span>...</span><i></i></span></div>
-    <small id="garment-search-help">Type at least 3 letters to search.</small>
-    <div class="garment-suggestions" id="garment-suggestions" aria-label="Matching garments"></div>
-    <div id="garment-options" hidden>
-      <span class="garment-field-label">QUIET LUXURY · TONAL NEUTRALS</span>
-      <div id="garment-palette" class="garment-palette" role="group" aria-label="Garment color"></div>
-      <label class="garment-field-label" for="garment-fabric">FABRIC · CLASSIC MONOCHROME</label>
-      <select id="garment-fabric"></select>
-      <details class="fabric-details"><summary>Material details</summary><dl id="fabric-specs"></dl></details>
-    </div>
-  </div>
-  <label class="walk-option"><input type="checkbox" id="walk-video"><span>Make the ramp-walk video</span></label>
+  <div class="garment-heading"><span>THE WARDROBE</span><span id="garment-count">0 / 1</span></div>
+  <p class="garment-hint" id="garment-hint">Choose one real outfit from the catalogue.</p>
+  <label class="garment-field-label" for="outfit-search">SEARCH THE CATALOGUE</label>
+  <input id="outfit-search" type="search" placeholder="Search outfits" autocomplete="off">
+  <label class="garment-field-label" for="outfit-select">ONE OUTFIT</label>
+  <select id="outfit-select" aria-label="Choose one catalogue outfit"><option value="">Loading outfits…</option></select>
   <div class="garment-actions">
-    <button type="button" id="garment-back" aria-label="Back to avatar settings" title="Back to avatar settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
+    <button type="button" id="garment-back" aria-label="Back to avatar settings" title="Back to avatar settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
+    <label class="walk-toggle" title="Ramp walk video: off/on"><input type="checkbox" id="walk-video" aria-label="Include a 10 second ramp walk video"><span aria-hidden="true">▶</span></label>
     <button type="button" id="fit-it" aria-label="FIT it" title="FIT it"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 5.5a2.7 2.7 0 1 1 4.6 1.9c-.7.6-1.5 1-1.5 2v.5L3 16.1c-.9.6-.5 2 .6 2h10.1"/><path d="m15.2 18.6 2 2 4.2-4.5"/></svg><span>FIT it</span></button>
   </div>
   <p class="garment-status" id="garment-status" role="status"></p>
 </section>
-<div class="notice" id="notice" hidden role="status"></div></main>
+<div class="notice" id="notice" hidden role="status"></div>
+<button class="notification-trigger" id="notification-trigger" type="button" aria-label="Notifications" aria-expanded="false" title="Notifications">☷ <span id="notification-count"></span></button>
+<section class="notification-panel" id="notification-panel" aria-label="Notifications" hidden><h2>Notifications</h2><div id="notification-list"></div></section>
+<dialog id="result-dialog" class="result-dialog"><button type="button" id="result-close" aria-label="Close">×</button><h2 id="result-title"></h2><div id="result-content"></div></dialog>
+<dialog id="submitted-dialog" class="result-dialog"><h2>Submitted</h2><p>Your job was submitted. You’ll be notified here when the avatar or video is ready.</p><button type="button" id="submitted-close">OK</button></dialog>
+</main>
 </div><script type="module" src="./src/main.js"></script></body></html>

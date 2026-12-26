@@ -1,3 +1,4 @@
+import { post, track, waitForJob } from './jobs.js';
 import './style.css';
 import { createStage } from './stage.js';
 import { createGarmentWorkflow } from './garment-workflow.js';
@@ -182,7 +183,8 @@ function positionMenus(){
   if(!rect.width || !rect.height) return;
   const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
   const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
-  for(const menu of [avatarOptions,avatarForm,garmentPanel]){
+  // The wardrobe has its own reserved rail, rather than following the lid.
+  for(const menu of [avatarOptions,avatarForm]){
     if(menu.hidden) continue;
     const bounds=menu.getBoundingClientRect();
     menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
@@ -190,7 +192,7 @@ function positionMenus(){
   }
 }
 const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);
-let chosenAvatar=null;
+let chosenAvatar=null, currentAvatar=null;
 const sampledShapes=new Map();
 const pendingShapes=new Map();
 let lastShape=null, loadVersion=0, transition=null;
@@ -288,7 +290,7 @@ for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar
   input.addEventListener('input',()=>{value.value=input.value+unit;});
 }
 document.querySelector('#avatar-back').addEventListener('click',()=>{
-  chosenAvatar=null;
+  chosenAvatar=null;currentAvatar=null;
   for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
     const input=document.getElementById(id);
     input.value=input.defaultValue;
@@ -302,17 +304,21 @@ document.querySelector('#avatar-back').addEventListener('click',()=>{
 avatarForm.addEventListener('submit',async event=>{
   event.preventDefault();
   if(!chosenAvatar || !avatarForm.reportValidity() || avatarForm.inert)return;
+  const measurements={height:Number(document.querySelector('#avatar-height').value),weight:Number(document.querySelector('#avatar-weight').value),age:Number(ageInput.value)};
+  const type=chosenAvatar.replace(/\.obj$/i,'');
+  const sex=['man','boy'].includes(type)?'male':'female';
   avatarForm.inert=true;
-  // Prototype success: no submission or body data is sent to a service.
-  const success=await applyShape(chosenAvatar,{
-    height:Number(document.querySelector('#avatar-height').value),
-    weight:Number(document.querySelector('#avatar-weight').value),
-    age:Number(ageInput.value)
-  });
-  avatarForm.inert=false;
-  if(!success)return;
-  await transitionMenu(avatarForm,garmentPanel);
-  garmentWorkflow.activate();
+  try {
+    const job=await post('/api/upgrade/avatar-job',{sex,...measurements});
+    currentAvatar={...job,type};track(job,'avatar');
+    const success=await applyShape(chosenAvatar,measurements);
+    if(success){
+      setWardrobeLayout(true);
+      await transitionMenu(avatarForm,garmentPanel);
+      garmentWorkflow.activate();
+    }
+  }catch(error){notice.hidden=false;notice.textContent=`Could not submit avatar: ${error.message}`;}
+  finally{avatarForm.inert=false;}
 });
 
 const positions = new Float32Array(COUNT * 3), refs = new Float32Array(COUNT * 2);
@@ -381,14 +387,23 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
-const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,onRegionsChange({active,colors,selected}){
+const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(outfitId,video){
+  if(!currentAvatar)throw new Error('Build an avatar first.');
+  const avatar=currentAvatar;
+  document.querySelector('#garment-status').textContent='Waiting for avatar to finish…';
+  await waitForJob(avatar.job_id);
+  if(avatar!==currentAvatar)throw new Error('The avatar changed; please submit again.');
+  const job=await post('/api/upgrade/fit-job',{avatar_id:avatar.avatar_id,avatar_type:avatar.type,outfit_id:outfitId,video});
+  track(job,'fit');
+},onRegionsChange({active,colors,selected}){
   material.uniforms.garmentMode.value=active?1:0;
   colors.forEach((color,index)=>material.uniforms[`garmentColor${index}`].value.set(color));
-  material.uniforms.garmentSelected.value.set(...selected.map(value=>value?1:0));
+  material.uniforms.garmentSelected.value.set(...[0,1,2,3].map(index=>selected[index]?1:0));
 }});
-document.querySelector('#garment-back').addEventListener('click',()=>{
+document.querySelector('#garment-back').addEventListener('click',async()=>{
   garmentWorkflow.deactivate();
-  transitionMenu(garmentPanel,avatarForm);
+  await transitionMenu(garmentPanel,avatarForm);
+  setWardrobeLayout(false);
 });
 let elapsed = 0, last = performance.now();
 let boundsVersion=-1, avatarBottom=0, avatarTop=NaN, avatarRadius=0;
@@ -418,7 +433,23 @@ function placeAvatarNearStage(){
     group.position.y=avatarPositionForBottom(avatarBottom);
   }
 }
-function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); stage?.resize(); }
+function setWardrobeLayout(enabled){
+  document.querySelector('main').classList.toggle('wardrobe-open',enabled);
+  resize();
+}
+function resize(){
+  // The wardrobe rail is outside the particle canvas. Project into the actual
+  // remaining scene area, not the window, so narrow screens cannot overlap it.
+  const rect=canvas.getBoundingClientRect(),w=rect.width,h=rect.height;
+  if(!w||!h)return;
+  renderer.setSize(w,h,false);camera.aspect=w/h;
+  const baseZ=innerWidth<700?8.6:6.8;
+  const radius=Number.isFinite(avatarRadius)?avatarRadius:0;
+  const fitZ=(radius+.3)/(Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.aspect);
+  camera.position.z=document.querySelector('main').classList.contains('wardrobe-open')?Math.max(baseZ,fitZ):baseZ;
+  camera.position.y=innerWidth<700?-.25:.15;
+  camera.updateProjectionMatrix();stage?.resize();
+}
 window.addEventListener('resize',resize); resize();
 function animate(now){
  requestAnimationFrame(animate);

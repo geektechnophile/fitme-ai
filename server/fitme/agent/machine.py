@@ -604,9 +604,10 @@ def build_workflow(name: str, request: dict) -> Workflow:
     if name == "B":
         return Workflow("B", [Stage("photo_to_asset", (4,), run_photo, qc_photo, apply_sim)])
     if name == "C":
-        stages = [Stage("fit_outfit", (3,), run_fit, qc_fit, apply_sim),
-                  Stage("walk_bake", (5,), run_walk_bake_guarded, qc_walk_bake,
-                        apply_sim)]
+        stages = [Stage("fit_outfit", (3,), run_fit, qc_fit, apply_sim)]
+        if not request.get("fit_only") or request.get("video"):
+            stages.append(Stage("walk_bake", (5,), run_walk_bake_guarded, qc_walk_bake,
+                                apply_sim))
         if request.get("video"):
             stages.append(Stage("walk_render", (6, 7), run_walk_render_guarded,
                                 qc_walk_render, apply_render_repair))
