@@ -17,6 +17,7 @@ from fitme.garment.check import Checker, Guard, failed, worst
 from fitme.garment.fabrics import PRESETS, effective
 from fitme.garment.mesh import Cloth
 from fitme.garment.spec import Fabric
+from fitme.garment.walk_setup import anchor_weights
 
 
 GOAL_STIFFNESS = 10.0  # turns pin weights into useful spring strength at garment scale
@@ -83,9 +84,12 @@ def add_cloth(c: Cloth, fabric: str, body: Body, rig: Rig, colliders: list, sim:
     rest = o.shape_key_add(name="Cut")
     rest.data.foreach_set("co", np.asarray(c.rest, np.float32).ravel())
     rest.value = 0.0
-    rig.attach(o, *nearest_weights(body, base))
+    level = np.round(anchor_weights(c) if sim.get("anchor_only") else c.pin, 3)
+    idx, val = nearest_weights(body, base)
+    if sim.get("anchor_only"):
+        val[level == 0] = 0  # free cloth must not inherit full-body skinning
+    rig.attach(o, idx, val)
     pin = o.vertex_groups.new(name="pin")
-    level = np.round(c.pin, 3)
     for w in np.unique(level[level > 0]):
         pin.add(np.flatnonzero(level == w).tolist(), float(w), "REPLACE")
     f = PRESETS[Fabric(fabric)]
@@ -110,7 +114,9 @@ def add_cloth(c: Cloth, fabric: str, body: Body, rig: Rig, colliders: list, sim:
     k.collision_quality = sim.get("collision_quality", 2)
     k.distance_min = gap(body, sim["collision_margin"])
     k.impulse_clamp = 0.0
-    k.use_self_collision = False
+    k.use_self_collision = bool(sim.get("self_collision", False))
+    if k.use_self_collision:
+        k.self_distance_min = 0.0015
     group = bpy.data.collections.new(f"{c.name} touches")
     for x in colliders:
         group.objects.link(x)
@@ -244,20 +250,22 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     """
     t0 = time.time()
     fps = gait.fps
+    preroll = 36  # held starting pose; the standing body is not an imported Mixamo A-pose
     ramp = int(round((gait.frames + gait.frames // 2) * float(sim.get("ramp_scale", 1.0))))
     # A procedural walk repeats, so one clean cycle runs before recording starts. A measured
     # reference walk does not repeat: recording starts at its first step, with only the warm-up.
     one_cycle = 0 if getattr(gait, "measured", False) else gait.frames
-    lead = ramp + one_cycle
+    motion_lead = ramp + one_cycle
+    lead = preroll + motion_lead
     keep = int(round(seconds * fps))
     frames = lead + keep
     # the recorded window in gait time: an ending (the pivot turn, the final pause)
     # plays inside its last seconds, so the cloth reacts to it for real
-    gait.clip = (lead / fps, (lead + keep - 1) / fps)
-    sim = sim | {"frames": frames}
+    gait.clip = (motion_lead / fps, (motion_lead + keep - 1) / fps)
+    sim = sim | {"frames": frames, "anchor_only": True, "self_collision": True}
     scene = reset(fps)
     rig = Rig(body)
-    skin_o = add_body(body, rig, sim)
+    skin_o = add_body(body, rig, sim | {"skin_friction": 2.0 if fabrics and all(f == "silk" for f in fabrics) else 10.0})
     ground = floor(0.002)
     if float(sim.get("breeze", 0.0) or 0.0) > 0:
         add_breeze(float(sim["breeze"]))  # the stage's open-air wind on the cloth
@@ -265,9 +273,10 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     for c, fab, base in zip(cloths, fabrics, settled, strict=True):
         objs.append(add_cloth(c, fab, body, rig, [skin_o, ground, *objs], sim, base))
     rig.key(1, *gait.pose(0.0, 0.0))
-    for f in range(2, frames + 1):
-        amount = float(smooth((f - 1) / ramp))
-        rig.key(f, *gait.pose((f - 1) / fps, amount))
+    rig.key(preroll + 1, *gait.pose(0.0, 0.0))
+    for f in range(preroll + 2, frames + 1):
+        amount = float(smooth((f - preroll - 1) / ramp))
+        rig.key(f, *gait.pose((f - preroll - 1) / fps, amount))
     rig.interpolation()
     out_dir.mkdir(parents=True, exist_ok=True)
     files = [np.lib.format.open_memmap(out_dir / f"cloth_{i:02d}.npy", "w+", np.float32,
@@ -280,6 +289,7 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
     torn_early = False
     stopped_at = 0
     torn_history: list[list[str]] = []
+    clipping = []
     scene.frame_start, scene.frame_end = 1, frames
     check = max(gait.frames // 4, 1)
     for f in range(1, frames + 1):
@@ -294,7 +304,9 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
             # seconds, not after the whole lead-in: sample the cloth every 12 frames.
             if f % 12 == 0:
                 early = [positions(o) for o in objs]
-                qe, pe = transforms(body, *gait.pose((f - 1) / fps))
+                t = max(f - preroll - 1, 0) / fps
+                amount = float(smooth(max(f - preroll - 1, 0) / ramp))
+                qe, pe = transforms(body, *gait.pose(t, amount))
                 if any(r["exploded"] for r in checker.measure(early, skin(body, qe, pe))):
                     broken, stopped_at = True, 0
                     break
@@ -305,9 +317,15 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
                 "detail": f"baking frame {n + 1} of {keep} — the cloth simulation"}),
                 flush=True)
         now = [positions(o) for o in objs]
-        q, p = transforms(body, *gait.pose((f - 1) / fps))
+        q, p = transforms(body, *gait.pose((f - preroll - 1) / fps))
         bv = skin(body, q, p)
-        raw = checker.measure(now, bv) if n % check == 0 else None
+        sample_clip = n in {0, gait.frames // 4, gait.frames // 2}
+        raw = checker.measure(now, bv) if n % check == 0 or sample_clip else None
+        if sample_clip:
+            clipping.append({"frame": n + 1, "pieces": [
+                {"piece": c.name, "penetration_count": int(r["penetration_count"]),
+                 "pinched_count": int(r["pinched_count"])}
+                for c, r in zip(cloths, raw, strict=True)]})
         if raw and any(r["exploded"] for r in raw):
             for i, r in enumerate(raw):
                 seen[i].append(r | {"escaped": 0})
@@ -345,7 +363,25 @@ def bake(body: Body, cloths: list[Cloth], fabrics: list[str], settled: list[np.n
         m.flush()
     report = [_measured(r, c, broken) | {"piece": c.name}
               for r, c in zip(seen, cloths, strict=True)]
-    return {"frames": keep, "first_time": lead / fps, "report": report,
+    diagnostics = {"preroll_frames": preroll, "preroll_pose": "held starting pose (not Mixamo A-pose)",
+                   "cache": "fresh scene; sequential evaluation from frame 1",
+                   "anchor_only": True, "self_collision": True,
+                   "corrected": ["full-garment armature weights and soft pins restricted to anchor seams",
+                                 "self collision enabled", "fresh point caches",
+                                 "settling hold before walk"],
+                   "pieces": [{"piece": c.name, "vertices": len(c.pin),
+                               "anchor_vertices": int(np.count_nonzero(anchor_weights(c)))}
+                              for c in cloths],
+                   "body_friction": float(skin_o.collision.cloth_friction),
+                   "body_outer_m": float(skin_o.collision.thickness_outer),
+                   "collision_quality": int(sim.get("collision_quality", 2)),
+                   "cloth_quality": int(sim["cloth_substeps"]),
+                   "clipping": clipping,
+                   "clipping_method": "estimated raw vertices more than 2 mm inside body; excludes squeezed vertices"}
+    print("EVENT " + json.dumps({"status": "PROGRESS", "stage": "walk_bake",
+                                 "detail": "cloth setup diagnostics: " + json.dumps(diagnostics)}), flush=True)
+    return {"frames": keep, "first_time": motion_lead / fps, "report": report,
+            "setup_diagnostics": diagnostics,
             "complete": not broken and not timed_out and not torn_early,
             "stopped_at": stopped_at, "timed_out": timed_out,
             "torn_early": torn_early,

@@ -38,3 +38,23 @@ and controlled render comparisons. A static exported GLB viewer cannot provide
 CLO-style cloth pinching without an interactive cloth solver; a visual mesh warp
 would not be an equivalent replacement. Neither capability has been claimed as
 complete by these diagnostics.
+
+## Walk simulation setup
+
+The generated walk pipeline creates a fresh metric Blender scene, a separate
+armature-deformed body collider, and separate cloth meshes. In walk bakes it now
+keeps skinning and cloth pins only on named shoulder, collar or waistband loops;
+missing anchors fail explicitly. Self-collision is enabled and the default walk
+quality is 10 cloth steps / 6 collision steps. A 36-frame hold of the *existing
+starting pose* precedes the motion ramp; this is not a Mixamo A-pose. A fresh
+scene is evaluated sequentially from its first frame; output cache files are
+rewritten for each attempt. The baked report contains setup details and estimated
+raw-mesh body penetration counts at the first recorded frame and gait-cycle
+checkpoints. The estimate excludes squeezed vertices and does not detect every
+possible intersection. Incomplete bakes may not reach those checkpoints.
+
+This is the application's generated procedural walk, not an importer or repair
+utility for arbitrary Mixamo `.blend` scenes. It cannot verify or fix modifiers,
+scales, pins, actions or stale caches in an external Blender file. These settings
+and their impact on drape and runtime need an actual Blender bake and visual
+inspection; they do not establish realistic drape or collision-free results.
