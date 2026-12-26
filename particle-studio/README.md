@@ -18,19 +18,9 @@ Three.js renders 25,600 points. `GPUComputationRenderer` uses floating-point fra
 
 The app can also load a Blender-exported GLB using `GLTFLoader` and `MeshSurfaceSampler`, then write the sampled positions into the FBO texture. Keep exported assets appropriately licensed and avoid committing private body data.
 
-### Loading a Blender garment
-
-The **Load garment** control accepts a self-contained `.glb` and samples all mesh surfaces locally in your browser. For example, using Blender 4.x from this directory:
-
-```sh
-blender --background --python blender/export_garment.py -- ../uploads/Dress.abc garment.glb 1
-```
-
-Choose `garment.glb` in the studio. The optional final argument selects the frame to export; the GLB contains a static evaluated mesh, not an animation. The source mesh and any body data stay on your machine. Blender is required for this conversion and the command has not been tested in this environment.
-
 ### Particle shapes
 
-Use the **Shape** selector to switch between all `.obj` and `.OBJ` files in `assets-obj/`. The application discovers models at build time and loads the selected file on demand, samples its 3D surface, and caches its particle positions for this page session. Add or remove OBJ files before restarting the development server or rebuilding. The separate **Load garment** control still accepts local GLB files. Mesh colors, textures, rigging, and animation are not shown in the particle rendering. Large OBJ files may take time and memory to load. Confirm you have the right to use and distribute these assets.
+The penguin loads by default. Select Man, Woman, Boy, or Girl beside the avatar to open the measurement form. The build button applies an approximate height and weight scale to the selected OBJ; age is collected in the interface but does not change the mesh. Boy and Girl start at two-thirds scale, and switching avatars uses a particle transition. After the penguin loads, the four selectable OBJ avatars are preloaded in the background and their sampled positions are cached for the current page session. Mesh colors, textures, rigging, and animation are not shown in the particle rendering. Large OBJ files may take time and memory to load. Confirm you have the right to use and distribute these assets.
 
 ### Blender penguin chick rig
 
@@ -41,7 +31,7 @@ cd particle-studio
 blender --background --python blender/create_penguin.py -- penguin.blend penguin.glb
 ```
 
-The `.blend` is the editable master; the optional `.glb` can be loaded into the particle studio. The script has not been run here because Blender isn't installed. It is a starting rig, **not** a complete production reconstruction: the skin uses overlapping editable surfaces rather than a unified retopologized quad mesh; weights are proximity-based rather than Blender automatic weights with manual cleanup; the waddle isn't a verified planted-foot 20 cm stride; and down fur, subsurface scattering, custom control shapes, exact anatomical proportions, and export interoperability require Blender-side work. The particle studio samples a static GLB mesh and does not play its rig animation.
+The `.blend` is the editable master; the script can also export an optional `.glb`. The script has not been run here because Blender isn't installed. It is a starting rig, **not** a complete production reconstruction: the skin uses overlapping editable surfaces rather than a unified retopologized quad mesh; weights are proximity-based rather than Blender automatic weights with manual cleanup; the waddle isn't a verified planted-foot 20 cm stride; and down fur, subsurface scattering, custom control shapes, exact anatomical proportions, and export interoperability require Blender-side work. The particle studio currently displays OBJ surfaces and does not play rig animation.
 
 The penguin generator now uses a tapered, mostly-quad torso profile (approximately 45 × 26 × 26 cm), curved flipper profiles (approximately 18 cm long), and modeled legs, toes, and tail informed by the turnaround sheets. These are manually inferred shapes, not the original master mesh; individual parts still overlap and require Blender-side cleanup and validation. Re-run the generator to create updated output files.
 

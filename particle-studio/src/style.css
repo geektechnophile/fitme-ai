@@ -33,3 +33,33 @@
 .scene-bg{z-index:0}
 #scene{z-index:1;pointer-events:none}
 .scene-caption,.arrows,.bottom{z-index:2}
+
+/* Keep the sole remaining control at the right edge. */
+.top{justify-content:flex-end}
+
+/* Avatar choices sit alongside the figure. */
+.avatar-options{position:absolute;z-index:2;top:42%;left:calc(50% + min(24vw, 280px));display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.avatar-options button{border:1px solid #ffffff70;background:#ffffff12;color:#fff;padding:9px 20px;min-width:100px;text-align:left;font:12px 'DM Mono',monospace;letter-spacing:.08em;transition:background .2s,border-color .2s}
+.avatar-options button:hover,.avatar-options button:focus-visible,.avatar-options button[aria-pressed="true"]{background:#ffffff3d;border-color:#fff;outline:none}
+@media(max-width:700px){.avatar-options{top:28%;left:auto;right:5%;gap:6px}.avatar-options button{min-width:72px;padding:7px 10px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){.avatar-options button{transition:none}}
+
+.avatar-options[hidden],.avatar-form[hidden]{display:none}
+.avatar-form{position:absolute;z-index:2;top:38%;left:calc(50% + min(24vw, 280px));display:flex;flex-direction:column;gap:10px;width:180px;color:#fff;font:12px 'DM Mono',monospace}
+.avatar-form input[type=number],.avatar-form button{width:100%;border:1px solid #ffffff70;background:#ffffff12;color:#fff;padding:9px 12px;font:inherit;letter-spacing:.05em}
+.avatar-form input::placeholder{color:#ffffffe0;opacity:1}
+.avatar-form button{text-align:left;cursor:pointer}
+.avatar-form button:hover,.avatar-form button:focus-visible,.avatar-form input:focus-visible{background:#ffffff3d;border-color:#fff;outline:2px solid #fff;outline-offset:2px}
+.age-control{display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0}
+.age-control input{grid-column:1 / -1;width:100%;margin:0;accent-color:#fff}
+@media(max-width:700px){.avatar-form{top:25%;left:auto;right:5%;width:135px;font-size:10px}.avatar-form input[type=number],.avatar-form button{padding:7px 8px}}
+
+
+/* Menu positions track the projected top ring and stay within the viewport. */
+.avatar-options,.avatar-form{right:auto;transform:none}
+.avatar-options{align-items:stretch;width:180px}
+.avatar-options button{width:100%}
+.menu-particles{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+.menu-particles[hidden]{display:none}
+.menu-transitioning{opacity:0;pointer-events:none}
+@media(max-width:700px){.avatar-options,.avatar-form{right:auto;width:min(120px,30vw)}}

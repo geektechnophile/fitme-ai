@@ -1,8 +1,8 @@
 import './style.css';
 import { createStage } from './stage.js';
+import { createMenuTransition } from './menu-transition.js';
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 
@@ -25,12 +25,49 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .1, 100);
 camera.position.set(0, .15, 6.8);
 const group = new THREE.Group(); scene.add(group);
+
+// A transparent chamber stands on the existing center plate. The stage and
+// particles use different cameras, so its base is aligned in screen space below.
+const chamber = new THREE.Group(); scene.add(chamber);
+const chamberHeight=3.55;
+const chamberWall=new THREE.Mesh(
+  new THREE.CylinderGeometry(1,1,chamberHeight,96,1,true),
+  new THREE.MeshBasicMaterial({color:0xe4f4ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide})
+);
+chamberWall.position.y=chamberHeight/2;chamber.add(chamberWall);
+// Three separate glowing pipe sections form the rotating overhead ring.
+const lightArms=new THREE.Group(); lightArms.position.y=chamberHeight; chamber.add(lightArms);
+const pipeMaterial=new THREE.MeshBasicMaterial({color:0xe5f7ff});
+for(let i=0;i<3;i++){
+  const angle=i*Math.PI*2/3;
+  const pipeGeometry=new THREE.TorusGeometry(.98,.02,10,48,Math.PI*2/3-.08);
+  pipeGeometry.rotateX(Math.PI/2);
+  const pipe=new THREE.Mesh(pipeGeometry,pipeMaterial);
+  pipe.rotation.y=angle+.04;lightArms.add(pipe);
+
+}
+scene.add(new THREE.HemisphereLight(0xe2f3ff,0x687482,1.4));
+function alignChamber(){
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.height) return;
+  const screenY=stage?.centerScreenY() ?? document.querySelector('.disc-6').getBoundingClientRect().top;
+  const pixelsPerUnit=rect.height/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.position.z);
+  const radiusPixels=stage?.centerRadiusPixels() ?? document.querySelector('.disc-6').getBoundingClientRect().width/2;
+  const radius=radiusPixels/pixelsPerUnit;
+  chamber.position.y=camera.position.y+(rect.top+rect.height/2-screenY)/pixelsPerUnit;
+  // The top stays 20% above the current avatar, measured from the plate.
+  const avatarHeight=Number.isFinite(avatarTop) && Number.isFinite(avatarBottom) ? avatarTop-avatarBottom : chamberHeight/1.2;
+  const avatarTopAboveBase=Number.isFinite(avatarTop) ? group.position.y+avatarTop-chamber.position.y : avatarHeight;
+  const height=Math.max(.1,avatarHeight*1.2,avatarTopAboveBase+avatarHeight*.2);
+  chamber.scale.set(radius,height/chamberHeight,radius);
+}
+
 const WIDTH = 160, COUNT = WIDTH * WIDTH;
 const gpu = new GPUComputationRenderer(WIDTH, WIDTH, renderer);
 const initial = gpu.createTexture();
 const data = initial.image.data;
 const variable = gpu.addVariable('texturePosition', `
-uniform sampler2D original; uniform float delta; uniform float time; uniform float selectedParticles[35];
+uniform sampler2D original; uniform float delta; uniform float time; uniform float whirl; uniform float chamberRadius; uniform float chamberBottom; uniform float chamberHeight; uniform float selectedParticles[35];
 void main(){
  vec2 uv=gl_FragCoord.xy/resolution.xy;
  vec4 base=texture2D(original,uv); vec4 current=texture2D(texturePosition,uv);
@@ -55,14 +92,25 @@ void main(){
  }
  float flowLength=length(flow);
  if(flowLength>.11) flow*=.11/flowLength;
- vec3 target=base.xyz+flow;
- current.xyz+=(target-current.xyz)*min(1.0,delta*6.0);
+ // Scatter across the actual chamber wall and spin there before reforming.
+ float seed=fract(sin(dot(uv,vec2(127.1,311.7)))*43758.5453);
+ float seed2=fract(sin(dot(uv,vec2(269.5,183.3)))*24634.6345);
+ float height=chamberBottom+mix(.025,.975,seed2)*chamberHeight;
+ float angle=seed*6.2831853+height*1.5-time*1.5;
+ float radius=chamberRadius * mix(.985,1.015,fract(seed*37.91));
+ vec3 wall=vec3(cos(angle)*radius,height,sin(angle)*radius);
+ vec3 target=mix(base.xyz+flow,wall,whirl);
+ current.xyz+=(target-current.xyz)*min(1.0,delta*(whirl>.5?8.0:4.0));
  gl_FragColor=vec4(current.xyz,base.w);
 }`, initial);
 gpu.setVariableDependencies(variable, [variable]);
 variable.material.uniforms.original = { value: initial };
 variable.material.uniforms.delta = { value: .016 };
 variable.material.uniforms.time = { value: 0 };
+variable.material.uniforms.whirl = { value: 0 };
+variable.material.uniforms.chamberRadius = { value: 1 };
+variable.material.uniforms.chamberBottom = { value: 0 };
+variable.material.uniforms.chamberHeight = { value: chamberHeight };
 const selectedParticles = new Float32Array(35).fill(-1);
 variable.material.uniforms.selectedParticles = { value: selectedParticles };
 const circulationCycles = new Int32Array(35).fill(-1);
@@ -70,7 +118,8 @@ const error = gpu.init();
 if (error) { notice.hidden = false; notice.textContent = 'GPU particle simulation is unavailable on this device.'; console.error(error); }
 // Sample mesh surfaces in proportion to their area, preserving the model's
 // actual 3D geometry while normalizing its overall size for the stage.
-function sampleObject(root) {
+function sampleObject(root, sizeFactor = 1) {
+    const result = new Float32Array(COUNT * 4);
     root.updateMatrixWorld(true);
     const meshes = [], box = new THREE.Box3();
     root.traverse(object => {
@@ -97,7 +146,7 @@ function sampleObject(root) {
     });
     if (!meshes.length || box.isEmpty()) throw new Error('No usable mesh surface found in this file.');
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-    const scale = 2.72 / Math.max(size.x, size.y, size.z);
+    const scale = 2.72 * sizeFactor / Math.max(size.x, size.y, size.z);
     let totalArea=0;
     const cumulative=new Float64Array(meshes.length);
     meshes.forEach((item,i)=>{totalArea+=item.area;cumulative[i]=totalArea;});
@@ -107,96 +156,145 @@ function sampleObject(root) {
       let low=0, high=meshes.length-1;
       while(low<high){const mid=(low+high)>>>1;if(choice<cumulative[mid])high=mid;else low=mid+1;}
       meshes[low].sampler.sample(point); point.sub(center).multiplyScalar(scale);
-      const j = i * 4; data[j] = point.x; data[j+1] = point.y; data[j+2] = point.z; data[j+3] = Math.random();
-    }
-    initial.needsUpdate = true;
-    if (!error) {
-      gpu.renderTexture(initial, variable.renderTargets[0]);
-      gpu.renderTexture(initial, variable.renderTargets[1]);
+      const j = i * 4; result[j] = point.x; result[j+1] = point.y; result[j+2] = point.z; result[j+3] = Math.random();
     }
     meshes.forEach(item => item.mesh.geometry.dispose());
+    return result;
 }
-const shapeSelect=document.querySelector('#shape-select');
-const shapeEntries=Object.entries(objAssets).map(([path,url])=>{
-  const file=path.split('/').pop();
-  return {file,url,label:file.replace(/\.obj$/i,'').replace(/[_-]+/g,' ')};
-}).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true,sensitivity:'base'}));
+const avatarButtons = [...document.querySelectorAll('[data-avatar]')];
+const avatarOptions=document.querySelector('.avatar-options');
+const avatarForm=document.querySelector('#avatar-form');
+const ageInput=document.querySelector('#avatar-age');
+function positionMenus(){
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.width || !rect.height) return;
+  const lidPoint=new THREE.Vector3(chamber.scale.x, chamber.position.y+chamberHeight*chamber.scale.y, 0).project(camera);
+  const lidX=(lidPoint.x+1)*rect.width*.5, lidY=(1-lidPoint.y)*rect.height*.5;
+  for(const menu of [avatarOptions,avatarForm]){
+    if(menu.hidden) continue;
+    const bounds=menu.getBoundingClientRect();
+    menu.style.left=`${THREE.MathUtils.clamp(lidX+20,12,Math.max(12,rect.width-bounds.width-12))}px`;
+    menu.style.top=`${THREE.MathUtils.clamp(lidY,12,Math.max(12,rect.height-bounds.height-12))}px`;
+  }
+}
+const transitionMenu=createMenuTransition(document.querySelector('main'),positionMenus);
+let chosenAvatar=null;
+const shapeEntries = Object.entries(objAssets).map(([path,url])=>({file:path.split('/').pop(),url}));
 const sampledShapes=new Map();
-let lastShape=null, loadVersion=0;
-shapeSelect.replaceChildren();
-for(const entry of shapeEntries){
-  const option=document.createElement('option'); option.value=entry.file; option.textContent=entry.label; shapeSelect.append(option);
+const pendingShapes=new Map();
+let lastShape=null, loadVersion=0, transition=null;
+function setSelected(file) {
+  avatarButtons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.avatar===file)));
 }
-shapeSelect.disabled=shapeEntries.length===0;
 function disposeModel(model){
   model.traverse(object=>{
     if(object.geometry)object.geometry.dispose();
     if(object.material)(Array.isArray(object.material)?object.material:[object.material]).forEach(material=>material.dispose());
   });
 }
-async function applyShape(selected){
+// Deduplicate background preloads and selections; keep sampled surfaces for this page session.
+function getSampledShape(entry){
+  if(sampledShapes.has(entry.file)) return Promise.resolve(sampledShapes.get(entry.file));
+  if(pendingShapes.has(entry.file)) return pendingShapes.get(entry.file);
+  const promise=(async()=>{
+    const model=await new OBJLoader().loadAsync(entry.url);
+    try{
+      const factor=/^(boy|girl)\.obj$/i.test(entry.file)?2/3:1;
+      const sampled=sampleObject(model,factor);
+      sampledShapes.set(entry.file,sampled);
+      return sampled;
+    }finally{disposeModel(model);}
+  })().finally(()=>pendingShapes.delete(entry.file));
+  pendingShapes.set(entry.file,promise);
+  return promise;
+}
+function preloadSelectableAvatars(){
+  const entries=avatarButtons.map(button=>shapeEntries.find(entry=>entry.file===button.dataset.avatar)).filter(Boolean);
+  let next=0;
+  const schedule=callback=>{
+    if('requestIdleCallback' in window) window.requestIdleCallback(callback,{timeout:3000});
+    else setTimeout(callback,100);
+  };
+  function preloadNext(){
+    if(next>=entries.length)return;
+    getSampledShape(entries[next++]).catch(err=>console.warn('Avatar preload failed:',err)).finally(()=>schedule(preloadNext));
+  }
+  schedule(preloadNext);
+}
+async function applyShape(selected, measurements=null){
   const entry=shapeEntries.find(item=>item.file===selected);
-  if(!entry) return;
+  if(!entry){notice.hidden=false;notice.textContent=`Avatar ${selected} is unavailable.`;return;}
   const version=++loadVersion;
   try{
-    notice.hidden=false;notice.textContent=`Loading ${entry.label}…`;
-    if(sampledShapes.has(entry.file)){
-      data.set(sampledShapes.get(entry.file));initial.needsUpdate=true;
-    }else{
-      const model=await new OBJLoader().loadAsync(entry.url);
-      try{
-        if(version!==loadVersion)return;
-        sampleObject(model);
-        sampledShapes.set(entry.file,new Float32Array(data));
-      }finally{disposeModel(model);}
-    }
+    notice.hidden=false;notice.textContent=`Loading ${entry.file.replace(/\.obj$/i,'')}…`;
+    let sampled=await getSampledShape(entry);
     if(version!==loadVersion)return;
-    if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
-    lastShape=entry.file;shapeSelect.value=entry.file;points.visible=true;notice.hidden=true;
+    if(measurements){
+      // Approximate dimensions without changing or pretending to regenerate the OBJ.
+      const child=/^(boy|girl)\.obj$/i.test(entry.file);
+      const heightScale=THREE.MathUtils.clamp(measurements.height/(child?110:170),.5,1.5);
+      const bmi=measurements.weight/Math.pow(measurements.height/100,2);
+      const widthScale=heightScale*THREE.MathUtils.clamp(Math.sqrt(bmi/(child?16:22)),.7,1.4);
+      sampled=new Float32Array(sampled);
+      for(let i=0;i<sampled.length;i+=4){sampled[i]*=widthScale;sampled[i+1]*=heightScale;sampled[i+2]*=widthScale;}
+    }
+    setSelected(entry.file); notice.hidden=true;
+    if(!lastShape || error){
+      data.set(sampled);initial.needsUpdate=true;
+      if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
+      lastShape=entry.file;points.visible=true;
+    }else if(entry.file!==lastShape || transition || measurements){
+      transition={sampled,file:entry.file,elapsed:0};
+      variable.material.uniforms.whirl.value=1;
+    }
   }catch(err){
-    if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load ${entry.label}: ${err.message}`;if(lastShape)shapeSelect.value=lastShape;}
+    if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load ${entry.file}: ${err.message}`;setSelected(lastShape);}
   }
 }
-shapeSelect.addEventListener('change',()=>applyShape(shapeSelect.value));
-
-// Import a self-contained Blender-exported GLB and distribute points over all
-// mesh surfaces in proportion to their world-space surface area.
-const garmentInput = document.querySelector('#garment-file');
-garmentInput.addEventListener('change', async () => {
-  const file = garmentInput.files?.[0];
-  if (!file) return;
-  let url;
-  try {
-    if (!file.name.toLowerCase().endsWith('.glb')) throw new Error('Please choose a self-contained .glb file.');
-    notice.hidden = false; notice.textContent = 'Loading garment…';
-    url = URL.createObjectURL(file);
-    const version=++loadVersion;
-    const gltf = await new GLTFLoader().loadAsync(url);
-    if(version!==loadVersion){disposeModel(gltf.scene);return;}
-    try {sampleObject(gltf.scene);} finally {disposeModel(gltf.scene);}
-    points.visible=true;
-    lastShape=null; shapeSelect.selectedIndex=-1;
-    notice.textContent = 'Garment loaded';
-    setTimeout(() => { notice.hidden = true; }, 2200);
-  } catch (err) { notice.hidden = false; notice.textContent = `Could not load garment: ${err.message}`; }
-  finally { if (url) URL.revokeObjectURL(url); garmentInput.value = ''; }
+avatarButtons.forEach(button=>button.addEventListener('click',()=>{
+  chosenAvatar=button.dataset.avatar;
+  transitionMenu(avatarOptions,avatarForm);
+  applyShape(chosenAvatar);
+}));
+ageInput.addEventListener('input',()=>{document.querySelector('#age-value').value=ageInput.value;});
+document.querySelector('#avatar-back').addEventListener('click',()=>{
+  ++loadVersion;notice.hidden=true;chosenAvatar=null;
+  transitionMenu(avatarForm,avatarOptions);
 });
+avatarForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!chosenAvatar || !avatarForm.reportValidity())return;
+  applyShape(chosenAvatar,{
+    height:Number(document.querySelector('#avatar-height').value),
+    weight:Number(document.querySelector('#avatar-weight').value),
+    age:Number(ageInput.value)
+  });
+});
+
 const positions = new Float32Array(COUNT * 3), refs = new Float32Array(COUNT * 2);
 for (let i = 0; i < COUNT; i++) { refs[i*2] = (i % WIDTH + .5) / WIDTH; refs[i*2+1] = (Math.floor(i / WIDTH) + .5) / WIDTH; }
 const geometry = new THREE.BufferGeometry();
 geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 geometry.setAttribute('reference', new THREE.BufferAttribute(refs, 2));
-const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, original: { value: initial }, penguinStyle: { value: 0 }, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
- attribute vec2 reference; uniform sampler2D positions; uniform sampler2D original; uniform float pixelRatio; uniform float penguinStyle; varying float shade; varying float alpha; varying float formLight;
+const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { positions: { value: initial }, original: { value: initial }, penguinStyle: { value: 0 }, transitionGlow: { value: 0 }, focusTime: { value: 0 }, focusBase: { value: 0 }, focusHeight: { value: chamberHeight }, pixelRatio: { value: Math.min(devicePixelRatio, 2) } }, vertexShader: `
+ attribute vec2 reference; uniform sampler2D positions; uniform sampler2D original; uniform float pixelRatio; uniform float penguinStyle; uniform float transitionGlow; uniform float focusTime; uniform float focusBase; uniform float focusHeight; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
  void main(){ vec4 p=texture2D(positions,reference); vec4 mv=modelViewMatrix*vec4(p.xyz,1.); gl_Position=projectionMatrix*mv;
+ vec3 world=(modelMatrix*vec4(p.xyz,1.0)).xyz;
+ // Rotating RGB bands travel in a spiral over the particle surface.
+ float y=(world.y-focusBase)/max(focusHeight,.01);
+ float spiral=atan(world.z,world.x)+y*9.0-focusTime*1.5;
+ float band=pow(.5+.5*cos(spiral),5.0);
+ float pulse=.62+.38*(.5+.5*sin(focusTime*4.0));
+ vec3 rgb=.5+.5*cos(vec3(0.0,2.0944,4.1888)+focusTime*1.6+y*3.0);
+ danceLight=rgb*band*pulse;
  vec4 rest=texture2D(original,reference); float moving=smoothstep(.02,.10,length(p.xyz-rest.xyz));
  float coreSize=mix(2.0+p.w*1.9,1.5+p.w*1.5,penguinStyle);
- gl_PointSize=coreSize*(1.0+moving*.65)*pixelRatio*(6.5/-mv.z);
+ gl_PointSize=coreSize*(1.0+moving*.65)*mix(1.0,1.0/80.0,transitionGlow)*pixelRatio*(6.5/-mv.z);
  shade=clamp(.58+p.z*.55+p.x*.22+p.y*.09+moving*.18,0.,1.);
  formLight=clamp(.48+rest.y*.20+rest.z*.28-rest.x*.08,0.,1.);
  alpha=mix(.5+p.w*.5,.84+p.w*.16,penguinStyle); }
 `, fragmentShader: `
- uniform float penguinStyle; varying float shade; varying float alpha; varying float formLight;
+ uniform float penguinStyle; uniform float transitionGlow; varying vec3 danceLight; varying float shade; varying float alpha; varying float formLight;
  void main(){
    vec2 p=gl_PointCoord*2.0-1.0; float r=length(p); if(r>1.0) discard;
    // A softly lit, rough ice bead rather than a flat point sprite.
@@ -216,18 +314,24 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
    matte=mix(matte,highlight,smoothstep(.48,.95,formLight)*.7);
    matte*=.72+.28*diffuse;
    ice=mix(ice,matte,penguinStyle);
+   ice=mix(ice,danceLight,clamp(length(danceLight)*.65,0.0,.7));
    float edge=1.0-smoothstep(.82,1.0,r);
-   gl_FragColor=vec4(ice,alpha*edge);
+   // Crisp neon-white transition points, retaining the normal soft shading at rest.
+   float sharpEdge=1.0-smoothstep(.97,1.0,r);
+   vec3 luminous=vec3(1.0);
+   ice=mix(ice,luminous,transitionGlow);
+   float opacity=mix(alpha*edge,sharpEdge,transitionGlow);
+   gl_FragColor=vec4(ice,opacity);
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
-let index = 0, playing = true, elapsed = 0, last = performance.now();
-let boundsVersion=-1, avatarBottom=0;
+let elapsed = 0, last = performance.now();
+let boundsVersion=-1, avatarBottom=0, avatarTop=NaN;
 function placeAvatarNearStage(){
   // Recompute only when the particle source changes (including GLB imports).
   if(boundsVersion!==initial.version){
-    avatarBottom=Infinity;
-    for(let i=0;i<COUNT;i++) avatarBottom=Math.min(avatarBottom,data[i*4+1]);
+    avatarBottom=Infinity;avatarTop=-Infinity;
+    for(let i=0;i<COUNT;i++){avatarBottom=Math.min(avatarBottom,data[i*4+1]);avatarTop=Math.max(avatarTop,data[i*4+1]);}
     boundsVersion=initial.version;
   }
   const rect=canvas.getBoundingClientRect();
@@ -239,32 +343,23 @@ function placeAvatarNearStage(){
   const pixelsPerUnit=rect.height/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.position.z);
   group.position.y=-(gap*.8)/pixelsPerUnit;
 }
-const names = ['The silhouette', 'The form', 'The detail'];
-function select(i) { index = (i + 3) % 3; document.querySelectorAll('.selector button').forEach((b,n)=>b.classList.toggle('active',n===index)); document.querySelector('#scene-name').textContent=names[index]; document.querySelector('#scene-index').textContent=`0${index+1} / 03`; }
-document.querySelectorAll('.selector button').forEach(button=>button.addEventListener('click',()=>select(Number(button.dataset.index))));
-document.querySelector('#prev').addEventListener('click',()=>select(index-1));
-document.querySelector('#next').addEventListener('click',()=>select(index+1));
-document.querySelector('#motion').addEventListener('click',event=>{
- playing=!playing;
- event.currentTarget.innerHTML=`<span class="sound-icon">◌</span> ${playing?'ROTATION: ON':'STANDING: REST'}`;
- event.currentTarget.setAttribute('aria-pressed', String(playing));
- if (!playing) {
-   group.rotation.y=0; group.position.y=0;
-   if (!error) { gpu.renderTexture(initial,variable.renderTargets[0]); gpu.renderTexture(initial,variable.renderTargets[1]); material.uniforms.positions.value=gpu.getCurrentRenderTarget(variable).texture; }
- }
-});
-const modal = document.querySelector('#modal');
-document.querySelector('#about').addEventListener('click',()=>{modal.hidden=false; document.querySelector('#close').focus();});
-document.querySelector('#close').addEventListener('click',()=>{modal.hidden=true; document.querySelector('#about').focus();});
-modal.addEventListener('click',e=>{if(e.target===modal) modal.hidden=true;});
-window.addEventListener('keydown',e=>{if(e.key==='Escape') modal.hidden=true; if(!modal.hidden)return; if(e.key==='ArrowLeft')select(index-1); if(e.key==='ArrowRight')select(index+1);});
 function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); stage?.resize(); }
 window.addEventListener('resize',resize); resize();
 function animate(now){
  requestAnimationFrame(animate);
  const dt=Math.min((now-last)/1000,.05); last=now;
- if(playing){
+ {
    elapsed+=dt;
+   lightArms.rotation.y=elapsed*.7;
+   material.uniforms.transitionGlow.value=THREE.MathUtils.damp(material.uniforms.transitionGlow.value,transition?1:0,3,dt);
+   if(transition){
+     transition.elapsed+=dt;
+     if(transition.elapsed>=2.2){
+       data.set(transition.sampled);initial.needsUpdate=true;
+       lastShape=transition.file; transition=null;
+       variable.material.uniforms.whirl.value=0;
+     }
+   }
    variable.material.uniforms.delta.value=dt;
    variable.material.uniforms.time.value=elapsed;
    for(let i=0;i<35;i++){
@@ -280,12 +375,20 @@ function animate(now){
    group.rotation.y=elapsed*.25;
  }
  placeAvatarNearStage();
+ alignChamber();
+ positionMenus();
+ variable.material.uniforms.chamberRadius.value=chamber.scale.x;
+ variable.material.uniforms.chamberHeight.value=chamberHeight*chamber.scale.y;
+ variable.material.uniforms.chamberBottom.value=chamber.position.y-group.position.y;
  stage?.render(dt);
+ material.uniforms.focusTime.value=elapsed;
+ material.uniforms.focusBase.value=chamber.position.y;
+ material.uniforms.focusHeight.value=chamberHeight*chamber.scale.y;
  material.uniforms.penguinStyle.value=lastShape?.toLowerCase()==='emperorsketchfab.obj'?1:0;
  renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
 
-const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj')||shapeEntries[0];
-if(defaultShape){shapeSelect.value=defaultShape.file;applyShape(defaultShape.file);}
-else{notice.hidden=false;notice.textContent='No OBJ files found in assets-obj.';}
+const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
+if(defaultShape) applyShape(defaultShape.file).then(preloadSelectableAvatars);
+else {notice.hidden=false;notice.textContent='Penguin avatar not found in assets-obj.';}

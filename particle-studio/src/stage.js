@@ -91,6 +91,10 @@ export function createStage(canvas) {
       for(let i=1;i<6;i++) plates[i].position.y=Math.sin(motionTime*1.2+i*.7)*.105;
       renderer.render(scene,camera);
     },
+    centerRadiusPixels(){
+      // Orthographic projection preserves the horizontal radius at any depth.
+      return canvas.getBoundingClientRect().width * (R * centerRadius) / (camera.right-camera.left);
+    },
     centerScreenY(){
       // Screen position of the top of the smallest (center) plate.
       const rect=canvas.getBoundingClientRect();
