@@ -117,3 +117,41 @@ flattening without respecting 3D rest geometry risks making the drawing and
 simulation disagree, so no cosmetic flattening change has been substituted for a
 correct pattern-to-mesh workflow. New pattern SVGs include these diagnostics;
 existing cached SVGs are unchanged until their garment is rebuilt.
+
+## User-supplied CLO3D and Marvelous Designer references
+
+User-provided attribution: `uploads/dress2.fbx`, `dress3.fbx` and `dress4.fbx`
+are CLO3D exports; `dress1.zprj` is a Marvelous Designer project. Different file
+names do not establish that the same garment, body, size, pose or export settings
+were used, so they are not treated as a like-for-like accuracy benchmark.
+
+A local inspection using the optional `ufbx` reader found:
+
+| FBX | Meshes | Vertices | Faces | UV sets | World bounding-box extents in metres (X, Y, Z) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| dress2 | 1 | 160,104 | 157,321 | 1 | 0.632, 1.129, 0.627 |
+| dress3 | 1 | 200,443 | 198,989 | 1 | 0.847, 1.481, 0.384 |
+| dress4 | 1 | 187,896 | 180,800 | 1 | 106.034, 95.700, 39.877 |
+
+All three scenes report centimetre units, contain no skin/blend deformers and
+have no animation stacks. These observations concern the exported scene, not what
+may have existed in the source application. For dress4 the FBX also declares a
+roughly 100x node scale; applying it together with the declared unit yields an
+implausibly large result. Its intended scale is **not known**; do not silently
+correct it or use it for dimensional comparison. UV coordinates alone are not
+verified stitch lines, seam pairings or body measurements. No comparable 2D
+pattern or sewing construction has been established from these FBXs.
+
+The ZPRJ is a ZIP container holding a garment package and avatar file; the
+readable environment XML is not a pattern export. The project has not been opened
+in Marvelous Designer and its proprietary garment data has not been decoded.
+Consequently neither a 2D piece comparison nor CLO/MD parity has been demonstrated.
+An application-exported 2D pattern with known units, associated measurements,
+and sewing relationships would be needed to compare construction accurately.
+
+For a repeatable **local-only** geometry audit, in a developer environment install
+`ufbx==0.0.13`, then run `python tools/pattern-reference/inspect_fbx.py
+uploads/dress2.fbx uploads/dress3.fbx uploads/dress4.fbx`. It applies the FBX
+geometry transform and declared unit, flags extreme scales and reports UV bounds;
+it does not upload files or claim pattern/fit verification. It is not a runtime
+dependency or part of the fitting pipeline.
