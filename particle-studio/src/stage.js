@@ -74,11 +74,13 @@ export function createStage(canvas) {
   const spacing=centerRadius*(formerRatio-1);
   const radii=Array.from({length:7},(_,i)=>centerRadius+i*spacing).reverse();
   radii[0]=1; // Extend the stationary outer lip toward the surrounding floor.
-  // Outer-to-inner indices 0–4 are hollow rings 7–3; 5–6 are solid plates 2–1.
+  // Outer-to-inner indices 0–5 are rings 7–2; index 6 is the center plate.
   const plates=radii.map((r,i)=>{
     const height=.09*1.8*3*(i>=5?1.5:.5);
-    const top=-.12+i*.045+(i===6?height*.5:0);
-    return plate(R*r,top,height*(i===6?.4536:1)*2/3,i<5?R*radii[i+1]+.025:0,i===0,i===1);
+    // Keep both rings on the same X/Z axis and align the center plate close
+    // to the second ring's resting surface, avoiding a perspective offset.
+    const top=i===6 ? -.12+5*.045+.02 : -.12+i*.045;
+    return plate(R*r,top,height*(i===6?.4536:1)*2/3,i<6?R*radii[i+1]+.025:0,i===0,i===1);
   });
   let motionTime=0;
   return {
@@ -92,7 +94,7 @@ export function createStage(canvas) {
     centerScreenY(){
       // Screen position of the top of the smallest (center) plate.
       const rect=canvas.getBoundingClientRect();
-      const point=new THREE.Vector3(0,-.12+6*.045+.09*1.8*3*1.5*.5,0).project(camera);
+      const point=new THREE.Vector3(0,-.12+5*.045+.02,0).project(camera);
       return rect.top+(1-point.y)*rect.height*.5;
     }
   };
