@@ -1,6 +1,6 @@
 import './style.css';
 import { createStage } from './stage.js';
-import { createMenuTransition } from './menu-transition.js';
+import { createMenuTransition, revealMenuItems } from './menu-transition.js';
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -55,14 +55,24 @@ function alignChamber(){
   const radiusPixels=stage?.centerRadiusPixels() ?? document.querySelector('.disc-6').getBoundingClientRect().width/2;
   const radius=radiusPixels/pixelsPerUnit;
   chamber.position.y=camera.position.y+(rect.top+rect.height/2-screenY)/pixelsPerUnit;
-  // The top stays 20% above the current avatar, measured from the plate.
-  const avatarHeight=Number.isFinite(avatarTop) && Number.isFinite(avatarBottom) ? avatarTop-avatarBottom : chamberHeight/1.2;
-  const avatarTopAboveBase=Number.isFinite(avatarTop) ? group.position.y+avatarTop-chamber.position.y : avatarHeight;
-  const height=Math.max(.1,avatarHeight*1.2,avatarTopAboveBase+avatarHeight*.2);
+  // Match the top ring to the current avatar with 20% clearance.
+  function heightFor(bottom,top,avatarY){
+    const avatarHeight=Number.isFinite(top) && Number.isFinite(bottom) ? top-bottom : chamberHeight/1.2;
+    const avatarTopAboveBase=Number.isFinite(top) ? avatarY+top-chamber.position.y : avatarHeight;
+    return Math.max(.1,avatarHeight*1.2,avatarTopAboveBase+avatarHeight*.2);
+  }
+  let height=heightFor(avatarBottom,avatarTop,group.position.y);
+  if(transition){
+    const targetY=avatarPositionForBottom(transition.targetBottom);
+    const targetHeight=heightFor(transition.targetBottom,transition.targetTop,targetY);
+    const progress=THREE.MathUtils.smoothstep(transition.elapsed/transition.duration,0,1);
+    height=THREE.MathUtils.lerp(transition.startHeight,targetHeight,progress);
+  }
   chamber.scale.set(radius,height/chamberHeight,radius);
 }
 
 const WIDTH = 160, COUNT = WIDTH * WIDTH;
+const AVATAR_TRANSITION_SECONDS = 3.1;
 const gpu = new GPUComputationRenderer(WIDTH, WIDTH, renderer);
 const initial = gpu.createTexture();
 const data = initial.image.data;
@@ -221,9 +231,11 @@ function preloadSelectableAvatars(){
   }
   schedule(preloadNext);
 }
-async function applyShape(selected, measurements=null){
+async function applyShape(selected, measurements=null, onStart=()=>{}){
+  let signaled=false;
+  const signalStart=(activeTransition=null)=>{if(!signaled){signaled=true;onStart(activeTransition);}};
   const entry=shapeEntries.find(item=>item.file===selected);
-  if(!entry){notice.hidden=false;notice.textContent=`Avatar ${selected} is unavailable.`;return;}
+  if(!entry){notice.hidden=false;notice.textContent=`Avatar ${selected} is unavailable.`;signalStart();return;}
   const version=++loadVersion;
   try{
     notice.hidden=false;notice.textContent=`Loading ${entry.file.replace(/\.obj$/i,'')}…`;
@@ -242,24 +254,47 @@ async function applyShape(selected, measurements=null){
     if(!lastShape || error){
       data.set(sampled);initial.needsUpdate=true;
       if(!error){gpu.renderTexture(initial,variable.renderTargets[0]);gpu.renderTexture(initial,variable.renderTargets[1]);}
-      lastShape=entry.file;points.visible=true;
+      lastShape=entry.file;points.visible=true;signalStart();
     }else if(entry.file!==lastShape || transition || measurements){
-      transition={sampled,file:entry.file,elapsed:0};
+      if(transition){transition.elapsed=transition.duration;transition.resolve();}
       variable.material.uniforms.whirl.value=1;
+      let targetBottom=Infinity,targetTop=-Infinity;
+      for(let i=0;i<COUNT;i++){
+        targetBottom=Math.min(targetBottom,sampled[i*4+1]);
+        targetTop=Math.max(targetTop,sampled[i*4+1]);
+      }
+      await new Promise(resolve=>{
+        transition={sampled,file:entry.file,elapsed:0,duration:AVATAR_TRANSITION_SECONDS,reforming:false,resolve,
+          targetBottom,targetTop,startHeight:chamber.scale.y*chamberHeight,startY:group.position.y};
+        signalStart(transition);
+      });
     }
   }catch(err){
     if(version===loadVersion){notice.hidden=false;notice.textContent=`Could not load ${entry.file}: ${err.message}`;setSelected(lastShape);}
-  }
+  }finally{signalStart();}
 }
 avatarButtons.forEach(button=>button.addEventListener('click',()=>{
   chosenAvatar=button.dataset.avatar;
-  transitionMenu(avatarOptions,avatarForm);
-  applyShape(chosenAvatar);
+  let signalStart;
+  const started=new Promise(resolve=>{signalStart=resolve;});
+  const ready=applyShape(chosenAvatar,null,signalStart);
+  transitionMenu(avatarOptions,avatarForm,ready,started);
 }));
-ageInput.addEventListener('input',()=>{document.querySelector('#age-value').value=ageInput.value;});
+for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
+  const input=document.getElementById(id), value=document.getElementById(output);
+  input.addEventListener('input',()=>{value.value=input.value+unit;});
+}
 document.querySelector('#avatar-back').addEventListener('click',()=>{
-  ++loadVersion;notice.hidden=true;chosenAvatar=null;
-  transitionMenu(avatarForm,avatarOptions);
+  chosenAvatar=null;
+  for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
+    const input=document.getElementById(id);
+    input.value=input.defaultValue;
+    document.getElementById(output).value=input.value+unit;
+  }
+  let signalStart;
+  const started=new Promise(resolve=>{signalStart=resolve;});
+  const ready=applyShape('EmperorSketchfab.obj',null,signalStart);
+  transitionMenu(avatarForm,avatarOptions,ready,started);
 });
 avatarForm.addEventListener('submit',event=>{
   event.preventDefault();
@@ -327,21 +362,28 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
 let elapsed = 0, last = performance.now();
 let boundsVersion=-1, avatarBottom=0, avatarTop=NaN;
+function avatarPositionForBottom(avatarBase){
+  const rect=canvas.getBoundingClientRect();
+  if(!rect.height || !Number.isFinite(avatarBase)) return 0;
+  const center=stage?.centerScreenY() ?? document.querySelector('.disc-6').getBoundingClientRect().top;
+  const projected=new THREE.Vector3(0,avatarBase,0).project(camera);
+  const bottom=rect.top+(1-projected.y)*rect.height*.5;
+  const gap=Math.max(0,center-bottom);
+  const pixelsPerUnit=rect.height/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.position.z);
+  return -(gap*.8)/pixelsPerUnit;
+}
 function placeAvatarNearStage(){
-  // Recompute only when the particle source changes (including GLB imports).
   if(boundsVersion!==initial.version){
     avatarBottom=Infinity;avatarTop=-Infinity;
     for(let i=0;i<COUNT;i++){avatarBottom=Math.min(avatarBottom,data[i*4+1]);avatarTop=Math.max(avatarTop,data[i*4+1]);}
     boundsVersion=initial.version;
   }
-  const rect=canvas.getBoundingClientRect();
-  if(!rect.height || !Number.isFinite(avatarBottom)) return;
-  const center=stage?.centerScreenY() ?? document.querySelector('.disc-6').getBoundingClientRect().top;
-  const projected=new THREE.Vector3(0,avatarBottom,0).project(camera);
-  const bottom=rect.top+(1-projected.y)*rect.height*.5;
-  const gap=Math.max(0,center-bottom);
-  const pixelsPerUnit=rect.height/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*.5))*camera.position.z);
-  group.position.y=-(gap*.8)/pixelsPerUnit;
+  if(transition){
+    const progress=THREE.MathUtils.smoothstep(transition.elapsed/transition.duration,0,1);
+    group.position.y=THREE.MathUtils.lerp(transition.startY,avatarPositionForBottom(transition.targetBottom),progress);
+  }else{
+    group.position.y=avatarPositionForBottom(avatarBottom);
+  }
 }
 function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.position.z=w<700?8.6:6.8; camera.position.y=w<700?-.25:.15; camera.updateProjectionMatrix(); stage?.resize(); }
 window.addEventListener('resize',resize); resize();
@@ -351,13 +393,16 @@ function animate(now){
  {
    elapsed+=dt;
    lightArms.rotation.y=elapsed*.7;
-   material.uniforms.transitionGlow.value=THREE.MathUtils.damp(material.uniforms.transitionGlow.value,transition?1:0,3,dt);
+   material.uniforms.transitionGlow.value=THREE.MathUtils.damp(material.uniforms.transitionGlow.value,transition&&!transition.reforming?1:0,3,dt);
    if(transition){
      transition.elapsed+=dt;
-     if(transition.elapsed>=2.2){
+     if(transition.elapsed>=2.2 && !transition.reforming){
        data.set(transition.sampled);initial.needsUpdate=true;
-       lastShape=transition.file; transition=null;
+       lastShape=transition.file;transition.reforming=true;
        variable.material.uniforms.whirl.value=0;
+     }
+     if(transition.elapsed>=transition.duration){
+       const complete=transition.resolve;transition=null;complete();
      }
    }
    variable.material.uniforms.delta.value=dt;
@@ -390,5 +435,17 @@ function animate(now){
 requestAnimationFrame(animate);
 
 const defaultShape=shapeEntries.find(entry=>entry.file.toLowerCase()==='emperorsketchfab.obj');
-if(defaultShape) applyShape(defaultShape.file).then(preloadSelectableAvatars);
-else {notice.hidden=false;notice.textContent='Penguin avatar not found in assets-obj.';}
+async function revealInitialMenu(){
+  positionMenus();
+  avatarOptions.classList.remove('menu-waiting');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduced && avatarOptions.animate){
+    const animation=avatarOptions.animate([
+      {opacity:.2,filter:'blur(16px)'},{opacity:1,filter:'blur(0px)'}
+    ],{duration:500,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
+    await Promise.all([animation.finished,revealMenuItems(avatarOptions)]);
+  }
+  avatarOptions.inert=false;
+}
+if(defaultShape) applyShape(defaultShape.file).then(()=>{revealInitialMenu();preloadSelectableAvatars();});
+else {notice.hidden=false;notice.textContent='Penguin avatar not found in assets-obj.';revealInitialMenu();}

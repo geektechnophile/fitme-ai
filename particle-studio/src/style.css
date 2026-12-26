@@ -59,7 +59,31 @@
 .avatar-options,.avatar-form{right:auto;transform:none}
 .avatar-options{align-items:stretch;width:180px}
 .avatar-options button{width:100%}
-.menu-particles{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
-.menu-particles[hidden]{display:none}
-.menu-transitioning{opacity:0;pointer-events:none}
 @media(max-width:700px){.avatar-options,.avatar-form{right:auto;width:min(120px,30vw)}}
+
+.avatar-options.menu-waiting{opacity:.2;filter:blur(16px);pointer-events:none}
+@media(prefers-reduced-motion:reduce){.avatar-options.menu-waiting{opacity:0;filter:none}}
+
+/* Borderless labels and understated macOS-inspired range and icon controls. */
+.avatar-options button,.avatar-form button{border:0;background:transparent;box-shadow:none;color:#fff}
+.avatar-options button{padding:7px 0;text-align:left}
+.avatar-options button:hover,.avatar-options button[aria-pressed="true"],.avatar-form button:hover{background:transparent;color:#fff;opacity:.7}
+.avatar-options button:focus-visible,.avatar-form button:focus-visible,.range-control input:focus-visible{outline:2px solid #fff;outline-offset:4px}
+.range-control{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 0;color:#fff}
+.range-control output{font-variant-numeric:tabular-nums}
+.range-control input{grid-column:1 / -1;width:100%;height:18px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer}
+.range-control input::-webkit-slider-runnable-track{height:3px;border-radius:4px;background:#ffffff80}
+.range-control input::-moz-range-track{height:3px;border-radius:4px;background:#ffffff80}
+.range-control input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:13px;height:13px;margin-top:-5px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px #40485780}
+.range-control input::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px #40485780}
+.avatar-actions{display:flex;gap:16px;align-items:center;padding-top:4px}
+.avatar-actions button{width:30px;height:30px;padding:4px;display:grid;place-items:center}
+.avatar-actions svg{width:22px;height:22px}
+
+/* iPadOS-inspired system typography, with native fallbacks on other devices. */
+.avatar-options,.avatar-form{
+  font-family:'SF Pro Text',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  font-size:14.4px;
+}
+.avatar-options button{font-family:inherit;font-size:inherit}
+@media(max-width:700px){.avatar-options,.avatar-form{font-size:12px}}

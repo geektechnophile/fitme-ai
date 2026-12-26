@@ -1,17 +1,19 @@
 <!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title></head><body><div id="app">
 <main><div class="scene-bg"><div class="ambient"></div><div class="horizon"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
-<div class="avatar-options" role="group" aria-label="Choose an avatar">
+<div class="avatar-options menu-waiting" inert role="group" aria-label="Choose an avatar">
   <button type="button" data-avatar="man.obj" aria-pressed="false">Man</button>
   <button type="button" data-avatar="woman.obj" aria-pressed="false">Woman</button>
   <button type="button" data-avatar="boy.obj" aria-pressed="false">Boy</button>
   <button type="button" data-avatar="girl.obj" aria-pressed="false">Girl</button>
 </div>
 <form class="avatar-form" id="avatar-form" hidden>
-  <input id="avatar-height" type="number" min="40" max="250" step="1" placeholder="Height (cm)" aria-label="Height in centimeters" required>
-  <input id="avatar-weight" type="number" min="2" max="350" step="0.1" placeholder="Weight (kg)" aria-label="Weight in kilograms" required>
-  <label class="age-control" for="avatar-age">Age <output id="age-value">25</output><input id="avatar-age" type="range" min="1" max="100" value="25"></label>
-  <button type="submit">Build avatar</button>
-  <button type="button" id="avatar-back">Back</button>
+  <label class="range-control" for="avatar-height"><span>Height</span><output id="height-value" for="avatar-height">170 cm</output><input id="avatar-height" type="range" min="60" max="250" value="170"></label>
+  <label class="range-control" for="avatar-weight"><span>Weight</span><output id="weight-value" for="avatar-weight">65 kg</output><input id="avatar-weight" type="range" min="10" max="100" value="65"></label>
+  <label class="range-control" for="avatar-age"><span>Age</span><output id="age-value" for="avatar-age">25</output><input id="avatar-age" type="range" min="1" max="100" value="25"></label>
+  <div class="avatar-actions">
+    <button type="submit" aria-label="Build avatar" title="Build avatar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.4"/><path d="M3.5 20v-1.8c0-3 2.9-5.1 6.5-5.1 1.4 0 2.7.3 3.8.9M18 14v7m-3.5-3.5h7"/></svg></button>
+    <button type="button" id="avatar-back" aria-label="Back" title="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
+  </div>
 </form>
 <div class="notice" id="notice" hidden role="status"></div></main>
 </div><script type="module" src="/src/main.js"></script></body></html>
