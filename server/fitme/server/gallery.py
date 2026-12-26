@@ -290,17 +290,13 @@ async function openPreview(id, mode) {
     <h3>Cut Piece Layouts</h3>
     <table><tr><th>Piece</th><th>Fabric</th><th>Measured</th></tr>${layouts || '<tr><td colspan="3">no piece list yet</td></tr>'}</table>
     <h3>Seam Allowances</h3>
-    <table><tr><th>Seam</th><th>Allowance</th></tr>
-      <tr><td>Side, shoulder and sleeve seams</td><td>1.0 cm</td></tr>
-      <tr><td>Hems</td><td>3.0 cm</td></tr>
-      <tr><td>Neck and armhole edges</td><td>0.8 cm</td></tr></table>
-    <p class="note">Studio standard, added to every edge when the fabric is cut. The drawn outline is the finished shape.</p>
+    <p class="note">Seam and hem allowances are not calculated or drawn. The marker is an approximate draft, not a validated cutting pattern. Have a qualified patternmaker check construction, seam lengths and allowances before cutting.</p>
     <h3>Measurement Specs for Cutting</h3>
     <table><tr><th>Piece</th><th>Point</th><th>Finished size</th></tr>${cutRows || '<tr><td colspan="3">no measurements yet</td></tr>'}</table>
     <h3>Measurement Specs for Stitching</h3>
     <table><tr><th>Size</th><th>Body range</th></tr>
       <tr><td>Tier</td><td>${esc(size.label || size.tier || "")} (height ${esc(size.height_cm ?? "")} cm)</td></tr>${sizeRows}</table>
-    <p class="note">Stitch to these finished sizes. Sew the seams with a 1.0 cm allowance and press each seam before the next is joined.</p>`;
+    <p class="note">These dimensions are estimates; verify them against the draft and intended construction before stitching.</p>`;
 }
 document.querySelectorAll("[data-preview]").forEach((b) => b.addEventListener("click", () => openPreview(b.dataset.preview, b.dataset.mode)));
 """

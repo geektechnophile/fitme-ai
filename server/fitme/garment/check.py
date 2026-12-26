@@ -216,6 +216,15 @@ def worst(reports: list[dict]) -> dict:
     return {k: (min if k == "lowest_z" else max)(r[k] for r in reports) for k in reports[0]}
 
 
+def merge_walk_frame_checks(raw: list[dict], tidied: list[dict]) -> list[dict]:
+    """Keep the worse raw or exported-frame result for every cloth layer.
+
+    Clearance cleanup moves vertices before they are cached. Measuring only the
+    solver output can miss stretching or an explosion introduced by cleanup.
+    """
+    return [worst([before, after]) for before, after in zip(raw, tidied, strict=True)]
+
+
 class Guard:
     """Detects a limb that has left its sleeve or trouser leg.
 
