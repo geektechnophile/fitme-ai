@@ -34,15 +34,16 @@ for review and refinement against actual references, not vendor claims:
    calibration square within ±0.5 mm when measured digitally. Compare to agreed
    reference stitch lines, not cut lines or a body measurement without ease.
    Intentional ease uses its explicitly specified target. These numbers are not
-   derived from CLO or Marvelous Designer and require patternmaker review.
+   derived from CLO or Marvelous Designer and remain provisional.
 4. Compare corresponding curves and landmarks after rigid alignment, without
    scaling or reshaping. Record max and percentile deviations and the measurement
    process. Thresholds must be agreed after reference accuracy is known; do not
    certify based only on a screenshot or seam lengths.
-5. Independently review piece shape, seam orientation, grain, notches, darts,
-   closures, seam and hem allowances, and perform an appropriate sample/toile
-   check. Compare results in both products using the same underlying pattern and
-   inputs. Record failures and vendor versions; no parity claim until performed.
+5. The agent owns the validation work: check piece shape, seam orientation, grain,
+   notches, darts, closures and allowances against suitable references and automate
+   checks wherever possible. A physical toile and comparisons in both commercial
+   products require access to those resources; do not claim they were performed or
+   claim vendor parity without evidence.
 
 ## Current increment
 
@@ -75,3 +76,23 @@ sum-of-absolute-edge-differences diagnostic; 0 edges were ambiguous. This is a
 mesh-flattening warning, **not** an explicit sewn-seam length comparison: it merges
 all shared segments for a panel pair and does not subtract intended ease. It
 cannot by itself quantify dress fit or compare against either product.
+
+## Independent dress-reference experiment
+
+FreeSewing Sophie 4.10.2 is a measurement-driven slip dress, not the existing
+Wrap dress. Its MIT-licensed implementation provides an independent geometry
+reference, not proof of physical fit. See https://freesewing.eu/designs/sophie/
+and the license in `tools/pattern-reference/FREESewing-LICENSE`. The fixture
+contains only the two cut-on-fold skirt panels, using FreeSewing's synthetic
+`cisFemaleAdult38` measurements and default options; it omits the cups, straps,
+notches, grain and allowances. It is not a complete garment.
+
+Reproduce with Node 20+: `cd tools/pattern-reference && npm ci && npm run generate`.
+The extra direct config and transform dependencies compensate for omissions in
+the published packages. The Python test imports the fixture into the experimental
+model, checks curves against FreeSewing's path lengths, pairs the shared side
+segments, round-trips JSON, and detects a deliberate edit. This tests representation
+and measurement, not our dress drafting. Sophie is a different style and its
+measurements are not mapped to our mannequin, so comparing its outlines to the
+existing Wrap dress would be misleading. The existing generator is unchanged and
+point 1 remains open.
