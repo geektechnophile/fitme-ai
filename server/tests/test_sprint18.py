@@ -91,6 +91,16 @@ def test_gallery_page_is_paged_glassy_and_has_the_preview_popup(app):
     assert "page 2 of" in second and second.count('<article class="card">') == PAGE_SIZE
 
 
+def test_pattern_preview_fits_embedded_and_main_gallery(app):
+    a, _ = app
+    for query in ({}, {"embed": ["1"]}):
+        body = a.dispatch("GET", "/page", query, b"").body
+        assert ".marker img { display: block; width: auto; max-width: 100%; height: auto;" in body
+        assert "preview is scaled to fit" in body
+        assert "Download original pattern" in body
+        assert 'alt="2D sewing pattern marker, scaled to fit the preview"' in body
+
+
 def test_embed_mode_drops_the_bar_for_the_assets_tab(app):
     a, db = app
     embedded = a.dispatch("GET", "/page", {"embed": ["1"]}, b"").body
