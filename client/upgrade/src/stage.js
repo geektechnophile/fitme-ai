@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Seven solid, chamfered disks with equal center-out radius spacing.
+// Six solid, chamfered disks with equal center-out radius spacing.
 export function createStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -73,9 +73,9 @@ export function createStage(canvas) {
   const centerRadius=.14, formerRatio=Math.pow(1/centerRadius,1/6);
   const spacing=centerRadius*(formerRatio-1);
   const radii=Array.from({length:7},(_,i)=>centerRadius+i*spacing).reverse();
-  radii[0]=1; // Extend the stationary outer lip toward the surrounding floor.
-  // Outer-to-inner indices 0–5 are rings 7–2; index 6 is the center plate.
+  // Preserve the original indices: 0 is the removed ring 7, 1–5 are rings 6–2, and 6 is the center plate.
   const plates=radii.map((r,i)=>{
+    if(i===0) return null; // Ring 7 removed.
     const height=.09*1.8*3*(i>=5?1.5:.5);
     // Keep both rings on the same X/Z axis and align the center plate close
     // to the second ring's resting surface, avoiding a perspective offset.
@@ -86,7 +86,7 @@ export function createStage(canvas) {
   return {
     resize(){const rect=canvas.getBoundingClientRect();if(rect.width>0&&rect.height>0)renderer.setSize(rect.width,rect.height,false);outerFace.uniforms.canvasLeft.value=rect.left;outerFace.uniforms.viewportWidth.value=window.innerWidth;outerFace.uniforms.pixelRatio.value=renderer.getPixelRatio();},
     render(dt){
-      // The center and outermost rings stay fixed; rings 2–6 retain their staggered motion.
+      // The center stays fixed; rings 2–6 retain their staggered motion.
       motionTime+=dt;
       for(let i=1;i<6;i++) plates[i].position.y=Math.sin(motionTime*1.2+i*.7)*.105;
       renderer.render(scene,camera);
