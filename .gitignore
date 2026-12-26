@@ -16,3 +16,7 @@ __pycache__/
 /server/fits/
 /server/app.db
 /server/app.db-*
+
+# Upgrade page build artifacts
+/client/upgrade/node_modules/
+/client/upgrade/dist/
