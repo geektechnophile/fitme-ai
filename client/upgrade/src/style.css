@@ -213,21 +213,12 @@ main.wardrobe-open{--wardrobe-rail:min(46vw,260px);min-height:0}
 .walk-toggle span:first-of-type{flex:none}.walk-toggle svg{width:20px;height:20px}
 .walk-toggle .walk-label{border:0;border-radius:0;width:auto;height:auto;display:block;font-size:9px}
 .wardrobe-open .garment-panel{right:auto}
-#avatar-options{display:flex;flex-direction:row;align-items:stretch;width:min(360px,42vw);overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:8px}
-#avatar-options[hidden]{display:none}
-#avatar-options button[data-avatar]{flex:0 0 82px;scroll-snap-align:start;display:flex;flex-direction:column;gap:5px;padding:5px;border:1px solid #ffffff55;border-radius:8px;text-align:left}
-#avatar-options button[data-avatar][aria-pressed=true]{border-color:white;background:#ffffff30}
-#avatar-options #options-back{flex:0 0 58px;align-self:center;scroll-snap-align:start}
-.preset-picture{display:grid;place-items:center;height:72px;border-radius:5px;background:#ffffff20;overflow:hidden}
-.preset-picture img{width:100%;height:100%;object-fit:contain}
-.preset-picture.placeholder::before{content:'NO PREVIEW';font-size:8px;color:#ffffffb0}
-@media(max-width:700px){#avatar-options{width:min(190px,40vw)}}
 /* Pickers stay compact until opened; the popup presents exactly one image. */
 #avatar-options{display:flex;flex-direction:column;align-items:stretch;width:180px;overflow:visible;padding:0}
 #avatar-options[hidden]{display:none}
 #avatar-options #options-back{flex:none;align-self:flex-start}
-.popup-picker,#preset-picker{width:100%;min-width:0}
-.garment-panel .picker-trigger,#avatar-options .picker-trigger{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;border-bottom:1px solid #ffffff80;border-radius:0;background:transparent;color:white;padding:9px 0;font:inherit;cursor:pointer}
+.popup-picker{width:100%;min-width:0}
+.garment-panel .picker-trigger{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;border-bottom:1px solid #ffffff80;border-radius:0;background:transparent;color:white;padding:9px 0;font:inherit;cursor:pointer}
 .picker-trigger:disabled{opacity:.7;cursor:default!important}
 .picker-trigger:focus-visible{outline:2px solid white;outline-offset:3px}
 dialog.picker-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(370px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:1px solid #ffffff55;border-radius:18px;background:#252a32;color:#fff;box-shadow:0 18px 60px #0008;text-align:center;font:14px system-ui,sans-serif}

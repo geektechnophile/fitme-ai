@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
 // A single short-lived offscreen renderer is shared by sequential thumbnail jobs.
 const cache=new Map();
@@ -32,7 +31,4 @@ function thumbnail(key, load){
 
 export function avatarThumbnail(id){
   return thumbnail(`avatar:${id}`,async()=>(await new GLTFLoader().loadAsync(`/api/avatars/${encodeURIComponent(id)}/artifacts/avatar.glb`)).scene);
-}
-export function presetThumbnail(file){
-  return thumbnail(`preset:${file}`,()=>new OBJLoader().loadAsync(`${import.meta.env.BASE_URL}assets-obj/${encodeURIComponent(file)}`));
 }

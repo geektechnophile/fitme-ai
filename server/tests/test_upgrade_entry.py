@@ -12,7 +12,7 @@ def test_direct_and_locked_avatar_paths_are_wired():
     js = (Path(__file__).resolve().parents[2] / 'client/upgrade/src/main.js').read_text()
     assert "fetch('/api/avatars')" in js
     assert 'avatarSelect.disabled=true' in js
-    assert 'avatarSelect.disabled=false' in js
+    assert 'avatarSelect.disabled=cachedAvatars.length===0' in js
     assert 'if(avatar.job_id) await waitForJob(avatar.job_id)' in js
 
 
@@ -23,7 +23,11 @@ def test_upgrade_uses_touch_scroll_pickers_and_a_labeled_video_control():
     js = (root / 'src/main.js').read_text()
     workflow = (root / 'src/garment-workflow.js').read_text()
     assert 'id="avatar-picker"' in html and 'id="outfit-picker"' in html
-    assert 'id="preset-picker"' in html
+    assert 'id="preset-picker"' not in html
+    for option in ('man', 'woman', 'boy', 'girl'):
+        assert f'data-avatar="{option}.obj"' in html
+    assert "document.querySelector('#avatar-picker').hidden=cachedAvatars.length===0" in js
+    assert 'id="avatar-picker-message"' in html
     assert 'RAMP WALK VIDEO' in html and 'id="walk-video"' in html
     picker = (root / 'src/image-picker.js').read_text()
     assert "document.createElement('dialog')" in picker

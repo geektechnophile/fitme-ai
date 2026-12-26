@@ -3,7 +3,7 @@ import './style.css';
 import { createStage } from './stage.js';
 import { wardrobePosition } from './wardrobe-position.js';
 import { imagePicker } from './image-picker.js';
-import { avatarThumbnail, presetThumbnail } from './avatar-thumbnail.js';
+import { avatarThumbnail } from './avatar-thumbnail.js';
 import { createGarmentWorkflow } from './garment-workflow.js';
 import { createMenuTransition, revealMenuItems } from './menu-transition.js';
 import * as THREE from 'three';
@@ -300,18 +300,14 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     return false;
   }finally{signalStart();}
 }
-const presetSelect=document.querySelector('#preset-select');
-const presetPicker=imagePicker({container:document.querySelector('#preset-picker'),select:presetSelect,
-  imageFor:row=>presetThumbnail(row.value),labelFor:row=>row.label,emptyText:'No avatar types available.'});
-presetPicker.render(avatarButtons.map(button=>({value:button.dataset.avatar,label:button.textContent.trim()})));
-presetSelect.addEventListener('change',()=>{
-  avatarButtons.find(button=>button.dataset.avatar===presetSelect.value)?.click();
-});
 document.querySelector('#open-avatar').addEventListener('click',()=>transitionMenu(entryOptions,avatarOptions));
 document.querySelector('#options-back').addEventListener('click',()=>transitionMenu(avatarOptions,entryOptions));
 document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
-  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=false; avatarPicker.setDisabled(false);
+  wardrobeOrigin='direct'; currentAvatar=null; avatarSelect.disabled=true; avatarPicker.setDisabled(false);
   avatarPicker.render([]);
+  document.querySelector('#avatar-picker').hidden=true;
+  const avatarMessage=document.querySelector('#avatar-picker-message');
+  avatarMessage.hidden=false; avatarMessage.textContent='Loading avatars…';
   document.querySelector('#avatar-lock-note').hidden=true;
   avatarSelect.replaceChildren(new Option('Loading avatars…',''));
   setWardrobeLayout(true);
@@ -321,10 +317,15 @@ document.querySelector('#open-wardrobe').addEventListener('click',async()=>{
     const response=await fetch('/api/avatars');
     if(!response.ok)throw new Error('Could not load avatars.');
     cachedAvatars=await response.json();
+    if(wardrobeOrigin!=='direct' || garmentPanel.hidden)return;
+    avatarSelect.disabled=cachedAvatars.length===0;
+    document.querySelector('#avatar-picker').hidden=cachedAvatars.length===0;
+    avatarMessage.hidden=cachedAvatars.length>0;
+    avatarMessage.textContent='No saved avatars — create one first.';
     avatarSelect.replaceChildren(new Option(cachedAvatars.length?'Choose an avatar':'No saved avatars — create one first',''));
     for(const row of cachedAvatars) avatarSelect.add(new Option(`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,row.avatar_id));
     avatarPicker.render(cachedAvatars.map(row=>({value:row.avatar_id,label:`${row.avatar_id} · ${row.sex} · ${row.age} yrs`,ready:(row.artifacts||[]).includes('avatar.glb')})));
-  } catch(error) {avatarSelect.replaceChildren(new Option('Could not load avatars',''));document.querySelector('#garment-status').textContent=error.message;}
+  } catch(error) {avatarSelect.disabled=true;document.querySelector('#avatar-picker').hidden=true;avatarMessage.hidden=false;avatarMessage.textContent='Could not load avatars.';document.querySelector('#garment-status').textContent=error.message;}
 });
 avatarSelect.addEventListener('change',()=>{
   if(wardrobeOrigin!=='direct')return;
@@ -343,7 +344,7 @@ for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar
   input.addEventListener('input',()=>{value.value=input.value+unit;});
 }
 document.querySelector('#avatar-back').addEventListener('click',()=>{
-  chosenAvatar=null;currentAvatar=null; presetSelect.value=''; presetPicker.sync();
+  chosenAvatar=null;currentAvatar=null;
   for(const [id, output, unit] of [['avatar-height','height-value',' cm'],['avatar-weight','weight-value',' kg'],['avatar-age','age-value','']]){
     const input=document.getElementById(id);
     input.value=input.defaultValue;
@@ -369,6 +370,8 @@ avatarForm.addEventListener('submit',async event=>{
       wardrobeOrigin='avatar';
       avatarSelect.replaceChildren(new Option(`${type} · ${job.avatar_id}`,job.avatar_id));
       avatarSelect.value=job.avatar_id; avatarSelect.disabled=true;
+      document.querySelector('#avatar-picker').hidden=false;
+      document.querySelector('#avatar-picker-message').hidden=true;
       avatarPicker.render([{value:job.avatar_id,label:`${type} · ${job.avatar_id}`,ready:false}]);
       avatarPicker.setDisabled(true);
       waitForJob(job.job_id).then(()=>{
