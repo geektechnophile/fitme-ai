@@ -63,6 +63,8 @@ def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
             _PROCS.setdefault(job_id, []).append(proc)
     try:
         out, err = proc.communicate(timeout=LIMIT)
+        from .diagnostics import capture
+        capture(folder, 'worker_diagnostics.log', out, err)
         return proc.returncode, (err or out or "")[-1500:]
     except subprocess.TimeoutExpired:
         proc.kill()

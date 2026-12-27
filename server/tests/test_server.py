@@ -1250,3 +1250,18 @@ def test_fit_preparation_activities_precede_simulation_without_fake_sewing(tmp_p
     result = build_pipeline(job, tmp_path, events)
     assert result['active_stage'] == 6
     assert result['stages'][4]['status'] == 'OBSERVED'
+
+
+def test_job_diagnostics_are_job_scoped_bounded_and_redact_sensitive_data(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pipeline_events.jsonl').write_text('{"operation":"garment_settle","status":"running","detail":"token=secret-value"}\n')
+    (folder / 'agent_log.json').write_text(json.dumps({'password': 'example-secret', 'measurements': {'chest': 88}, 'stages': []}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, data = _get(app, '/api/jobs/logjob0001/diagnostics')
+    assert status == 200 and data['job']['job_id'] == 'logjob0001'
+    assert data['files']['agent_log.json']['data']['password'] == '[REDACTED]'
+    assert data['files']['agent_log.json']['data']['measurements'] == '[REDACTED]'
+    assert 'secret-value' not in json.dumps(data)
+    assert app.dispatch('POST', '/api/jobs/logjob0001/diagnostics', {}, b'').status == 405
+    assert app.dispatch('GET', '/api/jobs/unknown/diagnostics', {}, b'').status == 404

@@ -100,6 +100,8 @@ def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
                     _CHILDREN.get(job_id, []).remove(proc)
                 except ValueError:
                     pass
+    from fitme.server.diagnostics import capture
+    capture(folder, 'agent_diagnostics.log', ''.join(lines), err)
     if timed_out.is_set():
         return 1, f"the stage took longer than {LIMIT} seconds"
     out = "".join(lines)

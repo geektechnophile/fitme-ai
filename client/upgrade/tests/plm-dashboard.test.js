@@ -95,3 +95,31 @@ test('review gate uploads PDF and refreshes the dashboard', async () => {
     assert.equal(message.textContent, 'Not verified');assert.equal(refreshed, true);
   } finally {globalThis.fetch=oldFetch;}
 });
+
+test('job controls are inside the toolbar without a separate header', () => {
+  const stage={stage_number:1,name:'Avatar',status:'PENDING',user_deliverables:[],tailor_deliverables:[],metrics:{},operations:[]};
+  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both'});
+  assert.doesNotMatch(html,/<header class="plm-header"/);
+  assert.match(html,/<div class="plm-toolbar">[\s\S]*<div class="plm-header-right">[\s\S]*data-copy/);
+});
+
+test('copy diagnostics includes backend and bounded UI event data', async () => {
+  const {copyDiagnostics, captureUiDiagnostic} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  const oldFetch=globalThis.fetch, oldNavigator=globalThis.navigator;
+  let text, requested;
+  globalThis.fetch=async url=>{requested=url;return {ok:true,json:async()=>({job:{job_id:'job1'}})};};
+  Object.defineProperty(globalThis,'navigator',{value:{userAgent:'test',clipboard:{writeText:async value=>{text=value;}}},configurable:true});
+  try {
+    captureUiDiagnostic('warn','preview warning');
+    const button={disabled:false,textContent:''};
+    await copyDiagnostics('job1',{}, {stage:2,role:'both'}, button);
+    const report=JSON.parse(text);
+    assert.equal(requested,'/api/jobs/job1/diagnostics');
+    assert.equal(report.backend.job.job_id,'job1');
+    assert.ok(report.ui.events.some(event=>event.message==='preview warning'));
+    assert.equal(button.textContent,'Copied');
+  } finally {
+    globalThis.fetch=oldFetch;
+    Object.defineProperty(globalThis,'navigator',{value:oldNavigator,configurable:true});
+  }
+});

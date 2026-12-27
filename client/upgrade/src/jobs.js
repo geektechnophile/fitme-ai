@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mountDashboard } from '../../plm-dashboard.js';
+import { mountDashboard, copyDiagnostics, captureUiDiagnostic } from '../../plm-dashboard.js';
 import '../../plm-dashboard.css';
 
 const $=selector=>document.querySelector(selector);
@@ -68,9 +68,9 @@ async function showLog(id){
       scene.add(new THREE.HemisphereLight(0xffffff,0x667788,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,5);scene.add(light);
       renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));node.replaceChildren(renderer.domElement);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
       const draw=()=>{if(cancelled)return;const w=node.clientWidth||400,h=node.clientHeight||300;if(renderer.domElement.width!==Math.round(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.round(h*renderer.getPixelRatio())){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(draw);};draw();
-    }).catch(()=>{if(!cancelled)node.textContent='3D preview unavailable. Use Open or Download.';});
+    }).catch(error=>{captureUiDiagnostic('error','3D pipeline preview failed',error);if(!cancelled)node.textContent='3D preview unavailable. Use Open or Download.';});
   };
-  const render=()=>{stopViewer();mountDashboard(content,pipeline,state,{model:mountModel,change:render,refresh:()=>load(),copy:async button=>{try{await navigator.clipboard.writeText(JSON.stringify(pipeline,null,2));button.textContent='Copied';}catch{button.textContent='Copy unavailable';}}});};
+  const render=()=>{stopViewer();mountDashboard(content,pipeline,state,{model:mountModel,change:render,refresh:()=>load(),copy:button=>copyDiagnostics(id,pipeline,state,button)});};
   const load=async()=>{
     clearTimeout(logTimer);
     try{
@@ -80,7 +80,7 @@ async function showLog(id){
       if(state.stage==null)state.stage=next.active_stage||1;
       if(changed){snapshot=JSON.stringify(next);render();}
       if(['RUNNING','QUEUED'].includes(next.overall_status))logTimer=setTimeout(load,5000);
-    }catch(error){if(activeLog!==id||generation!==logGeneration)return;if(!pipeline)content.textContent=`Cannot load pipeline: ${error.message}`;logTimer=setTimeout(load,5000);}
+    }catch(error){captureUiDiagnostic('error','Pipeline refresh failed',error);if(activeLog!==id||generation!==logGeneration)return;if(!pipeline)content.textContent=`Cannot load pipeline: ${error.message}`;logTimer=setTimeout(load,5000);}
   };
   await load();
 }

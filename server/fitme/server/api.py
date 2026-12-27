@@ -84,7 +84,7 @@ UPGRADE_ASSET_TYPES = {
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
-    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
+    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
 PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
 PIPELINE_OBSERVATION_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/observations/(fit-pom|fit-feedback|runway-feedback)$")
@@ -774,6 +774,11 @@ class App:
             return self._cancel(job_id, row)
         if marker == "/events":
             return self._events(job_id)
+        if marker == "/diagnostics":
+            if method != "GET":
+                return bad(405, "GET for job diagnostics")
+            from .diagnostics import build_diagnostics
+            return ok(build_diagnostics(row, Path(row["folder"]), self.db.events(job_id)))
         if marker == "/pipeline":
             if method != "GET":
                 return bad(405, "GET for pipeline status")

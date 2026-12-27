@@ -277,6 +277,8 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
                             os.pathsep.join([str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
         run = subprocess.run([sys.executable, "-m", "fitme.blender.fitting", str(work / "job.json")],
                              capture_output=True, text=True, timeout=LIMIT, env=env)
+        from fitme.server.diagnostics import capture
+        capture(out, 'fitting_diagnostics.log', run.stdout, run.stderr)
         if run.returncode or not (work / "check.json").exists():
             raise RuntimeError(f"Blender stopped with code {run.returncode}: {run.stderr[-1500:]}")
         check = json.loads((work / "check.json").read_text())

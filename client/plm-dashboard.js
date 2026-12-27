@@ -1,3 +1,74 @@
+// In-memory, bounded browser diagnostics; no form contents or request bodies are captured.
+const uiLog = [];
+const secretKey = /(password|passwd|secret|token|authorization|cookie|api[_-]?key|private[_-]?key|measurements?|email|phone)/i;
+function safeDiagnostic(value, seen = new WeakSet(), depth = 0) {
+  if (value instanceof Error) return {name:value.name, message:safeDiagnostic(value.message), stack:safeDiagnostic(value.stack || '')};
+  if (typeof value === 'string') return value.replace(/(bearer\s+)[A-Za-z0-9._~+\/-]+/gi, '$1[REDACTED]').replace(/((?:password|passwd|secret|token|authorization|api[_-]?key)["']?\s*[:=]\s*["']?)[^\s,;"'}\]]+/gi, '$1[REDACTED]').slice(0, 2000);
+  if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
+  if (typeof value !== 'object') return String(value).slice(0,2000);
+  if (depth >= 3 || seen.has(value)) return '[object]';
+  seen.add(value);
+  if (Array.isArray(value)) return value.slice(0,20).map(item => safeDiagnostic(item,seen,depth+1));
+  const out = {};
+  for (const key of Object.keys(value).slice(0,30)) {
+    try {out[key] = secretKey.test(key) ? '[REDACTED]' : safeDiagnostic(value[key],seen,depth+1);} catch {out[key]='[unavailable]';}
+  }
+  return out;
+}
+export function captureUiDiagnostic(level, message, details = null) {
+  uiLog.push({time:new Date().toISOString(), level, message:safeDiagnostic(message), details:safeDiagnostic(details)});
+  if (uiLog.length > 250) uiLog.shift();
+}
+if (typeof window !== 'undefined' && !window.__fitmeDiagnosticsInstalled) {
+  window.__fitmeDiagnosticsInstalled = true;
+  for (const level of ['debug','info','log','warn','error']) {
+    const original = console[level];
+    if (typeof original !== 'function') continue;
+    console[level] = function(...args) {
+      try {captureUiDiagnostic(level === 'log' ? 'info' : level, 'console.' + level, args);} catch {}
+      return original.apply(console,args);
+    };
+  }
+  window.addEventListener('error', event => captureUiDiagnostic('error','Browser error', {message:event.message, filename:event.filename, line:event.lineno, column:event.colno, stack:event.error?.stack}));
+  window.addEventListener('unhandledrejection', event => captureUiDiagnostic('error','Unhandled promise rejection', event.reason));
+  captureUiDiagnostic('info','Browser diagnostics started');
+}
+
+export async function copyDiagnostics(jobId, pipeline, state, button) {
+  if (!/^[A-Za-z0-9_-]+$/.test(jobId)) {button.textContent='Invalid job';return;}
+  button.disabled=true;button.textContent='Collecting…';
+  captureUiDiagnostic('info','Copy diagnostics requested',{jobId,stage:state.stage,role:state.role});
+  let backend;
+  try {
+    const response=await fetch(`/api/jobs/${encodeURIComponent(jobId)}/diagnostics`,{cache:'no-store'});
+    const data=await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    backend=data;
+  } catch(error) {
+    captureUiDiagnostic('error','Backend diagnostics unavailable',error);
+    backend={error:safeDiagnostic(error.message),fallback_status:pipeline?.overall_status};
+  }
+  const report={title:'FitMe job support diagnostics',generated_at:new Date().toISOString(),
+    notice:'May contain operational details. Common secrets are redacted; review before sharing. UI events cover this browser session only.',
+    ui:{job_id:jobId,stage:state.stage,role:state.role,user_agent:typeof navigator !== 'undefined' ? navigator.userAgent : null,
+        viewport:typeof window !== 'undefined' ? {width:window.innerWidth,height:window.innerHeight} : null,events:uiLog.slice()},
+    backend};
+  try {
+    const text=JSON.stringify(report,null,2);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textarea=document.createElement('textarea');textarea.value=text;
+      textarea.setAttribute('readonly','');textarea.style.position='fixed';textarea.style.opacity='0';
+      document.body.append(textarea);textarea.select();
+      let copied=false;try {copied=document.execCommand('copy');} finally {textarea.remove();}
+      if (!copied) throw new Error('Clipboard unavailable');
+    }
+    button.textContent=backend.error ? 'Copied (backend unavailable)' : 'Copied';
+  } catch(error) {captureUiDiagnostic('error','Clipboard write failed',error);button.textContent='Copy unavailable';}
+  finally {button.disabled=false;}
+}
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const badge = status => `<span class="plm-status plm-${esc(String(status).toLowerCase().replace(/[^a-z0-9-]+/g, "-"))}">${esc(status)}</span>`;
 const bytes = n => n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n/1024).toFixed(1)} KB` : `${(n/1048576).toFixed(1)} MB`;
@@ -71,8 +142,7 @@ export function dashboardHTML(data, state) {
   const ops = (selected.operations || []).map(op => `<div class="plm-operation"><div><strong>${esc(op.title)}</strong> ${badge(op.status)}</div><p>${esc(op.detail || '')}</p>${(op.items || []).map(i => `<p>${esc(i.source)} · ${esc(i.label)}</p>`).join('')}${(op.errors || []).map(e => `<p class="plm-error">${esc(e)}</p>`).join('')}</div>`).join('');
   const progress = selected.stage_number === 6 && selected.status === 'RUNNING' && Number.isFinite(selected.metrics?.frame) && selected.metrics.total_frames > 0 ? `<div class="plm-progress"><span>Walk bake · frame ${esc(selected.metrics.frame)} of ${esc(selected.metrics.total_frames)}</span><progress max="${esc(selected.metrics.total_frames)}" value="${esc(selected.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : '';
   const metric = Object.entries(selected.metrics || {}).map(([k,v]) => `<div><span>${esc(k.replaceAll('_',' '))}</span><b>${esc(Array.isArray(v) ? (v.length ? v.join(', ') : 'None recorded') : typeof v === 'object' ? JSON.stringify(v) : v)}</b></div>`).join('');
-  return `<div class="plm-shell"><header class="plm-header"><div class="plm-brand"><span class="plm-logo">F</span><div><b>FITME AI</b><small>GARMENT PIPELINE</small></div></div><div class="plm-job"><small>JOB PIPELINE</small><strong>${esc(data.job_id)}</strong><span>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</span></div><div class="plm-header-right"><span class="plm-avatar">Avatar ${esc(data.avatar_id || 'not specified')}</span>${stages[0]?.status === 'CACHED' ? badge('CACHED') : ''}${badge(data.overall_status)}<button data-copy>Copy log</button><button data-refresh>Refresh</button></div></header>
-    <div class="plm-toolbar"><div><b>Pipeline overview</b><span> / ${esc(data.job_id)}</span></div><div class="plm-toggle" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div>
+  return `<div class="plm-shell"><div class="plm-toolbar"><div class="plm-toolbar-title"><b>Pipeline overview</b><span> / ${esc(data.job_id)}</span><small>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</small></div><div class="plm-toggle" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div><div class="plm-header-right"><span class="plm-avatar">Avatar ${esc(data.avatar_id || 'not specified')}</span>${stages[0]?.status === 'CACHED' ? badge('CACHED') : ''}${badge(data.overall_status)}<button data-copy>Copy log</button><button data-refresh>Refresh</button></div></div>
     <div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
     <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
     <div class="plm-warning">EVIDENCE &amp; PRODUCTION REVIEW<br><small>Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.</small></div>
@@ -94,8 +164,8 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       if (list && list.querySelectorAll('[data-pom-row]').length < 50) list.insertAdjacentHTML('beforeend', pomRow());
       return;
     }
-    if (button.dataset.stage) {state.stage = Number(button.dataset.stage); callbacks.change?.();}
-    if (button.dataset.role) {state.role = button.dataset.role; callbacks.change?.();}
+    if (button.dataset.stage) {state.stage = Number(button.dataset.stage); captureUiDiagnostic('debug','Stage selected',{stage:state.stage}); callbacks.change?.();}
+    if (button.dataset.role) {state.role = button.dataset.role; captureUiDiagnostic('debug','Audience selected',{role:state.role}); callbacks.change?.();}
     if (button.hasAttribute('data-copy-url')) {
       const url = button.dataset.copyUrl;
       if (/^\/api\/(jobs|avatars)\/[A-Za-z0-9_-]+\/artifacts\/[A-Za-z0-9._/-]+$/.test(url)) {
@@ -118,7 +188,7 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       if (!response.ok) throw new Error(result.error || `Upload failed (${response.status})`);
       message.textContent = result.note || 'Uploaded.';
       callbacks.refresh?.();
-    } catch (error) {message.textContent = error.message || 'Upload failed.';}
+    } catch (error) {captureUiDiagnostic('error','Evidence upload failed',error);message.textContent = error.message || 'Upload failed.';}
     finally {input.disabled = false; input.value = '';}
   }));
   container.querySelectorAll('[data-evidence-form]').forEach(form => form.addEventListener('submit', async event => {
@@ -137,7 +207,7 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Save failed (${response.status})`);
       output.textContent = 'Saved; pending verification.'; callbacks.refresh?.();
-    } catch (error) {output.textContent = error.message || 'Save failed';}
+    } catch (error) {captureUiDiagnostic('error','Record save failed',error);output.textContent = error.message || 'Save failed';}
   }));
   container.querySelectorAll('[data-observation-form]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -159,7 +229,7 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `Save failed (${response.status})`);
       output.textContent = 'Saved; pending verification.'; callbacks.refresh?.();
-    } catch (error) {output.textContent = error.message || 'Save failed';}
+    } catch (error) {captureUiDiagnostic('error','Record save failed',error);output.textContent = error.message || 'Save failed';}
   }));
   container.querySelectorAll('[data-model-url]').forEach(node => callbacks.model?.(node, node.dataset.modelUrl));
 }

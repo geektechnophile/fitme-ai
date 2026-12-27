@@ -744,14 +744,14 @@ let selectedJobId = null, pipelineSnapshot = '', pipelineData = null;
 let pipelineState = {stage: null, role: 'both'};
 const dashboardModule = import('/app/plm-dashboard.js');
 async function drawPipeline() {
-  const {mountDashboard} = await dashboardModule;
+  const {mountDashboard, copyDiagnostics, captureUiDiagnostic} = await dashboardModule;
   if (!pipelineData) return;
   mountDashboard($("job-detail"), pipelineData, pipelineState, {
     change: drawPipeline,
     refresh: () => refreshSelectedJob(true),
-    copy: async button => {try {await navigator.clipboard.writeText(JSON.stringify(pipelineData,null,2));button.textContent='Copied';} catch {button.textContent='Copy unavailable';}},
+    copy: button => copyDiagnostics(selectedJobId,pipelineData,pipelineState,button),
     model: (node, url) => {
-      if (!customElements.get('model-viewer')) {node.textContent='3D preview unavailable. Use Open or Download.';return;}
+      if (!customElements.get('model-viewer')) {captureUiDiagnostic('warn','model-viewer is unavailable');node.textContent='3D preview unavailable. Use Open or Download.';return;}
       const viewer=document.createElement('model-viewer');viewer.src=url;viewer.setAttribute('camera-controls','');viewer.setAttribute('touch-action','pan-y');viewer.setAttribute('alt','3D garment preview');node.replaceChildren(viewer);
     }
   });
@@ -770,7 +770,7 @@ async function refreshSelectedJob(force=false) {
     const snapshot=JSON.stringify(next);pipelineData=next;
     if(pipelineState.stage==null)pipelineState.stage=next.active_stage || 1;
     if(force||snapshot!==pipelineSnapshot){pipelineSnapshot=snapshot;await drawPipeline();}
-  } catch(e) {if(!pipelineData && id===selectedJobId)$("job-detail").textContent=`Could not read pipeline: ${e.message}`;}
+  } catch(e) {(await dashboardModule).captureUiDiagnostic('error','Pipeline refresh failed',e);if(!pipelineData && id===selectedJobId)$("job-detail").textContent=`Could not read pipeline: ${e.message}`;}
 }
 
 /* ---------------------------------------------------------------- popup window */
