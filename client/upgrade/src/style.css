@@ -280,3 +280,11 @@ dialog.picker-dialog button{min-height:44px;border-radius:12px}dialog.picker-dia
 .picker-popup-name{font-size:16px;font-weight:650}.picker-count{font-variant-numeric:tabular-nums}.picker-controls{gap:14px}
 .picker-controls button{min-width:44px;font-size:22px!important}.picker-controls input{min-height:44px}
 @media(max-width:600px){dialog.picker-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:20px 16px calc(16px + env(safe-area-inset-bottom))}}
+
+/* Accessible skin preset selector, kept within the viewport on short screens. */
+.avatar-form{max-height:calc(100svh - 24px);overflow:auto;overscroll-behavior:contain}
+.skin-control{display:flex;flex-direction:column;gap:5px;min-width:0}
+.skin-control select{width:100%;max-width:100%;padding:7px 6px;border:1px solid #ffffff9c;border-radius:6px;background:#414956;color:#fff;font:inherit}
+.skin-control select:focus-visible{outline:2px solid white;outline-offset:2px}
+.skin-control option,.skin-control optgroup{background:#fff;color:#1f2937}
+.skin-control small{font-size:10px;color:#fff}

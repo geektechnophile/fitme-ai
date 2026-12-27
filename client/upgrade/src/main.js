@@ -1,6 +1,7 @@
 import { post, track, waitForJob } from './jobs.js';
 import './style.css';
 import { createStage } from './stage.js';
+import { SKIN_TONES, DEFAULT_SKIN, makeSkinMaterial } from './skin-material.js';
 import { wardrobePosition } from './wardrobe-position.js';
 import { imagePicker } from './image-picker.js';
 import { avatarThumbnail } from './avatar-thumbnail.js';
@@ -51,7 +52,9 @@ for(let i=0;i<3;i++){
   pipe.rotation.y=angle+.04;lightArms.add(pipe);
 
 }
-scene.add(new THREE.HemisphereLight(0xe2f3ff,0x687482,1.4));
+scene.add(new THREE.HemisphereLight(0xffffff,0x88817c,1.15));
+const skinKey = new THREE.DirectionalLight(0xfff8f2, 1.55); skinKey.position.set(-3,4,5); scene.add(skinKey);
+const skinFill = new THREE.DirectionalLight(0xffffff, 0.65); skinFill.position.set(4,2,3); scene.add(skinFill);
 function alignChamber(){
   const rect=canvas.getBoundingClientRect();
   if(!rect.height) return;
@@ -188,6 +191,44 @@ const avatarPicker=imagePicker({container:document.querySelector('#avatar-picker
 const avatarForm=document.querySelector('#avatar-form');
 const garmentPanel=document.querySelector('#garment-panel');
 const ageInput=document.querySelector('#avatar-age');
+const skinSelect=document.querySelector('#avatar-skin');
+const skinMaterial=makeSkinMaterial();
+for(const [label, tones] of SKIN_TONES){
+  const section=document.createElement('optgroup'); section.label=label;
+  for(const [undertone,color] of tones) section.append(new Option(`${label} — ${undertone}`,color));
+  skinSelect.append(section);
+}
+skinSelect.value=DEFAULT_SKIN;
+skinSelect.addEventListener('change',()=>skinMaterial.color.set(skinSelect.value));
+const humanModels=new Map();
+let solidAvatar=null, garmentActive=false;
+const clothingMaterials={
+  shirt:new THREE.MeshStandardMaterial({color:'#aaa9a4',roughness:.9}),
+  shorts:new THREE.MeshStandardMaterial({color:'#6c7075',roughness:.92}),
+  shoe:new THREE.MeshStandardMaterial({color:'#44484c',roughness:.87}),
+  hair:new THREE.MeshStandardMaterial({color:'#322722',roughness:.82}),
+  eye:new THREE.MeshStandardMaterial({color:'#ddd5cd',roughness:.45}),
+};
+function prepareHuman(model, factor){
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const size=bounds.getSize(new THREE.Vector3()), center=bounds.getCenter(new THREE.Vector3());
+  const scale=2.72*factor/Math.max(size.x,size.y,size.z);
+  const wrapper=new THREE.Group();
+  model.scale.multiplyScalar(scale); model.position.sub(center.multiplyScalar(scale));
+  model.traverse(node=>{
+    if(!node.isMesh)return;
+    const convert=old=>{
+      const name=(old?.name || '').toLowerCase();
+      const match=Object.keys(clothingMaterials).find(key=>name.includes(key));
+      old?.dispose();
+      return match ? clothingMaterials[match] : skinMaterial;
+    };
+    node.material=Array.isArray(node.material)?node.material.map(convert):convert(node.material);
+  });
+  wrapper.add(model);wrapper.visible=false;group.add(wrapper);return wrapper;
+}
+
 function positionMenus(){
   const rect=canvas.getBoundingClientRect();
   if(!rect.width || !rect.height) return;
@@ -236,9 +277,12 @@ function getSampledShape(entry){
     try{
       const factor=/^(boy|girl)\.obj$/i.test(entry.file)?2/3:1;
       const sampled=sampleObject(model,factor);
+      if(!/^emperorsketchfab\.obj$/i.test(entry.file)){
+        humanModels.set(entry.file,prepareHuman(model,factor));
+      } else disposeModel(model);
       sampledShapes.set(entry.file,sampled);
       return sampled;
-    }finally{disposeModel(model);}
+    }catch(error){disposeModel(model);throw error;}
   })().finally(()=>pendingShapes.delete(entry.file));
   pendingShapes.set(entry.file,promise);
   return promise;
@@ -266,15 +310,19 @@ async function applyShape(selected, measurements=null, onStart=()=>{}){
     notice.hidden=false;notice.textContent=`Loading ${entry.file.replace(/\.obj$/i,'')}…`;
     let sampled=await getSampledShape(entry);
     if(version!==loadVersion)return false;
+    let heightScale=1, widthScale=1;
     if(measurements){
       // Approximate dimensions without changing or pretending to regenerate the OBJ.
       const child=/^(boy|girl)\.obj$/i.test(entry.file);
-      const heightScale=THREE.MathUtils.clamp(measurements.height/(child?110:170),.5,1.5);
+      heightScale=THREE.MathUtils.clamp(measurements.height/(child?110:170),.5,1.5);
       const bmi=measurements.weight/Math.pow(measurements.height/100,2);
-      const widthScale=heightScale*THREE.MathUtils.clamp(Math.sqrt(bmi/(child?16:22)),.7,1.4);
+      widthScale=heightScale*THREE.MathUtils.clamp(Math.sqrt(bmi/(child?16:22)),.7,1.4);
       sampled=new Float32Array(sampled);
       for(let i=0;i<sampled.length;i+=4){sampled[i]*=widthScale;sampled[i+1]*=heightScale;sampled[i+2]*=widthScale;}
     }
+    if(solidAvatar) solidAvatar.visible=false;
+    solidAvatar=humanModels.get(entry.file) || null;
+    if(solidAvatar) solidAvatar.scale.set(widthScale,heightScale,widthScale);
     setSelected(entry.file); notice.hidden=true;
     if(!lastShape || error){
       data.set(sampled);initial.needsUpdate=true;
@@ -364,7 +412,7 @@ avatarForm.addEventListener('submit',async event=>{
   const sex=['man','boy'].includes(type)?'male':'female';
   avatarForm.inert=true;
   try {
-    const job=await post('/api/upgrade/avatar-job',{sex,...measurements});
+    const job=await post('/api/upgrade/avatar-job',{sex,...measurements,skin:skinSelect.value});
     currentAvatar={...job,type,sex,age:measurements.age}; garmentWorkflow.setAvatar(currentAvatar);track(job,'avatar');
     const success=await applyShape(chosenAvatar,measurements);
     if(success){
@@ -465,6 +513,7 @@ const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(out
   const job=await post('/api/upgrade/fit-job',request);
   track(job,'fit');
 },onRegionsChange({active,colors,selected}){
+  garmentActive=active;
   material.uniforms.garmentMode.value=active?1:0;
   colors.forEach((color,index)=>material.uniforms[`garmentColor${index}`].value.set(color));
   material.uniforms.garmentSelected.value.set(...[0,1,2,3].map(index=>selected[index]?1:0));
@@ -550,8 +599,11 @@ function animate(now){
      }
    }
    if(!error){gpu.compute(); material.uniforms.positions.value=gpu.getCurrentRenderTarget(variable).texture;}
-   group.rotation.y=elapsed*.25;
+   // Preserve particle scatter/reform while showing a stable studio-lit human at rest.
+   group.rotation.y=solidAvatar && !garmentActive ? 0 : elapsed*.25;
  }
+ if(solidAvatar) solidAvatar.visible=!transition && !garmentActive && lastShape !== 'EmperorSketchfab.obj';
+ points.visible=Boolean(lastShape) && (!solidAvatar || Boolean(transition) || garmentActive);
  placeAvatarNearStage();
  alignChamber();
  positionMenus();

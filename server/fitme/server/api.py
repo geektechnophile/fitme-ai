@@ -308,6 +308,9 @@ class App:
         data = json.loads(body or b"{}")
         user_id = data.pop("user_id", None)
         avatar_id = data.pop("avatar_id", None) or uuid.uuid4().hex[:12]
+        skin = data.pop("skin", None)
+        if skin is not None and (not isinstance(skin, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", skin)):
+            return bad(400, "skin must be a six-digit hex colour")
         try:
             person = av.Person(**data)
         except Exception as e:
@@ -316,13 +319,16 @@ class App:
         if folder.exists():
             return bad(409, f"{avatar_id} already exists")
         try:
-            built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
+            options = {"skin": skin} if skin is not None else {}
+            built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id, **options)
         except FileExistsError as e:
             return bad(409, str(e))
         except ModuleNotFoundError as e:
             return bad(422, self._avatar_dependency_error(e.name))
         except Exception as e:
             return bad(422, f"the avatar could not be built: {e}")
+        if skin is not None and folder.is_dir():
+            (folder / "appearance.json").write_text(json.dumps({"skin": skin.lower()}) + "\n", encoding="utf-8")
         if user_id:
             self.db.add_user(user_id, user_id)
         # the build takes measurements on the body (derived girths included) — keep those
@@ -363,7 +369,12 @@ class App:
         from fitme.avatar import Person
         try:
             data = json.loads(body or b"{}")
-            person = Person(**data)
+            if not isinstance(data, dict):
+                raise ValueError("expected an object")
+            skin = data.get("skin")
+            if skin is not None and (not isinstance(skin, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", skin)):
+                raise ValueError("skin must be a six-digit hex colour")
+            person = Person(**{k: v for k, v in data.items() if k != "skin"})
         except Exception as e:
             return bad(400, f"the measurements do not check out: {e}")
         # Fail before creating a job if a required runtime dependency is absent.
@@ -377,7 +388,10 @@ class App:
         job_id = f"agent-avatar-{uuid.uuid4().hex[:10]}"
         folder = self.root.job(job_id)
         folder.mkdir(parents=True, exist_ok=True)
-        self.db.submit_job(job_id, "agent_avatar", person.model_dump(mode="json"),
+        payload = person.model_dump(mode="json")
+        if skin is not None:
+            payload["skin"] = skin.lower()
+        self.db.submit_job(job_id, "agent_avatar", payload,
                            str(folder), avatar_id=avatar_id)
         self.db.mark_running(job_id)
 
@@ -391,7 +405,7 @@ class App:
                         message = str(result.body)
                     raise RuntimeError(message)
                 avatar_folder = self.root.avatar(avatar_id)
-                for name in ("avatar.glb", "measurements.json"):
+                for name in ("avatar.glb", "measurements.json", "appearance.json"):
                     source = avatar_folder / name
                     if source.is_file():
                         shutil.copyfile(source, folder / name)
@@ -464,6 +478,12 @@ class App:
             except Exception:
                 pass
         row["measurements"] = measurements
+        try:
+            appearance = json.loads((folder / "appearance.json").read_text(encoding="utf-8")) if folder else {}
+            if isinstance(appearance, dict) and re.fullmatch(r"#[0-9a-fA-F]{6}", str(appearance.get("skin", ""))):
+                row["skin"] = appearance["skin"]
+        except (OSError, ValueError, UnicodeError):
+            pass
         row["artifacts"] = sorted(p.name for p in folder.iterdir() if p.is_file()) \
             if folder and folder.exists() else []
         return row

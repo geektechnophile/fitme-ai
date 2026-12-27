@@ -295,3 +295,31 @@ def test_delete_outputs_removes_built_preview_without_deleting_gallery_record(ap
     assert result["deleted"] == [{"job_id": "photo-job", "file": "photo-outfit/outfit.glb"}]
     assert (sub / "outfit.json").exists()
     assert app.db.outfit("photo-outfit")["preview"] is None
+
+
+def test_avatar_skin_preset_is_validated_built_and_saved(app):
+    import time
+    from types import SimpleNamespace
+    captured = []
+    def builder(person, parent, avatar_id, skin=None):
+        captured.append(skin)
+        folder = parent / avatar_id
+        folder.mkdir(parents=True)
+        (folder / 'avatar.glb').write_bytes(b'avatar')
+        (folder / 'measurements.json').write_text('{}')
+        return SimpleNamespace(measurements={})
+    app.builder = builder
+    assert post(app, '/api/upgrade/avatar-job', {'sex': 'female', 'age': 25,
+                'height': 170, 'skin': 'not-a-colour'}).status == 400
+    response = post(app, '/api/upgrade/avatar-job', {'sex': 'female', 'age': 25,
+                    'height': 170, 'skin': '#372821'})
+    assert response.status == 202
+    job = json.loads(response.body)
+    for _ in range(100):
+        row = app.db.job(job['job_id'])
+        if row['status'] not in ('RUNNING', 'QUEUED'):
+            break
+        time.sleep(.01)
+    assert row['status'] == 'DONE' and captured == ['#372821']
+    records = json.loads(get(app, '/api/avatars').body)
+    assert next(a for a in records if a['avatar_id'] == job['avatar_id'])['skin'] == '#372821'
