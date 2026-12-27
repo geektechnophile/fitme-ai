@@ -556,8 +556,7 @@ $("fit-start").addEventListener("click", async () => {
 });
 
 /* ---------------------------------------------------------------- 10.1: jobs */
-/* Live progress: agent pipelines run three stages; the bar advances as each stage
-   starts (the SSE stream replays history, so a reload catches up). */
+/* Activity uses recorded events, not guessed percentages. SSE replays history. */
 const STAGE_LABEL = {
   sample_video: "sampling your capture",
   video_measure: "measuring your body",
@@ -568,7 +567,6 @@ const STAGE_LABEL = {
   walk_render: "rendering the walk video",
   job: "finalising outputs",
 };
-const AGENT_STAGES = 3;
 const TERMINAL = ["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE", "CANCELLED"];
 const jobState = {};   // job_id -> {started:Set, status, label}
 const watchers = {};   // job_id -> EventSource
@@ -577,18 +575,13 @@ let lastJobs = [];
 function progressOf(j) {
   const st = jobState[j.job_id];
   const status = TERMINAL.includes(j.status) ? j.status : (st && st.status) || j.status;
-  if (status === "DONE") return [100, "done", ""];
-  if (status === "NEEDS_REVIEW") return [100, "needs review", ""];
-  if (status === "CANCELLED")
-    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
-            "stopped", "stop"];
-  if (status === "REFUSED" || status === "BROKE")
-    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
-            (st && st.label) || status.toLowerCase(), "fail"];
-  if (st && st.started.size)
-    return [Math.min(92, 6 + (st.started.size / AGENT_STAGES) * 86), st.label || "running", ""];
-  return status === "RUNNING" ? [50, "running", ""] : [4, "queued", ""];
+  if (status === "DONE") return ["done", "done"];
+  if (status === "NEEDS_REVIEW") return ["needs review", "review"];
+  if (status === "CANCELLED") return ["stopped", "stop"];
+  if (status === "REFUSED" || status === "BROKE") return [(st && st.label) || status.toLowerCase(), "fail"];
+  return [(st && st.label) || (status === "RUNNING" ? "running" : "queued"), status === "RUNNING" || st?.started.size ? "running" : "queued"];
 }
+const jobText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function renderJobList(jobs) {
   const fmtTime = (ts) => new Date(ts * 1000)
@@ -597,7 +590,7 @@ function renderJobList(jobs) {
     : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
     : `${Math.max(0, Math.round(s))}s`;
   $("job-list").innerHTML = jobs.map((j) => {
-    const [pct, label, cls] = progressOf(j);
+    const [label, cls] = progressOf(j);
     const active = !TERMINAL.includes(j.status);
     const st = jobState[j.job_id];
     const started = j.started_at || j.created_at;
@@ -605,16 +598,12 @@ function renderJobList(jobs) {
     const when = started
       ? `started ${fmtTime(started)} · ${active ? "running " : "took "}${fmtDur(dur)}`
       : "";
-    return `<li class="card" data-job="${j.job_id}">
-      <b>${j.template}</b> — ${j.status} <span class="pct">${Math.round(pct)}%</span>
-      <div class="bar ${cls}"><div class="fill" style="width:${pct}%"></div></div>
-      <small class="stage">${label}${st && st.live ? ` — ${st.live}` : ""}</small><br>
-      <small>${j.job_id}</small><br><small class="stage">${when}</small>
-      <div class="row">
-        <button class="link" data-log>Log</button>
-        ${active ? '<button class="link" data-cancel>Cancel</button>' : ""}
-        <button class="link danger" data-del>Delete</button>
-      </div></li>`;
+    return `<li class="card job-card job-${cls}" data-job="${jobText(j.job_id)}">
+      <div class="job-identity"><b>${jobText(j.template)}</b><small>${jobText(j.job_id)}</small></div>
+      <div class="job-activity"><span class="job-status"><i aria-hidden="true"></i>${jobText(j.status)}</span><small class="stage">${jobText(label)}${st && st.live ? ` — ${jobText(st.live)}` : ""}</small><small class="job-time">${jobText(when)}</small><div class="job-activity-track" aria-hidden="true"><span></span></div></div>
+      <div class="row job-actions"><button type="button" class="link" data-open>Pipeline</button><button type="button" class="link" data-log>Log</button>
+        ${active ? '<button type="button" class="link" data-cancel>Cancel</button>' : ""}
+        <button type="button" class="link danger" data-del>Delete</button></div></li>`;
   }).join("") || "<li>nothing yet</li>";
 }
 

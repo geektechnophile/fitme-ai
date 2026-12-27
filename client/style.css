@@ -826,3 +826,23 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 .create-panel .result:empty { display:none; }
 @media(max-width:600px) { .create-workspace{margin-top:20px}.create-intro-label{display:none}.create-tabs{gap:2px;padding:4px}.create-tabs button{padding:10px 6px;gap:6px;font-size:12px}.create-tabs button small{font-size:9px}.create-tab-number{width:25px;height:25px;border-radius:8px;font-size:9px}.create-panel{padding:22px 16px 24px}.create-fields{gap:0 10px}.create-photo-fields{grid-template-columns:1fr}.create-full{grid-column:auto}.create-action button{width:100%}.create-action{gap:8px} }
 @media(prefers-reduced-motion:reduce){.create-workspace *{animation:none;transition:none}}
+/* Compact jobs retain explicit actions and recorded activity; motion is indeterminate. */
+#job-list[data-view=compact]{display:grid;grid-template-columns:1fr;gap:6px}
+#job-list .job-card{cursor:pointer}
+#job-list .job-identity{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+#job-list .job-identity small{color:var(--muted);overflow-wrap:anywhere}
+#job-list .job-activity{min-width:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:8px 0}
+#job-list .job-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:750;letter-spacing:.04em}
+#job-list .job-status i{width:7px;height:7px;border-radius:50%;background:#92a1b5;flex:none}
+#job-list .job-running .job-status i{background:#2589df;box-shadow:0 0 0 4px #2589df20;animation:job-pulse 1.8s ease-in-out infinite}
+#job-list .job-done .job-status i{background:#30a76c}#job-list .job-fail .job-status i{background:#d15050}#job-list .job-review .job-status i,#job-list .job-stop .job-status i{background:#c99939}
+#job-list .job-time{color:var(--muted)}
+#job-list .job-activity-track{position:relative;overflow:hidden;width:100%;height:3px;border-radius:5px;background:#c9d8e54d}
+#job-list .job-activity-track span{display:none;position:absolute;height:100%;width:35%;background:linear-gradient(90deg,transparent,#4c9be7,transparent)}
+#job-list .job-running .job-activity-track span{display:block;animation:job-scan 1.8s ease-in-out infinite}
+#job-list .job-actions{margin:0;gap:4px}
+#job-list[data-view=compact] .job-card{display:grid;grid-template-columns:minmax(115px,1fr) minmax(170px,2fr) auto;gap:10px;align-items:center;padding:8px 12px}
+#job-list[data-view=compact] .job-identity{display:grid;gap:0}#job-list[data-view=compact] .job-activity{margin:0}#job-list[data-view=compact] .job-time{display:none}#job-list[data-view=compact] .job-actions button{padding:4px 6px;font-size:11px}
+@keyframes job-scan{from{transform:translateX(-110%)}to{transform:translateX(300%)}}@keyframes job-pulse{50%{box-shadow:0 0 0 7px #2589df0a}}
+@media(max-width:700px){#job-list[data-view=compact] .job-card{grid-template-columns:1fr auto;gap:5px 8px}#job-list[data-view=compact] .job-activity{grid-column:1/-1;grid-row:2}#job-list[data-view=compact] .job-actions{justify-content:flex-end}}
+@media(prefers-reduced-motion:reduce){#job-list .job-running .job-status i,#job-list .job-running .job-activity-track span{animation:none}#job-list .job-running .job-activity-track span{width:100%;background:#4c9be7}}

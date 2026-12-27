@@ -6,7 +6,7 @@ const {dashboardHTML} = await import(`data:text/javascript;base64,${Buffer.from(
 
 test('dashboard shows selected stage, audience controls, safe text, and available files', () => {
   const data={job_id:'<job>', overall_status:'RUNNING', stages:[{stage_number:2,name:'2D Pattern Drafting',status:'PENDING',warnings:['not validated'],input:'spec',intended_output:'pattern',user_deliverables:[],tailor_deliverables:[{id:'pattern.svg',label:'pattern',type:'svg',url:'/api/jobs/test/artifacts/pattern.svg',status:'READY',meta:{bytes:12},warning:'draft'}],metrics:{},operations:[]} ]};
-  const html=dashboardHTML(data,{stage:2,role:'tailor'});
+  const html=dashboardHTML(data,{stage:2,role:'tailor',view:'detailed'});
   assert.match(html,/&lt;job&gt;/);assert.match(html,/plm-role-tailor/);assert.match(html,/data-stage="2"/);
   assert.match(html,/DRAFT — Not Validated for Cutting/);assert.match(html,/<img class="plm-media"/);
   assert.doesNotMatch(html,/<job>/);
@@ -14,7 +14,7 @@ test('dashboard shows selected stage, audience controls, safe text, and availabl
 
 test('runway video uses native controls and does not invent factory outputs', () => {
   const data={job_id:'x',overall_status:'COMPLETED',stages:[{stage_number:12,name:'Avatar Wrap Walk on Stage',status:'READY',warnings:[],input:'fit',intended_output:'video',user_deliverables:[{id:'output3.mp4',label:'walk',type:'video',url:'/api/jobs/x/artifacts/output3.mp4',status:'READY',meta:{}}],tailor_deliverables:[],metrics:{},operations:[]}]};
-  const html=dashboardHTML(data,{stage:12,role:'both'});
+  const html=dashboardHTML(data,{stage:12,role:'both',view:'detailed'});
   assert.match(html,/<video class="plm-media"[^>]* controls/);assert.match(html,/No factory deliverables available/);
   assert.doesNotMatch(html,/walk_bake_final.mtn|runway_drape_qa.pdf/);
 });
@@ -34,10 +34,10 @@ test('stage 2 and 3 cards distinguish real previews from unavailable work produc
     mk(2,[{id:'flat_sketch.png',label:'Flat garment sketch',description:'2D illustration',status:'NOT AVAILABLE'}],[{id:'grading_rule_base.dxf',label:'Grading rule base',description:'Base DXF',status:'NOT AVAILABLE'}]),
     mk(3,[{id:'arrangement_map.glb',label:'Arrangement map preview',status:'NOT AVAILABLE'}],[{id:'construction_stitch_spec.pdf',label:'Construction / stitch specification',status:'NOT AVAILABLE',upload_url:'/api/jobs/abc/pipeline/attachments/construction-spec',upload_note:'Not used by fitting'}])
   ]};
-  const draft = dashboardHTML(data,{stage:2,role:'both'});
+  const draft = dashboardHTML(data,{stage:2,role:'both',view:'detailed'});
   assert.match(draft,/Flat garment sketch/);assert.match(draft,/Grading rule base/);assert.match(draft,/NOT AVAILABLE/);
   assert.doesNotMatch(draft,/href="undefined"/);
-  const arrange = dashboardHTML(data,{stage:3,role:'both'});
+  const arrange = dashboardHTML(data,{stage:3,role:'both',view:'detailed'});
   assert.match(arrange,/Arrangement map preview/);assert.match(arrange,/Construction \/ stitch specification/);
   assert.match(arrange,/Upload spec PDF/);assert.match(arrange,/Not used by fitting/);
 });
@@ -67,7 +67,7 @@ test('shows a measured bake progress bar only when live frame counts are recorde
 
 test('dashboard explains that options and files do not imply production approval', () => {
   const stage={stage_number:1,name:'Avatar',status:'PENDING',user_deliverables:[],tailor_deliverables:[],user_options:[{id:'summary.pdf',label:'Sizing summary',status:'NOT AVAILABLE'}],tailor_options:[],metrics:{},operations:[]};
-  const html=dashboardHTML({job_id:'x',overall_status:'QUEUED',stages:[stage]},{stage:1,role:'both'});
+  const html=dashboardHTML({job_id:'x',overall_status:'QUEUED',stages:[stage]},{stage:1,role:'both',view:'detailed'});
   assert.match(html,/not implemented capabilities/);
   assert.match(html,/not factory approval/);
   assert.match(html,/Sizing summary/);
@@ -76,7 +76,7 @@ test('dashboard explains that options and files do not imply production approval
 test('review gates show actual evidence status and upload only on tailor view', () => {
   const gate={id:'review_fit-sample.pdf',label:'Fit sample evidence',status:'AWAITING EVIDENCE',upload_url:'/api/jobs/abc/pipeline/review/fit-sample',upload_label:'Upload evidence PDF'};
   const stage={stage_number:9,name:'Fit',status:'PENDING',user_deliverables:[],tailor_deliverables:[],user_options:[],tailor_options:[gate],metrics:{},operations:[]};
-  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:9,role:'both'});
+  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:9,role:'both',view:'detailed'});
   assert.match(html,/AWAITING EVIDENCE/);assert.match(html,/Upload evidence PDF/);
   assert.match(html,/pipeline\/review\/fit-sample/);
 });
@@ -98,7 +98,7 @@ test('review gate uploads PDF and refreshes the dashboard', async () => {
 
 test('job controls are inside the toolbar without a separate header', () => {
   const stage={stage_number:1,name:'Avatar',status:'PENDING',user_deliverables:[],tailor_deliverables:[],metrics:{},operations:[]};
-  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both'});
+  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both',view:'detailed'});
   assert.doesNotMatch(html,/<header class="plm-header"/);
   assert.match(html,/<div class="plm-toolbar">[\s\S]*<div class="plm-toolbar-actions">[\s\S]*data-copy/);
 });
@@ -112,7 +112,7 @@ test('copy diagnostics includes backend and bounded UI event data', async () => 
   try {
     captureUiDiagnostic('warn','preview warning');
     const button={disabled:false,textContent:''};
-    await copyDiagnostics('job1',{}, {stage:2,role:'both'}, button);
+    await copyDiagnostics('job1',{}, {stage:2,role:'both',view:'detailed'}, button);
     const report=JSON.parse(text);
     assert.equal(requested,'/api/jobs/job1/diagnostics');
     assert.equal(report.backend.job.job_id,'job1');
@@ -127,8 +127,16 @@ test('copy diagnostics includes backend and bounded UI event data', async () => 
 
 test('toolbar omits the avatar identifier and cached badge while retaining job controls', () => {
   const stage={stage_number:1,name:'Avatar',status:'CACHED',user_deliverables:[],tailor_deliverables:[],metrics:{},operations:[]};
-  const html=dashboardHTML({job_id:'job1',avatar_id:'000aa0562e15',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both'});
+  const html=dashboardHTML({job_id:'job1',avatar_id:'000aa0562e15',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both',view:'detailed'});
   const toolbar=html.slice(html.indexOf('<div class="plm-toolbar">'),html.indexOf('<div class="plm-layout">'));
   assert.doesNotMatch(toolbar,/000aa0562e15|CACHED/);
   assert.match(toolbar,/data-copy/);assert.match(toolbar,/data-refresh/);assert.match(toolbar,/DELIVERABLE VIEW/);
+});
+
+
+test('pipeline defaults to a compact stage status view without invented percentages', () => {
+  const stages=[{stage_number:1,name:'Avatar',status:'CACHED'},{stage_number:2,name:'Pattern',status:'RUNNING'}];
+  const html=dashboardHTML({job_id:'job1',overall_status:'RUNNING',stages},{stage:2,role:'both'});
+  assert.match(html,/plm-compact/);assert.match(html,/Detailed view/);assert.match(html,/Stage 2: Pattern, RUNNING/);
+  assert.doesNotMatch(html,/% complete|plm-layout/);
 });

@@ -127,9 +127,9 @@
   <!-- 10.1: job progress view -->
   <section id="screen-jobs" class="screen">
     <h2>Jobs</h2>
-    <div class="view-toolbar"><span>View</span><button type="button" class="link" data-view-target="job-list" data-view="grid" aria-pressed="true">Cards</button><button type="button" class="link" data-view-target="job-list" data-view="list" aria-pressed="false">List</button><button type="button" class="link danger" id="jobs-delete-all">Delete all jobs</button></div>
+    <div class="view-toolbar"><span>View</span><button type="button" class="link" data-view-target="job-list" data-view="compact" aria-pressed="true">Compact</button><button type="button" class="link" data-view-target="job-list" data-view="grid" aria-pressed="false">Cards</button><button type="button" class="link" data-view-target="job-list" data-view="list" aria-pressed="false">List</button><button type="button" class="link danger" id="jobs-delete-all">Delete all jobs</button></div>
     <p class="hint">Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
-    <ul id="job-list" class="cards"></ul>
+    <ul id="job-list" class="cards" data-view="compact"></ul>
     <div id="job-detail"></div>
   </section>
 
