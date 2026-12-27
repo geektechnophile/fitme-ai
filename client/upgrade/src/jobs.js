@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mountDashboard, copyDiagnostics, captureUiDiagnostic } from '../../plm-dashboard.js';
+import { mountDashboard, copyDiagnostics, captureUiDiagnostic, openFilePreview } from '../../plm-dashboard.js';
 import '../../plm-dashboard.css';
 
 const $=selector=>document.querySelector(selector);
@@ -27,14 +27,14 @@ export async function waitForJob(id){
 }
 const dialog=$('#result-dialog'), content=$('#result-content');let stopViewer=()=>{}, logTimer=null, activeLog=null, logGeneration=0, lastLogSnapshot=null;
 $('#result-close').addEventListener('click',()=>dialog.close());
-dialog.addEventListener('close',()=>{dialog.classList.remove('plm-dialog');activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();stopViewer=()=>{};content.replaceChildren();});
+dialog.addEventListener('close',()=>{document.querySelector('.plm-preview-dialog')?.close();dialog.classList.remove('plm-dialog');activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();stopViewer=()=>{};content.replaceChildren();});
 $('#submitted-close').addEventListener('click',()=>$('#submitted-dialog').close());
 $('#notification-trigger').addEventListener('click',()=>{const panel=$('#notification-panel');panel.hidden=!panel.hidden;$('#notification-trigger').setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)refresh();});
 async function showOutput(id,file){
   dialog.classList.remove('plm-dialog');activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file;
   if(!dialog.open)dialog.showModal();const url=`/api/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(file)}`;
   if(/\.(svg|png|jpe?g|webp)$/i.test(file)){const image=document.createElement('img');image.src=url;image.alt=`Preview of ${file}`;image.className='pipeline-output-image';content.append(image);return;}
-  if(!file.endsWith('.glb')&&!file.endsWith('.mp4')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent=`Open ${file}`;content.append(link);return;}
+  if(!file.endsWith('.glb')&&!file.endsWith('.mp4')){openFilePreview(url,file);return;}
   if(file.endsWith('.mp4')){const video=document.createElement('video');video.controls=true;video.src=url;content.append(video);return;}
   const message=document.createElement('p');message.textContent='Loading 3D avatar…';content.append(message);
   try{
@@ -56,10 +56,10 @@ async function showLog(id){
   stopViewer(); stopViewer=()=>{for(const dispose of cleanup)dispose();cleanup=[];};
   dialog.classList.add('plm-dialog'); $('#result-title').textContent=''; content.replaceChildren();
   if(!dialog.open)dialog.showModal();
-  const mountModel=(node,url)=>{
+  const mountModel=(node,url,standalone=false)=>{
     let cancelled=false,renderer,controls,frame,model;
     const dispose=()=>{cancelled=true;cancelAnimationFrame(frame);controls?.dispose();model?.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());});renderer?.dispose();};
-    cleanup.push(dispose);
+    if(!standalone) cleanup.push(dispose);
     new GLTFLoader().loadAsync(url).then(result=>{
       if(cancelled)return;model=result;
       const scene=new THREE.Scene();scene.background=new THREE.Color(0xeef2f7);scene.add(model.scene);
@@ -68,7 +68,8 @@ async function showLog(id){
       scene.add(new THREE.HemisphereLight(0xffffff,0x667788,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,5);scene.add(light);
       renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));node.replaceChildren(renderer.domElement);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
       const draw=()=>{if(cancelled)return;const w=node.clientWidth||400,h=node.clientHeight||300;if(renderer.domElement.width!==Math.round(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.round(h*renderer.getPixelRatio())){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(draw);};draw();
-    }).catch(error=>{captureUiDiagnostic('error','3D pipeline preview failed',error);if(!cancelled)node.textContent='3D preview unavailable. Use Open or Download.';});
+    }).catch(error=>{captureUiDiagnostic('error','3D pipeline preview failed',error);if(!cancelled)node.textContent='3D preview unavailable. Use Download file.';});
+    return dispose;
   };
   const render=()=>{stopViewer();mountDashboard(content,pipeline,state,{model:mountModel,change:render,refresh:()=>load(),copy:button=>copyDiagnostics(id,pipeline,state,button)});};
   const load=async()=>{

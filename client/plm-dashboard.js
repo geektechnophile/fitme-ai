@@ -100,7 +100,7 @@ function deliverable(d) {
   const warningTitle = d.warning_title || 'DRAFT — Not Validated for Cutting';
   return `<article class="plm-file">${d.warning ? `<div class="plm-warning">${esc(warningTitle)}<br><small>${esc(d.warning)}</small></div>` : ''}
     <div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${file} ${d.meta?.bytes != null ? ` · ${bytes(d.meta.bytes)}` : ''}</div>${d.description ? `<div class="plm-muted">${esc(d.description)}</div>` : ''}</div>${badge(d.status)}</div>
-    ${media}<div class="plm-file-actions"><a href="${url}" target="_blank" rel="noopener">${d.type === 'svg' ? 'View vector' : 'Open'}</a><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
+    ${media}<div class="plm-file-actions"><button type="button" data-preview-url="${url}" data-preview-type="${esc(d.type)}" data-preview-title="${label}">${d.type === 'svg' ? 'View vector' : 'Open'}</button><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
 }
 
 function evidenceForm(form) {
@@ -180,7 +180,7 @@ export function dashboardHTML(data, state) {
   return `<div class="plm-shell"><div class="plm-toolbar"><div class="plm-toolbar-heading"><div class="plm-toolbar-title"><span class="plm-toolbar-kicker">JOB PIPELINE</span><b>Pipeline overview</b><span class="plm-job-id">${esc(data.job_id)}</span><small>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</small></div><div class="plm-toolbar-actions"><div class="plm-job-status"><span>JOB STATUS</span>${badge(data.overall_status)}</div><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="compact">Compact view</button></div></div><div class="plm-toolbar-bottom"><span class="plm-view-label">DELIVERABLE VIEW</span><div class="plm-toggle" role="group" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button type="button" data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div></div>
     <div class="plm-detailed-activity">${activityBanner(data, stages, selected, state)}</div><div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
     <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
-    <div class="plm-inventory"><div><strong>Stage work-product inventory</strong><p>Recorded files and missing options only. This is not a replacement for missing deliverables or production approval.</p></div><div><a href="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.json" target="_blank" rel="noopener">View JSON</a><a href="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.pdf" target="_blank" rel="noopener">View PDF</a></div></div>
+    <div class="plm-inventory"><div><strong>Stage work-product inventory</strong><p>Recorded files and missing options only. This is not a replacement for missing deliverables or production approval.</p></div><div><button type="button" data-preview-url="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.json" data-preview-type="json" data-preview-title="Stage inventory JSON">View JSON</button><button type="button" data-preview-url="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.pdf" data-preview-type="pdf" data-preview-title="Stage inventory PDF">View PDF</button></div></div>
     <div class="plm-warning">EVIDENCE &amp; PRODUCTION REVIEW<br><small>Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.</small></div>
     ${progress}
     ${(selected.warnings || []).map(w => `<div class="plm-warning">REVIEW REQUIRED<br><small>${esc(w)}</small></div>`).join('')}
@@ -191,10 +191,66 @@ export function dashboardHTML(data, state) {
     <details class="plm-raw"><summary>Diagnostics &amp; raw events</summary><pre>${esc(JSON.stringify({recommendations:data.recommendations,events:data.events},null,2))}</pre></details></main></div></div>`;
 }
 
+// A standalone dialog stays open across pipeline refreshes and cleans up its viewer on close.
+export function openFilePreview(url, title, type, model) {
+  let parsed;
+  try { parsed = new URL(url, location.href); } catch { return; }
+  if (parsed.origin !== location.origin || !parsed.pathname.startsWith('/api/')) return;
+  document.querySelector('.plm-preview-dialog')?.close();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'plm-preview-dialog';
+  dialog.setAttribute('aria-labelledby', 'plm-preview-title');
+  dialog.innerHTML = `<div class="plm-preview-header"><h2 id="plm-preview-title"></h2><button type="button" class="plm-preview-close" aria-label="Close preview">×</button></div><div class="plm-preview-body" aria-live="polite"></div><div class="plm-preview-footer"><a download>Download file</a></div>`;
+  const body = dialog.querySelector('.plm-preview-body');
+  dialog.querySelector('h2').textContent = title || 'File preview';
+  dialog.querySelector('a').href = parsed.href;
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.addEventListener('click', event => {if (event.target === dialog) dialog.close();});
+  const controller = new AbortController(); let dispose, objectUrl;
+  dialog.addEventListener('close', () => {controller.abort(); dispose?.(); if (objectUrl) URL.revokeObjectURL(objectUrl); dialog.remove();}, {once:true});
+  document.body.append(dialog); dialog.showModal();
+  body.textContent = 'Loading preview…';
+  const ext = parsed.pathname.split('.').pop().toLowerCase();
+  const kind = type || ext;
+  if (kind === 'glb' || ext === 'glb') {
+    if (!model) {body.textContent = '3D preview is unavailable here. You can download the file instead.';return;}
+    const node = document.createElement('div'); node.className='plm-preview-model';node.textContent='Loading 3D preview…';body.replaceChildren(node);
+    dispose = model(node, parsed.href, true);return;
+  }
+  const isImage = ['image','svg','png','jpg','jpeg','webp'].includes(kind) || ['svg','png','jpg','jpeg','webp'].includes(ext);
+  const isVideo = kind === 'video' || ['mp4','webm'].includes(ext);
+  const isPdf = kind === 'pdf' || ext === 'pdf';
+  const isHtml = kind === 'html' || ext === 'html';
+  const isText = ['json','csv','txt','text'].includes(kind) || ['json','csv','txt'].includes(ext);
+  if (!isImage && !isVideo && !isPdf && !isHtml && !isText) {
+    body.textContent = 'This file format cannot be previewed in the browser. Use Download file to open it in a compatible application.';return;
+  }
+  fetch(parsed.href, {signal:controller.signal}).then(async response => {
+    if (!response.ok) throw new Error(`Server returned ${response.status}`);
+    if (isText) {
+      const size = Number(response.headers.get('content-length'));
+      if (size > 5 * 1024 * 1024) throw new Error('This text file is too large to preview.');
+      let text = await response.text();
+      if (text.length > 5 * 1024 * 1024) throw new Error('This text file is too large to preview.');
+      if (kind === 'json' || ext === 'json') {try {text=JSON.stringify(JSON.parse(text), null, 2);} catch {}}
+      const pre=document.createElement('pre');pre.textContent=text;body.replaceChildren(pre);return;
+    }
+    const blob=await response.blob(); if (!dialog.open) return;
+    const mime = isPdf ? 'application/pdf' : isHtml ? 'text/html' : blob.type;
+    objectUrl=URL.createObjectURL(new Blob([blob], {type:mime}));
+    let viewer;
+    if (isImage) {viewer=document.createElement('img');viewer.alt=title || 'File preview';}
+    else if (isVideo) {viewer=document.createElement('video');viewer.controls=true;viewer.playsInline=true;}
+    else {viewer=document.createElement('iframe');viewer.title=title || 'File preview';viewer.setAttribute('sandbox', isPdf ? 'allow-scripts allow-same-origin' : '');}
+    viewer.src=objectUrl; viewer.addEventListener('error',()=>{body.textContent='This file could not be displayed. You can download it instead.';},{once:true});body.replaceChildren(viewer);
+  }).catch(error => {if (error.name !== 'AbortError' && dialog.open) body.textContent=`Could not load preview: ${error.message}`;});
+}
+
 export function mountDashboard(container, data, state, callbacks = {}) {
   container.innerHTML = dashboardHTML(data, state);
   container.onclick = event => {
     const button = event.target.closest('button'); if (!button) return;
+    if (button.dataset.previewUrl) {openFilePreview(button.dataset.previewUrl, button.dataset.previewTitle, button.dataset.previewType, callbacks.model); return;}
     if (button.hasAttribute('data-add-pom')) {
       const list = button.closest('form')?.querySelector('[data-pom-list]');
       if (list && list.querySelectorAll('[data-pom-row]').length < 50) list.insertAdjacentHTML('beforeend', pomRow());

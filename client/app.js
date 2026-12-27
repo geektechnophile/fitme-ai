@@ -784,7 +784,7 @@ async function drawPipeline() {
     refresh: () => refreshSelectedJob(true),
     copy: button => copyDiagnostics(selectedJobId,pipelineData,pipelineState,button),
     model: (node, url) => {
-      if (!customElements.get('model-viewer')) {captureUiDiagnostic('warn','model-viewer is unavailable');node.textContent='3D preview unavailable. Use Open or Download.';return;}
+      if (!customElements.get('model-viewer')) {captureUiDiagnostic('warn','model-viewer is unavailable');node.textContent='3D preview unavailable. Use Download file.';return;}
       const viewer=document.createElement('model-viewer');viewer.src=url;viewer.setAttribute('camera-controls','');viewer.setAttribute('touch-action','pan-y');viewer.setAttribute('alt','3D garment preview');node.replaceChildren(viewer);
     }
   });
@@ -824,6 +824,13 @@ function openPopup(title, dl) {
   $("popup").classList.remove("hidden");
   return body;
 }
+
+$("open-gallery-expanded").addEventListener("click", () => {
+  const body = openPopup("Outfit assets", null);
+  const frame = document.createElement("iframe");
+  frame.src = "/page?embed=1"; frame.title = "Outfit assets catalogue";
+  frame.className = "popup-gallery-frame"; body.append(frame);
+});
 
 function closePopup() {
   $("popup").classList.add("hidden");
