@@ -144,15 +144,31 @@ function observationForm(form) {
     </form></article>`;
 }
 
-// Stage indicators show reported statuses, not an inferred completion percentage.
-function stageRail(stages) {
-  return `<div class="plm-rail" aria-label="Pipeline stage statuses">${stages.map(s => `<button type="button" class="plm-rail-step plm-rail-${esc(String(s.status || 'pending').toLowerCase().replace(/[^a-z0-9-]+/g,'-'))}" data-stage="${esc(s.stage_number)}" aria-label="Stage ${esc(s.stage_number)}: ${esc(s.name)}, ${esc(s.status)}" title="${esc(s.name)} · ${esc(s.status)}"><span>${esc(s.stage_number)}</span></button>`).join('')}</div>`;
+// The active stage is backed by a RUNNING status, never inferred from selection.
+function runningStage(data, stages) {
+  if (String(data.overall_status).toUpperCase() !== 'RUNNING') return null;
+  return stages.find(s => s.stage_number === data.active_stage && s.status === 'RUNNING') || stages.find(s => s.status === 'RUNNING') || null;
+}
+function stageRail(stages, active, selected) {
+  return `<div class="plm-rail" aria-label="Pipeline stage statuses">${stages.map(s => {
+    const current = active?.stage_number === s.stage_number;
+    const viewing = selected?.stage_number === s.stage_number;
+    return `<button type="button" class="plm-rail-step plm-rail-${esc(String(s.status || 'pending').toLowerCase().replace(/[^a-z0-9-]+/g,'-'))}${current ? ' is-current' : ''}${viewing ? ' is-viewed' : ''}" data-stage="${esc(s.stage_number)}" ${current ? 'aria-current="step"' : ''} aria-label="Stage ${esc(s.stage_number)}: ${esc(s.name)}, ${esc(s.status)}${current ? ', current activity' : ''}${viewing ? ', selected' : ''}" title="${esc(s.name)} · ${esc(s.status)}${current ? ' · Current activity' : ''}"><span>${esc(s.stage_number)}</span></button>`;
+  }).join('')}</div>`;
+}
+function activityBanner(data, stages, selected, state) {
+  const active = runningStage(data, stages);
+  const queued = String(data.overall_status).toUpperCase() === 'QUEUED';
+  const text = active ? `Stage ${active.stage_number} of ${stages.length}` : queued ? 'Waiting to start' : String(data.overall_status).toUpperCase() === 'RUNNING' ? 'Waiting for stage activity' : 'No stage currently running';
+  const title = active ? active.name : queued ? 'Job queued' : 'Job status';
+  const detail = active?.activity_summary || (active ? 'Activity recorded for this stage' : queued ? 'The job will begin when a worker is available.' : 'View the stage statuses below for recorded activity.');
+  const measured = active && Number.isFinite(active.metrics?.frame) && active.metrics.total_frames > 0;
+  return `<section class="plm-activity ${active ? 'is-live' : ''}" aria-label="Current pipeline activity"><div class="plm-fluid-icon" aria-hidden="true"><span></span></div><div class="plm-activity-copy"><div class="plm-activity-kicker">${active ? 'LIVE ACTIVITY' : 'PIPELINE STATUS'} <span>· ${esc(text)}</span></div><div class="plm-activity-title">${esc(title)} ${active ? badge(active.status) : badge(data.overall_status)}</div><div class="plm-activity-detail">${esc(detail)}</div>${measured ? `<div class="plm-measured">Walk bake · frame ${esc(active.metrics.frame)} of ${esc(active.metrics.total_frames)}<progress max="${esc(active.metrics.total_frames)}" value="${esc(active.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : ''}</div>${active && (state.followLive === false || selected?.stage_number !== active.stage_number) ? `<button type="button" class="plm-follow" data-follow-live>Follow live stage</button>` : ''}</section>`;
 }
 function compactDashboard(data, state, stages, selected) {
-  const isRunning = String(data.overall_status).toUpperCase() === 'RUNNING';
-  const measured = selected.status === 'RUNNING' && Number.isFinite(selected.metrics?.frame) && selected.metrics.total_frames > 0;
+  const active = runningStage(data, stages);
   return `<div class="plm-shell plm-compact"><div class="plm-compact-top"><div class="plm-compact-identity"><b>Job pipeline</b><span>${esc(data.job_id)}</span>${badge(data.overall_status)}</div><div class="plm-compact-actions"><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="detailed">Detailed view</button></div></div>
-    <div class="plm-compact-body"><div class="plm-compact-current"><span class="plm-live-dot ${isRunning ? 'active' : ''}" aria-hidden="true"></span><b>Stage ${esc(selected.stage_number)} · ${esc(selected.name)}</b>${badge(selected.status)}<span>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</span></div>${stageRail(stages)}${measured ? `<div class="plm-compact-measured">Walk bake · frame ${esc(selected.metrics.frame)} of ${esc(selected.metrics.total_frames)}<progress max="${esc(selected.metrics.total_frames)}" value="${esc(selected.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : ''}<p class="plm-compact-note">Stage statuses reflect recorded activity, not production approval. Select a stage to open details.</p></div></div>`;
+    <div class="plm-compact-body">${activityBanner(data, stages, selected, state)}${stageRail(stages, active, selected)}<p class="plm-compact-note">Stage statuses reflect recorded activity, not production approval. Select a stage to open details.</p></div></div>`;
 }
 
 export function dashboardHTML(data, state) {
@@ -160,16 +176,17 @@ export function dashboardHTML(data, state) {
   const selected = stages.find(s => s.stage_number === state.stage) || stages[0];
   if (!selected) return '<p>No pipeline stages available.</p>';
   if (state.view !== 'detailed') return compactDashboard(data, state, stages, selected);
+  const active = runningStage(data, stages);
   const role = state.role || 'both';
-  const timeline = stages.map(s => `<button class="plm-stage ${s.stage_number === selected.stage_number ? 'selected' : ''}" data-stage="${s.stage_number}" ${s.stage_number === selected.stage_number ? 'aria-current="step"' : ''}>
-    <span class="plm-number ${s.status === 'RUNNING' ? 'running' : ''}">${String(s.stage_number).padStart(2,'0')}</span><span class="plm-stage-name">${esc(s.name)}</span>${badge(s.status)}</button>`).join('');
+  const timeline = stages.map(s => `<button class="plm-stage ${s.stage_number === selected.stage_number ? 'selected' : ''}" data-stage="${s.stage_number}" ${s.stage_number === active?.stage_number ? 'aria-current="step"' : ''}>
+    <span class="plm-number ${s.status === 'RUNNING' ? 'running' : ''}">${String(s.stage_number).padStart(2,'0')}</span><span class="plm-stage-name">${esc(s.name)}${s.stage_number === active?.stage_number ? '<small class="plm-stage-live">CURRENT ACTIVITY</small>' : ''}</span>${badge(s.status)}</button>`).join('');
   const user = selected.user_deliverables || [], tailor = selected.tailor_deliverables || [];
   const userCards = [...user, ...(selected.user_options || [])], tailorCards = [...tailor, ...(selected.tailor_options || [])];
   const ops = (selected.operations || []).map(op => `<div class="plm-operation"><div><strong>${esc(op.title)}</strong> ${badge(op.status)}</div><p>${esc(op.detail || '')}</p>${(op.items || []).map(i => `<p>${esc(i.source)} · ${esc(i.label)}</p>`).join('')}${(op.errors || []).map(e => `<p class="plm-error">${esc(e)}</p>`).join('')}</div>`).join('');
   const progress = selected.stage_number === 6 && selected.status === 'RUNNING' && Number.isFinite(selected.metrics?.frame) && selected.metrics.total_frames > 0 ? `<div class="plm-progress"><span>Walk bake · frame ${esc(selected.metrics.frame)} of ${esc(selected.metrics.total_frames)}</span><progress max="${esc(selected.metrics.total_frames)}" value="${esc(selected.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : '';
   const metric = Object.entries(selected.metrics || {}).map(([k,v]) => `<div><span>${esc(k.replaceAll('_',' '))}</span><b>${esc(Array.isArray(v) ? (v.length ? v.join(', ') : 'None recorded') : typeof v === 'object' ? JSON.stringify(v) : v)}</b></div>`).join('');
   return `<div class="plm-shell"><div class="plm-toolbar"><div class="plm-toolbar-heading"><div class="plm-toolbar-title"><span class="plm-toolbar-kicker">JOB PIPELINE</span><b>Pipeline overview</b><span class="plm-job-id">${esc(data.job_id)}</span><small>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</small></div><div class="plm-toolbar-actions"><div class="plm-job-status"><span>JOB STATUS</span>${badge(data.overall_status)}</div><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="compact">Compact view</button></div></div><div class="plm-toolbar-bottom"><span class="plm-view-label">DELIVERABLE VIEW</span><div class="plm-toggle" role="group" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button type="button" data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div></div>
-    <div class="plm-detailed-rail">${stageRail(stages)}</div><div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
+    <div class="plm-detailed-rail">${activityBanner(data, stages, selected, state)}${stageRail(stages, active, selected)}</div><div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
     <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
     <div class="plm-warning">EVIDENCE &amp; PRODUCTION REVIEW<br><small>Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.</small></div>
     ${progress}
@@ -191,7 +208,8 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       return;
     }
     if (button.dataset.dashboardView) {state.view = button.dataset.dashboardView; callbacks.change?.(); return;}
-    if (button.dataset.stage) {state.stage = Number(button.dataset.stage); if (state.view !== 'detailed') state.view = 'detailed'; captureUiDiagnostic('debug','Stage selected',{stage:state.stage}); callbacks.change?.();}
+    if (button.hasAttribute('data-follow-live')) {const active = runningStage(data, data.stages || []); if (active) {state.followLive = true; state.stage = active.stage_number; callbacks.change?.();} return;}
+    if (button.dataset.stage) {state.followLive = false; state.stage = Number(button.dataset.stage); if (state.view !== 'detailed') state.view = 'detailed'; captureUiDiagnostic('debug','Stage selected',{stage:state.stage}); callbacks.change?.();}
     if (button.dataset.role) {state.role = button.dataset.role; captureUiDiagnostic('debug','Audience selected',{role:state.role}); callbacks.change?.();}
     if (button.hasAttribute('data-copy-url')) {
       const url = button.dataset.copyUrl;

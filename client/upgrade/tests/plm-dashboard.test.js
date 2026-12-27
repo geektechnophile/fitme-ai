@@ -140,3 +140,17 @@ test('pipeline defaults to a compact stage status view without invented percenta
   assert.match(html,/plm-compact/);assert.match(html,/Detailed view/);assert.match(html,/Stage 2: Pattern, RUNNING/);
   assert.doesNotMatch(html,/% complete|plm-layout/);
 });
+
+test('live stage stays distinct from selected stage and can be followed', () => {
+  const stages=[{stage_number:1,name:'Avatar',status:'CACHED'},{stage_number:2,name:'Pattern',status:'RUNNING',activity_summary:'Drafting'}];
+  const data={job_id:'job1',overall_status:'RUNNING',active_stage:2,stages};
+  const html=dashboardHTML(data,{stage:1,role:'both',view:'detailed',followLive:false});
+  assert.match(html,/LIVE ACTIVITY/);assert.match(html,/Stage 2 of 2/);
+  assert.match(html,/data-follow-live/);assert.match(html,/CURRENT ACTIVITY/);
+  assert.match(html,/current activity/);assert.match(html,/plm-rail-cached is-viewed/);
+});
+
+test('queued jobs do not present selected stage as running', () => {
+  const html=dashboardHTML({job_id:'job1',overall_status:'QUEUED',stages:[{stage_number:1,name:'Avatar',status:'PENDING'}]},{stage:1});
+  assert.match(html,/Waiting to start/);assert.doesNotMatch(html,/LIVE ACTIVITY|aria-current="step"/);
+});

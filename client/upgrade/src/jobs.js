@@ -77,7 +77,8 @@ async function showLog(id){
       const next=await api(`/api/jobs/${encodeURIComponent(id)}/pipeline`);
       if(activeLog!==id||generation!==logGeneration)return;
       const changed=JSON.stringify(next)!==snapshot; pipeline=next;
-      if(state.stage==null)state.stage=next.active_stage||1;
+      const running=next.overall_status==='RUNNING' ? (next.stages||[]).find(s=>s.stage_number===next.active_stage&&s.status==='RUNNING')||(next.stages||[]).find(s=>s.status==='RUNNING') : null;
+      if(state.stage==null||(state.followLive!==false&&running))state.stage=running?.stage_number||next.active_stage||1;
       if(changed){snapshot=JSON.stringify(next);render();}
       if(['RUNNING','QUEUED'].includes(next.overall_status))logTimer=setTimeout(load,5000);
     }catch(error){captureUiDiagnostic('error','Pipeline refresh failed',error);if(activeLog!==id||generation!==logGeneration)return;if(!pipeline)content.textContent=`Cannot load pipeline: ${error.message}`;logTimer=setTimeout(load,5000);}

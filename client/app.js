@@ -785,7 +785,8 @@ async function refreshSelectedJob(force=false) {
     const next=await api(`/api/jobs/${encodeURIComponent(id)}/pipeline`);
     if(id!==selectedJobId)return;
     const snapshot=JSON.stringify(next);pipelineData=next;
-    if(pipelineState.stage==null)pipelineState.stage=next.active_stage || 1;
+    const running = next.overall_status === 'RUNNING' ? (next.stages || []).find(s => s.stage_number === next.active_stage && s.status === 'RUNNING') || (next.stages || []).find(s => s.status === 'RUNNING') : null;
+    if (pipelineState.stage == null || (pipelineState.followLive !== false && running)) pipelineState.stage = running?.stage_number || next.active_stage || 1;
     if(force||snapshot!==pipelineSnapshot){pipelineSnapshot=snapshot;await drawPipeline();}
   } catch(e) {(await dashboardModule).captureUiDiagnostic('error','Pipeline refresh failed',e);if(!pipelineData && id===selectedJobId)$("job-detail").textContent=`Could not read pipeline: ${e.message}`;}
 }

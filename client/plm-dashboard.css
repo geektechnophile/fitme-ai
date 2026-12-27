@@ -50,3 +50,21 @@
 @keyframes plm-glint{to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){.plm-shell .plm-rail-running:after,.plm-live-dot.active{animation:none}}
 @media(max-width:600px){.plm-detailed-rail{padding:6px 14px}.plm-compact-identity{width:100%}.plm-compact-actions{width:100%}}
+
+/* Soft fluid motion signals live activity; it is not a progress estimate. */
+.plm-activity{display:flex;align-items:center;gap:12px;min-width:0;padding:11px 13px;margin:4px 0 9px;border:1px solid #dfe8f2;border-radius:13px;background:linear-gradient(125deg,#f8fbfe,#f1f6fb);box-shadow:inset 0 1px 0 #fff}
+.plm-activity.is-live{border-color:#c9ddf4;background:linear-gradient(125deg,#f6fbff,#eaf3ff 55%,#f3efff)}
+.plm-fluid-icon{position:relative;display:grid;place-items:center;width:38px;height:38px;flex:none;overflow:hidden;border-radius:13px;background:#e7edf5;box-shadow:inset 0 1px 3px #7894b128}
+.plm-fluid-icon span{width:13px;height:13px;border-radius:50%;background:#9eafc1}
+.plm-activity.is-live .plm-fluid-icon{background:linear-gradient(140deg,#cbe4ff,#d7dbff);box-shadow:inset 0 1px 2px #fff9,0 3px 10px #669bdb25}
+.plm-activity.is-live .plm-fluid-icon span{width:21px;height:21px;border-radius:42% 58% 58% 42%;background:linear-gradient(140deg,#5ed0fa,#4b7fe3 60%,#967fe5);box-shadow:0 2px 7px #4975c955;animation:plm-fluid 4s ease-in-out infinite alternate}
+.plm-activity-copy{min-width:0;flex:1}.plm-activity-kicker{font-size:9px;letter-spacing:.11em;font-weight:800;color:#537aa9}.plm-activity-kicker span{color:#778ca3;letter-spacing:.02em}
+.plm-activity-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#173654;font-size:14px;font-weight:750;line-height:1.4}.plm-activity-detail{font-size:11px;color:#637b93;overflow-wrap:anywhere}
+.plm-shell button.plm-follow{flex:none;border:1px solid #bcd2e8;border-radius:8px;background:#fff;color:#295e93;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.plm-measured{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#57728f;font-size:11px;margin-top:5px}.plm-measured progress{width:120px;accent-color:#438bd2}
+.plm-shell .plm-rail-step.is-current{background:linear-gradient(140deg,#308cdf,#6f76da);color:#fff;box-shadow:0 2px 8px #4385d35e;outline:2px solid #a9cafa;outline-offset:1px;z-index:1}
+.plm-shell .plm-rail-step.is-viewed:not(.is-current){box-shadow:inset 0 0 0 2px #7a91ab}
+.plm-stage-live{display:block;color:#2676c2;font-size:9px;font-weight:800;letter-spacing:.06em;margin-top:2px}
+@keyframes plm-fluid{0%{transform:rotate(-22deg) scale(.91);border-radius:42% 58% 58% 42%}50%{transform:rotate(16deg) scale(1.05);border-radius:60% 40% 45% 55%}100%{transform:rotate(38deg) scale(.96);border-radius:45% 55% 63% 37%}}
+@media(max-width:600px){.plm-activity{gap:9px;padding:9px}.plm-fluid-icon{width:32px;height:32px;border-radius:10px}.plm-shell button.plm-follow{padding:6px;font-size:10px}.plm-activity-title{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.plm-activity.is-live .plm-fluid-icon span{animation:none}}
