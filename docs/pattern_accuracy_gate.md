@@ -1,5 +1,10 @@
 # Gate 1: dress pattern and construction accuracy
 
+The governing product requirement and sequential acceptance criteria are in
+[`autonomous_garment_quality_plan.md`](autonomous_garment_quality_plan.md).
+FitMe must build its own garments; vendor projects and exports are optional
+comparisons, not prerequisites or runtime dependencies.
+
 Status: **not passed**. The existing garment builder produces flattened simulation
 panels, not a validated, editable patternmaking model. The experimental
 `fitme.garment.pattern2d` module is a separate experimental foundation; it
@@ -21,10 +26,10 @@ Neither source establishes a universal tolerance, drafting formula, fit guarante
 or interchangeable default settings. The following are **proposed project gates**
 for review and refinement against actual references, not vendor claims:
 
-1. Select one precisely specified dress, measured body and documented ease; obtain
-   an independently drafted reference and, if possible, the same pattern exported
-   from *both* vendor tools with version, units, settings and redistribution rights.
-   A pair of outputs made from different drafting recipes is not a fair comparison.
+1. Select one precisely specified dress, measured body and documented ease; use
+   independently sourced drafting and construction references for validation.
+   Comparisons against vendor tools are optional when available, not a dependency.
+   Outputs made from different drafting recipes are not a fair parity comparison.
 2. Editable named pieces, lines/curves and explicit paired sewing segments; preserve
    IDs and sewing direction through editing and save/load. Warn on missing pairs,
    invalid loops, intersections, and ambiguous construction. Support deliberate
