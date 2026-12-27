@@ -26,7 +26,7 @@ from fitme.body.model import Body
 from fitme.fitting import reconcile
 from fitme.pipeline_events import record as record_progress
 from fitme.garment.drawing import draw
-from fitme.garment.outfit import assemble, frame_for
+from fitme.garment.outfit import assemble, frame_for, placement_record
 from fitme.garment.spec import GarmentSpec
 
 
@@ -51,6 +51,13 @@ def main(job_file: str) -> None:
     dressed = assemble(spec, frames, worn, ease=job.get("ease"),
                        extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
                        progress=progress)
+    # Preserve the actual initial placement for future jobs; do not reconstruct it
+    # from the settled mesh or claim these preconnected surfaces are unsewn panels.
+    try:
+        (Path(job["folder"]) / "initial_placement.json").write_text(
+            json.dumps(placement_record(dressed), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Placement snapshot unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
     record_progress(progress, "garment_settle", "running", "Settling the assembled procedural garment")
     sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
     tries, best = [], None

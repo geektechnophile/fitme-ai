@@ -28,6 +28,25 @@ class Dressed:
     piece_of: list[int]  # index into spec.ordered() for every cloth
 
 
+
+def placement_record(out: Dressed) -> dict:
+    """Snapshot actual pre-simulation mesh bounds, not 2D unsewn placement data."""
+    meshes = []
+    for cloth, piece_index, fabric in zip(out.cloths, out.piece_of, out.fabrics, strict=True):
+        points = np.asarray(cloth.start, dtype=float)
+        if points.ndim != 2 or points.shape[1] != 3 or not len(points) or not np.isfinite(points).all():
+            raise ValueError('Invalid initial cloth positions')
+        meshes.append({'mesh': cloth.name, 'ordered_piece_index': int(piece_index),
+                       'fabric_identifier': str(fabric), 'vertices': int(len(points)),
+                       'faces': int(len(cloth.faces)), 'loose_sewing_edges': int(len(cloth.sewing_edges)),
+                       'bounds_m': {'min': points.min(axis=0).tolist(), 'max': points.max(axis=0).tolist()},
+                       'bounds_center_m': ((points.min(axis=0) + points.max(axis=0)) / 2).tolist()})
+    return {'schema_version': '1.0', 'state': 'initial procedural cloth meshes before settling',
+            'coordinate_system': 'fitting world coordinates in metres', 'meshes': meshes,
+            'limitations': ['These meshes can be preconnected; this is not unsewn panel arrangement or a cutting marker.',
+                            'Bounding boxes are not pattern placements, seam relationships or production validation.']}
+
+
 def frame_for(body: Body) -> BodyFrame:
     """Pattern frame for a body given in its rest pose."""
     m = Measurer.of(body).measure(body.vertices, body.heads)

@@ -79,6 +79,12 @@ def build_pipeline(job, folder, events):
         stages[n - 1][audience + '_deliverables'].append(item)
         return True
 
+    for audience in ('user', 'tailor'):
+        if add(3, audience, 'initial_placement.json', 'Initial procedural mesh placement', 'json',
+               'Pre-simulation mesh bounds only; not unsewn panel placement, cutting layout or production approval.'):
+            stages[2][audience + '_deliverables'][-1]['status'] = 'DRAFT'
+        add(6, audience, 'thumbnail.jpg', 'Fitted garment thumbnail', 'image',
+            'Recorded fitted render; not a separate front-view or turntable deliverable.')
     add(1, 'user', 'avatar.glb', '3D avatar', 'glb')
     add(1, 'tailor', 'measurements.json', 'Avatar measurements', 'json')
     if add(2, 'tailor', 'pattern.svg', 'Mesh-derived pattern visualization', 'svg', DRAFT_WARNING):
@@ -255,6 +261,27 @@ def build_pipeline(job, folder, events):
                 value = piece.get(field)
                 if isinstance(value, dict) and isinstance(value.get(metric), (int, float)):
                     stages[8]['metrics'][f'{name} {field} {metric}'] = value[metric]
+    # A "clean" coarse job does not erase specific fit signals needing human review.
+    if isinstance(pieces, list):
+        for piece in pieces:
+            if not isinstance(piece, dict):
+                continue
+            name = str(piece.get('piece') or 'piece')[:120]
+            size = piece.get('size') or {}
+            if isinstance(size, dict) and size.get('inside') is False:
+                stages[8]['warnings'].append(f'{name}: recorded size was outside the size chart range; review sizing.')
+            clearance = piece.get('clearance_mm') or {}
+            minimum = clearance.get('min') if isinstance(clearance, dict) else None
+            if isinstance(minimum, (int, float)) and not isinstance(minimum, bool) and minimum < 0:
+                stages[8]['warnings'].append(f'{name}: recorded minimum signed clearance is {minimum:g} mm; inspect the fit (this is not the same metric as penetration count).')
+    fit_check = _json(folder / 'check.json')
+    attempts, used = fit_check.get('attempts'), fit_check.get('used')
+    if isinstance(attempts, list) and isinstance(used, int) and not isinstance(used, bool) and 0 <= used < len(attempts):
+        attempt = attempts[used]
+        if isinstance(attempt, dict):
+            for result in attempt.get('simulated') or []:
+                if isinstance(result, dict) and isinstance(result.get('pinched_count'), int) and result['pinched_count'] > 0:
+                    stages[8]['warnings'].append(f"{str(result.get('piece') or 'piece')[:120]}: {result['pinched_count']} pinched vertices recorded in simulation; inspect the fit.")
     render_step = next((s for s in log['steps'] if s['key'] == 'walk_render'), {})
     # The walk renderer is the final runway operation, not a colorway approval.
     stages[9]['operations'] = [op for op in stages[9]['operations'] if op.get('key') != 'walk_render']

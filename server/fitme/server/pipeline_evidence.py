@@ -31,6 +31,18 @@ def evidence(kind, folder, avatar_folder=None):
         return {'title': 'Body measurement summary', 'source': source,
                 'limitations': ['Measurements include model estimates where indicated. No size recommendation or consent record is inferred.'],
                 'record': {k: report[k] for k in fields if k in report}}
+    if kind == 'placement-observations':
+        from fitme.pipeline_events import read
+        operations = read(Path(folder) / 'pipeline_events.jsonl')
+        placement = operations.get('garment_placement')
+        if not placement:
+            return None
+        record = _read(folder, 'initial_placement.json')
+        return {'title': 'Recorded procedural garment placement',
+                'sources': ['job/pipeline_events.jsonl'] + (['job/initial_placement.json'] if record else []),
+                'operation': placement, 'initial_mesh_placement': record,
+                'limitations': ['Recorded activity is not a cutting marker, unsewn placement map, seam plan or approval.',
+                                'For older jobs mesh positions were not recorded and cannot be reconstructed from the event.']}
     if kind == 'simulation-diagnostics':
         # check.json is a generic worker filename: require a genuine fit report
         # and a fit-specific attempts record before interpreting it as such.

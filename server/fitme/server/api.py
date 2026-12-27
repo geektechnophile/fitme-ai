@@ -98,7 +98,7 @@ REVIEW_SLOTS = {
     'fit-sample': (9, 'Fit sample sign-off evidence'),
     'pp-approval': (11, 'Pre-production approval evidence'),
 }
-PIPELINE_EVIDENCE_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/evidence/(body-measurements|simulation-diagnostics|runway-diagnostics)$")
+PIPELINE_EVIDENCE_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/evidence/(body-measurements|placement-observations|simulation-diagnostics|runway-diagnostics)$")
 PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/(construction-spec|material-bom|lab-dip)$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
@@ -857,6 +857,7 @@ class App:
             avatar_folder = self._pipeline_avatar_folder(row, pipeline)
             for stage_no, roles, kind, label, description in (
                 (1, ('user', 'tailor'), 'body-measurements', 'Body measurement summary', 'Source measurements and estimated fields; no size recommendation is inferred.'),
+                (3, ('user', 'tailor'), 'placement-observations', 'Recorded placement activity', 'Recorded placement event and initial mesh bounds when captured; not unsewn panel placement.'),
                 (6, ('tailor',), 'simulation-diagnostics', 'Recorded fit simulation diagnostics', 'Source-backed fit attempts and recorded results; not physical testing.'),
                 (12, ('tailor',), 'runway-diagnostics', 'Recorded runway diagnostics', 'Available bake and render checks; not production approval.'),
             ):

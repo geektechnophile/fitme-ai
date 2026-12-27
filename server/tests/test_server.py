@@ -1316,3 +1316,18 @@ def test_repaired_attempt_errors_remain_history_not_current(db, root):
     assert log['steps'][4]['errors'] == []
     assert log['steps'][4]['attempt_history'][0]['faults'] == ['cropped']
     assert not any('cropped' in error for error in log['errors'])
+
+
+def test_recorded_placement_evidence_for_historical_jobs_and_fit_cautions(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pipeline_events.jsonl').write_text(json.dumps({'operation': 'garment_placement', 'status': 'done', 'detail': '2 cloth meshes positioned around the avatar'}) + '\n')
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'pieces': [{'piece': 'brief', 'size': {'inside': False}, 'clearance_mm': {'min': -7.2}}]}))
+    (folder / 'check.json').write_text(json.dumps({'used': 0, 'attempts': [{'simulated': [{'piece': 'brief', 'pinched_count': 12}]}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, data = _get(app, '/api/jobs/logjob0001/pipeline/evidence/placement-observations')
+    assert status == 200 and data['initial_mesh_placement'] is None
+    status, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert any(d['id'] == 'placement-observations.json' for d in pipeline['stages'][2]['user_deliverables'])
+    warnings = ' '.join(pipeline['stages'][8]['warnings'])
+    assert 'outside the size chart' in warnings and '-7.2 mm' in warnings and '12 pinched vertices' in warnings

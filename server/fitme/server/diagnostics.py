@@ -88,7 +88,7 @@ def build_diagnostics(job, folder, events, pipeline=None):
                               for form in value if isinstance(form, dict)]
         stages.append(entry)
     files = ('agent_log.json', 'pipeline_events.jsonl', 'check.json', 'telemetry.json',
-             'fit_reconciliation_report.json', 'fit_plan/fit_plan.json',
+             'fit_reconciliation_report.json', 'fit_plan/fit_plan.json', 'initial_placement.json',
              'walk_bake/check.json', 'walk_render/check.json', 'worker_diagnostics.log',
              'agent_diagnostics.log', 'fitting_diagnostics.log',
              'walk_bake/agent_diagnostics.log', 'walk_render/agent_diagnostics.log')

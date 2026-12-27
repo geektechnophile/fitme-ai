@@ -251,6 +251,8 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
     """Settle the outfit on the body, export Output 2 and the report. Leaves nothing half done."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    # Never expose a previous attempt's placement as the current fit.
+    (out / "initial_placement.json").unlink(missing_ok=True)
     # Each retry starts a fresh operation log; previous attempts must not look current.
     try:
         (out / "pipeline_events.jsonl").write_text("", encoding="utf-8")
@@ -283,7 +285,7 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
             raise RuntimeError(f"Blender stopped with code {run.returncode}: {run.stderr[-1500:]}")
         check = json.loads((work / "check.json").read_text())
         for name in ("output2.glb", "fit_reconciliation_report.json", "thumbnail.jpg",
-                     "pattern.svg", "job.json", "check.json"):
+                     "pattern.svg", "job.json", "check.json", "initial_placement.json"):
             if (work / name).exists():
                 shutil.copy2(work / name, out / name)
         shutil.rmtree(work / "materials", ignore_errors=True)
