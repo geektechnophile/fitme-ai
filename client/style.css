@@ -846,3 +846,8 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 @keyframes job-scan{from{transform:translateX(-110%)}to{transform:translateX(300%)}}@keyframes job-pulse{50%{box-shadow:0 0 0 7px #2589df0a}}
 @media(max-width:700px){#job-list[data-view=compact] .job-card{grid-template-columns:1fr auto;gap:5px 8px}#job-list[data-view=compact] .job-activity{grid-column:1/-1;grid-row:2}#job-list[data-view=compact] .job-actions{justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){#job-list .job-running .job-status i,#job-list .job-running .job-activity-track span{animation:none}#job-list .job-running .job-activity-track span{width:100%;background:#4c9be7}}
+/* Assets use a contained, touch-friendly catalogue on phones and larger screens. */
+.assets-heading{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:26px 0 16px}
+.assets-heading span{color:#5e7799;font-size:10px;font-weight:800;letter-spacing:.14em}.assets-heading h2{margin:4px 0;font-size:clamp(25px,3vw,32px);letter-spacing:-.035em}.assets-heading p{margin:0;color:#687a92;font-size:13px;line-height:1.5}.assets-heading a{flex:none;padding:9px 12px;border:1px solid #d2deec;border-radius:10px;background:#fff9;color:#375c87;text-decoration:none;font-size:12px;font-weight:650}.assets-heading a:focus-visible{outline:3px solid #4c89d4;outline-offset:2px}
+#assets-gallery{height:76dvh;min-height:460px;background:#f4f7fc;border:1px solid #d7e3f0;box-shadow:0 14px 36px #2d446619}
+@media(max-width:600px){.assets-heading{margin-top:18px;align-items:flex-start;flex-direction:column;gap:10px}.assets-heading a{min-height:44px;display:inline-flex;align-items:center}#assets-gallery{height:72dvh;min-height:400px}}

@@ -248,23 +248,78 @@ th { color: var(--muted); font-weight: 560; font-size: 12px; }
   border: 1px solid rgba(29,36,51,.2); margin-right: 6px; }
 .note { font-size: 12px; color: var(--muted); line-height: 1.45; }
 model-viewer { width: 100%; height: 60vh; background: linear-gradient(180deg,#f7f9fd,#e3e9f4); border-radius: 16px; }
-@media (max-width: 600px) { .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; } main { padding: 12px; } }
+/* Compact iPhone-style duo catalogue and a touch-friendly preview sheet. */
+header.glass-bar{padding:18px clamp(16px,3vw,28px);gap:12px}
+header h1{font-size:clamp(22px,4vw,30px);letter-spacing:-.035em}
+main{max-width:1440px;margin:auto;padding:20px clamp(14px,3vw,28px) calc(36px + env(safe-area-inset-bottom))}
+main.embed{padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+.gallery-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.gallery-heading h2{margin:0;font-size:22px;letter-spacing:-.035em}.gallery-heading p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.gallery-count{flex:none;border:1px solid #fff;border-radius:999px;background:#ffffffa6;color:#637086;padding:6px 10px;font-size:12px}
+form.filters{padding:12px;background:#ffffff80;border:1px solid #fff;border-radius:18px;margin:0 0 18px;gap:10px}
+form.filters label{display:grid;gap:4px;font-size:11px;font-weight:650;text-transform:capitalize}
+form.filters input,form.filters select{min-height:44px;max-width:100%;border-radius:11px}form.filters button{min-height:44px;align-self:end}
+.grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.card{border-radius:20px;min-width:0;box-shadow:0 6px 24px #2937500e}
+.thumb{aspect-ratio:4/5;padding:0;background:linear-gradient(145deg,#fafbfe,#e6edf7)}
+.thumb img{object-fit:contain}.card .body{gap:7px}.card h2{overflow-wrap:anywhere}.meta{line-height:1.4}
+.card .actions{gap:8px}.card .actions button{min-height:44px;background:#fff;color:#245b95;border:1px solid #d6e1ee}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #377bd2;outline-offset:2px}
+.sheet-card{overscroll-behavior:contain}.sheet-head{position:sticky;top:-18px;z-index:2;padding:10px 0;background:#f6f8fcf2;backdrop-filter:blur(18px);flex-wrap:wrap}
+.sheet-head h2{flex:1;min-width:100px;overflow-wrap:anywhere}.sheet-head button{min-height:44px}
+.sheet-card:focus{outline:none}.pager .pill-btn{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}main{padding:14px 12px calc(28px + env(safe-area-inset-bottom))}
+  .gallery-heading h2{font-size:20px}.gallery-heading p{font-size:12px}.gallery-count{font-size:11px}
+  form.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}form.filters label{min-width:0}form.filters input,form.filters select{width:100%}form.filters button{width:100%}
+  .card{border-radius:16px}.card .body{padding:10px;gap:6px}.card h2{font-size:14px}.meta{font-size:11px}.tag{font-size:10px;padding:3px 6px}.card .actions{gap:5px}.card .actions button{padding:8px 5px}
+  .sheet{align-items:flex-end}.sheet-card{width:100%;max-height:92dvh;border-radius:24px 24px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}.sheet-head{top:-14px}.sheet-head h2{font-size:16px}.sheet-head .seg button{padding:6px 10px}.sheet-head #sheet-tabs{order:3;width:100%}.seg{display:flex}.seg button{flex:1}model-viewer{height:52vh}
+}
+@media(max-width:320px){.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
 """
 
 _GLASS_JS = """
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const sheet = $("#sheet");
-function closeSheet() { sheet.classList.remove("open"); $("#sheet-body").innerHTML = ""; }
+let opener = null, previewRequest = 0;
+function closeSheet() { previewRequest++; sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true"); $("#sheet-body").innerHTML = ""; opener?.focus(); opener = null; }
 $("#sheet-close").addEventListener("click", closeSheet);
 sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+document.addEventListener("keydown", (e) => {
+  if (!sheet.classList.contains("open")) return;
+  if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
+  if (e.key !== "Tab") return;
+  const focusable = [...sheet.querySelectorAll('button:not([disabled]), a[href], model-viewer[tabindex]')];
+  if (!focusable.length) { e.preventDefault(); return; }
+  if (e.shiftKey && (document.activeElement === focusable[0] || !sheet.contains(document.activeElement))) {e.preventDefault(); focusable[focusable.length-1].focus();}
+  else if (!e.shiftKey && document.activeElement === focusable[focusable.length-1]) {e.preventDefault(); focusable[0].focus();}
+});
 async function openPreview(id, mode) {
-  const o = await (await fetch(`/api/gallery/${encodeURIComponent(id)}`)).json();
+  const request = ++previewRequest;
+  if (!sheet.classList.contains("open")) { opener = document.activeElement; sheet.classList.add("open"); sheet.setAttribute("aria-hidden", "false"); $("#sheet-close").focus(); }
+  $("#sheet-title").textContent = "Outfit preview";
+  $("#sheet-tabs").innerHTML = "";
+  $("#sheet-body").textContent = "Loading outfit…";
+  let o;
+  try {
+    const response = await fetch(`/api/gallery/${encodeURIComponent(id)}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    o = await response.json();
+  } catch (error) {
+    if (request === previewRequest) $("#sheet-body").textContent = `Could not load this outfit: ${error.message}`;
+    return;
+  }
+  if (request !== previewRequest) return;
   $("#sheet-title").textContent = o.name;
-  const tab = (m, label) => `<button data-mode="${m}" class="${mode === m ? "on" : ""}">${label}</button>`;
+  const tab = (m, label) => `<button data-mode="${m}" class="${mode === m ? "on" : ""}" aria-pressed="${mode === m}">${label}</button>`;
   $("#sheet-tabs").innerHTML = `<div class="seg">${tab("2d", "2D pattern")}${tab("3d", "3D garment")}</div>`;
-  $("#sheet-tabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openPreview(id, b.dataset.mode)));
+  $("#sheet-tabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+    const nextMode = b.dataset.mode; await openPreview(id, nextMode);
+    if (sheet.classList.contains("open")) $("#sheet-tabs").querySelector(`[data-mode="${nextMode}"]`)?.focus();
+  }));
   sheet.classList.add("open");
   const body = $("#sheet-body");
   if (mode === "3d") {
@@ -333,6 +388,8 @@ def render_page(db, query: dict, embed: bool = False) -> str:
 
     def href(**changes) -> str:
         keep = {k: one(k) for k in ("category", "gender", "wave", "q", "built") if one(k)}
+        if embed:
+            keep["embed"] = "1"
         keep["per"] = str(per)
         keep["page"] = str(page_no)
         keep.update({k: str(v) for k, v in changes.items()})
@@ -360,12 +417,14 @@ def render_page(db, query: dict, embed: bool = False) -> str:
             f'<button data-preview="{oid}" data-mode="3d">3D</button></div>'
             "</div></article>")
     grid = "".join(cards) or '<div class="empty">No garment matches these filters.</div>'
-    filters = "".join(
-        f'<label>{k} <input name="{k}" value="{esc(one(k))}"></label>' for k in ("category", "q"))
+    filters = (f'<label>Category<input name="category" value="{esc(one("category"))}" placeholder="All categories"></label>'
+               f'<label>Search<input type="search" name="q" value="{esc(one("q"))}" placeholder="Find an outfit"></label>')
+    if one("gender"):
+        filters += f'<input type="hidden" name="gender" value="{esc(one("gender"))}">'
     filters += (f'<label>wave <input name="wave" value="{esc(one("wave"))}" size="3"></label>'
                 f'<label>built <select name="built"><option value="">any</option>'
                 f'<option value="1"{" selected" if built_raw not in ("", "0", "false") else ""}>built</option>'
-                f'<option value="0"{" selected" if built_raw == "0" else ""}>not built</option>'
+                f'<option value="0"{" selected" if built_raw in ("0", "false") else ""}>not built</option>'
                 "</select></label>")
     pager = ""
     if pages > 1:
@@ -386,11 +445,12 @@ def render_page(db, query: dict, embed: bool = False) -> str:
 <style>{_GLASS_CSS}{'html,body{height:100%}body{overflow:hidden}main.embed{height:100vh;overflow-y:auto}' if embed else ''}</style>
 </head><body>{head}
 <main class="{'embed' if embed else ''}">
-  {'<form class="filters" method="get" style="margin-bottom:12px">' + filters + f'<input type="hidden" name="per" value="{per}"><button>Filter</button><span class="count">{len(rows)} garments</span></form>' if embed else ''}
-  <section class="grid">{grid}</section>
+  <div class="gallery-heading"><div><h2>Explore outfits</h2><p>Browse the catalogue and open a 2D or 3D preview.</p></div><span class="gallery-count">{len(rows)} outfits</span></div>
+  {'<form class="filters" method="get" aria-label="Filter outfits">' + filters + f'<input type="hidden" name="embed" value="1"><input type="hidden" name="per" value="{per}"><button>Apply filters</button></form>' if embed else ''}
+  <section class="grid" aria-label="Outfit catalogue">{grid}</section>
   {pager}
 </main>
-<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
   <div class="sheet-card">
     <div class="sheet-head"><h2 id="sheet-title">garment</h2><div id="sheet-tabs"></div>
       <button id="sheet-close">Close</button></div>

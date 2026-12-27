@@ -158,3 +158,13 @@ def test_reference_walk_is_whole_fps_and_takes_the_route_and_ramp():
     assert np.allclose(rest[:2], [0.0, 0.0], atol=0.05)     # starts at the route's start
     assert np.linalg.norm(moving[:2] - rest[:2]) > 0.2       # the route really moves the body
     assert np.allclose(walk.pose(3.0)[1], moving)            # default ramp = full walk
+
+
+def test_embedded_catalogue_keeps_its_mode_for_filters_and_pagination(app):
+    a, _ = app
+    body = a.dispatch('GET', '/page', {'embed': ['1'], 'per': ['2']}, b'').body
+    assert 'name="embed" value="1"' in body
+    assert 'embed=1' in body and 'Next ›' in body
+    assert 'repeat(2,minmax(0,1fr))' in body
+    assert 'aria-label="Outfit catalogue"' in body
+    assert 'aria-hidden="true"' in body
