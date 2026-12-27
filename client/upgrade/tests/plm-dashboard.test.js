@@ -72,3 +72,26 @@ test('dashboard explains that options and files do not imply production approval
   assert.match(html,/not factory approval/);
   assert.match(html,/Sizing summary/);
 });
+
+test('review gates show actual evidence status and upload only on tailor view', () => {
+  const gate={id:'review_fit-sample.pdf',label:'Fit sample evidence',status:'AWAITING EVIDENCE',upload_url:'/api/jobs/abc/pipeline/review/fit-sample',upload_label:'Upload evidence PDF'};
+  const stage={stage_number:9,name:'Fit',status:'PENDING',user_deliverables:[],tailor_deliverables:[],user_options:[],tailor_options:[gate],metrics:{},operations:[]};
+  const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:9,role:'both'});
+  assert.match(html,/AWAITING EVIDENCE/);assert.match(html,/Upload evidence PDF/);
+  assert.match(html,/pipeline\/review\/fit-sample/);
+});
+
+test('review gate uploads PDF and refreshes the dashboard', async () => {
+  const {mountDashboard} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  let handler, refreshed = false, requested;
+  const message={textContent:''};
+  const input={files:[{size:20}],dataset:{uploadUrl:'/api/jobs/abc/pipeline/review/fit-sample'},disabled:false,value:'file',closest(){return {querySelector(){return message;}};},addEventListener(type,fn){handler=fn;}};
+  const container={innerHTML:'',querySelectorAll(selector){return selector==='[data-upload-url]' ? [input] : [];}};
+  const oldFetch=globalThis.fetch;globalThis.fetch=async (...args)=>{requested=args;return {ok:true,json:async()=>({note:'Not verified'})};};
+  try {
+    mountDashboard(container,{job_id:'abc',overall_status:'RUNNING',stages:[]},{},{refresh:()=>{refreshed=true;}});
+    await handler();
+    assert.equal(requested[0], input.dataset.uploadUrl);assert.equal(requested[1].method, 'POST');
+    assert.equal(message.textContent, 'Not verified');assert.equal(refreshed, true);
+  } finally {globalThis.fetch=oldFetch;}
+});

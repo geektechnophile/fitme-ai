@@ -1070,7 +1070,7 @@ def test_pipeline_has_evidence_based_options_for_stages_four_to_twelve(db, root)
         assert stage['user_deliverables'] or stage['user_options']
         assert stage['tailor_deliverables'] or stage['tailor_options']
         for item in stage['user_options'] + stage['tailor_options']:
-            assert item['status'] == 'NOT AVAILABLE' and 'url' not in item
+            assert item['status'] in ('NOT AVAILABLE', 'AWAITING EVIDENCE') and 'url' not in item
     assert any(x['id'] == 'trim_placement.png' for x in log['stages'][7]['user_deliverables'])
     assert any(x['id'] == 'interlining_topstitch_spec.pdf' for x in log['stages'][6]['tailor_deliverables'])
     assert any(x['id'] == 'output3.mp4' for x in log['stages'][11]['user_deliverables'])
@@ -1174,3 +1174,47 @@ def test_generated_evidence_rejects_missing_invalid_or_escaping_sources(tmp_path
     (folder / 'measurements.json').write_text(json.dumps({'measurements': {'chest': 92}, 'estimated': []}))
     assert evidence('body-measurements', folder)['record']['measurements']['chest'] == 92
     assert evidence('unknown', folder) is None
+
+
+def test_draft_documents_use_recorded_spec_and_preserve_unknowns(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    base = '/api/jobs/logjob0001/pipeline/drafts/'
+    assert app.dispatch('GET', base + 'bom.json', {}, b'').status == 404
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': '<script>x</script>', 'pieces': [
+        {'name': '=FORMULA()', 'kind': 'top', 'fabric': 'cotton', 'look': {'colour': '#abcdef'}}]}}))
+    status, bom = _get(app, base + 'bom.json')
+    assert status == 200 and bom['status'].startswith('DRAFT')
+    assert bom['pieces'][0]['fabric_model'] == 'cotton'
+    assert bom['pieces'][0]['hex'] == '#abcdef'
+    assert bom['pieces'][0]['gsm'] is None and bom['pieces'][0]['fiber_composition'] is None
+    assert 'simulation_preset' in bom['pieces'][0]
+    csv = app.dispatch('GET', base + 'bom.csv', {}, b'')
+    assert "'=FORMULA()" in csv.body
+    page = app.dispatch('GET', base + 'development-summary.html', {}, b'')
+    assert '&lt;script&gt;' in page.body and '<script>' not in page.body
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert any(d['id'] == 'bom.csv' and d['status'] == 'DRAFT' for d in pipeline['stages'][4]['tailor_deliverables'])
+    assert any(d['id'] == 'development-summary.html' for d in pipeline['stages'][10]['user_deliverables'])
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'invalid', 'pieces': []}}))
+    assert app.dispatch('GET', base + 'bom.json', {}, b'').status == 404
+
+
+def test_physical_review_gates_store_only_unverified_evidence(db, root):
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/review/fit-sample'
+    _, before = _get(app, '/api/jobs/logjob0001/pipeline')
+    card = next(d for d in before['stages'][8]['tailor_options'] if d['id'] == 'review_fit-sample.pdf')
+    assert card['status'] == 'AWAITING EVIDENCE' and card['upload_url'] == path
+    assert app.dispatch('POST', path, {}, b'not a pdf').status == 400
+    assert app.dispatch('GET', path, {}, b'').status == 405
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\n%%EOF').status == 201
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\n%%EOF').status == 409
+    _, after = _get(app, '/api/jobs/logjob0001/pipeline')
+    for role in ('user', 'tailor'):
+        card = next(d for d in after['stages'][8][role + '_deliverables'] if d['id'] == 'review_fit-sample.pdf')
+        assert card['status'] == 'EVIDENCE UPLOADED' and card['warning_title'] == 'NOT VERIFIED'
+        assert app.dispatch('GET', card['url'], {}, b'').status == 200
+    assert not any(x['status'] == 'VERIFIED' for stage in after['stages'] for x in stage['tailor_deliverables'])

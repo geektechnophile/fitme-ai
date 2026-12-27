@@ -6,7 +6,7 @@ function deliverable(d) {
   const label = esc(d.label), file = esc(d.id);
   if (!d.url) {
     const upload = d.upload_url ? `<label class="plm-upload">${esc(d.upload_label || 'Upload spec PDF')}<input type="file" accept="${esc(d.upload_accept || '.pdf,application/pdf')}" data-upload-url="${esc(d.upload_url)}" aria-label="${esc(d.upload_label || 'Upload spec PDF')}"></label><p class="plm-upload-note">${esc(d.upload_note || '')}</p><p class="plm-upload-message" role="status" aria-live="polite"></p>` : '';
-    return `<article class="plm-file plm-file-unavailable"><div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${esc(d.description || '')}</div></div>${badge('NOT AVAILABLE')}</div>${upload}</article>`;
+    return `<article class="plm-file plm-file-unavailable"><div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${esc(d.description || '')}</div></div>${badge(d.status || 'NOT AVAILABLE')}</div>${upload}</article>`;
   }
   const url = esc(d.url);
   const media = d.type === 'image' || d.type === 'svg' ? `<img class="plm-media" src="${url}" alt="${label}">` :
@@ -62,7 +62,7 @@ export function mountDashboard(container, data, state, callbacks = {}) {
   };
   container.querySelectorAll('[data-upload-url]').forEach(input => input.addEventListener('change', async () => {
     const file = input.files?.[0], url = input.dataset.uploadUrl;
-    if (!file || !/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/attachments\/(construction-spec|material-bom|lab-dip)$/.test(url)) return;
+    if (!file || !/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/(?:attachments\/(?:construction-spec|material-bom|lab-dip)|review\/(?:physical-tests|lab-dip|fit-sample|pp-approval))$/.test(url)) return;
     const message = input.closest('.plm-file').querySelector('.plm-upload-message');
     if (file.size > 10 * 1024 * 1024) {message.textContent = 'File must be 10 MB or smaller.'; input.value = ''; return;}
     input.disabled = true; message.textContent = 'Uploading…';

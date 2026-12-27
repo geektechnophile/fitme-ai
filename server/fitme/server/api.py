@@ -85,6 +85,14 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
+PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|development-summary\.html)$")
+PIPELINE_REVIEW_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/review/(physical-tests|lab-dip|fit-sample|pp-approval)$")
+REVIEW_SLOTS = {
+    'physical-tests': (5, 'Physical test evidence'),
+    'lab-dip': (10, 'Lab dip evidence'),
+    'fit-sample': (9, 'Fit sample sign-off evidence'),
+    'pp-approval': (11, 'Pre-production approval evidence'),
+}
 PIPELINE_EVIDENCE_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/evidence/(body-measurements|simulation-diagnostics|runway-diagnostics)$")
 PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/(construction-spec|material-bom|lab-dip)$")
 GALLERY_ROUTE = re.compile(
@@ -215,6 +223,12 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_DRAFT_ROUTE.match(path)
+        if m:
+            return self.pipeline_draft(method, m.group(1), m.group(2))
+        m = PIPELINE_REVIEW_ROUTE.match(path)
+        if m:
+            return self.pipeline_review(method, m.group(1), m.group(2), body)
         m = PIPELINE_EVIDENCE_ROUTE.match(path)
         if m:
             return self.pipeline_evidence(method, m.group(1), m.group(2))
@@ -576,6 +590,51 @@ class App:
         return Response(201, json.dumps({"file": target.name, "status": "uploaded",
             "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
 
+    def pipeline_draft(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET for draft documents')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f'no job {job_id}')
+        from .draft_products import make_drafts, bom_csv, tech_html
+        draft = make_drafts(Path(row['folder']))
+        if draft is None:
+            return bad(404, 'fitting garment specification not available')
+        if name == 'bom.json':
+            return ok(draft)
+        if name == 'bom.csv':
+            return Response(200, bom_csv(draft), 'text/csv; charset=utf-8')
+        return Response(200, tech_html(draft), 'text/html; charset=utf-8')
+
+    def pipeline_review(self, method, job_id, slot, body):
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f'no job {job_id}')
+        if method != 'POST':
+            return bad(405, 'POST a PDF evidence attachment')
+        if not body or len(body) > 10 * 1024 * 1024 or not body.startswith(b'%PDF-'):
+            return bad(400, 'send a PDF file no larger than 10 MB')
+        temp = None
+        try:
+            target = self.root.artifact(Path(row['folder']), 'review_' + slot + '.pdf')
+            fd, temp = tempfile.mkstemp(prefix='.review-', dir=target.parent)
+            with os.fdopen(fd, 'wb') as out:
+                out.write(body)
+            with self._attachment_lock:
+                os.link(temp, target)
+        except FileExistsError:
+            return bad(409, 'evidence is already attached to this job')
+        except (OSError, ValueError):
+            return bad(500, 'could not store evidence')
+        finally:
+            if temp:
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
+        return Response(201, json.dumps({'status': 'EVIDENCE UPLOADED',
+                        'note': 'Stored only; not verified, approved or used by fitting.'}) + '\n')
+
     def _pipeline_avatar_folder(self, row, pipeline):
         avatar_id = pipeline.get("avatar_id")
         avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
@@ -640,6 +699,38 @@ class App:
                         stage[role + '_deliverables'].append({
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
+            from .draft_products import make_drafts
+            if make_drafts(Path(row['folder'])) is not None:
+                for stage_no, audience, filename, label, typ in (
+                    (5, 'tailor', 'bom.json', 'Draft materials and simulation data', 'json'),
+                    (5, 'tailor', 'bom.csv', 'Draft materials table', 'csv'),
+                    (11, 'tailor', 'development-summary.html', 'Draft development summary', 'html'),
+                    (11, 'user', 'development-summary.html', 'Draft garment summary', 'html'),
+                ):
+                    pipeline['stages'][stage_no - 1][audience + '_deliverables'].append({
+                        'id': filename, 'label': label, 'type': typ, 'status': 'DRAFT',
+                        'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
+                        'warning_title': 'DRAFT — NOT FOR PRODUCTION',
+                        'warning': 'Incomplete source-based development document; not validated for production.'})
+            for slot, (stage_no, label) in REVIEW_SLOTS.items():
+                filename = 'review_' + slot + '.pdf'
+                target = self.root.artifact(Path(row['folder']), filename)
+                for audience in ('user', 'tailor'):
+                    card = {'id': filename, 'label': label, 'type': 'pdf', 'meta': {},
+                            'description': 'Physical evidence requires independent review; upload is not verification or approval.'}
+                    if target.is_file():
+                        card.update(status='EVIDENCE UPLOADED',
+                                    url=f'/api/jobs/{job_id}/artifacts/{filename}',
+                                    warning_title='NOT VERIFIED',
+                                    warning='Uploaded evidence only; not validated or used by fitting.')
+                        pipeline['stages'][stage_no - 1][audience + '_deliverables'].append(card)
+                    else:
+                        card['status'] = 'AWAITING EVIDENCE'
+                        if audience == 'tailor':
+                            card.update(upload_url=f'/api/jobs/{job_id}/pipeline/review/{slot}',
+                                        upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
+                                        upload_note='Stored with this job only; not verified or approved.')
+                        pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
             return ok(pipeline)
         if marker == "/log":
             if method != "GET":
