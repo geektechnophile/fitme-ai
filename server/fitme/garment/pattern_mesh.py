@@ -222,3 +222,77 @@ def place_panels(mesh: PatternMesh, placements: dict[str, tuple]) -> np.ndarray:
         xy = mesh.vertices[indices]
         result[indices] = origin + xy[:, :1]*x + xy[:, 1:]*y
     return result
+
+
+def improve_triangulation(mesh: PatternMesh, max_flips: int = 100000) -> PatternMesh:
+    """Flip non-boundary diagonals toward Delaunay while retaining stitches.
+
+    Only convex, same-panel quadrilaterals may be flipped. This does not change
+    vertices or boundary edges; no simulation or fit is performed.
+    """
+    from collections import deque
+
+    if type(max_flips) is not int or max_flips < 1:
+        raise ValueError('max_flips must be a positive integer')
+    faces = [tuple(int(i) for i in face) for face in mesh.triangles]
+    if len(faces) != len(mesh.triangle_panels):
+        raise ValueError('triangle panel count mismatch')
+    adjacency = {}
+    def edges(face):
+        a, b, c = face
+        return (tuple(sorted((a, b))), tuple(sorted((b, c))), tuple(sorted((c, a))))
+    for i, face in enumerate(faces):
+        for edge in edges(face):
+            adjacency.setdefault(edge, set()).add(i)
+    if any(len(ids) > 2 for ids in adjacency.values()):
+        raise ValueError('non-manifold mesh')
+    locked = {tuple(sorted((int(a), int(b)))) for a, b in mesh.sewing_edges}
+    queue = deque(adjacency)
+    flips = 0
+    while queue:
+        edge = queue.popleft()
+        adjacent = adjacency.get(edge, set())
+        if edge in locked or len(adjacent) != 2:
+            continue
+        i, j = sorted(adjacent)
+        if mesh.triangle_panels[i] != mesh.triangle_panels[j]:
+            continue
+        a, b = edge
+        c = next(v for v in faces[i] if v not in edge)
+        d = next(v for v in faces[j] if v not in edge)
+        if c == d or tuple(sorted((c, d))) in adjacency:
+            continue
+        p = mesh.vertices
+        # Opposite vertices and the proposed diagonal must both lie across
+        # each other; otherwise the quadrilateral is not strictly convex.
+        if _cross(p[a], p[b], p[c]) * _cross(p[a], p[b], p[d]) >= -1e-24 or \
+           _cross(p[c], p[d], p[a]) * _cross(p[c], p[d], p[b]) >= -1e-24:
+            continue
+        # In-circle determinant, translated to d, normalized by orientation.
+        va, vb, vc = p[a]-p[d], p[b]-p[d], p[c]-p[d]
+        det = (np.dot(va, va)*(vb[0]*vc[1]-vb[1]*vc[0]) -
+               np.dot(vb, vb)*(va[0]*vc[1]-va[1]*vc[0]) +
+               np.dot(vc, vc)*(va[0]*vb[1]-va[1]*vb[0]))
+        if det * np.sign(_cross(p[a], p[b], p[c])) <= 1e-18:
+            continue
+        orientation = np.sign(_cross(*(p[v] for v in faces[i])))
+        if orientation * _cross(*(p[v] for v in faces[j])) <= 0:
+            raise ValueError('inconsistent triangle orientation')
+        new = [(c, d, a), (d, c, b)]
+        new = [f if _cross(*(p[v] for v in f))*orientation > 0 else (f[0], f[2], f[1]) for f in new]
+        for index in (i, j):
+            for old_edge in edges(faces[index]):
+                ids = adjacency[old_edge]
+                ids.remove(index)
+                if not ids:
+                    del adjacency[old_edge]
+        faces[i], faces[j] = new
+        for index in (i, j):
+            for new_edge in edges(faces[index]):
+                adjacency.setdefault(new_edge, set()).add(index)
+                queue.append(new_edge)
+        flips += 1
+        if flips > max_flips:
+            raise ValueError('triangulation improvement exceeded safety limit')
+    return PatternMesh(mesh.vertices.copy(), np.asarray(faces, dtype=np.int64).reshape(-1, 3),
+                       mesh.triangle_panels, mesh.sewing_edges.copy(), mesh.sewing_ids)

@@ -118,3 +118,50 @@ def test_rigid_panel_placement_preserves_dimensions_and_seam_ids():
     with pytest.raises(ValueError, match='orthonormal'):
         place_panels(m, {'front': ((0, 0, 0), (2, 0, 0), (0, 1, 0)),
                          'back': ((0, 0, 0), (1, 0, 0), (0, 1, 0))})
+
+
+def test_improved_reference_dress_mesh_refines_without_losing_seams():
+    import json
+    from collections import Counter
+    from pathlib import Path
+    from fitme.garment.garmentcode_reference import import_reference
+    from fitme.garment.pattern_mesh import improve_triangulation, refine_interior
+
+    path = Path(__file__).parent / 'fixtures/garmentcode/dress_pencil_specification.json'
+    original_pattern = import_reference(json.loads(path.read_text()))
+    # Test-only ease assumptions; these do not establish actual sewing design.
+    rows = original_pattern.check()['seams']
+    assumed = replace(original_pattern, seams=tuple(
+        replace(seam, intended_ease_mm=row['difference_mm'])
+        for seam, row in zip(original_pattern.seams, rows, strict=True)))
+    coarse = mesh_pattern(assumed, 30, .01)
+    improved = improve_triangulation(coarse)
+    refined = refine_interior(improved, 40)
+    assert len(refined.triangles) > len(coarse.triangles)
+    assert np.array_equal(refined.sewing_edges, coarse.sewing_edges)
+    assert refined.sewing_ids == coarse.sewing_ids
+    assert np.allclose(refined.vertices[:len(coarse.vertices)], coarse.vertices)
+    def boundaries(m):
+        edges = Counter(tuple(sorted((int(a), int(b)))) for f in m.triangles
+                        for a, b in zip(f, np.roll(f, -1), strict=True))
+        assert max(edges.values()) <= 2
+        return {e for e, n in edges.items() if n == 1}
+    assert boundaries(refined) == boundaries(coarse)
+    def area_by_panel(m):
+        result = {}
+        for f, name in zip(m.triangles, m.triangle_panels, strict=True):
+            a, b, c = m.vertices[f]
+            signed = (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+            result[name] = result.get(name, 0) + abs(signed)/2
+        return result
+    assert area_by_panel(refined) == pytest.approx(area_by_panel(coarse), abs=1e-10)
+    assert set(refined.triangle_panels) == {p.id for p in original_pattern.panels}
+
+
+def test_improve_triangulation_rejects_invalid_limit():
+    from fitme.garment.pattern_mesh import improve_triangulation
+    a = panel('a', [(0., 0.), (10., 0.), (10., 10.), (0., 10.)])
+    b = replace(a, id='b')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('a', '0'),), (EdgeRef('b', '0'),)),))
+    with pytest.raises(ValueError, match='max_flips'):
+        improve_triangulation(mesh_pattern(p), max_flips=0)

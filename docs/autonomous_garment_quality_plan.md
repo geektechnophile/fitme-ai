@@ -129,3 +129,17 @@ body-aware placement or a simulated fit. A trial on the public six-panel dress
 with *unverified test-only* seam-ease assumptions hit the refinement safety
 limit; the mesh strategy needs further work before it can be used on that dress.
 No fitting or walk path uses it yet.
+
+The refinement failure recorded above was reproduced and addressed for the
+six-panel public test fixture by flipping eligible internal diagonals before
+refinement. A regression test now triangulates and refines that dress, checks
+that all boundary and sewing-edge indices remain intact, checks manifold edge
+counts and compares panel areas. The reference still uses synthetic assumed ease
+and unverified directions; this does **not** validate its real construction or
+fit. On the test fixture with 30 mm boundary spacing and a 40 mm interior target,
+the result had 9,037 vertices, 17,530 triangles and 190 sewing edges.
+
+Per the user's instruction, Blender testing is not required for this effort.
+Other tests remain necessary and do not by themselves demonstrate fitting, walk,
+fabric appearance or production readiness. The prototype is not yet wired into
+the fitting application.
