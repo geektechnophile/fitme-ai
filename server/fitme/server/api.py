@@ -87,6 +87,7 @@ JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
 PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
+PIPELINE_OBSERVATION_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/observations/(fit-pom|fit-feedback|runway-feedback)$")
 PIPELINE_RECORD_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/records/(physical-tests|lab-dip)$")
 PIPELINE_REVIEW_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/review/(physical-tests|lab-dip|fit-sample|pp-approval)$")
 REVIEW_SLOTS = {
@@ -231,6 +232,9 @@ class App:
         m = PIPELINE_REPORT_ROUTE.match(path)
         if m:
             return self.pipeline_report(method, m.group(1), m.group(2))
+        m = PIPELINE_OBSERVATION_ROUTE.match(path)
+        if m:
+            return self.pipeline_observation(method, m.group(1), m.group(2), body)
         m = PIPELINE_RECORD_ROUTE.match(path)
         if m:
             return self.pipeline_record(method, m.group(1), m.group(2), body)
@@ -637,7 +641,10 @@ class App:
             report = _read(folder, 'fit_reconciliation_report.json')
             if not report:
                 return bad(404, 'fit report not available')
+            from .review_notes import load as load_observation
             sections = [('Recorded fit reconciliation', report),
+                        ('User-entered physical POM observations (unverified)', load_observation(folder, 'fit-pom')),
+                        ('User-entered feedback (unverified)', load_observation(folder, 'fit-feedback')),
                         ('Limitations', 'Simulation results are not physical POM measurements or sample sign-off.')]
             title = 'Recorded fit summary'
         else:
@@ -649,7 +656,43 @@ class App:
             sections = [('Source and limitations', {'source': doc.get('source') or doc.get('sources'),
                                                     'limitations': doc['limitations']}),
                         ('Recorded data', doc.get('record') or doc.get('checks'))]
+            if kind == 'body-measurements':
+                job_spec = _read(folder, 'job.json') or {}
+                plan = job_spec.get('plan') if isinstance(job_spec.get('plan'), dict) else {}
+                spec = job_spec.get('spec') if isinstance(job_spec.get('spec'), dict) else {}
+                pieces = spec.get('pieces') if isinstance(spec.get('pieces'), list) else []
+                sections.append(('Recorded fit plan; size selections are not a new recommendation',
+                                 {key: plan.get(key) for key in ('mode', 'chart', 'sizes', 'ease_cm')}))
+                sections.append(('Recorded design fit preferences',
+                                 [{'piece': p.get('name'), 'fit': p.get('fit')} for p in pieces if isinstance(p, dict)]))
+            if kind == 'runway-diagnostics':
+                from .review_notes import load as load_observation
+                sections.append(('User-entered runway feedback (unverified)', load_observation(folder, 'runway-feedback')))
         return Response(200, report_pdf(title, sections), 'application/pdf')
+
+    def pipeline_observation(self, method, job_id, slot, body):
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f'no job {job_id}')
+        from .review_notes import load, parse, save
+        folder = Path(row['folder'])
+        if method == 'GET':
+            record = load(folder, slot)
+            return ok(record) if record else bad(404, 'no observation recorded')
+        if method != 'POST':
+            return bad(405, 'GET or POST an observation')
+        if not body or len(body) > 32768:
+            return bad(400, 'observation must be at most 32 KB')
+        try:
+            data = json.loads(body)
+            record = parse(slot, data)
+            with self._attachment_lock:
+                save(folder, slot, record)
+        except (ValueError, UnicodeError, TypeError) as exc:
+            return bad(400, str(exc))
+        except OSError:
+            return bad(500, 'could not save observation')
+        return ok(record)
 
     def pipeline_record(self, method, job_id, slot, body):
         row = self.db.job(job_id)
@@ -806,6 +849,14 @@ class App:
                         'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
                         'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                         'warning': 'Incomplete source-based development document; not validated for production.'})
+            from .review_notes import load as load_observation
+            for stage_no, slot in ((9, 'fit-pom'), (9, 'fit-feedback'), (12, 'runway-feedback')):
+                record = load_observation(Path(row['folder']), slot)
+                stage = pipeline['stages'][stage_no - 1]
+                stage.setdefault('observation_forms', []).append({
+                    'slot': slot, 'url': f'/api/jobs/{job_id}/pipeline/observations/{slot}',
+                    'status': 'PENDING_VERIFICATION' if record else 'AWAITING EVIDENCE',
+                    'record': record or {}})
             from .evidence_records import get_record
             for slot, stage_no in (('physical-tests', 5), ('lab-dip', 10)):
                 record = get_record(Path(row['folder']), slot)

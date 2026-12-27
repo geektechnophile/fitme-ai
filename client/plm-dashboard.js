@@ -39,6 +39,26 @@ function evidenceForm(form) {
     <button type="submit">Save unverified record</button><p data-evidence-message role="status" aria-live="polite"></p></form></article>`;
 }
 
+function pomRow(row = {}) {
+  return `<div class="plm-pom-row" data-pom-row><input name="point" placeholder="Point of measure" aria-label="Point of measure" value="${esc(row.point ?? '')}"><input name="method" placeholder="Measurement method" aria-label="Measurement method" value="${esc(row.method ?? '')}"><input name="target_cm" type="number" step="any" min="0" placeholder="Target cm" aria-label="Target cm" value="${esc(row.target_cm ?? '')}"><input name="actual_cm" type="number" step="any" min="0" placeholder="Actual cm" aria-label="Actual cm" value="${esc(row.actual_cm ?? '')}"><input name="tolerance_cm" type="number" step="any" min="0" placeholder="Tolerance cm" aria-label="Tolerance cm" value="${esc(row.tolerance_cm ?? '')}"></div>`;
+}
+
+function observationForm(form) {
+  if (!form) return '';
+  const record = form.record || {}, pom = form.slot === 'fit-pom';
+  const title = pom ? 'Physical POM observations' : form.slot === 'fit-feedback' ? 'Fit review feedback' : 'Runway review feedback';
+  const rows = Array.isArray(record.measurements) && record.measurements.length ? record.measurements : [{}];
+  return `<article class="plm-file"><div class="plm-file-head"><strong>${esc(title)}</strong>${badge(form.status)}</div>
+    <p class="plm-muted">Self-reported, unverified information. Saving does not sign off or approve the garment.</p>
+    <form data-observation-form="${esc(form.url)}" data-observation-slot="${esc(form.slot)}" class="plm-evidence-form">
+      ${pom ? `<label>Sample reference<input name="sample_id" value="${esc(record.sample_id ?? '')}" maxlength="120"></label>` : ''}
+      <label>Recorded by (self-reported)<input name="observer" value="${esc(record.observer ?? '')}" maxlength="120"></label>
+      ${pom ? `<div class="plm-pom-table" data-pom-list>${rows.map(pomRow).join('')}</div><button type="button" data-add-pom>Add point of measure</button>` : ''}
+      <label>Notes / corrections<textarea name="notes" maxlength="2000">${esc(record.notes ?? '')}</textarea></label>
+      <button type="submit">Save unverified observations</button><p data-observation-message role="status" aria-live="polite"></p>
+    </form></article>`;
+}
+
 export function dashboardHTML(data, state) {
   const stages = data.stages || [];
   const selected = stages.find(s => s.stage_number === state.stage) || stages[0];
@@ -58,8 +78,8 @@ export function dashboardHTML(data, state) {
     <div class="plm-warning">EVIDENCE &amp; PRODUCTION REVIEW<br><small>Options describe intended work products, not implemented capabilities. An available file or simulation is not factory approval; verify physical samples, specifications, tests and authorized release before production.</small></div>
     ${progress}
     ${(selected.warnings || []).map(w => `<div class="plm-warning">DRAFT — Not Validated for Cutting<br><small>${esc(w)}</small></div>`).join('')}
-    <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
-    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${evidenceForm(selected.evidence_form)}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
+    <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${(selected.observation_forms || []).filter(f => f.slot !== 'fit-pom').map(observationForm).join('')}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
+    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${evidenceForm(selected.evidence_form)}${(selected.observation_forms || []).filter(f => f.slot === 'fit-pom').map(observationForm).join('')}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
     <section class="plm-context"><h3>Stage activity</h3><div class="plm-context-grid"><p><b>Input</b>${esc(selected.input)}</p><p><b>Intended output</b>${esc(selected.intended_output)}</p></div>${(selected.actual_inputs || []).length ? `<p class="plm-actual">Job input: ${esc(selected.actual_inputs.join(' · '))}</p>` : ''}${ops || '<p class="plm-muted">No related operations recorded.</p>'}</section>
     ${(data.errors || []).length ? `<section class="plm-context"><h3>Job errors</h3>${data.errors.map(e=>`<p class="plm-error">${esc(e)}</p>`).join('')}</section>` : ''}
     <details class="plm-raw"><summary>Diagnostics &amp; raw events</summary><pre>${esc(JSON.stringify({recommendations:data.recommendations,events:data.events},null,2))}</pre></details></main></div></div>`;
@@ -69,6 +89,11 @@ export function mountDashboard(container, data, state, callbacks = {}) {
   container.innerHTML = dashboardHTML(data, state);
   container.onclick = event => {
     const button = event.target.closest('button'); if (!button) return;
+    if (button.hasAttribute('data-add-pom')) {
+      const list = button.closest('form')?.querySelector('[data-pom-list]');
+      if (list && list.querySelectorAll('[data-pom-row]').length < 50) list.insertAdjacentHTML('beforeend', pomRow());
+      return;
+    }
     if (button.dataset.stage) {state.stage = Number(button.dataset.stage); callbacks.change?.();}
     if (button.dataset.role) {state.role = button.dataset.role; callbacks.change?.();}
     if (button.hasAttribute('data-copy-url')) {
@@ -105,6 +130,28 @@ export function mountDashboard(container, data, state, callbacks = {}) {
     for (const field of form.querySelectorAll('input[name]')) {
       if (!field.value.trim()) continue;
       values[field.name] = field.type === 'number' ? Number(field.value) : field.value;
+    }
+    output.textContent = 'Saving…';
+    try {
+      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(values)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Save failed (${response.status})`);
+      output.textContent = 'Saved; pending verification.'; callbacks.refresh?.();
+    } catch (error) {output.textContent = error.message || 'Save failed';}
+  }));
+  container.querySelectorAll('[data-observation-form]').forEach(form => form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const url = form.dataset.observationForm, slot = form.dataset.observationSlot;
+    if (!/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/observations\/(fit-pom|fit-feedback|runway-feedback)$/.test(url)) return;
+    const output = form.querySelector('[data-observation-message]');
+    const values = {observer:form.elements.observer.value, notes:form.elements.notes.value};
+    if (slot === 'fit-pom') {
+      values.sample_id = form.elements.sample_id.value;
+      values.measurements = Array.from(form.querySelectorAll('[data-pom-row]')).map(row => {
+        const get = name => row.querySelector(`[name="${name}"]`).value.trim();
+        const num = name => get(name) === '' ? null : Number(get(name));
+        return {point:get('point'),method:get('method'),target_cm:num('target_cm'),actual_cm:num('actual_cm'),tolerance_cm:num('tolerance_cm')};
+      }).filter(row => row.point || row.actual_cm !== null);
     }
     output.textContent = 'Saving…';
     try {
