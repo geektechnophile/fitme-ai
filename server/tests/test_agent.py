@@ -820,3 +820,12 @@ def test_geometry_framing_ignores_stage_shadows_and_detects_clipping(tmp_path):
     assert not verdict["passed"]
     assert verdict["repair"]["frame_spans"] == [[0, 3]]
     assert verdict["repair"]["distance_scale"] == 1.15
+
+
+def test_walk_repair_propagates_all_simulation_controls(tmp_path):
+    req = machine.apply_sim({}, {'cloth_substeps': 12, 'collision_margin': 0.0045,
+                                 'collision_quality': 4, 'air': 3.5, 'ramp_scale': 1.4})
+    assert req['collision_quality'] == 4 and req['air'] == 3.5 and req['ramp_scale'] == 1.4
+    req.update(body='body.npz', out=str(tmp_path), job_id='repair')
+    assert all(machine._walk_job(req, 'walk_bake')[0]['simulation_controls'][k] == req[k]
+               for k in ('cloth_substeps', 'collision_margin', 'collision_quality', 'air', 'ramp_scale'))

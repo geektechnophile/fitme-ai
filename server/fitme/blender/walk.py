@@ -1009,7 +1009,7 @@ def main(job_file: str) -> int:
                 # Cheapest stabilisers first (they cost no run time): a bigger
                 # collision gap and thicker air, then a gentler ramp and better
                 # collision solves, and only last more quality steps.
-                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
+                sim = sim | {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
                        "collision_margin": min(0.02, round(sim["collision_margin"] * 1.5, 5)),
                        "collision_quality": min(8, int(sim.get("collision_quality", 2)) + 2),
                        "air": min(6.0, round(float(sim.get("air", 2.0)) + 1.5, 1)),

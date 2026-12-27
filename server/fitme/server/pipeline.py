@@ -31,7 +31,7 @@ def build_pipeline(job, folder, events):
     if not isinstance(payload, dict):
         payload = {}
     jid = str(job['job_id'])
-    status_map = {'QUEUED': 'QUEUED', 'RUNNING': 'RUNNING', 'DONE': 'COMPLETED'}
+    status_map = {'QUEUED': 'QUEUED', 'RUNNING': 'RUNNING', 'DONE': 'COMPLETED', 'NEEDS_REVIEW': 'NEEDS REVIEW', 'CANCELLED': 'CANCELLED'}
     overall = status_map.get(log['status'], 'FAILED')
     stages = []
     for stage in log['stage_guide']:
@@ -243,6 +243,15 @@ def build_pipeline(job, folder, events):
     check = _json(folder / 'walk_bake' / 'check.json')
     if check.get('faults') is not None:
         stages[11]['metrics']['walk_bake_faults'] = check['faults']
+    for row in check.get('cloth') or []:
+        if not isinstance(row, dict) or row.get('measured') is False:
+            continue
+        name = str(row.get('piece') or 'piece')[:80]
+        for key in ('stretch_median', 'stretch_p95', 'stretch_max'):
+            if isinstance(row.get(key), (int, float)):
+                stages[11]['metrics'][f'{name} walk {key}'] = row[key]
+    if check.get('faults'):
+        stages[11]['warnings'].append('Walk simulation exceeded its safety checks. Standing fit results do not establish that the garment passed in motion; the cause requires inspection.')
     baked = check.get('baked') or {}
     if isinstance(baked, dict) and baked.get('frames') is not None:
         stages[11]['metrics']['bake_frames'] = baked['frames']
@@ -291,6 +300,12 @@ def build_pipeline(job, folder, events):
             stages[9]['status'] = 'PENDING'
     if render_step:
         stages[11]['operations'].append(render_step)
+    if render_step.get('status') == 'review' and stages[11]['status'] != 'READY':
+        stages[11]['status'] = 'NEEDS REVIEW'
+        stages[11]['activity_summary'] = 'Runway video not rendered; inspect the walk simulation checks.'
+    elif render_step.get('status') == 'failed' and stages[11]['status'] != 'READY':
+        stages[11]['status'] = 'FAILED'
+        stages[11]['activity_summary'] = render_step.get('detail') or 'Runway render failed'
     if render_step.get('status') == 'running' and overall == 'RUNNING':
         stages[11]['status'] = 'RUNNING'
         stages[11]['activity_summary'] = render_step.get('detail') or 'Rendering walk video'

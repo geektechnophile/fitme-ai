@@ -25,9 +25,9 @@ INSIDE_LAYER = 0.002
 TEAR_P95 = 1.55  # sustained over-stretch, past every healthy measurement with margin
 TEAR_MEDIAN = 1.15  # the whole garment under tension — healthy walks never pass 1.06
 
-TOO_TORN = ("the cloth tore in the walk: {pieces} stretched far past its cut — "
-            "the garment is too tight for this avatar; add room (ease) in the Fit tab "
-            "or choose a looser fit")
+TOO_TORN = ("walk simulation tear risk: {pieces} exceeded the stretch safety limit — "
+            "the cause is not confirmed; inspect garment fit, motion and simulation settings. "
+            "Consider additional ease or a looser garment before trying again")
 
 SWING_TORN = ("fits standing, but the walk's arm swing would tear it: {pieces} stretch "
               "far past the cut — the garment is too tight for this avatar's walk; add "

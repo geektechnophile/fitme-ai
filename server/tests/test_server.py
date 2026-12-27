@@ -1404,3 +1404,29 @@ def test_reset_clears_embedded_outfit_assets_but_keeps_catalogue_definitions(db,
     assert f'data-preview="{ident}"' in catalogue
     assert 'disabled title="2D pattern not generated"' in catalogue
     assert 'disabled title="3D model not generated"' in catalogue
+
+
+def test_reviewed_walk_reports_actual_status_and_only_applied_repairs(db, root):
+    from fitme.server.pipeline import build_pipeline
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'walk_bake').mkdir(exist_ok=True)
+    (folder / 'walk_bake' / 'check.json').write_text(json.dumps({
+        'faults': ['excessive stretch'], 'cloth': [{'piece': 'Dress', 'measured': True,
+        'stretch_p95': 1.64, 'stretch_median': 1.047}], 'baked': {'frames': 422}}))
+    attempts = [{'attempt': i, 'outcome': 'needs_review', 'faults': ['excessive stretch'],
+                 'repair': {'ease_boost_cm': 2}} for i in (1, 2, 3)]
+    (folder / 'agent_log.json').write_text(json.dumps({'stages': [
+        {'stage': 'walk_bake', 'outcome': 'needs_review', 'passed': False,
+         'faults': ['excessive stretch'], 'attempts': attempts},
+        {'stage': 'walk_render', 'outcome': 'needs_review', 'passed': False,
+         'faults': ['not rendered'], 'attempts': [{'attempt': 1, 'faults': ['not rendered']}]}]}))
+    job = db.job('logjob0001'); job['status'] = 'NEEDS_REVIEW'
+    pipeline = build_pipeline(job, folder, [])
+    assert pipeline['overall_status'] == 'NEEDS REVIEW'
+    assert pipeline['stages'][11]['status'] == 'NEEDS REVIEW'
+    assert pipeline['stages'][11]['metrics']['Dress walk stretch_p95'] == 1.64
+    bake = next(op for op in pipeline['stages'][5]['operations'] if op['key'] == 'walk_bake')
+    assert len([item for item in bake['items'] if 'repair: added' in item['label']]) == 2
+    assert bake['attempt_history'][-1]['repair'] == {}
+    assert bake['attempt_history'][-1]['proposed_repair'] == {'ease_boost_cm': 2}

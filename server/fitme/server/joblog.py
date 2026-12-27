@@ -203,7 +203,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             if tries > 1:
                 s["items"].append({"label": f"{tries} attempts (automatic self-repair)",
                                    "source": "created", "seconds": None})
-            for a in st.get("attempts") or []:
+            for a in (st.get("attempts") or [])[:-1]:
                 rep = a.get("repair") or {}
                 if rep.get("ease_boost_cm"):
                     s["items"].append({
@@ -249,7 +249,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s.update(status="review" if bake_check.get("faults") else "done",
                      seconds=baked.get("stage_seconds"), detail="the walk's cloth simulation")
             s["errors"] = [str(f) for f in bake_check.get("faults") or []]
-        for a in (st.get("attempts") or []) if st else []:
+        for a in ((st.get("attempts") or [])[:-1] if st else []):
             rep = a.get("repair") or {}
             if rep.get("ease_boost_cm"):
                 s["items"].append({
@@ -348,10 +348,16 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
 
     # Retain all retry faults as history rather than reporting repaired faults as current failures.
     for number, stage in stages.items():
-        steps[number - 1]["attempt_history"] = [
-            {key: attempt.get(key) for key in ("attempt", "outcome", "seconds", "faults", "repair")}
-            for attempt in (stage.get("attempts") or []) if isinstance(attempt, dict)
-        ]
+        recorded = [a for a in (stage.get("attempts") or []) if isinstance(a, dict)]
+        history = []
+        for index, attempt in enumerate(recorded):
+            item = {key: attempt.get(key) for key in ("attempt", "outcome", "seconds", "faults", "repair", "proposed_repair", "walk_evidence") if key in attempt}
+            # Historical logs stored a suggested repair even when the retry cap was reached.
+            if index == len(recorded) - 1 and item.get("repair"):
+                item["proposed_repair"] = item.pop("repair")
+                item["repair"] = {}
+            history.append(item)
+        steps[number - 1]["attempt_history"] = history
 
     # ---------------- job-level errors
     if job.get("error"):

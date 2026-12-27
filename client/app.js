@@ -31,10 +31,13 @@ const appConfirm = message => appDialog(message, {confirm:true});
 $("assets-gallery").src = `/page?embed=1&fresh=${Date.now()}`;
 
 $("reset-asset-cache").addEventListener("click", async (event) => {
-  if (!await appConfirm("Permanently delete ALL built avatars, catalogue and photo-built garments, ramp walks and ramp stages, including custom stages? Photo-built garment folders inside jobs are deleted. Uploaded sources and other job outputs remain. Built-in walks and stages may be recreated when next used. Jobs and previews must finish first. This cannot be undone.")) return;
-  const button = event.currentTarget; button.disabled = true;
-  ++fitPreviewToken; // Stop polling or repainting a preview selected before reset.
+  // currentTarget is cleared by the browser as soon as this handler yields.
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
   try {
+    if (!await appConfirm("Permanently delete ALL built avatars, catalogue and photo-built garments, ramp walks and ramp stages, including custom stages? Photo-built garment folders inside jobs are deleted. Uploaded sources and other job outputs remain. Built-in walks and stages may be recreated when next used. Jobs and previews must finish first. This cannot be undone.")) return;
+    ++fitPreviewToken; // Stop polling or repainting a preview selected before reset.
     const result = await api('/api/gallery/cache/reset', {method:'POST'});
     const counts = result.deleted;
     const details = [...(result.skipped || []).map(item => `${item.asset}: ${item.reason}`), ...(result.errors || []).map(item => `${item.asset}: ${item.error}`)].join("\n");

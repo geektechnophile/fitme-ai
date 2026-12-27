@@ -248,7 +248,7 @@ def qc_photo(report: dict) -> dict:
 
 def apply_sim(req: dict, repair: dict) -> dict:
     out = dict(req)
-    for key in ("cloth_substeps", "collision_margin", "samples"):
+    for key in ("cloth_substeps", "collision_margin", "collision_quality", "air", "ramp_scale", "samples"):
         if key in repair:
             out[key] = repair[key]
     if "ease_boost_cm" in repair:
@@ -589,9 +589,9 @@ def run_walk_render_guarded(req: dict) -> dict:
     through the walk whole: a torn garment must never reach the video."""
     if req.get("cloth_torn"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
-                "faults": ["the cloth tore in the walk — the garment is too tight for this "
-                           "avatar; add room (ease) in the Fit tab or choose a looser fit; "
-                           "the video was not rendered"]}
+                "faults": ["walk simulation tear risk exceeded the stretch safety limit; "
+                           "the video was not rendered. Inspect fit, motion and simulation "
+                           "settings before retrying"]}
     if not req.get("cache"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
                 "faults": ["the walk bake did not produce a cloth cache, "
@@ -765,11 +765,17 @@ class Orchestrator:
                            detail=f"attempt {attempt + 1} {last.get('outcome', '?')} "
                                   f"in {last.get('seconds', '?')}s — "
                                   f"{'; '.join(verdict.get('faults') or last.get('faults') or []) or 'clean'}")
-                entry["attempts"].append(
-                    {"attempt": attempt + 1, "outcome": last.get("outcome"),
-                     "seconds": last.get("seconds"),
-                     "faults": verdict.get("faults") or last.get("faults") or [],
-                     "repair": verdict.get("repair") or {}})
+                attempt_record = {"attempt": attempt + 1, "outcome": last.get("outcome"),
+                                  "seconds": last.get("seconds"),
+                                  "faults": verdict.get("faults") or last.get("faults") or [],
+                                  "repair": {}, "proposed_repair": verdict.get("repair") or {}}
+                if stage.name == "walk_bake" and isinstance(last.get("check"), dict):
+                    check = last["check"]
+                    attempt_record["walk_evidence"] = {"cut": check.get("cut"),
+                        "cloth": check.get("cloth"), "ease_boost_cm_used": check.get("ease_boost_cm_used"),
+                        "baked": {k: (check.get("baked") or {}).get(k) for k in
+                                  ("frames", "complete", "timed_out", "torn_early", "stopped_at")}}
+                entry["attempts"].append(attempt_record)
                 if verdict.get("passed") or not verdict.get("repairable"):
                     break
                 if attempt >= self.max_retries:
@@ -807,6 +813,7 @@ class Orchestrator:
                                    detail=f"{stop_note} — stopping retries")
                         break
                     request = new_request
+                    entry["attempts"][-1]["repair"] = repair
                 self._emit(stage=stage.name, status="REPAIR",
                            detail=json.dumps(repair, default=str)[:300])
             if stopped:
