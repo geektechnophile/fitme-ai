@@ -29,15 +29,7 @@
 .plm-view-label{color:#8191a4;font-size:10px;font-weight:800;letter-spacing:.08em}
 .plm-toolbar-bottom .plm-toggle{margin:0}
 @media(max-width:600px){.plm-shell .plm-toolbar{padding:15px 14px 0}.plm-toolbar-heading{align-items:flex-start;gap:12px}.plm-toolbar-title{grid-template-columns:1fr}.plm-toolbar-title .plm-job-id,.plm-toolbar-title small{grid-column:1}.plm-toolbar-actions{width:100%}.plm-job-status{margin-right:auto}.plm-toolbar-bottom{padding:13px 0}}
-/* Discrete stage rail represents actual statuses rather than estimated completion. */
-.plm-shell .plm-rail{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;padding:5px 0}
-.plm-shell .plm-rail-step{flex:1 0 24px;position:relative;min-width:24px;height:25px;border:0;border-radius:6px;background:#e6edf4;color:#708197;font-size:10px;font-weight:750;cursor:pointer}
-.plm-shell .plm-rail-running{background:#dceeff;color:#1264ac;overflow:hidden}
-.plm-shell .plm-rail-running:after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent,#ffffff9c,transparent);transform:translateX(-100%);animation:plm-glint 2s infinite}
-.plm-shell .plm-rail-done,.plm-shell .plm-rail-ready,.plm-shell .plm-rail-completed,.plm-shell .plm-rail-cached{background:#d9f2e5;color:#16704a}
-.plm-shell .plm-rail-failed,.plm-shell .plm-rail-broke{background:#ffebeb;color:#a12833}
-.plm-shell .plm-rail-observed{background:#e3edfb;color:#386799}
-.plm-detailed-rail{padding:7px 24px;background:white;border-bottom:1px solid #dce3eb}
+.plm-detailed-activity{padding:7px 24px;background:white;border-bottom:1px solid #dce3eb}
 .plm-shell.plm-compact{min-height:0;border:1px solid #dce3eb;border-radius:10px;overflow:hidden;background:#fff}
 .plm-compact-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;flex-wrap:wrap;border-bottom:1px solid #e7edf3}
 .plm-compact-identity,.plm-compact-actions,.plm-compact-current{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
@@ -47,9 +39,8 @@
 .plm-compact-body{padding:8px 12px 9px}.plm-compact-current{font-size:12px}.plm-compact-current>span:last-child{color:#718399;font-size:11px;overflow-wrap:anywhere}
 .plm-live-dot{width:7px;height:7px;background:#9aabbc;border-radius:50%;flex:none}.plm-live-dot.active{background:#2589df;animation:plm-pulse 1.8s ease-in-out infinite}
 .plm-compact-note{color:#8291a1;font-size:10px;margin:3px 0 0}.plm-compact-measured{display:flex;align-items:center;gap:8px;font-size:11px;color:#52677c}.plm-compact-measured progress{width:100px;accent-color:#377ee0}
-@keyframes plm-glint{to{transform:translateX(100%)}}
-@media(prefers-reduced-motion:reduce){.plm-shell .plm-rail-running:after,.plm-live-dot.active{animation:none}}
-@media(max-width:600px){.plm-detailed-rail{padding:6px 14px}.plm-compact-identity{width:100%}.plm-compact-actions{width:100%}}
+@media(prefers-reduced-motion:reduce){.plm-live-dot.active{animation:none}}
+@media(max-width:600px){.plm-detailed-activity{padding:6px 14px}.plm-compact-identity{width:100%}.plm-compact-actions{width:100%}}
 
 /* Soft fluid motion signals live activity; it is not a progress estimate. */
 .plm-activity{display:flex;align-items:center;gap:12px;min-width:0;padding:11px 13px;margin:4px 0 9px;border:1px solid #dfe8f2;border-radius:13px;background:linear-gradient(125deg,#f8fbfe,#f1f6fb);box-shadow:inset 0 1px 0 #fff}
@@ -62,9 +53,19 @@
 .plm-activity-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#173654;font-size:14px;font-weight:750;line-height:1.4}.plm-activity-detail{font-size:11px;color:#637b93;overflow-wrap:anywhere}
 .plm-shell button.plm-follow{flex:none;border:1px solid #bcd2e8;border-radius:8px;background:#fff;color:#295e93;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer}
 .plm-measured{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#57728f;font-size:11px;margin-top:5px}.plm-measured progress{width:120px;accent-color:#438bd2}
-.plm-shell .plm-rail-step.is-current{background:linear-gradient(140deg,#308cdf,#6f76da);color:#fff;box-shadow:0 2px 8px #4385d35e;outline:2px solid #a9cafa;outline-offset:1px;z-index:1}
-.plm-shell .plm-rail-step.is-viewed:not(.is-current){box-shadow:inset 0 0 0 2px #7a91ab}
 .plm-stage-live{display:block;color:#2676c2;font-size:9px;font-weight:800;letter-spacing:.06em;margin-top:2px}
 @keyframes plm-fluid{0%{transform:rotate(-22deg) scale(.91);border-radius:42% 58% 58% 42%}50%{transform:rotate(16deg) scale(1.05);border-radius:60% 40% 45% 55%}100%{transform:rotate(38deg) scale(.96);border-radius:45% 55% 63% 37%}}
 @media(max-width:600px){.plm-activity{gap:9px;padding:9px}.plm-fluid-icon{width:32px;height:32px;border-radius:10px}.plm-shell button.plm-follow{padding:6px;font-size:10px}.plm-activity-title{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.plm-activity.is-live .plm-fluid-icon span{animation:none}}
+
+/* Neutral vertical guide: only the recorded running stage gets a live point. */
+.plm-sidebar nav{position:relative;display:grid;gap:4px}
+.plm-sidebar nav::before{content:"";position:absolute;left:13px;top:19px;bottom:19px;width:2px;border-radius:2px;background:#dce6f0}
+.plm-shell .plm-stage{position:relative;display:grid;grid-template-columns:12px 30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 7px}
+.plm-stage-point{position:relative;z-index:1;display:block;width:9px;height:9px;margin:auto;border:2px solid #b9c9da;border-radius:50%;background:#fff}
+.plm-stage.is-active .plm-stage-point{border-color:#397fd1;background:#499ae9;box-shadow:0 0 0 4px #5ca7f12c,0 0 12px #408ed878;animation:plm-point 2.2s ease-in-out infinite}
+.plm-stage.is-active .plm-number{background:linear-gradient(140deg,#348edd,#697cdd);border-color:#498bd9;color:#fff}
+.plm-stage.is-active:not(.selected){background:#f2f8ff;border-color:#d8e8f9}
+@keyframes plm-point{50%{box-shadow:0 0 0 7px #5ca7f114,0 0 16px #408ed85c}}
+@media(max-width:600px){.plm-sidebar nav{display:grid;overflow-y:auto;overflow-x:hidden;max-height:300px}.plm-shell .plm-stage{min-width:0;width:100%}}
+@media(prefers-reduced-motion:reduce){.plm-stage.is-active .plm-stage-point{animation:none}}

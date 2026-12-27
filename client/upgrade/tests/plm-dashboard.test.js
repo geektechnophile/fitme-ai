@@ -137,7 +137,7 @@ test('toolbar omits the avatar identifier and cached badge while retaining job c
 test('pipeline defaults to a compact stage status view without invented percentages', () => {
   const stages=[{stage_number:1,name:'Avatar',status:'CACHED'},{stage_number:2,name:'Pattern',status:'RUNNING'}];
   const html=dashboardHTML({job_id:'job1',overall_status:'RUNNING',stages},{stage:2,role:'both'});
-  assert.match(html,/plm-compact/);assert.match(html,/Detailed view/);assert.match(html,/Stage 2: Pattern, RUNNING/);
+  assert.match(html,/plm-compact/);assert.match(html,/Detailed view/);assert.match(html,/Stage 2 of 2/);assert.doesNotMatch(html,/plm-rail/);
   assert.doesNotMatch(html,/% complete|plm-layout/);
 });
 
@@ -147,7 +147,7 @@ test('live stage stays distinct from selected stage and can be followed', () => 
   const html=dashboardHTML(data,{stage:1,role:'both',view:'detailed',followLive:false});
   assert.match(html,/LIVE ACTIVITY/);assert.match(html,/Stage 2 of 2/);
   assert.match(html,/data-follow-live/);assert.match(html,/CURRENT ACTIVITY/);
-  assert.match(html,/current activity/);assert.match(html,/plm-rail-cached is-viewed/);
+  assert.match(html,/Stage 2: Pattern, RUNNING, current activity/);assert.match(html,/plm-stage selected/);assert.match(html,/plm-stage-point/);assert.doesNotMatch(html,/plm-rail/);
 });
 
 test('queued jobs do not present selected stage as running', () => {
