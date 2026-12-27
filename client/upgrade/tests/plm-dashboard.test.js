@@ -100,7 +100,7 @@ test('job controls are inside the toolbar without a separate header', () => {
   const stage={stage_number:1,name:'Avatar',status:'PENDING',user_deliverables:[],tailor_deliverables:[],metrics:{},operations:[]};
   const html=dashboardHTML({job_id:'abc',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both'});
   assert.doesNotMatch(html,/<header class="plm-header"/);
-  assert.match(html,/<div class="plm-toolbar">[\s\S]*<div class="plm-header-right">[\s\S]*data-copy/);
+  assert.match(html,/<div class="plm-toolbar">[\s\S]*<div class="plm-toolbar-actions">[\s\S]*data-copy/);
 });
 
 test('copy diagnostics includes backend and bounded UI event data', async () => {
@@ -122,4 +122,13 @@ test('copy diagnostics includes backend and bounded UI event data', async () => 
     globalThis.fetch=oldFetch;
     Object.defineProperty(globalThis,'navigator',{value:oldNavigator,configurable:true});
   }
+});
+
+
+test('toolbar omits the avatar identifier and cached badge while retaining job controls', () => {
+  const stage={stage_number:1,name:'Avatar',status:'CACHED',user_deliverables:[],tailor_deliverables:[],metrics:{},operations:[]};
+  const html=dashboardHTML({job_id:'job1',avatar_id:'000aa0562e15',overall_status:'RUNNING',stages:[stage]},{stage:1,role:'both'});
+  const toolbar=html.slice(html.indexOf('<div class="plm-toolbar">'),html.indexOf('<div class="plm-layout">'));
+  assert.doesNotMatch(toolbar,/000aa0562e15|CACHED/);
+  assert.match(toolbar,/data-copy/);assert.match(toolbar,/data-refresh/);assert.match(toolbar,/DELIVERABLE VIEW/);
 });

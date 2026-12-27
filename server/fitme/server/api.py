@@ -778,7 +778,13 @@ class App:
             if method != "GET":
                 return bad(405, "GET for job diagnostics")
             from .diagnostics import build_diagnostics
-            return ok(build_diagnostics(row, Path(row["folder"]), self.db.events(job_id)))
+            # Reuse the same enriched projection as the dashboard, including cached
+            # avatar files, generated reports, uploads and evidence-gate options.
+            response = self.job_one('GET', job_id, '/pipeline', None)
+            if response.status != 200:
+                return response
+            pipeline = json.loads(response.body)
+            return ok(build_diagnostics(row, Path(row["folder"]), self.db.events(job_id), pipeline))
         if marker == "/pipeline":
             if method != "GET":
                 return bad(405, "GET for pipeline status")

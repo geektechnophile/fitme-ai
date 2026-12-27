@@ -1265,3 +1265,24 @@ def test_job_diagnostics_are_job_scoped_bounded_and_redact_sensitive_data(db, ro
     assert 'secret-value' not in json.dumps(data)
     assert app.dispatch('POST', '/api/jobs/logjob0001/diagnostics', {}, b'').status == 405
     assert app.dispatch('GET', '/api/jobs/unknown/diagnostics', {}, b'').status == 404
+
+
+def test_copy_diagnostics_includes_every_stage_and_enriched_deliverable(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'shirt', 'pieces': [{'name': 'top', 'kind': 'top'}]}}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    _, report = _get(app, '/api/jobs/logjob0001/diagnostics')
+    stages = report['pipeline']['stages']
+    assert len(stages) == 12
+    for actual, logged in zip(pipeline['stages'], stages, strict=True):
+        for role in ('user', 'tailor'):
+            cards = actual[role + '_deliverables'] + actual[role + '_options']
+            assert [card['id'] for card in logged[role + '_deliverables']] == [card['id'] for card in cards]
+            for card in logged[role + '_deliverables']:
+                if card['availability'] == 'not_available':
+                    assert card['diagnostic']['level'] == 'warning'
+                    assert 'does not by itself establish a failure' in card['diagnostic']['detail']
+    assert any(item['id'] == 'draft-bom.json' for item in stages[4]['tailor_deliverables'])
+    assert 'files' in report and 'events' in report

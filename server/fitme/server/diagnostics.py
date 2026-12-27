@@ -50,16 +50,45 @@ def tail(folder, name):
         return {'available': False, 'error': 'Unable to read diagnostic file'}
 
 
-def build_diagnostics(job, folder, events):
+def build_diagnostics(job, folder, events, pipeline=None):
     from .joblog import build_job_log
     from .pipeline import build_pipeline
     log = build_job_log(job, folder, events)
-    pipeline = build_pipeline(job, folder, events)
-    # Deliverable forms and inputs can contain personal measurements or feedback;
-    # the operational stage projection is enough for support.
-    stages = [{key: stage.get(key) for key in ('stage_number', 'name', 'status',
-              'activity_summary', 'operations', 'warnings', 'metrics')} for stage in pipeline['stages']]
+    pipeline = pipeline if pipeline is not None else build_pipeline(job, folder, events)
+    # Include every work-product slot, including dynamic API additions. Never copy
+    # the form's entered body measurements, physical samples or review comments.
+    stages = []
+    for stage in pipeline['stages']:
+        entry = {key: stage.get(key) for key in ('stage_number', 'name', 'status',
+                 'activity_summary', 'input', 'intended_output', 'operations', 'warnings', 'metrics')}
+        for audience in ('user', 'tailor'):
+            entries = []
+            for group in ('deliverables', 'options'):
+                for item in stage.get(audience + '_' + group, []):
+                    card = {key: item[key] for key in ('id', 'label', 'type', 'status', 'url',
+                            'description', 'warning', 'warning_title', 'meta', 'upload_url', 'upload_note')
+                            if key in item}
+                    card['availability'] = 'available' if item.get('url') else 'not_available'
+                    if not item.get('url'):
+                        recorded = [str(error) for op in stage.get('operations', [])
+                                    for error in (op.get('errors') or []) if error]
+                        card['diagnostic'] = {
+                            'level': 'warning', 'code': 'DELIVERABLE_UNAVAILABLE',
+                            'detail': 'No file is recorded for this option. This does not by itself establish a failure or its cause.',
+                            'stage_operation_errors': recorded,
+                        }
+                    entries.append(card)
+            entry[audience + '_deliverables'] = entries
+        for key in ('evidence_form', 'observation_forms'):
+            value = stage.get(key)
+            if isinstance(value, dict):
+                entry[key] = {k: value.get(k) for k in ('slot', 'url', 'status')}
+            elif isinstance(value, list):
+                entry[key] = [{k: form.get(k) for k in ('slot', 'url', 'status')}
+                              for form in value if isinstance(form, dict)]
+        stages.append(entry)
     files = ('agent_log.json', 'pipeline_events.jsonl', 'check.json', 'telemetry.json',
+             'fit_reconciliation_report.json', 'fit_plan/fit_plan.json',
              'walk_bake/check.json', 'walk_render/check.json', 'worker_diagnostics.log',
              'agent_diagnostics.log', 'fitting_diagnostics.log',
              'walk_bake/agent_diagnostics.log', 'walk_render/agent_diagnostics.log')
