@@ -27,3 +27,32 @@ test('app dock styling is scoped away from the pipeline sidebar navigation', asy
   assert.doesNotMatch(css, /(?:^|\n)\s*nav\s*\{\s*position:\s*fixed/);
   assert.doesNotMatch(css, /(?:^|\n)\s*nav\s+button/);
 });
+
+test('stage 2 and 3 cards distinguish real previews from unavailable work products', () => {
+  const mk = (number, user_options, tailor_options) => ({stage_number:number,name:'Stage',status:'PENDING',warnings:[],input:'in',intended_output:'out',user_deliverables:[],tailor_deliverables:[],user_options,tailor_options,metrics:{},operations:[]});
+  const data = {job_id:'abc',overall_status:'RUNNING',stages:[
+    mk(2,[{id:'flat_sketch.png',label:'Flat garment sketch',description:'2D illustration',status:'NOT AVAILABLE'}],[{id:'grading_rule_base.dxf',label:'Grading rule base',description:'Base DXF',status:'NOT AVAILABLE'}]),
+    mk(3,[{id:'arrangement_map.glb',label:'Arrangement map preview',status:'NOT AVAILABLE'}],[{id:'construction_stitch_spec.pdf',label:'Construction / stitch specification',status:'NOT AVAILABLE',upload_url:'/api/jobs/abc/pipeline/attachments/construction-spec',upload_note:'Not used by fitting'}])
+  ]};
+  const draft = dashboardHTML(data,{stage:2,role:'both'});
+  assert.match(draft,/Flat garment sketch/);assert.match(draft,/Grading rule base/);assert.match(draft,/NOT AVAILABLE/);
+  assert.doesNotMatch(draft,/href="undefined"/);
+  const arrange = dashboardHTML(data,{stage:3,role:'both'});
+  assert.match(arrange,/Arrangement map preview/);assert.match(arrange,/Construction \/ stitch specification/);
+  assert.match(arrange,/Upload spec PDF/);assert.match(arrange,/Not used by fitting/);
+});
+
+test('construction spec upload sends selected file and refreshes', async () => {
+  const {mountDashboard} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  let handler, refreshed=false, requested;
+  const message={textContent:''};
+  const input={files:[{size:30}],dataset:{uploadUrl:'/api/jobs/abc/pipeline/attachments/construction-spec'},disabled:false,value:'file',closest(){return {querySelector(){return message;}};},addEventListener(type,fn){handler=fn;}};
+  const container={innerHTML:'',querySelectorAll(selector){return selector==='[data-upload-url]' ? [input] : [];}};
+  const oldFetch=globalThis.fetch;globalThis.fetch=async (...args)=>{requested=args;return {ok:true,json:async()=>({note:'Stored only'})};};
+  try {
+    mountDashboard(container,{job_id:'abc',overall_status:'RUNNING',stages:[]},{},{refresh:()=>{refreshed=true;}});
+    await handler();
+    assert.equal(requested[0],input.dataset.uploadUrl);assert.equal(requested[1].method,'POST');
+    assert.equal(message.textContent,'Stored only');assert.equal(refreshed,true);assert.equal(input.disabled,false);
+  } finally {globalThis.fetch=oldFetch;}
+});

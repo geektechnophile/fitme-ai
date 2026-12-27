@@ -41,10 +41,12 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import os
 import re
 import shutil
 import sys
 import threading
+import tempfile
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -81,6 +83,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
+PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/construction-spec$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
@@ -208,6 +211,9 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_ATTACHMENT_ROUTE.match(path)
+        if m:
+            return self.pipeline_attachment(method, m.group(1), body)
         m = JOB_ROUTE.match(path)
         if m:
             return self.job_one(method, m.group(1), m.group(2), m.group(3))
@@ -504,6 +510,36 @@ class App:
             except Exception as e:
                 errors.append({"job_id": job_id, "file": name, "error": str(e)})
         return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
+
+    def pipeline_attachment(self, method: str, job_id: str, body: bytes) -> Response:
+        """Store a construction spec without asserting validation or use by a job."""
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f"no job {job_id}")
+        if method != "POST":
+            return bad(405, "POST a PDF attachment")
+        if not body or len(body) > 10 * 1024 * 1024 or not body.startswith(b"%PDF-"):
+            return bad(400, "send a PDF file no larger than 10 MB")
+        temp = None
+        try:
+            target = self.root.artifact(Path(row["folder"]), "construction_stitch_spec.pdf")
+            fd, temp = tempfile.mkstemp(prefix=".construction-spec-", dir=target.parent)
+            with os.fdopen(fd, "wb") as out:
+                out.write(body)
+            # Link only after a complete write, without replacing an existing spec.
+            os.link(temp, target)
+        except FileExistsError:
+            return bad(409, "a construction specification is already attached to this job")
+        except OSError:
+            return bad(500, "could not store attachment")
+        finally:
+            if temp:
+                try:
+                    os.unlink(temp)
+                except OSError:
+                    pass
+        return Response(201, json.dumps({"file": target.name, "status": "uploaded",
+            "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
 
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)
@@ -844,7 +880,8 @@ class App:
             return bad(404, f"no {what} artifact {name}")
         ctype = {"json": "application/json", "npz": "application/octet-stream",
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
-                 "svg": "image/svg+xml", "mp4": "video/mp4"}.get(path.suffix.lstrip("."), "application/octet-stream")
+                 "svg": "image/svg+xml", "mp4": "video/mp4", "pdf": "application/pdf",
+                 "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
     def _client(self, name: str) -> Response:

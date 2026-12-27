@@ -47,7 +47,8 @@ def build_pipeline(job, folder, events):
                        'activity_summary': ' — '.join(str(x) for x in (act.get('title'), act.get('detail')) if x),
                        'input': stage['input'], 'intended_output': stage['output'],
                        'actual_inputs': stage.get('actual_inputs', []), 'operations': stage.get('operations', []),
-                       'warnings': [], 'user_deliverables': [], 'tailor_deliverables': [], 'metrics': {}})
+                       'warnings': [], 'user_deliverables': [], 'tailor_deliverables': [],
+                       'user_options': [], 'tailor_options': [], 'metrics': {}})
     stages.append({'stage_number': 12, 'name': 'Avatar Wrap Walk on Stage', 'status': 'PENDING',
                    'activity_summary': '', 'input': 'Fitted garment and walk simulation',
                    'intended_output': 'Runway walk video and available drape checks', 'actual_inputs': [],
@@ -72,6 +73,43 @@ def build_pipeline(job, folder, events):
         stages[1]['is_draft'] = True
         stages[1]['warnings'].append(DRAFT_WARNING)
         stages[1]['warning'] = DRAFT_WARNING
+    # Show the requested work-product slots without presenting absent files as
+    # generated. Filenames are explicit and scoped to this job's own folder.
+    def option(n, audience, name, label, typ, description, upload=False):
+        if add(n, audience, name, label, typ):
+            stages[n - 1][audience + '_deliverables'][-1]['description'] = description
+            if upload:
+                stages[n - 1][audience + '_deliverables'][-1]['status'] = 'UPLOADED'
+                stages[n - 1][audience + '_deliverables'][-1]['warning'] = (
+                    'Uploaded attachment only; not verified or used by the fitting pipeline.')
+                stages[n - 1][audience + '_deliverables'][-1]['warning_title'] = 'NOT VALIDATED'
+            return
+        missing = {'id': name, 'label': label, 'type': typ, 'status': 'NOT AVAILABLE',
+                   'description': description, 'meta': {}}
+        if upload:
+            missing['upload_url'] = f'/api/jobs/{quote(jid, safe="")}/pipeline/attachments/construction-spec'
+            missing['upload_note'] = 'Stored with this job only; not verified or used by the fitting pipeline.'
+        stages[n - 1][audience + '_options'].append(missing)
+
+    if not (folder / 'pattern.svg').is_file():
+        stages[1]['user_options'].append({'id': 'pattern.svg', 'label': '2D pattern vector preview',
+                                          'type': 'svg', 'status': 'NOT AVAILABLE',
+                                          'description': 'Mesh-derived visualization; not a validated cutting pattern.', 'meta': {}})
+    for item in [
+        (2, 'user', 'flat_sketch.png', 'Flat garment sketch', 'image', '2D garment illustration'),
+        (2, 'user', 'knit_tension_spec.json', 'Knit tension specification', 'json', 'Recorded stitch profile data'),
+        (2, 'user', 'assembly_guide.pdf', 'Assembly guide', 'pdf', 'Assembly instructions'),
+        (2, 'tailor', 'tailor_drafting_spec.pdf', 'Pattern drafting specification', 'pdf', 'Drafting specification sheet'),
+        (2, 'tailor', 'grading_rule_base.dxf', 'Grading rule base', 'dxf', 'Base DXF for grading'),
+        (2, 'tailor', 'knit_tension_swatch_notes.txt', 'Knit tension and swatch notes', 'txt', 'Knit tension and gauge notes'),
+        (2, 'tailor', 'component_breakdown_matrix.csv', 'Component breakdown matrix', 'csv', 'Piece breakdown and tolerances'),
+        (3, 'user', 'arrangement_map.glb', 'Arrangement map preview', 'glb', 'Unsewn pattern pieces positioned in 3D'),
+        (3, 'user', 'placement_grid.png', 'Placement grid visualization', 'image', 'Pattern placement layout'),
+        (3, 'tailor', 'pattern_placement_marker.dxf', 'Pattern placement marker', 'dxf', 'Placement marker file'),
+    ]:
+        option(*item)
+    option(3, 'tailor', 'construction_stitch_spec.pdf', 'Construction / stitch specification',
+           'pdf', 'Construction and stitch specification sheet', upload=True)
     add(6, 'user', 'output2.glb', 'Fitted garment', 'glb')
     add(9, 'user', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json')
     add(9, 'tailor', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json')

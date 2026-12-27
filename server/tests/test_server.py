@@ -1014,3 +1014,45 @@ def test_pipeline_serves_shared_dashboard_assets(db, root):
     for path, mime in (('/app/plm-dashboard.js', 'text/javascript'), ('/app/plm-dashboard.css', 'text/css')):
         response = app.dispatch('GET', path, {}, b'')
         assert response.status == 200 and response.ctype.startswith(mime)
+
+
+def test_stage_two_and_three_options_follow_actual_files(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pattern.svg').write_text('<svg/>')
+    (folder / 'arrangement_map.glb').write_bytes(b'glTF')
+    (folder / 'tailor_drafting_spec.pdf').write_bytes(b'%PDF-1.4\n%%EOF')
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    drafting, arrangement = data['stages'][1:3]
+    assert any(d['id'] == 'pattern.svg' and d['warning'] for d in drafting['user_deliverables'])
+    assert any(d['id'] == 'tailor_drafting_spec.pdf' for d in drafting['tailor_deliverables'])
+    assert any(d['id'] == 'grading_rule_base.dxf' and d['status'] == 'NOT AVAILABLE' and 'url' not in d for d in drafting['tailor_options'])
+    assert any(d['id'] == 'arrangement_map.glb' for d in arrangement['user_deliverables'])
+    assert any(d['id'] == 'placement_grid.png' and d['status'] == 'NOT AVAILABLE' for d in arrangement['user_options'])
+    assert any(d['id'] == 'construction_stitch_spec.pdf' and d.get('upload_url') for d in arrangement['tailor_options'])
+    assert arrangement['status'] == 'PENDING'
+
+
+def test_stage_three_construction_spec_upload_is_limited_and_not_overwritten(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/attachments/construction-spec'
+    assert app.dispatch('GET', path, {}, b'').status == 405
+    assert app.dispatch('POST', path, {}, b'not a PDF').status == 400
+    assert not (folder / 'construction_stitch_spec.pdf').exists()
+    pdf = b'%PDF-1.4\nfirst\n%%EOF'
+    assert app.dispatch('POST', path, {}, pdf).status == 201
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\nsecond').status == 409
+    assert (folder / 'construction_stitch_spec.pdf').read_bytes() == pdf
+    assert not list(folder.glob('.construction-spec-*'))
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    stage = data['stages'][2]
+    attachment = next(d for d in stage['tailor_deliverables'] if d['id'] == 'construction_stitch_spec.pdf')
+    assert attachment['warning_title'] == 'NOT VALIDATED'
+    assert 'not verified or used' in attachment['warning']
+    assert not any(o['id'] == 'construction_stitch_spec.pdf' for o in stage['tailor_options'])
+    assert stage['status'] == 'PENDING'
+    response = app.dispatch('GET', attachment['url'], {}, b'')
+    assert response.status == 200 and response.ctype == 'application/pdf' and response.body == pdf
