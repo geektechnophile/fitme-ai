@@ -17,47 +17,51 @@
 </header>
 
 <main>
-  <!-- 10.1: height & gender base confirmation -->
-  <section id="screen-base" class="screen">
-    <h2>Your base</h2>
-    <p class="hint">Confirm what the phone knows about you. Everything is computed on your own
-      machine — nothing leaves it.</p>
-    <label>Height <input id="base-height" type="number" value="165" min="80" max="250" step="0.5"></label>
-    <label>Unit
-      <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select>
-    </label>
-    <label>Weight <input id="base-weight" type="number" min="2" max="300" step="0.1" placeholder="optional"></label>
-    <label>Weight unit
-      <select id="base-weight-unit"><option value="kg">kg</option><option value="lb">lb</option></select>
-    </label>
-    <label>Body base
-      <select id="base-sex"><option value="female">female</option><option value="male">male</option></select>
-    </label>
-    <label>Age <input id="base-age" type="number" value="25" min="0" max="80"></label>
-    <button id="base-confirm">Build my avatar (Output 1)</button>
-    <pre id="base-result" class="result"></pre>
-  </section>
-
-  <!-- 10.1: 360° video capture/upload -->
-  <section id="screen-video" class="screen">
-    <h2>360° capture</h2>
-    <p class="hint">Stand front-facing, arms slightly away from the body, head to toe in frame,
-      then turn slowly once against a plain wall.</p>
-    <label>Video (mp4/mov) <input id="video-file" type="file" accept="video/mp4,video/quicktime,video/*"></label>
-    <button id="video-start">Upload &amp; measure (Workflow A)</button>
-    <pre id="video-result" class="result"></pre>
-  </section>
-
-  <!-- 10.1: outfit image upload (front + optional back) -->
-  <section id="screen-outfit" class="screen">
-    <h2>Outfit photo</h2>
-    <p class="hint">Lay the garment flat or hang it on a plain, contrasting background. Front is
-      required; a back photo improves the result.</p>
-    <label>Front photo <input id="outfit-front" type="file" accept="image/*" capture="environment"></label>
-    <label>Back photo (optional) <input id="outfit-back" type="file" accept="image/*" capture="environment"></label>
-    <label>Name <input id="outfit-name" placeholder="My shirt"></label>
-    <button id="outfit-start">Upload &amp; build 3D asset (Workflow B)</button>
-    <pre id="outfit-result" class="result"></pre>
+  <!-- Avatar and garment inputs share one workspace; each panel retains its existing controls. -->
+  <section id="screen-create" class="screen active" aria-labelledby="create-title">
+    <div class="create-workspace">
+      <div class="create-intro">
+        <div><span class="create-eyebrow">CREATE WORKSPACE</span><h2 id="create-title">Build your fitting inputs</h2>
+          <p>Set up your avatar, capture a video, or add a garment to get started.</p></div>
+        <span class="create-intro-label">AVATAR &amp; GARMENT</span>
+      </div>
+      <div class="create-tabs" role="tablist" aria-label="Create workspace">
+        <button type="button" id="tab-base" role="tab" aria-selected="true" aria-controls="screen-base" tabindex="0" data-create-tab="base"><span class="create-tab-number">01</span><span>Base<small>Body details</small></span></button>
+        <button type="button" id="tab-video" role="tab" aria-selected="false" aria-controls="screen-video" tabindex="-1" data-create-tab="video"><span class="create-tab-number">02</span><span>Video<small>360° capture</small></span></button>
+        <button type="button" id="tab-outfit" role="tab" aria-selected="false" aria-controls="screen-outfit" tabindex="-1" data-create-tab="outfit"><span class="create-tab-number">03</span><span>Outfit<small>Garment photos</small></span></button>
+      </div>
+      <div class="create-content">
+        <section id="screen-base" class="create-panel" role="tabpanel" aria-labelledby="tab-base" tabindex="0">
+          <div class="create-panel-heading"><div><span class="create-section-label">AVATAR SETUP</span><h3>Your base</h3><p>Enter your body details to create an avatar for fitting.</p></div><span class="create-step">01 / 03</span></div>
+          <div class="create-fields">
+            <label>Height <input id="base-height" type="number" value="165" min="80" max="250" step="0.5"></label>
+            <label>Height unit <select id="base-unit"><option value="cm">cm</option><option value="in">inches</option></select></label>
+            <label>Weight <input id="base-weight" type="number" min="2" max="300" step="0.1" placeholder="Optional"></label>
+            <label>Weight unit <select id="base-weight-unit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+            <label>Body base <select id="base-sex"><option value="female">female</option><option value="male">male</option></select></label>
+            <label>Age <input id="base-age" type="number" value="25" min="0" max="80"></label>
+          </div>
+          <div class="create-action"><button id="base-confirm" type="button">Build my avatar</button><span>Output 1 · Avatar</span></div>
+          <pre id="base-result" class="result"></pre>
+        </section>
+        <section id="screen-video" class="create-panel" role="tabpanel" aria-labelledby="tab-video" tabindex="0" hidden>
+          <div class="create-panel-heading"><div><span class="create-section-label">AVATAR CAPTURE</span><h3>360° capture</h3><p>Stand front-facing with your full body in frame, arms slightly away from your body. Turn slowly once against a plain wall.</p></div><span class="create-step">02 / 03</span></div>
+          <div class="create-upload"><label>Video <span class="create-optional">MP4 or MOV</span><input id="video-file" type="file" accept="video/mp4,video/quicktime,video/*"></label></div>
+          <div class="create-action"><button id="video-start" type="button">Upload &amp; measure</button><span>Workflow A · Avatar from video</span></div>
+          <pre id="video-result" class="result"></pre>
+        </section>
+        <section id="screen-outfit" class="create-panel" role="tabpanel" aria-labelledby="tab-outfit" tabindex="0" hidden>
+          <div class="create-panel-heading"><div><span class="create-section-label">GARMENT SETUP</span><h3>Outfit photo</h3><p>Lay the garment flat or hang it against a plain background. A back photo can improve the result.</p></div><span class="create-step">03 / 03</span></div>
+          <div class="create-fields create-photo-fields">
+            <div class="create-upload"><label>Front photo <span class="create-required">Required</span><input id="outfit-front" type="file" accept="image/*" capture="environment"></label></div>
+            <div class="create-upload"><label>Back photo <span class="create-optional">Optional</span><input id="outfit-back" type="file" accept="image/*" capture="environment"></label></div>
+            <label class="create-full">Garment name <input id="outfit-name" placeholder="e.g. My shirt"></label>
+          </div>
+          <div class="create-action"><button id="outfit-start" type="button">Upload &amp; build 3D asset</button><span>Workflow B · Garment asset</span></div>
+          <pre id="outfit-result" class="result"></pre>
+        </section>
+      </div>
+    </div>
   </section>
 
   <!-- 10.1: fit mode selector -->
@@ -140,7 +144,7 @@
       <span id="compare-count" role="status" aria-live="polite">0 of 4 selected</span>
     </div>
     <h3>Your avatar</h3>
-    <div id="out-avatars"><p class="hint">no avatar yet — build one on the Base or Video tab</p></div>
+    <div id="out-avatars"><p class="hint">no avatar yet — build one in Create → Base or Video</p></div>
     <div class="cards">
       <div class="card wide"><h3>All my outputs</h3>
         <div class="view-toolbar"><span>View</span><button type="button" class="link" data-view-target="out-jobs" data-view="list" aria-pressed="true">List</button><button type="button" class="link" data-view-target="out-jobs" data-view="grid" aria-pressed="false">Cards</button><button type="button" class="link danger" id="outputs-delete-all">Delete all outputs</button></div>
@@ -177,9 +181,7 @@
 </div>
 
 <nav class="app-dock" aria-label="Main navigation">
-  <button data-screen="base" class="active">Base</button>
-  <button data-screen="video">Video</button>
-  <button data-screen="outfit">Outfit</button>
+  <button type="button" data-screen="create" class="active" aria-current="page">Create</button>
   <button data-screen="fit">Fit</button>
   <button data-screen="jobs">Jobs</button>
   <button data-screen="outputs">Outputs</button>

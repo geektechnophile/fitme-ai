@@ -34,12 +34,40 @@ document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventL
 }));
 
 /* ---------------------------------------------------------------- screens */
-const ALERT_SCREENS = ["base", "video", "outfit", "fit"];
+const ALERT_SCREENS = ["create", "fit"];
+
+// Subtabs stay within Create so switching workflows does not reset entered data.
+const createTabs = Array.from(document.querySelectorAll('[data-create-tab]'));
+function activateCreateTab(name, focus = false) {
+  const selected = createTabs.find(tab => tab.dataset.createTab === name);
+  if (!selected) return;
+  createTabs.forEach(tab => {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = !active;
+  });
+  if (focus) selected.focus();
+}
+createTabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => activateCreateTab(tab.dataset.createTab));
+  tab.addEventListener('keydown', event => {
+    let next;
+    if (event.key === 'ArrowRight') next = (index + 1) % createTabs.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + createTabs.length) % createTabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = createTabs.length - 1;
+    else return;
+    event.preventDefault();
+    activateCreateTab(createTabs[next].dataset.createTab, true);
+  });
+});
 
 document.querySelectorAll("body > nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("body > nav button").forEach((x) => x.classList.remove("active"));
+  document.querySelectorAll("body > nav button").forEach((x) => { x.classList.remove("active"); x.removeAttribute("aria-current"); });
   document.querySelectorAll(".screen").forEach((x) => x.classList.remove("active"));
   b.classList.add("active");
+  b.setAttribute("aria-current", "page");
   $(`screen-${b.dataset.screen}`).classList.add("active");
   if (b.dataset.screen === "jobs") refreshJobs();
   if (b.dataset.screen === "outputs") refreshOutputs();
@@ -987,7 +1015,8 @@ async function refreshOutputs() {
       b.addEventListener("click", async () => {
         const d = await api(b.dataset.json);
         say("base-result", "measurements", d);
-        document.querySelector('[data-screen="base"]').click();
+        activateCreateTab('base');
+        document.querySelector('[data-screen="create"]').click();
       }));
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {

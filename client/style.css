@@ -790,3 +790,39 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 .jlog-operation .jlog-operation-error{color:#a12831}.jlog-stage-files button:focus-visible{outline:2px solid #08734f;outline-offset:3px}
 @keyframes jlog-scan{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 @media(prefers-reduced-motion:reduce){.jlog-guide-stage.is-running::after{animation:none;width:100%;background:#11885c}}
+
+/* Create workspace: one primary navigation destination with accessible subtabs. */
+.create-workspace { margin: 30px auto 0; max-width: 920px; color: #1d2a3e; }
+.create-intro { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:22px; }
+.create-eyebrow,.create-section-label { display:block; color:#55729b; font-size:10px; font-weight:800; letter-spacing:.15em; }
+.create-intro h2 { margin:5px 0 5px; font-size:clamp(25px,3.2vw,32px); letter-spacing:-.035em; }
+.create-intro p,.create-panel-heading p { margin:0; color:#687a92; font-size:14px; line-height:1.6; }
+.create-intro-label { flex:none; color:#8392a6; font-size:10px; letter-spacing:.13em; font-weight:700; padding-bottom:4px; }
+.create-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:6px; border:1px solid rgba(196,209,227,.75); border-bottom:0; border-radius:18px 18px 0 0; background:rgba(237,243,251,.85); }
+.create-tabs button { display:flex; align-items:center; gap:11px; text-align:left; min-width:0; padding:12px 15px; color:#5c6f88; background:transparent; box-shadow:none; border-radius:12px; font-size:14px; line-height:1.3; }
+.create-tabs button:hover { background:rgba(255,255,255,.65); filter:none; }
+.create-tabs button[aria-selected="true"] { background:#fff; color:#173c70; box-shadow:0 3px 12px rgba(32,56,90,.09); }
+.create-tabs button small { display:block; margin-top:3px; color:#8493a7; font-weight:500; font-size:11px; }
+.create-tab-number { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:10px; background:#e5edf7; color:#6d819e; font-size:10px; font-weight:800; }
+.create-tabs button[aria-selected="true"] .create-tab-number { color:#fff; background:#3265a9; }
+.create-tabs button:focus-visible { outline:3px solid #4c89d4; outline-offset:2px; }
+.create-content { border:1px solid rgba(196,209,227,.75); border-radius:0 0 18px 18px; background:rgba(255,255,255,.82); box-shadow:0 16px 44px rgba(45,68,102,.09); }
+.create-panel { padding:30px 34px 32px; }
+.create-panel-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; padding-bottom:22px; margin-bottom:8px; border-bottom:1px solid #e6edf5; }
+.create-panel-heading h3 { margin:5px 0; font-size:21px; letter-spacing:-.025em; }
+.create-panel-heading p { max-width:580px; font-size:13px; }
+.create-step { flex:none; padding:5px 9px; border-radius:20px; background:#f0f4f9; color:#7a8ca1; font-size:10px; font-weight:700; letter-spacing:.08em; }
+.create-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; }
+.create-fields label,.create-upload label { margin:13px 0; color:#425671; font-size:12px; }
+.create-fields input,.create-fields select,.create-upload input { background:#fff; border:1px solid #d9e3ef; border-radius:10px; min-height:44px; }
+.create-full { grid-column:1/-1; }
+.create-upload { margin:14px 0 0; padding:4px 14px; border:1px dashed #c7d5e5; border-radius:12px; background:#f8fbff; }
+.create-photo-fields .create-upload { margin:14px 0 0; }
+.create-required,.create-optional { float:right; color:#8a99ab; font-size:10px; font-weight:600; }
+.create-required { color:#416fa7; }
+.create-action { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:24px; }
+.create-action button { padding:11px 18px; border-radius:10px; background:#285e9f; box-shadow:0 5px 14px rgba(40,94,159,.2); }
+.create-action span { color:#8493a7; font-size:11px; }
+.create-panel .result:empty { display:none; }
+@media(max-width:600px) { .create-workspace{margin-top:20px}.create-intro-label{display:none}.create-tabs{gap:2px;padding:4px}.create-tabs button{padding:10px 6px;gap:6px;font-size:12px}.create-tabs button small{font-size:9px}.create-tab-number{width:25px;height:25px;border-radius:8px;font-size:9px}.create-panel{padding:22px 16px 24px}.create-fields{gap:0 10px}.create-photo-fields{grid-template-columns:1fr}.create-full{grid-column:auto}.create-action button{width:100%}.create-action{gap:8px} }
+@media(prefers-reduced-motion:reduce){.create-workspace *{animation:none;transition:none}}
