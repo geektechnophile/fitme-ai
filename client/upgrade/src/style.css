@@ -241,3 +241,7 @@ dialog.picker-dialog .picker-choose{width:100%;background:#f5f3ed;color:#242934;
 .upgrade-dialog::backdrop,.result-dialog::backdrop{background:#0b111bc4}.upgrade-dialog p{color:#ffffffd4;line-height:1.5;max-width:320px}.upgrade-dialog h2{margin:10px 0;font-size:18px}.upgrade-dialog button,.result-dialog #result-close{border:1px solid #ffffff70;border-radius:9px;padding:8px 16px;background:#ffffff18;color:white;cursor:pointer}.dialog-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid #b4f3cb;border-radius:50%;color:#b4f3cb}
 
 .result-dialog .pipeline-text{color:#24313d}
+.walk-style[hidden]{display:none}
+.walk-style{display:flex;flex-direction:column;gap:5px;min-width:0}
+.walk-style select{width:100%;color:#fff;background:#494744;border:1px solid #ffffff80;border-radius:6px;padding:8px}
+.walk-style .garment-hint{margin:0}

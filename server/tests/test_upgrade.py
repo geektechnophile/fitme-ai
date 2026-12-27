@@ -158,7 +158,20 @@ def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
     for kind in ("adult_male", "adult_female", "kids_boy", "kids_girl"):
         assert app._assets().walk_record(kind)
     assert [stage.name for stage in build_workflow("C", run).stages] == ["fit_outfit", "walk_bake", "walk_render"]
+    options = json.loads(get(app, "/api/upgrade/walk-styles").body)
+    assert {option["id"] for option in options} >= {"adult_male", "adult_female", "kids_girl", "toddler_unisex"}
+    request["walk_type"] = "toddler_unisex"
+    assert post(app, "/api/upgrade/fit-job", request).status == 202
+    assert submitted[-1]["walk_type"] == "toddler_unisex"
+    assert app._assets().walk_record("toddler_unisex")
+    request["walk_type"] = "made-up-motion"
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request["walk_type"] = ["adult_male"]
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request["walk_type"] = "adult_male"
     request["video"] = False
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request.pop("walk_type")
     assert post(app, "/api/upgrade/fit-job", request).status == 202
     run = submitted[-1]
     assert "walk_type" not in run and "seconds" not in run

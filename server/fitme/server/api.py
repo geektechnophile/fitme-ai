@@ -188,6 +188,11 @@ class App:
             return ok(self.upgrade_diagnostics())
         if path == "/api/upgrade/avatar-job":
             return self.upgrade_avatar_job(method, body)
+        if path == "/api/upgrade/walk-styles":
+            if method != "GET":
+                return bad(405, "GET walk styles here")
+            from fitme.rampwalk import WALK_CATEGORIES
+            return ok([{"id": entry["type_id"], "name": entry["name"]} for entry in WALK_CATEGORIES])
         if path == "/api/upgrade/fit-job":
             return self.upgrade_fit_job(method, body)
         if path == "/api/avatars":
@@ -350,13 +355,23 @@ class App:
                    "video": data.get("video", False), "fit_only": not data.get("video", False)}
             if outfit.get("spec"):
                 req["spec"] = outfit["spec"]
+            requested_walk = data.get("walk_type")
+            if requested_walk is not None:
+                from fitme.rampwalk import CATEGORY_BY_ID
+                if not isinstance(requested_walk, str) or requested_walk not in CATEGORY_BY_ID:
+                    raise ValueError("choose a listed procedural walk style")
+                if not req["video"]:
+                    raise ValueError("walk style requires a walk video")
             if req["video"]:
                 assets = self._assets()
                 assets.ensure_default()
                 for walk_type in categories.values():
                     if not assets.walk_record(walk_type):
                         assets.build_walk(walk_type)
-                req.update(stage_id="white_cyclorama", walk_type=categories[category], seconds=10)
+                selected_walk = requested_walk or categories[category]
+                if not assets.walk_record(selected_walk):
+                    assets.build_walk(selected_walk)
+                req.update(stage_id="white_cyclorama", walk_type=selected_walk, seconds=10)
         except (ValueError, TypeError, json.JSONDecodeError) as e:
             return bad(400, str(e))
         return self.agent_run(json.dumps(req).encode())

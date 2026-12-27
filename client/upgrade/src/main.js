@@ -454,13 +454,15 @@ const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
  }
 ` });
 const points = new THREE.Points(geometry, material); points.frustumCulled = false; points.visible=false; group.add(points);
-const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(outfitId,video){
+const garmentWorkflow=createGarmentWorkflow({camera,canvas,group,async onFit(outfitId,video,walkType){
   if(!currentAvatar)throw new Error('Choose a saved avatar first.');
   const avatar=currentAvatar;
   document.querySelector('#garment-status').textContent='Waiting for avatar to finish…';
   if(avatar.job_id) await waitForJob(avatar.job_id);
   if(avatar!==currentAvatar)throw new Error('The avatar changed; please submit again.');
-  const job=await post('/api/upgrade/fit-job',{avatar_id:avatar.avatar_id,avatar_type:avatar.type,outfit_id:outfitId,video});
+  const request={avatar_id:avatar.avatar_id,avatar_type:avatar.type,outfit_id:outfitId,video};
+  if(video && walkType)request.walk_type=walkType;
+  const job=await post('/api/upgrade/fit-job',request);
   track(job,'fit');
 },onRegionsChange({active,colors,selected}){
   material.uniforms.garmentMode.value=active?1:0;
