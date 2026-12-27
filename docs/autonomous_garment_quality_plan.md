@@ -120,3 +120,12 @@ export. Its polygon triangulation and sampled curves are not manufacturing
 accuracy validation. The public reference's actual seam direction/ease remain
 unverified. No completed end-to-end dress or CLO-equivalent result is claimed;
 all five gates remain open.
+
+An additional experimental mesh increment adds conforming internal-edge
+refinement (preserving existing boundary sewing vertices) and explicit rigid 3D
+panel placement. Tests verify seam preservation, area, edge lengths, topology
+and rigid distance preservation on small synthetic panels. This is not yet
+body-aware placement or a simulated fit. A trial on the public six-panel dress
+with *unverified test-only* seam-ease assumptions hit the refinement safety
+limit; the mesh strategy needs further work before it can be used on that dress.
+No fitting or walk path uses it yet.

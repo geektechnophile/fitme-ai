@@ -59,3 +59,62 @@ def test_public_dress_reference_meshes_with_explicit_test_only_assumptions():
     assert np.isfinite(mesh.vertices).all()
     assert np.all(mesh.sewing_edges[:, 0] != mesh.sewing_edges[:, 1])
     assert mesh.triangles.min() >= 0 and mesh.triangles.max() < len(mesh.vertices)
+
+
+def test_interior_refinement_is_conforming_and_preserves_seams():
+    from collections import Counter
+    from fitme.garment.pattern_mesh import refine_interior
+
+    a = panel('front', [(0., 0.), (200., 0.), (200., 200.), (0., 200.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    original = mesh_pattern(p, spacing_mm=40)
+    mesh = refine_interior(original, max_edge_mm=40)
+    assert len(mesh.vertices) > len(original.vertices)
+    assert np.array_equal(mesh.sewing_edges, original.sewing_edges)
+    assert mesh.sewing_ids == original.sewing_ids
+    counts = Counter(tuple(sorted((int(a), int(b)))) for face in mesh.triangles
+                     for a, b in zip(face, np.roll(face, -1), strict=True))
+    assert max(counts.values()) <= 2
+    for (a, b), count in counts.items():
+        if count == 2:
+            assert np.linalg.norm(mesh.vertices[a]-mesh.vertices[b]) <= .040000001
+    xy = mesh.vertices[mesh.triangles]
+    cross = ((xy[:, 1, 0]-xy[:, 0, 0])*(xy[:, 2, 1]-xy[:, 0, 1]) -
+             (xy[:, 1, 1]-xy[:, 0, 1])*(xy[:, 2, 0]-xy[:, 0, 0]))
+    assert np.all(cross > 0)
+    assert cross.sum()/2 == pytest.approx(.08)
+
+
+def test_refinement_rejects_invalid_settings():
+    from fitme.garment.pattern_mesh import refine_interior
+    a = panel('a', [(0., 0.), (10., 0.), (10., 10.), (0., 10.)])
+    b = replace(a, id='b')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('a', '0'),), (EdgeRef('b', '0'),)),))
+    m = mesh_pattern(p)
+    with pytest.raises(ValueError, match='max_edge'):
+        refine_interior(m, max_edge_mm=0)
+    with pytest.raises(ValueError, match='max_rounds'):
+        refine_interior(m, max_rounds=0)
+
+
+def test_rigid_panel_placement_preserves_dimensions_and_seam_ids():
+    from fitme.garment.pattern_mesh import place_panels, refine_interior
+    a = panel('front', [(0., 0.), (100., 0.), (100., 100.), (0., 100.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    m = refine_interior(mesh_pattern(p, 25), 25)
+    positions = place_panels(m, {'front': ((0, 0, 1), (1, 0, 0), (0, 0, 1)),
+                                 'back': ((0, .3, 1), (1, 0, 0), (0, 0, 1))})
+    assert positions.shape == (len(m.vertices), 3)
+    for face in m.triangles:
+        a, b = face[:2]
+        assert np.linalg.norm(positions[a]-positions[b]) == pytest.approx(
+            np.linalg.norm(m.vertices[a]-m.vertices[b]))
+    assert np.allclose(np.linalg.norm(positions[m.sewing_edges[:, 0]] - positions[m.sewing_edges[:, 1]], axis=1),
+                       np.hypot(.1, .3))
+    with pytest.raises(ValueError, match='placement'):
+        place_panels(m, {'front': ((0, 0, 0), (1, 0, 0), (0, 1, 0))})
+    with pytest.raises(ValueError, match='orthonormal'):
+        place_panels(m, {'front': ((0, 0, 0), (2, 0, 0), (0, 1, 0)),
+                         'back': ((0, 0, 0), (1, 0, 0), (0, 1, 0))})

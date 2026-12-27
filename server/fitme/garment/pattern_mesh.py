@@ -125,3 +125,100 @@ def mesh_pattern(pattern: Pattern, spacing_mm: float = 20., tolerance_mm: float 
         seam_ids.append(pair.seam)
     return PatternMesh(np.asarray(verts, dtype=float)/1000, np.asarray(triangles, dtype=np.int64).reshape(-1, 3),
                        tuple(face_panels), np.asarray(stitch_edges, dtype=np.int64).reshape(-1, 2), tuple(seam_ids))
+
+
+def refine_interior(mesh: PatternMesh, max_edge_mm: float = 40., max_rounds: int = 20) -> PatternMesh:
+    """Conformingly split long interior edges without altering boundary stitches.
+
+    This adds panel-internal vertices and triangles; it does not add or remove
+    sewing constraints. It is purely 2D mesh refinement, not a physics solver.
+    """
+    if not isfinite(max_edge_mm) or max_edge_mm <= 0:
+        raise ValueError('max_edge_mm must be positive and finite')
+    if type(max_rounds) is not int or not 1 <= max_rounds <= 50:
+        raise ValueError('max_rounds must be an integer between 1 and 50')
+    vertices = [tuple(p) for p in mesh.vertices]
+    faces = [tuple(int(i) for i in face) for face in mesh.triangles]
+    panels = list(mesh.triangle_panels)
+    if len(faces) != len(panels):
+        raise ValueError('triangle panel count mismatch')
+    target = max_edge_mm / 1000.
+    for _ in range(max_rounds):
+        counts = {}
+        for a, b, c in faces:
+            for x, y in ((a, b), (b, c), (c, a)):
+                key = tuple(sorted((x, y)))
+                counts[key] = counts.get(key, 0) + 1
+        if any(count > 2 for count in counts.values()):
+            raise ValueError('non-manifold mesh')
+        selected = [key for key, count in counts.items() if count == 2 and
+                    np.linalg.norm(np.subtract(vertices[key[0]], vertices[key[1]])) > target]
+        if not selected:
+            return PatternMesh(np.asarray(vertices), np.asarray(faces, dtype=np.int64).reshape(-1, 3),
+                               tuple(panels), mesh.sewing_edges.copy(), mesh.sewing_ids)
+        if len(faces) * 6 > 300000:
+            raise ValueError('mesh refinement exceeds safety limit')
+        midpoints = {}
+        for a, b in selected:
+            midpoints[(a, b)] = len(vertices)
+            vertices.append(tuple((np.asarray(vertices[a]) + vertices[b]) / 2))
+        new_faces, new_panels = [], []
+        for face, panel in zip(faces, panels, strict=True):
+            pieces = [face]
+            original_edges = (tuple(sorted((face[0], face[1]))),
+                              tuple(sorted((face[1], face[2]))),
+                              tuple(sorted((face[2], face[0]))))
+            for key in original_edges:
+                if key not in midpoints:
+                    continue
+                a, b = key
+                next_pieces = []
+                for tri in pieces:
+                    if a not in tri or b not in tri:
+                        next_pieces.append(tri)
+                        continue
+                    # Preserve the orientation of the original triangle.
+                    for i in range(3):
+                        u, v, w = tri[i], tri[(i+1)%3], tri[(i+2)%3]
+                        if {u, v} == {a, b}:
+                            middle = midpoints[key]
+                            next_pieces.extend(((u, middle, w), (middle, v, w)))
+                            break
+                pieces = next_pieces
+            new_faces.extend(pieces)
+            new_panels.extend([panel] * len(pieces))
+        faces, panels = new_faces, new_panels
+    raise ValueError('mesh refinement did not converge within max_rounds')
+
+
+def place_panels(mesh: PatternMesh, placements: dict[str, tuple]) -> np.ndarray:
+    """Rigidly place each 2D panel in 3D using (origin, x-axis, y-axis) in metres.
+
+    Axes must be orthonormal so placement cannot silently change pattern size.
+    Placement is explicit; this function does not fit or arrange around an avatar.
+    """
+    if set(placements) != set(mesh.triangle_panels):
+        raise ValueError('one placement is required for each panel')
+    result = np.full((len(mesh.vertices), 3), np.nan)
+    owners = {}
+    for face, panel in zip(mesh.triangles, mesh.triangle_panels, strict=True):
+        for vertex in face:
+            v = int(vertex)
+            if v in owners and owners[v] != panel:
+                raise ValueError('panels unexpectedly share a mesh vertex')
+            owners[v] = panel
+    if len(owners) != len(mesh.vertices):
+        raise ValueError('mesh contains unused vertices')
+    for panel, placement in placements.items():
+        vectors = np.asarray(placement, dtype=float)
+        if vectors.shape != (3, 3) or not np.isfinite(vectors).all():
+            raise ValueError(f'{panel}: expected finite origin and two axes')
+        origin, x, y = vectors
+        if not np.isclose(np.linalg.norm(x), 1, atol=1e-8, rtol=0) or \
+           not np.isclose(np.linalg.norm(y), 1, atol=1e-8, rtol=0) or \
+           not np.isclose(np.dot(x, y), 0, atol=1e-8, rtol=0):
+            raise ValueError(f'{panel}: placement axes must be orthonormal')
+        indices = np.array([i for i, name in owners.items() if name == panel], dtype=int)
+        xy = mesh.vertices[indices]
+        result[indices] = origin + xy[:, :1]*x + xy[:, 1:]*y
+    return result
