@@ -28,6 +28,20 @@ function appDialog(message, {confirm = false, title = confirm ? "Please confirm"
 const appNotice = message => appDialog(String(message));
 const appConfirm = message => appDialog(message, {confirm:true});
 
+$("reset-asset-cache").addEventListener("click", async (event) => {
+  if (!await appConfirm("Reset generated catalogue outfit previews? They will be rebuilt when selected. Avatars, photo-built outfits, job outputs, uploads, walk and stage assets are kept. Previews being generated and folders with other files are skipped.")) return;
+  const button = event.currentTarget; button.disabled = true;
+  try {
+    const result = await api('/api/gallery/cache/reset', {method:'POST'});
+    const skipped = result.skipped?.length || 0, errors = result.errors?.length || 0;
+    fitGalleryCache = [];
+    $("assets-gallery").src = '/page?embed=1';
+    if ($("screen-fit").classList.contains("active")) await refreshFitSelectors();
+    await appNotice(`Reset ${result.reset_count} catalogue preview(s). ${skipped} skipped; ${errors} could not be reset. Avatars, uploads, job outputs, walks and stages were kept.`);
+  } catch (error) {await appNotice(`Could not reset preview cache: ${error.message}`);}
+  finally {button.disabled = false;}
+});
+
 document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventListener('click',()=>{
   const target=$(button.dataset.viewTarget);target.dataset.view=button.dataset.view;
   document.querySelectorAll(`[data-view-target="${button.dataset.viewTarget}"]`).forEach(item=>item.setAttribute('aria-pressed',String(item===button)));

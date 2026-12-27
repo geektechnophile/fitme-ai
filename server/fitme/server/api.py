@@ -157,6 +157,8 @@ class App:
         self.preview_builder = preview_builder or self._build_outfit_preview
         self._preview_started: set[str] = set()  # one preview render per asset per run
         self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
+        self._outfit_preview_lock = threading.Lock()
+        self._outfit_preview_inflight: set[str] = set()
 
     # ---- dispatch
 
@@ -219,6 +221,8 @@ class App:
             return self.avatars(method, body)
         if path == "/api/jobs":
             return self.jobs(method, body, query)
+        if path == "/api/gallery/cache/reset":
+            return self.reset_gallery_cache(method)
         if path == "/api/gallery":
             return self.gallery(method, path, query)
         if path == "/api/stages":
@@ -1088,6 +1092,52 @@ class App:
 
     # ---- gallery
 
+    def reset_gallery_cache(self, method: str) -> Response:
+        """Clear only reproducible catalogue previews; never user/job-owned assets."""
+        if method != 'POST':
+            return bad(405, 'POST to reset catalogue preview cache')
+        from fitme.library import builds
+        catalogue_ids = {b.id for b in builds()}
+        known_files = {'outfit.json', 'outfit.glb', 'thumbnail.jpg', 'pattern.svg'}
+        deleted, skipped, errors = [], [], []
+        gallery_root = (self.root.root / 'gallery').resolve()
+        with self._outfit_preview_lock:
+            for row in self.db.gallery():
+                outfit_id = row['outfit_id']
+                if outfit_id not in catalogue_ids or not row.get('folder'):
+                    continue
+                try:
+                    expected = self.root.outfit(outfit_id)
+                    folder = Path(row['folder'])
+                    # Avoid symlinks, non-catalogue paths and photo-generated job outputs.
+                    if folder.is_symlink() or folder.resolve() != expected.resolve() or expected.resolve().parent != gallery_root:
+                        skipped.append({'outfit_id': outfit_id, 'reason': 'not a catalogue cache folder'})
+                        continue
+                    if outfit_id in self._outfit_preview_inflight:
+                        skipped.append({'outfit_id': outfit_id, 'reason': 'preview is being generated'})
+                        continue
+                    if folder.exists():
+                        entries = list(folder.iterdir())
+                        if any(p.is_symlink() or not p.is_file() or p.name not in known_files for p in entries):
+                            skipped.append({'outfit_id': outfit_id, 'reason': 'folder contains other files'})
+                            continue
+                        # Remove the marker first: a partial failure cannot be re-registered as complete.
+                        for item in sorted(entries, key=lambda p: p.name != 'outfit.json'):
+                            item.unlink()
+                        folder.rmdir()
+                    self.db.conn.execute("UPDATE outfits SET built=0, status='pending', faults='[]', folder=NULL, thumbnail=NULL, preview=NULL, pattern=NULL WHERE outfit_id=?", (outfit_id,))
+                    self.db.conn.commit()
+                    self._preview_started.discard(outfit_id)
+                    self._preview_failed.pop(outfit_id, None)
+                    deleted.append(outfit_id)
+                except (OSError, ValueError) as exc:
+                    # Missing marker means this row should no longer advertise a complete build.
+                    self.db.conn.execute("UPDATE outfits SET built=0, status='pending', thumbnail=NULL, preview=NULL, pattern=NULL WHERE outfit_id=?", (outfit_id,))
+                    self.db.conn.commit()
+                    errors.append({'outfit_id': outfit_id, 'error': str(exc)})
+        return ok({'reset_count': len(deleted), 'reset': deleted, 'skipped': skipped, 'errors': errors,
+                   'scope': 'Catalogue outfit previews only; avatars, job outputs, uploads, walk and stage assets are preserved.'})
+
     def gallery(self, method: str, path: str, query: dict) -> Response:
         if path.rstrip("/") != "/api/gallery":
             return bad(404, "no such route")
@@ -1151,32 +1201,37 @@ class App:
         return "none"
 
     def _outfit_preview(self, method: str, outfit_id: str, row: dict) -> Response:
-        """POST starts drawing the garment's picture in the background; GET says how
-        it is coming along. The picture lands in the gallery and stays cached."""
-        state = self._preview_state(outfit_id, row)
-        if method == "GET":
-            return ok({"outfit_id": outfit_id, "preview_state": state})
-        if method != "POST":
-            return bad(405, "POST to draw the preview, GET to check it")
-        if state == "ready":
-            return ok({"outfit_id": outfit_id, "preview_state": "ready"})
-        if not (row.get("spec")):
-            return bad(400, "this outfit has no build definition, so its picture cannot be drawn")
-        if outfit_id in self._preview_started and state != "building":
-            self._preview_started.discard(outfit_id)  # a failed run may be retried
-        self._preview_failed.pop(outfit_id, None)
-        if outfit_id not in self._preview_started:
-            self._preview_started.add(outfit_id)
-
-            def run():
-                try:
-                    self.preview_builder(outfit_id)
-                except Exception as e:  # a preview thread must never die silently
-                    self._preview_failed[outfit_id] = f"{type(e).__name__}: {e}"[:180]
-                    self._preview_started.discard(outfit_id)
-            threading.Thread(target=run, daemon=True).start()
-        return Response(202, json.dumps({"outfit_id": outfit_id, "preview_state": "building"},
-                                        indent=1) + "\n")
+        """Start a single preview build, serialized against cache resets."""
+        with self._outfit_preview_lock:
+            row = self.db.outfit(outfit_id)
+            if row is None:
+                return bad(404, f"no gallery outfit {outfit_id}")
+            state = self._preview_state(outfit_id, row)
+            if method == "GET":
+                return ok({"outfit_id": outfit_id, "preview_state": state})
+            if method != "POST":
+                return bad(405, "POST to draw the preview, GET to check it")
+            if state == "ready":
+                return ok({"outfit_id": outfit_id, "preview_state": "ready"})
+            if not row.get("spec"):
+                return bad(400, "this outfit has no build definition, so its picture cannot be drawn")
+            if outfit_id not in self._outfit_preview_inflight:
+                self._preview_started.discard(outfit_id)
+                self._preview_failed.pop(outfit_id, None)
+                self._preview_started.add(outfit_id)
+                self._outfit_preview_inflight.add(outfit_id)
+                def run():
+                    try:
+                        self.preview_builder(outfit_id)
+                    except Exception as e:
+                        with self._outfit_preview_lock:
+                            self._preview_failed[outfit_id] = f"{type(e).__name__}: {e}"[:180]
+                            self._preview_started.discard(outfit_id)
+                    finally:
+                        with self._outfit_preview_lock:
+                            self._outfit_preview_inflight.discard(outfit_id)
+                threading.Thread(target=run, daemon=True).start()
+            return Response(202, json.dumps({"outfit_id": outfit_id, "preview_state": "building"}, indent=1) + "\n")
 
     def _build_outfit_preview(self, outfit_id: str) -> None:
         """Draw one catalogue garment's picture (thumbnail, 3D preview, pattern) into

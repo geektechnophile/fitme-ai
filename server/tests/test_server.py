@@ -1331,3 +1331,30 @@ def test_recorded_placement_evidence_for_historical_jobs_and_fit_cautions(db, ro
     assert any(d['id'] == 'placement-observations.json' for d in pipeline['stages'][2]['user_deliverables'])
     warnings = ' '.join(pipeline['stages'][8]['warnings'])
     assert 'outside the size chart' in warnings and '-7.2 mm' in warnings and '12 pinched vertices' in warnings
+
+
+def test_reset_catalogue_previews_preserves_user_assets_and_skips_unknown_files(db, root):
+    from fitme.server.gallery import seed_catalogue
+    seed_catalogue(db)
+    rows = db.gallery()[:2]
+    for row in rows:
+        folder = root.outfit(row['outfit_id'])
+        folder.mkdir()
+        for name in ('outfit.json', 'outfit.glb', 'thumbnail.jpg', 'pattern.svg'):
+            (folder / name).write_text('generated')
+        db.conn.execute("UPDATE outfits SET built=1, folder=?, preview='outfit.glb', thumbnail='thumbnail.jpg', pattern='pattern.svg' WHERE outfit_id=?", (str(folder), row['outfit_id']))
+    db.conn.commit()
+    (root.outfit(rows[1]['outfit_id']) / 'personal.txt').write_text('keep')
+    user_folder = root.job('userjob') / 'my-outfit'
+    user_folder.mkdir(parents=True)
+    (user_folder / 'outfit.glb').write_text('keep')
+    app = App(db, root, preview_builder=lambda _: None)
+    response = app.dispatch('POST', '/api/gallery/cache/reset', {}, b'')
+    payload = json.loads(response.body)
+    assert response.status == 200 and payload['reset_count'] == 1
+    assert not root.outfit(rows[0]['outfit_id']).exists()
+    assert db.outfit(rows[0]['outfit_id'])['built'] == 0
+    assert (root.outfit(rows[1]['outfit_id']) / 'personal.txt').is_file()
+    assert (user_folder / 'outfit.glb').is_file()
+    assert payload['skipped']
+    assert app.dispatch('GET', '/api/gallery/cache/reset', {}, b'').status == 405
