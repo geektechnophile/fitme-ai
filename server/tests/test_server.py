@@ -1447,3 +1447,25 @@ def test_job_timing_is_submission_to_finish_and_preserves_execution_time(tmp_pat
     assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
     job.update(status='CANCELLED', created_at=None, finished_at=None)
     assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
+
+
+def test_stage_html_workbooks_are_source_backed_and_not_approvals(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'initial_placement.json').write_text(json.dumps({
+        'state': '<script>alert(1)</script>', 'meshes': [{'mesh': 'shirt'}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    for number, stage in enumerate(pipeline['stages'], 1):
+        for role in ('user', 'tailor'):
+            card = next(d for d in stage[role + '_deliverables']
+                        if d['id'] == f'stage-{number}-workbook.html')
+            assert card['type'] == 'html' and card['status'] == 'DRAFT'
+            response = app.dispatch('GET', card['url'], {}, b'')
+            assert response.status == 200 and response.ctype.startswith('text/html')
+            assert 'NOT FOR PRODUCTION' in response.body
+    response = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/3/workbook.html', {}, b'')
+    assert '&lt;script&gt;' in response.body and '<script>alert' not in response.body
+    assert 'not a cutting marker' in response.body.lower() or 'missing' in response.body.lower()
+    assert app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/13/workbook.html', {}, b'').status == 404
+    assert app.dispatch('GET', '/api/jobs/missing/pipeline/stages/3/workbook.html', {}, b'').status == 404

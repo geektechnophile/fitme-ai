@@ -86,7 +86,8 @@ AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Z
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
 PIPELINE_DERIVED_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/derived/(component-list\.csv|zone-stretch\.svg)$")
-PIPELINE_STAGE_INVENTORY_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/inventory\.(json|pdf)$")
+PIPELINE_STAGE_INVENTORY_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/inventory\.(json|pdf|html)$")
+PIPELINE_WORKBOOK_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/workbook\.html$")
 PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
 PIPELINE_OBSERVATION_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/observations/(fit-pom|fit-feedback|runway-feedback)$")
@@ -255,6 +256,9 @@ class App:
         m = PIPELINE_STAGE_INVENTORY_ROUTE.match(path)
         if m:
             return self.pipeline_stage_inventory(method, m.group(1), int(m.group(2)), m.group(3))
+        m = PIPELINE_WORKBOOK_ROUTE.match(path)
+        if m:
+            return self.pipeline_stage_workbook(method, m.group(1), int(m.group(2)))
         m = PIPELINE_DRAFT_ROUTE.match(path)
         if m:
             return self.pipeline_draft(method, m.group(1), m.group(2))
@@ -713,6 +717,21 @@ class App:
             return bad(404, 'source data not recorded')
         return Response(200, content, 'text/csv; charset=utf-8' if name.endswith('.csv') else 'image/svg+xml')
 
+    def pipeline_stage_workbook(self, method, job_id, stage_number):
+        if method != 'GET':
+            return bad(405, 'GET stage workbook')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        response = self.job_one('GET', job_id, '/pipeline', None)
+        if response.status != 200:
+            return response
+        pipeline = json.loads(response.body)
+        from .stage_documents import stage_html
+        document = stage_html(job_id, pipeline['stages'][stage_number - 1],
+                              Path(row['folder']), self._pipeline_avatar_folder(row, pipeline))
+        return Response(200, document, 'text/html; charset=utf-8')
+
     def pipeline_stage_inventory(self, method, job_id, stage_number, fmt):
         """A current inventory of recorded artifacts, not a substitute deliverable."""
         if method != 'GET':
@@ -734,6 +753,8 @@ class App:
                      'deliverables': audiences}
         if fmt == 'json':
             return ok(inventory)
+        if fmt == 'html':
+            return self.pipeline_stage_workbook(method, job_id, stage_number)
         from .draft_exports import report_pdf
         return Response(200, report_pdf(f'Stage {stage_number} - recorded work product inventory',
                                         [('Stage and activity', inventory['stage']),
@@ -894,24 +915,6 @@ class App:
                         stage[role + '_deliverables'].append({
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
-            # PDF reports are rendered from existing job evidence only.
-            from .pipeline_evidence import _read
-            available_reports = (
-                (1, ('user', 'tailor'), 'body-measurements', 'Recorded body measurement summary PDF',
-                 evidence('body-measurements', Path(row['folder']), avatar_folder)),
-                (9, ('user', 'tailor'), 'fit-inspection', 'Recorded fit summary PDF',
-                 _read(Path(row['folder']), 'fit_reconciliation_report.json')),
-                (12, ('user', 'tailor'), 'runway-diagnostics', 'Recorded runway diagnostics PDF',
-                 evidence('runway-diagnostics', Path(row['folder']), avatar_folder)),
-            )
-            for stage_no, roles, kind, label, source in available_reports:
-                if source:
-                    for role in roles:
-                        pipeline['stages'][stage_no - 1][role + '_deliverables'].append({
-                            'id': kind + '.pdf', 'label': label, 'type': 'pdf', 'status': 'DRAFT',
-                            'url': f'/api/jobs/{job_id}/pipeline/reports/{kind}.pdf', 'meta': {},
-                            'warning_title': 'DRAFT — NOT FOR PRODUCTION',
-                            'warning': 'Recorded data only; not physical testing, sign-off or approval.'})
             from .draft_products import make_drafts
             if make_drafts(Path(row['folder'])) is not None:
                 for stage_no, audience, filename, label, typ in (
@@ -922,8 +925,6 @@ class App:
                     (10, 'user', 'colorway.json', 'Recorded digital colorway', 'json'),
                     (10, 'tailor', 'colorway.json', 'Recorded digital colorway', 'json'),
                     (11, 'tailor', 'bom.xlsx', 'Draft materials workbook', 'xlsx'),
-                    (11, 'tailor', 'development-summary.pdf', 'Draft development summary PDF', 'pdf'),
-                    (11, 'user', 'development-summary.pdf', 'Draft garment summary PDF', 'pdf'),
                     (11, 'tailor', 'development-summary.html', 'Draft development summary', 'html'),
                     (11, 'user', 'development-summary.html', 'Draft garment summary', 'html'),
                 ):
@@ -979,6 +980,38 @@ class App:
                                         upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
                                         upload_note='Stored with this job only; not verified or approved.')
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
+            # Promote an existing recorded physics/colorway draft into the matching
+            # requested slot, without implying measured properties or physical approval.
+            for number, roles, missing_id, draft_id in (
+                (5, ('tailor',), 'fabric_physics_spec.json', 'draft-fabric-physics.json'),
+                (10, ('tailor',), 'colorway_spec.json', 'draft-colorway.json'),
+            ):
+                stage = pipeline['stages'][number - 1]
+                for role in roles:
+                    if any(item['id'] == draft_id for item in stage[role + '_deliverables']):
+                        stage[role + '_options'] = [item for item in stage[role + '_options']
+                                                   if item['id'] != missing_id]
+            # Requested reports are HTML going forward. Uploaded third-party PDFs
+            # remain original evidence and are never silently converted or relabelled.
+            for stage in pipeline['stages']:
+                for role in ('user', 'tailor'):
+                    for item in stage[role + '_options']:
+                        if item.get('type') == 'pdf' and not item.get('upload_url') and item.get('status') == 'NOT AVAILABLE':
+                            item['type'] = 'html'
+                            if item['id'].endswith('.pdf'):
+                                item['id'] = item['id'][:-4] + '.html'
+            # Each stage has one on-demand, standalone HTML workbook for both views.
+            # It is a partial source-backed snapshot, never an approval or missing artifact.
+            for stage in pipeline['stages']:
+                number = stage['stage_number']
+                for role in ('user', 'tailor'):
+                    stage[role + '_deliverables'].insert(0, {
+                        'id': f'stage-{number}-workbook.html', 'label': 'Stage evidence workbook',
+                        'type': 'html', 'status': 'DRAFT', 'meta': {},
+                        'url': f'/api/jobs/{job_id}/pipeline/stages/{number}/workbook.html',
+                        'description': 'Live source-backed snapshot with recorded data and missing work; download as a standalone HTML page.',
+                        'warning_title': 'DRAFT — NOT FOR PRODUCTION',
+                        'warning': 'A workbook does not create missing deliverables or verify evidence.'})
             return ok(pipeline)
         if marker == "/log":
             if method != "GET":
