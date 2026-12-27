@@ -75,3 +75,20 @@ new source requires panel meshing, stitch correspondence (including different
 edge lengths and dart orientation), 3D placement, measurement mapping and
 solver integration. This remains unfinished; the user-requested construction
 accuracy gate is not passed.
+
+## Explicit stitch sampling (experimental)
+
+`fitme.garment.stitch_plan.make_stitch_plan` now maps explicit, directed seam
+edge references into pairs of points sampled by arc length. It checks topology
+and rejects length differences not accounted for by the seam's declared ease.
+Changing a seam direction or the underlying pattern changes the generated pairs;
+tests exercise this, eased seams and curved edges. The plan remains 2D data,
+not a meshed garment or a constraint consumed by Blender. Crucially, the
+reference importer currently does not establish direction or intended ease;
+its default direction/ease must not be treated as verified sewing instructions.
+
+The user's [Online Clothing Study reference on body measurements](https://onlineclothingstudy.com/prerequisites-and-techniques-for-body/)
+discusses measurement landmarks and wearing ease, while its [seam guide](https://onlineclothingstudy.com/different-types-of-seam-in-garments/)
+describes construction types. These are general guidance; style-specific ease,
+actual stitching directions and physical tolerances still need validation and
+should not be inferred universally from those articles.
