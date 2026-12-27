@@ -47,9 +47,10 @@ def main(job_file: str) -> None:
     spec = GarmentSpec.model_validate(job["spec"])
     worn = frame_for(Body.load(job["body"]))
     frames = [frame_for(Body.load(p)) for p in job["cut"]]
-    dressed = assemble(spec, frames, worn, ease=job.get("ease"),
-                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0)
     progress = job.get("pipeline_events")
+    dressed = assemble(spec, frames, worn, ease=job.get("ease"),
+                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
+                       progress=progress)
     record_progress(progress, "garment_settle", "running", "Settling the assembled procedural garment")
     sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
     tries, best = [], None

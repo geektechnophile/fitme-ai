@@ -10,7 +10,11 @@ from pathlib import Path
 
 # Only operations actually emitted by the fitting implementation are recognized.
 OPERATIONS = {
+    'procedural_pattern_build': ('pattern_drafting', 'Procedural pattern generation'),
     'procedural_pattern_preview': ('pattern_drafting', 'Procedural pattern visualization'),
+    'garment_placement': ('arrangement', 'Garment placement'),
+    'sewing_topology_check': ('sewing', 'Sewing topology inspection'),
+    'fabric_assignment': ('fabric_physics', 'Fabric selection'),
     'garment_settle': ('simulation', 'Garment settling'),
     'fit_report': ('fit_inspection', 'Fit reconciliation report'),
     'fitted_glb': ('packaging', 'Fitted GLB export'),

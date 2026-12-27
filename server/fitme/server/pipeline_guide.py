@@ -86,9 +86,22 @@ def stage_progress(steps, request, folder, job_status=None):
     # represent completion of the overall eleven-stage production process.
     from fitme.pipeline_events import OPERATIONS, read
     keyed = {stage['key']: stage for stage in stages}
-    for operation, event in read(Path(folder) / 'pipeline_events.jsonl').items():
+    observations = read(Path(folder) / 'pipeline_events.jsonl')
+    # A coarse "fit" step covers preparation as well as simulation. Once detailed
+    # preparation telemetry exists, do not show the simulation as running until
+    # the actual settling operation starts (walk-bake is a separate exception).
+    preparation = ('procedural_pattern_build', 'garment_placement',
+                   'sewing_topology_check', 'fabric_assignment')
+    if ('garment_settle' not in observations
+            and not (bake and bake.get('status') == 'running')
+            and (any(op in observations for op in preparation)
+                 or (by_key.get('fit') or {}).get('status') == 'running')):
+        # During worker startup there is not yet evidence that simulation has
+        # started. Do not light up stage 6 from the coarse fit event alone.
+        stages[5]['activity'] = None
+    for operation, event in observations.items():
         stage_key, title = OPERATIONS[operation]
-        observed = dict(event)
+        observed = {'operation': operation, **event}
         if observed['status'] == 'running' and job_status not in (None, 'RUNNING'):
             observed['status'] = 'interrupted'
         # A running walk bake is newer than the completed standing-fit operation.

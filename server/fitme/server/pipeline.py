@@ -41,6 +41,11 @@ def build_pipeline(job, folder, events):
         state = 'RUNNING' if act.get('status') == 'running' and overall == 'RUNNING' else 'PENDING'
         if stage['n'] == 1 and act.get('status') in ('cached', 'done'):
             state = 'CACHED' if act['status'] == 'cached' else 'DONE'
+        elif stage['n'] in (2, 3, 4, 5) and act.get('status') == 'done':
+            # Observed work is not a completed enterprise production stage.
+            state = ('NOT PERFORMED' if act.get('operation') == 'sewing_topology_check'
+                     and str(act.get('detail', '')).startswith('No loose sewing constraints')
+                     else 'OBSERVED')
         if act.get('status') in ('failed', 'interrupted'):
             state = 'FAILED' if overall == 'FAILED' else 'STANDBY'
         stages.append({'stage_number': stage['n'], 'name': stage['title'], 'status': state,
@@ -49,6 +54,13 @@ def build_pipeline(job, folder, events):
                        'actual_inputs': stage.get('actual_inputs', []), 'operations': stage.get('operations', []),
                        'warnings': [], 'user_deliverables': [], 'tailor_deliverables': [],
                        'user_options': [], 'tailor_options': [], 'metrics': {}})
+    # Older jobs did not record preparation operations; do not leave them looking
+    # queued forever, and do not infer that they were completed or skipped.
+    if stages[5]['status'] == 'RUNNING' or (folder / 'fit_reconciliation_report.json').is_file():
+        for stage in stages[1:5]:
+            if stage['status'] == 'PENDING' and not stage['activity_summary']:
+                stage['status'] = 'NOT RECORDED'
+                stage['activity_summary'] = 'This job did not record a distinct operation for this stage.'
     stages.append({'stage_number': 12, 'name': 'Avatar Wrap Walk on Stage', 'status': 'PENDING',
                    'activity_summary': '', 'input': 'Fitted garment and walk simulation',
                    'intended_output': 'Runway walk video and available drape checks', 'actual_inputs': [],

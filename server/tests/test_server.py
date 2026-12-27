@@ -990,7 +990,7 @@ def test_enterprise_pipeline_endpoint_maps_real_files_without_fabrication(db, ro
     assert result['stages'][9]['user_deliverables'][0]['id'] == 'thumbnail.jpg'
     assert result['stages'][11]['user_deliverables'][0]['id'] == 'output3.mp4'
     assert not any(d['type'] == 'mtn' for d in result['stages'][11]['tailor_deliverables'])
-    assert result['stages'][2]['status'] == 'PENDING'
+    assert result['stages'][2]['status'] == 'NOT RECORDED'
     assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline', {}, b'').status == 405
 
 
@@ -1004,7 +1004,7 @@ def test_pipeline_live_walk_and_uncertain_status(tmp_path):
     assert pipeline['active_stage'] == 6
     assert pipeline['stages'][5]['status'] == 'RUNNING'
     assert pipeline['stages'][5]['metrics']['files_written'] == 5
-    assert pipeline['stages'][3]['status'] == 'PENDING'
+    assert pipeline['stages'][3]['status'] == 'NOT RECORDED'
     job['status'] = 'NEEDS_REVIEW'
     assert build_pipeline(job, tmp_path, events)['source_status'] == 'NEEDS_REVIEW'
 
@@ -1218,3 +1218,35 @@ def test_physical_review_gates_store_only_unverified_evidence(db, root):
         assert card['status'] == 'EVIDENCE UPLOADED' and card['warning_title'] == 'NOT VERIFIED'
         assert app.dispatch('GET', card['url'], {}, b'').status == 200
     assert not any(x['status'] == 'VERIFIED' for stage in after['stages'] for x in stage['tailor_deliverables'])
+
+
+def test_fit_preparation_activities_precede_simulation_without_fake_sewing(tmp_path):
+    from fitme.pipeline_events import record
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'ordered', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'avatar1', 'outfit': 'shirt'}}
+    events = [{'status': 'RUNNING', 'detail': 'stage fit_outfit attempt 1'}]
+    path = tmp_path / 'pipeline_events.jsonl'
+    # The coarse fit worker starting is not itself proof the solver is running.
+    result = build_pipeline(job, tmp_path, events)
+    assert result['stages'][5]['status'] != 'RUNNING'
+    record(path, 'procedural_pattern_build', 'running', 'Building procedural patterns')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 2
+    assert result['stages'][5]['status'] != 'RUNNING'
+    record(path, 'procedural_pattern_build', 'done', 'Prepared patterns, not validated')
+    record(path, 'garment_placement', 'running', 'Placing cloth')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 3
+    assert result['stages'][1]['status'] == 'OBSERVED'
+    record(path, 'garment_placement', 'done', 'Placed')
+    record(path, 'sewing_topology_check', 'done', 'No loose sewing constraints; preconnected mesh, no separate virtual sewing performed')
+    record(path, 'fabric_assignment', 'running', 'Selecting fabric')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 5
+    assert result['stages'][3]['status'] == 'NOT PERFORMED'
+    record(path, 'fabric_assignment', 'done', 'Fabric identifiers selected')
+    record(path, 'garment_settle', 'running', 'Settling')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 6
+    assert result['stages'][4]['status'] == 'OBSERVED'
