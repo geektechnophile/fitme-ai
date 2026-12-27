@@ -17,7 +17,7 @@ def records(draft, kind):
         return {'status': 'DRAFT', 'source': draft['source'],
                 'note': 'Simulation presets only: not measured fabric properties.',
                 'pieces': [{'piece': p['piece'], 'fabric_model': p['fabric_model'],
-                            'simulation_preset': p['simulation_preset']} for p in draft['pieces']]}
+                            'simulation_preset': p['simulation_preset'], 'illustrative_baseline': p['illustrative_baseline']} for p in draft['pieces']]}
     if kind == 'colorway.json':
         return {'status': 'DRAFT', 'source': draft['source'],
                 'note': 'Recorded digital colors only; screen rendering is not a physical color match.',

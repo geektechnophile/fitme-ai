@@ -1,0 +1,22 @@
+{
+  "source": "illustrative_baseline_assumption",
+  "warning": "Example inputs for early digital development only, not measured or approved fabric properties. Replace from actual supplier specifications before production. These are not universal industry standards.",
+  "common": {
+    "thread": "polyester core-spun, ticket unspecified",
+    "seam_type": "plain seam, illustrative",
+    "stitch_density_spi": 10,
+    "pantone": null,
+    "trim_quantities": null
+  },
+  "fabrics": {
+    "cotton": {"example_gsm": 180, "example_fiber_composition": "100% cotton"},
+    "denim": {"example_gsm": 340, "example_fiber_composition": "100% cotton"},
+    "wool": {"example_gsm": 280, "example_fiber_composition": "100% wool"},
+    "silk": {"example_gsm": 90, "example_fiber_composition": "100% silk"},
+    "linen": {"example_gsm": 180, "example_fiber_composition": "100% linen"},
+    "jersey": {"example_gsm": 180, "example_fiber_composition": "100% cotton"},
+    "fleece": {"example_gsm": 280, "example_fiber_composition": "100% polyester"},
+    "polyester": {"example_gsm": 160, "example_fiber_composition": "100% polyester"},
+    "leather": {"example_gsm": null, "example_fiber_composition": null}
+  }
+}

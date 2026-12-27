@@ -18,6 +18,27 @@ function deliverable(d) {
     ${media}<div class="plm-file-actions"><a href="${url}" target="_blank" rel="noopener">${d.type === 'svg' ? 'View vector' : 'Open'}</a><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
 }
 
+function evidenceForm(form) {
+  if (!form) return '';
+  const fields = form.slot === 'physical-tests' ? [
+    ['shrinkage_length_pct','Shrinkage length (%)','number','any'],
+    ['shrinkage_width_pct','Shrinkage width (%)','number','any'],
+    ['pilling_grade','Pilling grade','number','any'],
+    ['colorfastness_grade','Colorfastness grade','number','any'],
+    ['seam_strength_newtons','Seam strength (N)','number','any'],
+    ['measured_gsm','Measured GSM','number','any'],
+  ] : [['delta_e','Color difference (Delta E)','number','any'],
+       ['pantone_reference','Pantone reference','text','']];
+  fields.push(['sample_id','Sample / lot reference','text',''], ['method','Method and edition','text',''],
+              ['lab','Laboratory','text',''], ['observer','Recorded by (self-reported)','text',''],
+              ['notes','Notes / conditions','text','']);
+  const record = form.record?.data || {};
+  return `<article class="plm-file"><div class="plm-file-head"><strong>Physical evidence record</strong>${badge(form.status)}</div>
+    <p class="plm-muted">Enter actual observations only. Values are unverified and do not approve or release a product.</p>
+    <form data-evidence-form="${esc(form.url)}" class="plm-evidence-form">${fields.map(([id,label,type,step]) => `<label>${esc(label)}<input name="${esc(id)}" type="${type}" ${step ? `step="${step}"` : ''} value="${esc(record[id] ?? '')}" maxlength="2000"></label>`).join('')}
+    <button type="submit">Save unverified record</button><p data-evidence-message role="status" aria-live="polite"></p></form></article>`;
+}
+
 export function dashboardHTML(data, state) {
   const stages = data.stages || [];
   const selected = stages.find(s => s.stage_number === state.stage) || stages[0];
@@ -38,7 +59,7 @@ export function dashboardHTML(data, state) {
     ${progress}
     ${(selected.warnings || []).map(w => `<div class="plm-warning">DRAFT — Not Validated for Cutting<br><small>${esc(w)}</small></div>`).join('')}
     <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
-    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
+    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${evidenceForm(selected.evidence_form)}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
     <section class="plm-context"><h3>Stage activity</h3><div class="plm-context-grid"><p><b>Input</b>${esc(selected.input)}</p><p><b>Intended output</b>${esc(selected.intended_output)}</p></div>${(selected.actual_inputs || []).length ? `<p class="plm-actual">Job input: ${esc(selected.actual_inputs.join(' · '))}</p>` : ''}${ops || '<p class="plm-muted">No related operations recorded.</p>'}</section>
     ${(data.errors || []).length ? `<section class="plm-context"><h3>Job errors</h3>${data.errors.map(e=>`<p class="plm-error">${esc(e)}</p>`).join('')}</section>` : ''}
     <details class="plm-raw"><summary>Diagnostics &amp; raw events</summary><pre>${esc(JSON.stringify({recommendations:data.recommendations,events:data.events},null,2))}</pre></details></main></div></div>`;
@@ -74,6 +95,24 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       callbacks.refresh?.();
     } catch (error) {message.textContent = error.message || 'Upload failed.';}
     finally {input.disabled = false; input.value = '';}
+  }));
+  container.querySelectorAll('[data-evidence-form]').forEach(form => form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const url = form.dataset.evidenceForm;
+    if (!/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/records\/(physical-tests|lab-dip)$/.test(url)) return;
+    const output = form.querySelector('[data-evidence-message]');
+    const values = {};
+    for (const field of form.querySelectorAll('input[name]')) {
+      if (!field.value.trim()) continue;
+      values[field.name] = field.type === 'number' ? Number(field.value) : field.value;
+    }
+    output.textContent = 'Saving…';
+    try {
+      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(values)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `Save failed (${response.status})`);
+      output.textContent = 'Saved; pending verification.'; callbacks.refresh?.();
+    } catch (error) {output.textContent = error.message || 'Save failed';}
   }));
   container.querySelectorAll('[data-model-url]').forEach(node => callbacks.model?.(node, node.dataset.modelUrl));
 }

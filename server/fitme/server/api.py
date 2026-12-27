@@ -87,6 +87,7 @@ JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
 PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
+PIPELINE_RECORD_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/records/(physical-tests|lab-dip)$")
 PIPELINE_REVIEW_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/review/(physical-tests|lab-dip|fit-sample|pp-approval)$")
 REVIEW_SLOTS = {
     'physical-tests': (5, 'Physical test evidence'),
@@ -230,6 +231,9 @@ class App:
         m = PIPELINE_REPORT_ROUTE.match(path)
         if m:
             return self.pipeline_report(method, m.group(1), m.group(2))
+        m = PIPELINE_RECORD_ROUTE.match(path)
+        if m:
+            return self.pipeline_record(method, m.group(1), m.group(2), body)
         m = PIPELINE_REVIEW_ROUTE.match(path)
         if m:
             return self.pipeline_review(method, m.group(1), m.group(2), body)
@@ -647,6 +651,30 @@ class App:
                         ('Recorded data', doc.get('record') or doc.get('checks'))]
         return Response(200, report_pdf(title, sections), 'application/pdf')
 
+    def pipeline_record(self, method, job_id, slot, body):
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f'no job {job_id}')
+        from .evidence_records import get_record, parse_record, save_record
+        folder = Path(row['folder'])
+        if method == 'GET':
+            record = get_record(folder, slot)
+            return ok(record) if record else bad(404, 'no physical evidence record')
+        if method != 'POST':
+            return bad(405, 'GET or POST for an evidence record')
+        if not body or len(body) > 16384:
+            return bad(400, 'record must be 16 KB or smaller')
+        try:
+            data = json.loads(body)
+            record = parse_record(slot, data)
+            with self._attachment_lock:
+                save_record(folder, slot, record)
+        except (ValueError, UnicodeError, TypeError) as exc:
+            return bad(400, str(exc))
+        except OSError:
+            return bad(500, 'could not store physical evidence record')
+        return ok(record)
+
     def pipeline_review(self, method, job_id, slot, body):
         row = self.db.job(job_id)
         if row is None:
@@ -778,6 +806,13 @@ class App:
                         'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
                         'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                         'warning': 'Incomplete source-based development document; not validated for production.'})
+            from .evidence_records import get_record
+            for slot, stage_no in (('physical-tests', 5), ('lab-dip', 10)):
+                record = get_record(Path(row['folder']), slot)
+                pipeline['stages'][stage_no - 1]['evidence_form'] = {
+                    'slot': slot, 'url': f'/api/jobs/{job_id}/pipeline/records/{slot}',
+                    'status': 'PENDING_VERIFICATION' if record else 'AWAITING EVIDENCE',
+                    'record': record or {}}
             for slot, (stage_no, label) in REVIEW_SLOTS.items():
                 filename = 'review_' + slot + '.pdf'
                 target = self.root.artifact(Path(row['folder']), filename)

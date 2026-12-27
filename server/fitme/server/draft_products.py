@@ -3,6 +3,7 @@ import csv
 import html
 import io
 import json
+from pathlib import Path
 
 from .pipeline_evidence import _read
 
@@ -18,6 +19,7 @@ def make_drafts(folder):
         garment = GarmentSpec.model_validate(spec)
     except (ValueError, TypeError):
         return None
+    profiles = json.loads((Path(__file__).resolve().parents[1] / 'data' / 'default_material_profiles.json').read_text(encoding='utf-8'))
     pieces = []
     for piece in garment.pieces:
         p = piece.model_dump(mode='json')
@@ -25,6 +27,8 @@ def make_drafts(folder):
         pieces.append({'piece': piece.name, 'role': 'modelled garment piece',
                        'fabric_model': piece.fabric.value, 'hex': piece.look.colour,
                        'simulation_preset': preset,
+                       'illustrative_baseline': {'source': profiles['source'], 'warning': profiles['warning'],
+                                                 **profiles['common'], **profiles['fabrics'].get(piece.fabric.value, {})},
                        'gsm': None, 'fiber_composition': None, 'pantone': None,
                        'lining': None, 'interlining': None, 'thread_color': None,
                        'trim_quantities': None})
@@ -36,6 +40,7 @@ def make_drafts(folder):
                         'POM targets, measuring methods, tolerances and grade rules',
                         'Technical flats, verified pattern and physical approvals'],
             'limitations': ['Fabric presets are simulation parameters, not measured textile test results.',
+                            'Illustrative baseline values are assumptions, not garment or supplier specifications.',
                             'Missing fields are unknown, not zero or approved.',
                             'This draft is not a production tech pack or cutting pattern.']}
 
