@@ -866,3 +866,19 @@ def test_job_log_tells_the_tear_story_in_plain_words(db, root):
     assert "extra room added before baking: 2 cm" in text
     assert "added 2 cm room and retried" in text
     assert "walk swing tested — would tear at 01 Jacket" in text
+
+
+def test_job_log_includes_eleven_stage_guide_without_inventing_status(db, root):
+    _fake_c_job(root, db)
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = log['stage_guide']
+    assert [s['n'] for s in stages] == list(range(1, 12))
+    assert [s['title'] for s in stages] == [
+        'Avatar & Sizing Setup', '2D Pattern Drafting', 'Arrangement & Placement',
+        'Virtual Sewing', 'Fabric & Physics Assignment', 'Simulation & Draping',
+        'Layering & Internal Structure', 'Trims & Hardware', 'Fit & Stress Inspection',
+        'Colorways & Rendering', 'Export & Packaging',
+    ]
+    assert all(s['input'] and s['output'] and 'status' not in s for s in stages)
+    assert [s['key'] for s in log['steps']] == ['avatar', 'outfit', 'fit', 'walk_bake', 'walk_render']

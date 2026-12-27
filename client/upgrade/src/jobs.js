@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createPipelineGuide, pipelineGuideText } from './pipeline-guide.js';
 
 const $=selector=>document.querySelector(selector);
 const key='fitme-upgrade-jobs-v1';
@@ -54,6 +55,7 @@ async function showLog(id){
   stopViewer();stopViewer=()=>{};content.replaceChildren();
   $('#result-title').textContent='Pipeline log';
   const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
+  lines.push('', 'Recorded job activity:');
   if(log.seconds!=null)lines.push(`Total: ${log.seconds}s`);
   for(const step of log.steps||[]){
     lines.push('',`${step.n}. ${step.title} — ${step.status}`,`   ${step.detail||''}`);
@@ -70,17 +72,21 @@ async function showLog(id){
   lines.push('','Raw event stream:');
   for(const event of job.events||[])lines.push(`${event.at??''}  ${event.status}  ${event.detail||''}`);
   const text=lines.join('\n');
+  const copyText=[pipelineGuideText(log.stage_guide), text].filter(Boolean).join('\n\n');
   const actions=document.createElement('div');actions.className='pipeline-actions';
   const copy=document.createElement('button');copy.type='button';copy.textContent='Copy log';
   copy.addEventListener('click',async()=>{
-    try{await navigator.clipboard.writeText(text);copy.textContent='Copied';}
+    try{await navigator.clipboard.writeText(copyText);copy.textContent='Copied';}
     catch{copy.textContent='Select the log text to copy';}
   });
   const reload=document.createElement('button');reload.type='button';reload.textContent='Refresh';
   reload.addEventListener('click',()=>showLog(id).catch(error=>{reload.textContent=error.message;}));
   actions.append(copy,reload);
   const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
-  content.append(actions,pre);if(!dialog.open)dialog.showModal();
+  content.append(actions);
+  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide));
+  const activity=document.createElement('h3');activity.className='pipeline-activity-heading';activity.textContent='Recorded job activity';
+  content.append(activity,pre);if(!dialog.open)dialog.showModal();
 }
 $('#find-job').addEventListener('submit',async event=>{
   event.preventDefault();const error=$('#find-job-error');error.textContent='';

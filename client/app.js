@@ -739,10 +739,8 @@ $("outputs-delete-all").addEventListener("click", async () => {
 });
 setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
-/* The enterprise pipeline log (owner, 24 Dec): the five steps — avatar, outfit, fit,
-   walk bake, walk render — each with its status, its processing time, every sub-step
-   tagged created or used-cached, and every error. Built by the server from the
-   agent's own records (GET /api/jobs/<id>/log); refreshes itself while the job runs. */
+/* Eleven intended garment stages are shown separately from recorded job activity.
+   The server does not report individual completion status for those stages. */
 let selectedJobId = null;
 let lastLogHtml = "";
 const STEP_PILL = {
@@ -763,6 +761,11 @@ function logAsText(jobId, log, j) {
   const out = [`Pipeline log — ${jobId}`, `status: ${log.status}`,
     log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
   if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
+  if ((log.stage_guide || []).length) {
+    out.push("", "Garment pipeline guide", "Intended inputs and outputs only; not proof of stage completion or format support.");
+    log.stage_guide.forEach((s) => out.push(`${s.n}. ${s.title}`, `   Input: ${s.input}`, `   Intended output: ${s.output}`));
+  }
+  out.push("", "Recorded job activity");
   (log.steps || []).forEach((s) => {
     out.push("", `${s.n}. ${s.title} — ${s.status}${s.seconds != null ? ` — ${fmtSecs(s.seconds)}` : ""}`);
     if (s.detail) out.push(`   ${s.detail}`);
@@ -776,8 +779,19 @@ function logAsText(jobId, log, j) {
   return out.join("\n");
 }
 
+const escapeLogHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[c]);
+
 async function jobLogHtml(jobId) {
   const [log, j] = await Promise.all([api(`/api/jobs/${jobId}/log`), api(`/api/jobs/${jobId}`)]);
+  const guide = (log.stage_guide || []).map((s) => `
+    <li class="jlog-guide-stage">
+      <span class="jlog-guide-number">${escapeLogHtml(s.n)}</span>
+      <div><h5>${escapeLogHtml(s.title)}</h5>
+        <p><strong>Input</strong> ${escapeLogHtml(s.input)}</p>
+        <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p></div>
+    </li>`).join("");
   const steps = (log.steps || []).map((s) => {
     const [txt, cls] = STEP_PILL[s.status] || [s.status, "skip"];
     const items = (s.items || []).map((it) =>
@@ -820,6 +834,10 @@ async function jobLogHtml(jobId) {
         ${log.seconds != null ? `<span class="jlog-chip">total ${fmtSecs(log.seconds)}</span>` : ""}
       </div>
     </div>
+    ${guide ? `<section class="jlog-guide" aria-label="Garment pipeline stages">
+      <h4>Garment pipeline</h4><p class="jlog-guide-note">Stage inputs and outputs are a workflow guide, not proof of completion or support for every example format. Actual job activity is shown below.</p>
+      <ol>${guide}</ol></section>` : ""}
+    <h4 class="jlog-activity-heading">Recorded job activity</h4>
     ${steps}
     ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
     ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}

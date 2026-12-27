@@ -766,3 +766,13 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 #out-jobs[data-view=grid] .output-text{width:100%;overflow-wrap:anywhere}
 .app-message{max-width:min(92vw,460px);padding:24px;border:1px solid var(--stroke);border-radius:var(--r-lg);background:var(--glass-strong);color:var(--ink);box-shadow:var(--shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .app-message::backdrop{background:#1b263e88}.app-message h2{margin:0;font-size:20px}.app-message p{white-space:pre-wrap}.app-message .row{justify-content:flex-end}
+
+/* Stage guide: descriptive inputs and outputs, separate from actual job activity. */
+.jlog-guide{margin:16px 0 20px}.jlog-guide h4,.jlog-activity-heading{margin:0 0 7px;font-size:15px}
+.jlog-guide-note{margin:0 0 13px;color:var(--muted);font-size:12px;line-height:1.5}
+.jlog-guide ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.jlog-guide-stage{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:12px;background:rgba(29,36,51,.035);border:1px solid var(--line);border-radius:10px}
+.jlog-guide-number{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:rgba(29,36,51,.08);font-size:12px;font-weight:700}
+.jlog-guide-stage h5{margin:2px 0 7px;font-size:14px}.jlog-guide-stage p{margin:5px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.jlog-guide-stage strong{color:var(--accent-deep);font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
+.jlog-activity-heading{border-top:1px solid var(--line);padding-top:15px}
