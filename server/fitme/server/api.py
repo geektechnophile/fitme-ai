@@ -85,6 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
+PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
 PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
 PIPELINE_DEFAULTS_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/material-defaults$")
@@ -253,6 +254,9 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_STAGE2_ROUTE.match(path)
+        if m:
+            return self.pipeline_stage2(method, m.group(1), m.group(2))
         m = PIPELINE_STAGE6_ROUTE.match(path)
         if m:
             return self.pipeline_stage6(method, m.group(1), m.group(2))
@@ -668,6 +672,16 @@ class App:
                     pass
         return Response(201, json.dumps({"file": target.name, "status": "uploaded",
             "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
+
+    def pipeline_stage2(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET stage two draft')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .stage2_products import generate
+        result = generate(Path(row['folder']), name)
+        return Response(200, *result) if result else bad(404, 'required recorded source is unavailable')
 
     def pipeline_stage6(self, method, job_id, name):
         if method != 'GET':
@@ -1156,6 +1170,37 @@ class App:
                                         upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
                                         upload_note='Stored with this job only; not verified or approved.')
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
+            # Stage two products are source-backed drafts, not production approval.
+            from .stage2_products import model as stage2_model
+            m2 = stage2_model(Path(row['folder']))
+            if m2:
+                st = pipeline['stages'][1]
+                # True garment flats cannot be inferred from unassembled panel outlines.
+                for card in st['user_options']:
+                    if card['id'] == 'flat_sketch.png':
+                        card['description'] = 'An assembled orthographic flat sketch is not recorded; panel outlines are available separately.'
+                cards = [
+                  ('user','knit_tension_spec.json','knit-spec.json','Draft knit tension specification','json','Current solver preset and illustrative gauge defaults; recovery unrecorded.',None),
+                  ('user','assembly_guide.pdf','assembly.json','Draft assembly guidance','json','Conditional style-specific guidance, not verified seam topology.',None),
+                  ('tailor','tailor_drafting_spec.pdf','drafting.json','Draft drafting specification','json','Reference ease and assumed 1 cm seam allowance; allowance is not applied.',None),
+                  ('tailor','knit_tension_swatch_notes.txt','swatch.json','Draft swatch and gauge notes','json','Illustrative baseline only; supplier swatch data and tolerance unrecorded.',None),
+                  ('tailor','pom_grading_chart.xlsx','grading.csv','Draft POM and grading worksheet','csv','Example grade steps; M targets and tolerances unrecorded.', 'grading.json'),
+                ]
+                if m2['panels']:
+                    cards += [
+                      ('user','pattern_piece_preview.pdf','panel-preview.svg','Labelled panel outline preview','svg','Unassembled panel outlines; not assembled front/back flats. Cut quantities unrecorded.',None),
+                      ('tailor','grading_rule_base.dxf','reference-base.dxf','Draft DXF outline reference','dxf','Mesh-derived outlines only; no cut/seam distinction, grainlines, notches or grading rules recorded. Not ready for grading.', 'markings.json'),
+                      ('tailor','component_breakdown_matrix.csv','component-matrix.csv','Draft panel component matrix','csv','Recorded panel labels and material; quantities and tolerances unknown. Seam allowance is an unapplied baseline.',None),
+                      ('tailor','pattern_piece_master.pdf','markings.json','Draft panel markings inventory','json','Reports missing cut lines, seam lines, grainlines and notches; no invented markings.',None),
+                    ]
+                for role, old, filename, label, typ, description, preview in cards:
+                    st[role+'_options'] = [card for card in st[role+'_options'] if card['id'] != old]
+                    url=f'/api/jobs/{job_id}/pipeline/stage2/{filename}'
+                    card={'id':'stage2-'+filename,'label':label,'type':typ,'status':'DRAFT', 'url':url,
+                          'description':description,'meta':{},'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
+                          'warning':'Reference only; missing construction and measurement data must be established and reviewed.'}
+                    if preview: card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/{preview}',preview_type='json')
+                    st[role+'_deliverables'].append(card)
             # Stage six previews are derived from the fitted GLB, not another simulation.
             from .pipeline_evidence import _read
             from .stage6_render import state as stage6_state
