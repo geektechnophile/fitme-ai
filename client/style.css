@@ -777,3 +777,16 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 .jlog-guide-stage strong{color:var(--accent-deep);font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
 .jlog-activity-heading{border-top:1px solid var(--line);padding-top:15px}
 .jlog-stage-activity{font-weight:600;color:var(--accent-deep)!important}.jlog-stage-files{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;color:var(--muted);font-size:12px}.jlog-stage-files button{border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:transparent;color:inherit;cursor:pointer}
+
+/* Live operation states, with an indeterminate motion cue only while running. */
+.jlog-guide ol{gap:12px}.jlog-guide-stage{position:relative;overflow:hidden;padding:16px;background:#f5f8fc;border:1px solid #b5c5d6;box-shadow:0 4px 14px #1c31400c}
+.jlog-guide-stage.is-running{border-color:#16865e;box-shadow:0 0 0 1px #16865e25,0 4px 16px #153b3020}
+.jlog-guide-stage.is-running::after{content:'';position:absolute;left:0;bottom:0;width:34%;height:3px;background:linear-gradient(90deg,transparent,#11885c,transparent);animation:jlog-scan 2.2s ease-in-out infinite}
+.jlog-guide-stage.is-running .jlog-guide-number{background:#d0efe0;color:#075f40}
+.jlog-operation{margin-top:12px;padding:11px 12px;border:1px solid #ccd8e3;border-radius:9px;background:#fff}
+.jlog-operation-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#263d50;font-size:12px}
+.jlog-operation-status{border:1px solid #aabac9;border-radius:99px;padding:3px 8px;color:#435568;font-size:11px;white-space:nowrap}
+.jlog-operation-status.is-running{background:#e1f6ea;color:#075d3f;border-color:#58ac83}.jlog-operation-status.is-running::before{content:'●';margin-right:5px;color:#16865e}
+.jlog-operation .jlog-operation-error{color:#a12831}.jlog-stage-files button:focus-visible{outline:2px solid #08734f;outline-offset:3px}
+@keyframes jlog-scan{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.jlog-guide-stage.is-running::after{animation:none;width:100%;background:#11885c}}

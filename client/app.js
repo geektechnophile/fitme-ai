@@ -763,18 +763,19 @@ function logAsText(jobId, log, j) {
   if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
   if ((log.stage_guide || []).length) {
     out.push("", "Recorded job activity");
-    log.stage_guide.forEach((s) => out.push(`${s.n}. ${s.title}`,
-      `   ${s.activity ? `Related activity: ${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
-      `   Input: ${s.input}`, `   Available job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
-      `   Intended output: ${s.output}`, `   Available output: ${(s.artifacts || []).join(", ") || "None yet"}`));
+    log.stage_guide.forEach((s) => {
+      out.push(`${s.n}. ${s.title}`,
+        `   ${s.activity ? `Related activity: ${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
+        `   Input: ${s.input}`, `   Available job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
+        `   Intended output: ${s.output}`, `   Available output: ${(s.artifacts || []).join(", ") || "None yet"}`);
+      (s.operations || []).forEach((op) => {
+        out.push(`   Related operation: ${op.title} — ${op.status}${op.seconds != null ? ` — ${fmtSecs(op.seconds)}` : ""}`);
+        if (op.detail) out.push(`      ${op.detail}`);
+        (op.items || []).forEach(it => out.push(`      ${it.source === "cached" ? "used cached" : "created"}: ${it.label}${it.seconds != null ? ` (${fmtSecs(it.seconds)})` : ""}`));
+        (op.errors || []).forEach(er => out.push(`      ERROR: ${er}`));
+      });
+    });
   }
-  out.push("", "Recorded operations");
-  (log.steps || []).forEach((s) => {
-    out.push("", `${s.n}. ${s.title} — ${s.status}${s.seconds != null ? ` — ${fmtSecs(s.seconds)}` : ""}`);
-    if (s.detail) out.push(`   ${s.detail}`);
-    (s.items || []).forEach((it) => out.push(`   - ${it.source === "cached" ? "used cached" : "created"}: ${it.label}${it.seconds != null ? ` (${fmtSecs(it.seconds)})` : ""}`));
-    (s.errors || []).forEach((er) => out.push(`   ERROR: ${er}`));
-  });
   (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
   (log.recommendations || []).forEach((advice) => out.push(`FIX: ${advice}`));
   out.push("", "Raw event stream");
@@ -786,43 +787,31 @@ const escapeLogHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[c]);
 
+
+function renderLogOperation(op) {
+  const [text] = STEP_PILL[op.status] || [op.status];
+  const items = (op.items || []).map(it => `<p>${it.source === "cached" ? "Used cached" : "Created"}: ${escapeLogHtml(it.label)}${it.seconds != null ? ` · ${fmtSecs(it.seconds)}` : ""}</p>`).join("");
+  const errors = (op.errors || []).map(error => `<p class="jlog-operation-error">Error: ${escapeLogHtml(error)}</p>`).join("");
+  return `<div class="jlog-operation"><div class="jlog-operation-head"><b>Related operation · ${escapeLogHtml(op.title)}</b>
+    <span class="jlog-operation-status${op.status === "running" ? " is-running" : ""}">${escapeLogHtml(text)}${op.seconds != null ? ` · ${fmtSecs(op.seconds)}` : ""}</span></div>
+    ${op.detail ? `<p>${escapeLogHtml(op.detail)}</p>` : ""}${items}${errors}</div>`;
+}
+
 async function jobLogHtml(jobId) {
   const [log, j] = await Promise.all([api(`/api/jobs/${jobId}/log`), api(`/api/jobs/${jobId}`)]);
   const guide = (log.stage_guide || []).map((s) => `
-    <li class="jlog-guide-stage">
+    <li class="jlog-guide-stage${s.activity?.status === "running" || (s.operations || []).some(op => op.status === "running") ? " is-running" : ""}">
       <span class="jlog-guide-number">${escapeLogHtml(s.n)}</span>
       <div><h5>${escapeLogHtml(s.title)}</h5>
         <p class="jlog-stage-activity">${s.activity ? `Related activity: ${escapeLogHtml(s.activity.title)} — ${escapeLogHtml(s.activity.status)} · ${escapeLogHtml(s.activity.detail)}` : "No stage-specific activity recorded"}</p>
         <p><strong>Input</strong> ${escapeLogHtml(s.input)}</p>
         <p><strong>Available job input</strong> ${escapeLogHtml((s.actual_inputs || []).join(", ") || "Not available")}</p>
         <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p>
-        <div class="jlog-stage-files">${(s.artifacts || []).length ? s.artifacts.map(f => `<button type="button" data-stage-preview="${escapeLogHtml(f)}" data-job-id="${escapeLogHtml(jobId)}">Preview ${escapeLogHtml(f)}</button>`).join("") : "Output preview: not available yet"}</div></div>
+        <div class="jlog-stage-files">${(s.artifacts || []).length ? s.artifacts.map(f => `<button type="button" data-stage-preview="${escapeLogHtml(f)}" data-job-id="${escapeLogHtml(jobId)}">Preview ${escapeLogHtml(f)}</button>`).join("") : "Output preview: not available yet"}</div>
+        ${(s.operations || []).map(renderLogOperation).join("")}</div>
     </li>`).join("");
-  const steps = (log.steps || []).map((s) => {
-    const [txt, cls] = STEP_PILL[s.status] || [s.status, "skip"];
-    const items = (s.items || []).map((it) =>
-      `<li class="jlog-item">
-         <span class="src-tag ${it.source === "cached" ? "src-cached" : "src-created"}">${it.source === "cached" ? "used cached" : "created"}</span>
-         <span class="jlog-item-label">${it.label}</span>
-         <span class="jlog-time">${fmtSecs(it.seconds)}</span></li>`).join("");
-    const errs = (s.errors || []).map((er) =>
-      `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
-    return `<div class="jlog-step st-${cls}">
-      <div class="jlog-rail"><span class="jlog-dot"></span></div>
-      <div class="jlog-body">
-        <div class="jlog-head">
-          <span class="jlog-n">${s.n}</span><b>${s.title}</b>
-          <span class="pill ${cls}">${txt}</span>
-          <span class="jlog-time">${fmtSecs(s.seconds)}</span>
-        </div>
-        <div class="jlog-detail">${s.detail || ""}</div>
-        ${items ? `<ul class="jlog-items">${items}</ul>` : ""}
-        ${errs ? `<div class="jlog-errors">${errs}</div>` : ""}
-      </div>
-    </div>`;
-  }).join("");
   const jobErrs = (log.errors || []).map((er) =>
-    `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
+    `<div class="jlog-error">${escapeLogHtml(er)}</div>`).join("");
   const advice = (log.recommendations || []).map((text) =>
     `<div class="jlog-detail">${String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
   const files = (j.artifacts || []).map((f) =>
@@ -843,7 +832,6 @@ async function jobLogHtml(jobId) {
     ${guide ? `<section class="jlog-guide" aria-label="Recorded job activity">
       <h4>Recorded job activity</h4>
       <ol>${guide}</ol></section>` : ""}
-    <details class="jlog-operations"><summary>Recorded operations</summary>${steps}</details>
     ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
     ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
     ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}

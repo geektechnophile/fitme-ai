@@ -961,3 +961,13 @@ def test_live_walk_progress_reaches_related_stage(db, root):
     assert stage['activity']['title'] == 'Bake the walk cloth'
     assert stage['activity']['status'] == 'running'
     assert 'frame 25 of 100' in stage['activity']['detail']
+
+
+def test_pipeline_groups_all_coarse_operations_without_losing_details(db, root):
+    _fake_c_job(root, db)
+    _, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    grouped = [op for stage in log['stage_guide'] for op in stage['operations']]
+    assert {op['key'] for op in grouped} == {step['key'] for step in log['steps']}
+    for step in log['steps']:
+        assert next(op for op in grouped if op['key'] == step['key']) == step
+    assert all('status' not in stage for stage in log['stage_guide'])

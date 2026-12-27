@@ -259,3 +259,16 @@ dialog.picker-dialog .picker-choose{width:100%;background:#f5f3ed;color:#242934;
 @media(max-width:600px){.result-dialog:has(.pipeline-guide){width:94vw;max-width:94vw;padding:16px}.pipeline-guide-stage{padding:10px;gap:8px}}
 .pipeline-stage-activity{color:#b4eac8!important;font-weight:600}.pipeline-stage-files{margin-top:9px;font-size:12px;color:#c4cdd8;display:flex;gap:6px;flex-wrap:wrap}.pipeline-stage-files button{border:1px solid #ffffff66;border-radius:7px;padding:6px 9px;background:#ffffff18;color:white;cursor:pointer}
 .result-dialog .pipeline-output-image{display:block;max-width:100%;max-height:65vh;margin:auto;object-fit:contain;background:#fff}
+
+/* Live operations: the animated bar is indeterminate, not a percentage. */
+.pipeline-guide-list{gap:12px}.pipeline-guide-stage{position:relative;overflow:hidden;padding:16px;background:linear-gradient(135deg,#303b49,#292f3a);border-color:#72839855;box-shadow:0 5px 16px #0002}
+.pipeline-guide-stage.is-running{border-color:#64dfb1aa;box-shadow:0 0 0 1px #64dfb122,0 6px 20px #0003}
+.pipeline-guide-stage.is-running::after{content:'';position:absolute;left:0;bottom:0;width:34%;height:3px;background:linear-gradient(90deg,transparent,#66e4b5,transparent);animation:pipeline-scan 2.2s ease-in-out infinite}
+.pipeline-guide-stage.is-running .pipeline-guide-number{background:#316c5e;color:#e7fff5}
+.pipeline-operation{margin-top:12px;padding:11px 12px;border:1px solid #ffffff20;border-radius:9px;background:#11192370}
+.pipeline-operation-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#eaf2f9;font-size:12px}
+.pipeline-operation-status{border:1px solid #ffffff40;border-radius:99px;padding:3px 8px;color:#d8e2ec;font-size:11px;white-space:nowrap}
+.pipeline-operation-status.is-running{background:#174e3d;color:#aff5d4;border-color:#55d5a3}.pipeline-operation-status.is-running::before{content:'●';margin-right:5px;color:#8ef0bf}
+.pipeline-operation .pipeline-operation-error{color:#ffb5b5}.pipeline-stage-files button:focus-visible,.pipeline-actions button:focus-visible{outline:2px solid #95ecc6;outline-offset:3px}
+@keyframes pipeline-scan{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media(prefers-reduced-motion:reduce){.pipeline-guide-stage.is-running::after{animation:none;width:100%;background:#66e4b5}}

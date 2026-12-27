@@ -65,16 +65,11 @@ async function showLog(id, background=false){
   if(background&&snapshot===lastLogSnapshot){schedule();return;}
   lastLogSnapshot=snapshot;
   const scrollTop=dialog.scrollTop;
+  const diagnosticsOpen=background && !!content.querySelector('details')?.open;
   stopViewer();stopViewer=()=>{};content.replaceChildren();
   $('#result-title').textContent='Pipeline log';
   const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
-  lines.push('', 'Recorded operations:');
   if(log.seconds!=null)lines.push(`Total: ${log.seconds}s`);
-  for(const step of log.steps||[]){
-    lines.push('',`${step.n}. ${step.title} — ${step.status}`,`   ${step.detail||''}`);
-    for(const item of step.items||[])lines.push(`   ${item.source}: ${item.label}`);
-    for(const error of step.errors||[])lines.push(`   ERROR: ${error}`);
-  }
   if(log.errors?.length)lines.push('','Errors:',...log.errors);
   if(log.recommendations?.length)lines.push('','Suggested fixes:',...log.recommendations);
   if(diagnostics){
@@ -98,7 +93,7 @@ async function showLog(id, background=false){
   const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
   content.append(actions);
   if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide,document,file=>showOutput(id,file)));
-  const details=document.createElement('details'), summary=document.createElement('summary');summary.textContent='Recorded operations and diagnostics';details.append(summary,pre);
+  const details=document.createElement('details'), summary=document.createElement('summary');summary.textContent='Diagnostics and raw events';details.open=diagnosticsOpen;details.append(summary,pre);
   content.append(details);if(!dialog.open)dialog.showModal();
   if(background)dialog.scrollTop=scrollTop;
   schedule();

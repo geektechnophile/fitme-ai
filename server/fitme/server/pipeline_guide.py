@@ -53,7 +53,14 @@ def stage_progress(steps, request, folder, job_status=None):
     stages = garment_pipeline_guide()
     by_key = {s['key']: s for s in steps}
     for stage in stages:
-        stage.update(activity=None, actual_inputs=[], artifacts=[])
+        stage.update(activity=None, actual_inputs=[], artifacts=[], operations=[])
+    # Preserve all original operation details, grouped by their closest related
+    # stage. An operation's status does not assert the stage is complete.
+    for index, key in ((0, 'avatar'), (1, 'outfit'), (5, 'fit'),
+                       (5, 'walk_bake'), (9, 'walk_render')):
+        step = by_key.get(key)
+        if step:
+            stages[index]['operations'].append(step)
     # These are related coarse operations, not statuses of the full listed stages.
     for index, key in ((0, 'avatar'), (5, 'fit'), (9, 'walk_render')):
         step = by_key.get(key)
