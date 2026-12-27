@@ -327,3 +327,10 @@ def test_reset_button_captures_event_target_before_confirmation(world):
     assert handler.index('const button = event.currentTarget') < handler.index('await appConfirm')
     assert "api('/api/gallery/cache/reset'" in handler
     assert 'finally {button.disabled = false;}' in handler
+
+
+def test_shared_pipeline_dashboard_has_live_and_completed_job_timers(world):
+    app, *_ = world
+    source = get(app, '/app/plm-dashboard.js').body
+    assert 'data-plm-timer' in source and 'window.setInterval(updateJobTimers, 1000)' in source
+    assert "'ELAPSED' : 'TOTAL TIME'" in source and 'includes queue' in source

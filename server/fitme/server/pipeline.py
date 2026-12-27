@@ -315,5 +315,5 @@ def build_pipeline(job, folder, events):
     avatar = job.get('avatar_id') or (Path(payload['avatar']).name if isinstance(payload.get('avatar'), str) else None)
     return {'job_id': jid, 'workflow': log.get('workflow'), 'outfit_id': job.get('outfit_id') or payload.get('outfit'),
             'outfit_name': payload.get('name'), 'avatar_id': avatar, 'overall_status': overall,
-            'source_status': log['status'], 'active_stage': active, 'stages': stages,
+            'source_status': log['status'], 'timing': log['timing'], 'active_stage': active, 'stages': stages,
             'errors': log['errors'], 'recommendations': log['recommendations'], 'events': events or []}

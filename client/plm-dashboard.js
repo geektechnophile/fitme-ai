@@ -55,7 +55,7 @@ export async function copyDiagnostics(jobId, pipeline, state, button) {
       if (!item.url) card.diagnostic={level:'warning',code:'DELIVERABLE_UNAVAILABLE',detail:'No file recorded; the cause is not established.'};
       return card;
     };
-    backend={error:safeDiagnostic(error.message),fallback_status:pipeline?.overall_status,
+    backend={error:safeDiagnostic(error.message),fallback_status:pipeline?.overall_status,timing:pipeline?.timing,
       fallback_stages:(pipeline?.stages || []).map(stage => ({stage_number:stage.stage_number,name:safeDiagnostic(stage.name),status:stage.status,
         activity_summary:safeDiagnostic(stage.activity_summary),operations:(stage.operations || []).map(op=>safeDiagnostic(op)),
         warnings:(stage.warnings || []).map(w=>safeDiagnostic(w)),metrics:safeDiagnostic(stage.metrics),
@@ -144,6 +144,39 @@ function observationForm(form) {
     </form></article>`;
 }
 
+// One clock updates every mounted dashboard without rerendering forms or 3D viewers.
+function durationLabel(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(total / 86400), hours = Math.floor(total % 86400 / 3600);
+  const minutes = Math.floor(total % 3600 / 60), secs = total % 60;
+  const clock = [hours, minutes, secs].map(n => String(n).padStart(2, '0')).join(':');
+  return days ? `${days}d ${clock}` : clock;
+}
+function updateJobTimers() {
+  for (const node of document.querySelectorAll('[data-plm-timer]')) {
+    const start = Number(node.dataset.createdAt);
+    const fixed = Number(node.dataset.totalSeconds);
+    const live = node.dataset.live === 'true';
+    const seconds = live && start > 0 ? Date.now() / 1000 - start :
+      node.dataset.totalSeconds !== '' && Number.isFinite(fixed) ? fixed : null;
+    node.textContent = seconds === null || !Number.isFinite(seconds) ? 'Unavailable' : durationLabel(seconds);
+  }
+}
+function jobTimer(data) {
+  const timing = data.timing || {};
+  const live = ['RUNNING', 'QUEUED'].includes(String(data.source_status || data.overall_status).toUpperCase());
+  const start = Number(timing.created_at);
+  const total = timing.total_seconds;
+  const validStart = Number.isFinite(start) && start > 0;
+  const validTotal = typeof total === 'number' && Number.isFinite(total) && total >= 0;
+  const initial = live && validStart ? durationLabel(Date.now() / 1000 - start) : validTotal ? durationLabel(total) : 'Unavailable';
+  return `<div class="plm-job-timer" title="Elapsed wall time from submission, including queue time"><span>${live ? 'ELAPSED' : 'TOTAL TIME'}</span><strong data-plm-timer data-live="${live}" data-created-at="${validStart ? start : ''}" data-total-seconds="${validTotal ? total : ''}">${initial}</strong><small>includes queue</small></div>`;
+}
+if (typeof window !== 'undefined' && !window.__fitmeJobTimerInstalled) {
+  window.__fitmeJobTimerInstalled = true;
+  window.setInterval(updateJobTimers, 1000);
+}
+
 // The active stage is backed by a RUNNING status, never inferred from selection.
 function runningStage(data, stages) {
   if (String(data.overall_status).toUpperCase() !== 'RUNNING') return null;
@@ -159,7 +192,7 @@ function activityBanner(data, stages, selected, state) {
   return `<section class="plm-activity ${active ? 'is-live' : ''}" aria-label="Current pipeline activity"><div class="plm-fluid-icon" aria-hidden="true"><span></span></div><div class="plm-activity-copy"><div class="plm-activity-kicker">${active ? 'LIVE ACTIVITY' : 'PIPELINE STATUS'} <span>· ${esc(text)}</span></div><div class="plm-activity-title">${esc(title)} ${active ? badge(active.status) : badge(data.overall_status)}</div><div class="plm-activity-detail">${esc(detail)}</div>${measured ? `<div class="plm-measured">Walk bake · frame ${esc(active.metrics.frame)} of ${esc(active.metrics.total_frames)}<progress max="${esc(active.metrics.total_frames)}" value="${esc(active.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : ''}</div>${active && (state.followLive === false || selected?.stage_number !== active.stage_number) ? `<button type="button" class="plm-follow" data-follow-live>Follow live stage</button>` : ''}</section>`;
 }
 function compactDashboard(data, state, stages, selected) {
-  return `<div class="plm-shell plm-compact"><div class="plm-compact-top"><div class="plm-compact-identity"><b>Job pipeline</b><span>${esc(data.job_id)}</span>${badge(data.overall_status)}</div><div class="plm-compact-actions"><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="detailed">Detailed view</button></div></div>
+  return `<div class="plm-shell plm-compact"><div class="plm-compact-top"><div class="plm-compact-identity"><b>Job pipeline</b><span>${esc(data.job_id)}</span>${badge(data.overall_status)}${jobTimer(data)}</div><div class="plm-compact-actions"><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="detailed">Detailed view</button></div></div>
     <div class="plm-compact-body">${activityBanner(data, stages, selected, state)}<p class="plm-compact-note">Stage statuses reflect recorded activity, not production approval. Open detailed view to inspect stages.</p></div></div>`;
 }
 
@@ -177,7 +210,7 @@ export function dashboardHTML(data, state) {
   const ops = (selected.operations || []).map(op => `<div class="plm-operation"><div><strong>${esc(op.title)}</strong> ${badge(op.status)}</div><p>${esc(op.detail || '')}</p>${(op.items || []).map(i => `<p>${esc(i.source)} · ${esc(i.label)}</p>`).join('')}${(op.errors || []).map(e => `<p class="plm-error">${esc(e)}</p>`).join('')}${(op.attempt_history || []).length > 1 ? `<details class="plm-attempts"><summary>Attempt history (${op.attempt_history.length})</summary>${op.attempt_history.map(a => `<p>Attempt ${esc(a.attempt)} · ${esc(a.outcome || 'unknown')} · ${esc((a.faults || []).length ? a.faults.join('; ') : 'no faults recorded')}${a.repair && Object.keys(a.repair).length ? ` · repair: ${esc(JSON.stringify(a.repair))}` : ''}</p>`).join('')}</details>` : ''}</div>`).join('');
   const progress = selected.stage_number === 6 && selected.status === 'RUNNING' && Number.isFinite(selected.metrics?.frame) && selected.metrics.total_frames > 0 ? `<div class="plm-progress"><span>Walk bake · frame ${esc(selected.metrics.frame)} of ${esc(selected.metrics.total_frames)}</span><progress max="${esc(selected.metrics.total_frames)}" value="${esc(selected.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : '';
   const metric = Object.entries(selected.metrics || {}).map(([k,v]) => `<div><span>${esc(k.replaceAll('_',' '))}</span><b>${esc(Array.isArray(v) ? (v.length ? v.join(', ') : 'None recorded') : typeof v === 'object' ? JSON.stringify(v) : v)}</b></div>`).join('');
-  return `<div class="plm-shell"><div class="plm-toolbar"><div class="plm-toolbar-heading"><div class="plm-toolbar-title"><span class="plm-toolbar-kicker">JOB PIPELINE</span><b>Pipeline overview</b><span class="plm-job-id">${esc(data.job_id)}</span><small>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</small></div><div class="plm-toolbar-actions"><div class="plm-job-status"><span>JOB STATUS</span>${badge(data.overall_status)}</div><button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="compact">Compact view</button></div></div><div class="plm-toolbar-bottom"><span class="plm-view-label">DELIVERABLE VIEW</span><div class="plm-toggle" role="group" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button type="button" data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div></div>
+  return `<div class="plm-shell"><div class="plm-toolbar"><div class="plm-toolbar-heading"><div class="plm-toolbar-title"><span class="plm-toolbar-kicker">JOB PIPELINE</span><b>Pipeline overview</b><span class="plm-job-id">${esc(data.job_id)}</span><small>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</small></div><div class="plm-toolbar-actions"><div class="plm-job-status"><span>JOB STATUS</span>${badge(data.overall_status)}</div>${jobTimer(data)}<button type="button" data-copy>Copy log</button><button type="button" data-refresh>Refresh</button><button type="button" data-dashboard-view="compact">Compact view</button></div></div><div class="plm-toolbar-bottom"><span class="plm-view-label">DELIVERABLE VIEW</span><div class="plm-toggle" role="group" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button type="button" data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div></div>
     <div class="plm-detailed-activity">${activityBanner(data, stages, selected, state)}</div><div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
     <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
     <div class="plm-inventory"><div><strong>Stage work-product inventory</strong><p>Recorded files and missing options only. This is not a replacement for missing deliverables or production approval.</p></div><div><button type="button" data-preview-url="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.json" data-preview-type="json" data-preview-title="Stage inventory JSON">View JSON</button><button type="button" data-preview-url="/api/jobs/${encodeURIComponent(data.job_id)}/pipeline/stages/${encodeURIComponent(selected.stage_number)}/inventory.pdf" data-preview-type="pdf" data-preview-title="Stage inventory PDF">View PDF</button></div></div>

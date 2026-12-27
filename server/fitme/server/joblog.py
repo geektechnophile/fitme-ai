@@ -376,6 +376,25 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
     if total is None and started and finished:
         total = round(float(finished) - float(started), 1)
 
+    # End-to-end wall time is submission-to-finish, including queue time. Keep
+    # `seconds` above unchanged for clients that use the agent's execution time.
+    import math
+    def timestamp(value):
+        try:
+            number = float(value)
+            return number if math.isfinite(number) and number > 0 else None
+        except (TypeError, ValueError):
+            return None
+    created_at = timestamp(job.get("created_at"))
+    started_at = timestamp(job.get("started_at"))
+    finished_at = timestamp(job.get("finished_at"))
+    total_seconds = (round(finished_at - created_at, 3)
+                     if created_at is not None and finished_at is not None and finished_at >= created_at
+                     else None)
+    timing = {"created_at": created_at, "started_at": started_at,
+              "finished_at": finished_at, "total_seconds": total_seconds,
+              "includes_queue": True}
+
     # Older avatar jobs wrapped the underlying error as JSON text. Preserve the
     # original evidence while adding actionable advice for missing dependencies.
     recommendations = []
@@ -388,6 +407,6 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
                                "the server and submit a new job.")
 
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
-            "workflow": workflow or None, "status": status, "seconds": total,
+            "workflow": workflow or None, "status": status, "seconds": total, "timing": timing,
             "steps": steps, "stage_guide": stage_progress(steps, request, folder, status),
             "errors": row_errors, "recommendations": recommendations}

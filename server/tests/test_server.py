@@ -1430,3 +1430,20 @@ def test_reviewed_walk_reports_actual_status_and_only_applied_repairs(db, root):
     assert len([item for item in bake['items'] if 'repair: added' in item['label']]) == 2
     assert bake['attempt_history'][-1]['repair'] == {}
     assert bake['attempt_history'][-1]['proposed_repair'] == {'ease_boost_cm': 2}
+
+
+def test_job_timing_is_submission_to_finish_and_preserves_execution_time(tmp_path):
+    from fitme.server.joblog import build_job_log
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'timed', 'template': 'agent_C', 'status': 'DONE',
+           'payload': {'workflow': 'C'}, 'created_at': 1000, 'started_at': 1010, 'finished_at': 1042.25}
+    (tmp_path / 'agent_log.json').write_text(json.dumps({'seconds': 30, 'stages': []}))
+    log = build_job_log(job, tmp_path, [])
+    assert log['seconds'] == 30  # existing execution-time meaning remains intact
+    assert log['timing'] == {'created_at': 1000.0, 'started_at': 1010.0,
+                             'finished_at': 1042.25, 'total_seconds': 42.25, 'includes_queue': True}
+    assert build_pipeline(job, tmp_path, [])['timing'] == log['timing']
+    job.update(status='RUNNING', finished_at=None)
+    assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
+    job.update(status='CANCELLED', created_at=None, finished_at=None)
+    assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
