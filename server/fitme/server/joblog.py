@@ -61,14 +61,12 @@ def _stage_map(agent_log: dict) -> dict[int, dict]:
 
 
 def _errors_of(stage: dict) -> list[str]:
-    out: list[str] = []
-    for a in stage.get("attempts") or []:
-        for f in a.get("faults") or []:
-            if f and f not in out:
-                out.append(str(f))
-    for f in stage.get("faults") or []:
-        if f and f not in out:
-            out.append(str(f))
+    """Only unresolved final faults; failed earlier attempts remain in attempt_history."""
+    attempts = stage.get("attempts") or []
+    faults = stage.get("faults")
+    if not isinstance(faults, list):
+        faults = (attempts[-1].get("faults") or []) if attempts and isinstance(attempts[-1], dict) else []
+    out = list(dict.fromkeys(str(f) for f in faults if f))
     if stage.get("outcome") in ("broke", "rejected") and not out:
         out.append(f"the stage ended as {stage.get('outcome')}")
     return out
@@ -347,6 +345,13 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
                 if s["status"] == "pending":
                     s.update(status="running", detail="working…")
                     break
+
+    # Retain all retry faults as history rather than reporting repaired faults as current failures.
+    for number, stage in stages.items():
+        steps[number - 1]["attempt_history"] = [
+            {key: attempt.get(key) for key in ("attempt", "outcome", "seconds", "faults", "repair")}
+            for attempt in (stage.get("attempts") or []) if isinstance(attempt, dict)
+        ]
 
     # ---------------- job-level errors
     if job.get("error"):

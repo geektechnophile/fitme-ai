@@ -85,6 +85,8 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
+PIPELINE_DERIVED_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/derived/(component-list\.csv|zone-stretch\.svg)$")
+PIPELINE_STAGE_INVENTORY_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/inventory\.(json|pdf)$")
 PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
 PIPELINE_OBSERVATION_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/observations/(fit-pom|fit-feedback|runway-feedback)$")
@@ -226,6 +228,12 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_DERIVED_ROUTE.match(path)
+        if m:
+            return self.pipeline_derived(method, m.group(1), m.group(2))
+        m = PIPELINE_STAGE_INVENTORY_ROUTE.match(path)
+        if m:
+            return self.pipeline_stage_inventory(method, m.group(1), int(m.group(2)), m.group(3))
         m = PIPELINE_DRAFT_ROUTE.match(path)
         if m:
             return self.pipeline_draft(method, m.group(1), m.group(2))
@@ -670,6 +678,46 @@ class App:
                 sections.append(('User-entered runway feedback (unverified)', load_observation(folder, 'runway-feedback')))
         return Response(200, report_pdf(title, sections), 'application/pdf')
 
+    def pipeline_derived(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET derived artifact')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .derived_artifacts import component_csv, strain_svg
+        content = component_csv(Path(row['folder'])) if name == 'component-list.csv' else strain_svg(Path(row['folder']))
+        if content is None:
+            return bad(404, 'source data not recorded')
+        return Response(200, content, 'text/csv; charset=utf-8' if name.endswith('.csv') else 'image/svg+xml')
+
+    def pipeline_stage_inventory(self, method, job_id, stage_number, fmt):
+        """A current inventory of recorded artifacts, not a substitute deliverable."""
+        if method != 'GET':
+            return bad(405, 'GET stage inventory')
+        response = self.job_one('GET', job_id, '/pipeline', None)
+        if response.status != 200:
+            return response
+        pipeline = json.loads(response.body)
+        stage = pipeline['stages'][stage_number - 1]
+        audiences = {}
+        for audience in ('user', 'tailor'):
+            audiences[audience] = [
+                {k: item[k] for k in ('id', 'label', 'type', 'status', 'url', 'description', 'warning', 'upload_url', 'upload_note') if k in item}
+                for kind in ('deliverables', 'options') for item in stage.get(audience + '_' + kind, [])
+            ]
+        inventory = {'schema_version': '1.0', 'job_id': job_id,
+                     'notice': 'Inventory only: unavailable products are not generated; records and uploads are unverified and not production approval.',
+                     'stage': {k: stage.get(k) for k in ('stage_number', 'name', 'status', 'activity_summary', 'input', 'intended_output', 'operations', 'warnings', 'metrics')},
+                     'deliverables': audiences}
+        if fmt == 'json':
+            return ok(inventory)
+        from .draft_exports import report_pdf
+        return Response(200, report_pdf(f'Stage {stage_number} - recorded work product inventory',
+                                        [('Stage and activity', inventory['stage']),
+                                         ('User options and recorded files', audiences['user']),
+                                         ('Tailor options and recorded files', audiences['tailor']),
+                                         ('Limitations', inventory['notice'])]), 'application/pdf')
+
     def pipeline_observation(self, method, job_id, slot, body):
         row = self.db.job(job_id)
         if row is None:
@@ -860,6 +908,19 @@ class App:
                         'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
                         'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                         'warning': 'Incomplete source-based development document; not validated for production.'})
+            from .derived_artifacts import component_csv, strain_svg
+            folder = Path(row['folder'])
+            for stage_no, filename, label, typ, generate in (
+                (2, 'component-list.csv', 'Recorded design component list', 'csv', component_csv),
+                (9, 'zone-stretch.svg', 'Recorded simulated zone stretch peaks', 'svg', strain_svg),
+            ):
+                if generate(folder) is not None:
+                    for audience in ('user', 'tailor'):
+                        pipeline['stages'][stage_no - 1][audience + '_deliverables'].append({
+                            'id': 'derived-' + filename, 'label': label, 'type': typ, 'status': 'DRAFT',
+                            'url': f'/api/jobs/{job_id}/pipeline/derived/{filename}', 'meta': {},
+                            'warning_title': 'DRAFT — NOT FOR PRODUCTION',
+                            'warning': 'Derived from recorded job data; not a validated specification or physical test.'})
             from .review_notes import load as load_observation
             for stage_no, slot in ((9, 'fit-pom'), (9, 'fit-feedback'), (12, 'runway-feedback')):
                 record = load_observation(Path(row['folder']), slot)

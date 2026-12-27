@@ -604,7 +604,8 @@ def test_job_log_five_steps_times_sources_and_errors(db, root):
     sources = [i["source"] for i in by["fit"]["items"]]
     assert "created" in sources and "cached" in sources
     assert any("fit plan saved" in i["label"] for i in by["fit"]["items"])
-    assert any("too tight at the chest" in e for e in by["fit"]["errors"])
+    assert not by["fit"]["errors"]
+    assert any("too tight at the chest" in e for e in by["fit"]["attempt_history"][0]["faults"])
 
     # step 4: walk style + fit-plan cut are cached; the simulation is created + timed
     assert by["walk_bake"]["status"] == "done" and by["walk_bake"]["seconds"] == 40.1
@@ -624,7 +625,7 @@ def test_job_log_five_steps_times_sources_and_errors(db, root):
     assert any("output3.mp4" in i["label"] for i in by["walk_render"]["items"])
 
     # the flattened error list names the step each error came from
-    assert any("step 3" in e and "too tight" in e for e in log["errors"])
+    assert not any("step 3" in e and "too tight" in e for e in log["errors"])
 
 
 def test_job_log_running_job_lights_the_current_step(db, root):
@@ -1286,3 +1287,32 @@ def test_copy_diagnostics_includes_every_stage_and_enriched_deliverable(db, root
                     assert 'does not by itself establish a failure' in card['diagnostic']['detail']
     assert any(item['id'] == 'draft-bom.json' for item in stages[4]['tailor_deliverables'])
     assert 'files' in report and 'events' in report
+
+
+def test_stage_inventory_and_source_backed_outputs(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'shirt', 'pieces': [{'name': '=unsafe', 'kind': 'top', 'fabric': 'cotton'}]}}))
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'pieces': [{'piece': 'shirt', 'zones': [{'zone': 'trunk', 'stretch_peak': 1.07}]}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    response, payload = _get(app, '/api/jobs/logjob0001/pipeline/stages/9/inventory.json')
+    assert response == 200
+    assert payload['stage']['stage_number'] == 9
+    assert any(card['id'] == 'derived-zone-stretch.svg' for card in payload['deliverables']['user'])
+    assert any(card['status'] == 'NOT AVAILABLE' for card in payload['deliverables']['tailor'])
+    svg = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/derived/zone-stretch.svg', {}, b'')
+    assert svg.status == 200 and '1.070' in svg.body and 'not physical measurement' in svg.body
+    csv = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/derived/component-list.csv', {}, b'')
+    assert csv.status == 200 and "'=unsafe" in csv.body
+    assert app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/13/inventory.json', {}, b'').status == 404
+
+
+def test_repaired_attempt_errors_remain_history_not_current(db, root):
+    from fitme.server.joblog import build_job_log
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'agent_log.json').write_text(json.dumps({'stages': [{'stage': 'walk_render', 'outcome': 'fitted', 'passed': True, 'faults': [], 'attempts': [{'attempt': 1, 'faults': ['cropped'], 'repair': {'distance_scale': 1.15}}, {'attempt': 2, 'faults': []}]}]}))
+    log = build_job_log(db.job('logjob0001'), folder, [])
+    assert log['steps'][4]['errors'] == []
+    assert log['steps'][4]['attempt_history'][0]['faults'] == ['cropped']
+    assert not any('cropped' in error for error in log['errors'])

@@ -41,7 +41,7 @@ def build_pipeline(job, folder, events):
         state = 'RUNNING' if act.get('status') == 'running' and overall == 'RUNNING' else 'PENDING'
         if stage['n'] == 1 and act.get('status') in ('cached', 'done'):
             state = 'CACHED' if act['status'] == 'cached' else 'DONE'
-        elif stage['n'] in (2, 3, 4, 5) and act.get('status') == 'done':
+        elif stage['n'] in (2, 3, 4, 5, 6, 9, 10, 11) and act.get('status') == 'done':
             # Observed work is not a completed enterprise production stage.
             state = ('NOT PERFORMED' if act.get('operation') == 'sewing_topology_check'
                      and str(act.get('detail', '')).startswith('No loose sewing constraints')

@@ -154,3 +154,10 @@ test('queued jobs do not present selected stage as running', () => {
   const html=dashboardHTML({job_id:'job1',overall_status:'QUEUED',stages:[{stage_number:1,name:'Avatar',status:'PENDING'}]},{stage:1});
   assert.match(html,/Waiting to start/);assert.doesNotMatch(html,/LIVE ACTIVITY|aria-current="step"/);
 });
+
+test('stage inventory links and repaired attempt history are clear', () => {
+  const stage={stage_number:12,name:'Runway',status:'READY',user_deliverables:[],tailor_deliverables:[],metrics:{},warnings:[],operations:[{title:'Render',status:'done',errors:[],attempt_history:[{attempt:1,faults:['cropped'],repair:{distance_scale:1.15}},{attempt:2,faults:[]}]}]};
+  const html=dashboardHTML({job_id:'job1',overall_status:'COMPLETED',stages:[stage]},{stage:12,role:'both',view:'detailed'});
+  assert.match(html,/pipeline\/stages\/12\/inventory\.json/);assert.match(html,/not a replacement for missing deliverables/);
+  assert.match(html,/Attempt history/);assert.match(html,/cropped/);
+});
