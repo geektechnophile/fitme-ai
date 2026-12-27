@@ -882,8 +882,6 @@ def test_job_log_includes_eleven_stage_guide_without_inventing_status(db, root):
     ]
     assert all(s['input'] and s['output'] and 'status' not in s for s in stages)
     assert [s['key'] for s in log['steps']] == ['avatar', 'outfit', 'fit', 'walk_bake', 'walk_render']
-
-
 def test_pipeline_progress_shows_only_observed_activity_and_existing_artifacts(db, root):
     _fake_c_job(root, db)
     status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
@@ -897,3 +895,19 @@ def test_pipeline_progress_shows_only_observed_activity_and_existing_artifacts(d
     assert stages[9]['artifacts'] == ['output3.mp4']
     assert stages[10]['artifacts'] == ['output3.mp4']
     assert all('status' not in stage for stage in stages)
+
+
+def test_pipeline_progress_updates_from_running_to_completed(tmp_path):
+    from fitme.server.pipeline_guide import stage_progress
+    steps = [{'key': 'avatar', 'title': 'Avatar', 'status': 'running', 'detail': 'building'}]
+    running = stage_progress(steps, {'height': 170}, tmp_path)
+    assert running[0]['activity']['status'] == 'running'
+    assert running[0]['actual_inputs'] == ['Height: 170']
+    assert running[0]['artifacts'] == []
+    assert running[3]['activity'] is None
+    (tmp_path / 'avatar.glb').write_bytes(b'actual file')
+    steps[0]['status'] = 'done'
+    completed = stage_progress(steps, {'height': 170}, tmp_path)
+    assert completed[0]['activity']['status'] == 'done'
+    assert completed[0]['artifacts'] == ['avatar.glb']
+    assert completed[3]['activity'] is None

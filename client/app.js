@@ -762,13 +762,13 @@ function logAsText(jobId, log, j) {
     log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
   if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
   if ((log.stage_guide || []).length) {
-    out.push("", "Garment pipeline progress");
+    out.push("", "Recorded job activity");
     log.stage_guide.forEach((s) => out.push(`${s.n}. ${s.title}`,
-      `   Related activity: ${s.activity ? `${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
-      `   Input: ${s.input}`, `   Job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
-      `   Intended output: ${s.output}`, `   Available files: ${(s.artifacts || []).join(", ") || "None yet"}`));
+      `   ${s.activity ? `Related activity: ${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
+      `   Input: ${s.input}`, `   Available job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
+      `   Intended output: ${s.output}`, `   Available output: ${(s.artifacts || []).join(", ") || "None yet"}`));
   }
-  out.push("", "Recorded job activity");
+  out.push("", "Recorded operations");
   (log.steps || []).forEach((s) => {
     out.push("", `${s.n}. ${s.title} — ${s.status}${s.seconds != null ? ` — ${fmtSecs(s.seconds)}` : ""}`);
     if (s.detail) out.push(`   ${s.detail}`);
@@ -794,7 +794,7 @@ async function jobLogHtml(jobId) {
       <div><h5>${escapeLogHtml(s.title)}</h5>
         <p class="jlog-stage-activity">${s.activity ? `Related activity: ${escapeLogHtml(s.activity.title)} — ${escapeLogHtml(s.activity.status)} · ${escapeLogHtml(s.activity.detail)}` : "No stage-specific activity recorded"}</p>
         <p><strong>Input</strong> ${escapeLogHtml(s.input)}</p>
-        <p><strong>Job input</strong> ${escapeLogHtml((s.actual_inputs || []).join(", ") || "Not available")}</p>
+        <p><strong>Available job input</strong> ${escapeLogHtml((s.actual_inputs || []).join(", ") || "Not available")}</p>
         <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p>
         <div class="jlog-stage-files">${(s.artifacts || []).length ? s.artifacts.map(f => `<button type="button" data-stage-preview="${escapeLogHtml(f)}" data-job-id="${escapeLogHtml(jobId)}">Preview ${escapeLogHtml(f)}</button>`).join("") : "Output preview: not available yet"}</div></div>
     </li>`).join("");
@@ -840,11 +840,10 @@ async function jobLogHtml(jobId) {
         ${log.seconds != null ? `<span class="jlog-chip">total ${fmtSecs(log.seconds)}</span>` : ""}
       </div>
     </div>
-    ${guide ? `<section class="jlog-guide" aria-label="Garment pipeline progress">
-      <h4>Garment pipeline progress</h4>
+    ${guide ? `<section class="jlog-guide" aria-label="Recorded job activity">
+      <h4>Recorded job activity</h4>
       <ol>${guide}</ol></section>` : ""}
-    <h4 class="jlog-activity-heading">Recorded job activity</h4>
-    ${steps}
+    <details class="jlog-operations"><summary>Recorded operations</summary>${steps}</details>
     ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
     ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
     ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}
@@ -889,8 +888,10 @@ async function refreshSelectedJob() {
   try {
     const html = await jobLogHtml(selectedJobId);
     if (html !== lastLogHtml) {   // only redraw when something actually changed
+      const detailsOpen = Array.from($("job-detail").querySelectorAll("details"), el => el.open);
       lastLogHtml = html;
       $("job-detail").innerHTML = html;
+      $("job-detail").querySelectorAll("details").forEach((el, i) => { el.open = !!detailsOpen[i]; });
     }
   } catch { /* keep the last log on screen */ }
 }

@@ -6,9 +6,9 @@ test('progress copy separates related activity from expected output', () => {
   const stages = [{n: 1, title: 'Avatar', input: 'Measurements', output: 'Rigged avatar', activity: {title:'Avatar',status:'running'}, actual_inputs:['Height: 170'], artifacts:[]}];
   const text = pipelineGuideText(stages);
   assert.match(text, /Related activity: Avatar — running/);
-  assert.match(text, /Job input: Height: 170/);
+  assert.match(text, /job input: Height: 170/);
   assert.match(text, /Intended output: Rigged avatar/);
-  assert.match(text, /Available files: None yet/);
+  assert.match(text, /Available output: None yet/);
   assert.equal(pipelineGuideText([]), '');
 });
 

@@ -67,7 +67,7 @@ async function showLog(id, background=false){
   stopViewer();stopViewer=()=>{};content.replaceChildren();
   $('#result-title').textContent='Pipeline log';
   const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
-  lines.push('', 'Recorded job activity:');
+  lines.push('', 'Recorded operations:');
   if(log.seconds!=null)lines.push(`Total: ${log.seconds}s`);
   for(const step of log.steps||[]){
     lines.push('',`${step.n}. ${step.title} — ${step.status}`,`   ${step.detail||''}`);
@@ -96,9 +96,9 @@ async function showLog(id, background=false){
   actions.append(copy,reload);
   const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
   content.append(actions);
-  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide, document, file=>showOutput(id,file)));
-  const activity=document.createElement('h3');activity.className='pipeline-activity-heading';activity.textContent='Recorded job activity';
-  content.append(activity,pre);if(!dialog.open)dialog.showModal();
+  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide,document,file=>showOutput(id,file)));
+  const details=document.createElement('details'), summary=document.createElement('summary');summary.textContent='Recorded operations and diagnostics';details.append(summary,pre);
+  content.append(details);if(!dialog.open)dialog.showModal();
   if(background)dialog.scrollTop=scrollTop;
   schedule();
 }

@@ -1,17 +1,17 @@
 export function pipelineGuideText(stages = []) {
   if (!stages.length) return '';
-  return ['Garment pipeline progress', ...stages.flatMap(stage => [
+  return ['Recorded job activity', ...stages.flatMap(stage => [
     `${stage.n}. ${stage.title}`,
-    `   Related activity: ${stage.activity ? `${stage.activity.title} — ${stage.activity.status} — ${stage.activity.detail || ''}` : 'No stage-specific activity recorded'}`,
-    `   Input: ${stage.input}`, `   Job input: ${(stage.actual_inputs || []).join(', ') || 'Not available'}`,
-    `   Intended output: ${stage.output}`, `   Available files: ${(stage.artifacts || []).join(', ') || 'None yet'}`
+    `   ${stage.activity ? `Related activity: ${stage.activity.title} — ${stage.activity.status} — ${stage.activity.detail || ''}` : 'No stage-specific activity recorded'}`,
+    `   Input: ${stage.input}`, `   Available job input: ${(stage.actual_inputs || []).join(', ') || 'Not available'}`,
+    `   Intended output: ${stage.output}`, `   Available output: ${(stage.artifacts || []).join(', ') || 'None yet'}`
   ])].join('\n');
 }
 
 export function createPipelineGuide(stages, doc = document, onPreview = () => {}) {
   const section = doc.createElement('section'); section.className = 'pipeline-guide';
-  section.setAttribute('aria-label', 'Garment pipeline progress');
-  const heading = doc.createElement('h3'); heading.textContent = 'Garment pipeline progress';
+  section.setAttribute('aria-label', 'Recorded job activity');
+  const heading = doc.createElement('h3'); heading.textContent = 'Recorded job activity';
   const list = doc.createElement('ol'); list.className = 'pipeline-guide-list';
   for (const stage of stages || []) {
     const item = doc.createElement('li'); item.className = 'pipeline-guide-stage';
@@ -21,7 +21,7 @@ export function createPipelineGuide(stages, doc = document, onPreview = () => {}
     const activity = doc.createElement('p'); activity.className = 'pipeline-stage-activity';
     activity.textContent = stage.activity ? `Related activity: ${stage.activity.title} — ${stage.activity.status}${stage.activity.detail ? ` · ${stage.activity.detail}` : ''}` : 'No stage-specific activity recorded';
     const line = (label, text) => {const p=doc.createElement('p'), strong=doc.createElement('strong');strong.textContent=label;p.append(strong,doc.createTextNode(text));return p;};
-    body.append(title, activity, line('Input', stage.input), line('Job input', (stage.actual_inputs || []).join(', ') || 'Not available'), line('Intended output', stage.output));
+    body.append(title, activity, line('Input', stage.input), line('Available job input', (stage.actual_inputs || []).join(', ') || 'Not available'), line('Intended output', stage.output));
     const files = doc.createElement('div'); files.className = 'pipeline-stage-files';
     if (!(stage.artifacts || []).length) files.textContent = 'Output preview: not available yet';
     for (const file of stage.artifacts || []) {

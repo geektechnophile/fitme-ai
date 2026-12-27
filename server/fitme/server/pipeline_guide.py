@@ -44,8 +44,6 @@ GARMENT_PIPELINE = (
 def garment_pipeline_guide():
     return [{'n': i, 'key': key, 'title': title, 'input': source, 'output': result}
             for i, (key, title, source, result) in enumerate(GARMENT_PIPELINE, 1)]
-
-
 def stage_progress(steps, request, folder):
     """Attach observed job evidence without equating coarse work with stage completion."""
     from pathlib import Path
