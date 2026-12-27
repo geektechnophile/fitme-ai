@@ -1129,3 +1129,48 @@ def test_enterprise_work_products_cover_both_audiences_without_claiming_approval
     assert any(c['id'] == 'pom_grading_chart.xlsx' for c in stages[1]['tailor_options'])
     assert any(c['id'] == 'production_release_record.pdf' for c in stages[10]['tailor_options'])
     assert not any(c['id'].endswith('.mtn') for c in stages[11]['tailor_options'])
+
+
+def test_generated_pipeline_evidence_uses_only_real_source_records(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/evidence/'
+    assert app.dispatch('GET', path + 'body-measurements', {}, b'').status == 404
+    (folder / 'measurements.json').write_text(json.dumps({'measurements': {'chest': 90}, 'units': {'length': 'cm'}, 'estimated': ['waist']}))
+    (folder / 'check.json').write_text(json.dumps({'attempts': [{'faults': ['warning']}]}))
+    assert app.dispatch('GET', path + 'simulation-diagnostics', {}, b'').status == 404
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'faults': ['warning']}))
+    (folder / 'walk_bake').mkdir(exist_ok=True)
+    (folder / 'walk_bake' / 'check.json').write_text(json.dumps({'faults': ['tear']}))
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    for stage, role, kind in ((0, 'user', 'body-measurements'), (0, 'tailor', 'body-measurements'),
+                              (5, 'tailor', 'simulation-diagnostics'), (11, 'tailor', 'runway-diagnostics')):
+        card = next(d for d in pipeline['stages'][stage][role + '_deliverables'] if d['id'] == kind + '.json')
+        status, data = _get(app, card['url'])
+        assert status == 200 and data['limitations']
+    _, summary = _get(app, path + 'body-measurements')
+    assert summary['record']['measurements']['chest'] == 90
+    assert summary['record']['estimated'] == ['waist']
+    _, runway = _get(app, path + 'runway-diagnostics')
+    assert runway['checks']['walk_bake/check.json']['faults'] == ['tear']
+    assert app.dispatch('POST', path + 'runway-diagnostics', {}, b'').status == 405
+    (folder / 'walk_bake' / 'check.json').write_text('{broken')
+    (folder / 'walk_render' / 'check.json').unlink(missing_ok=True)
+    assert app.dispatch('GET', path + 'runway-diagnostics', {}, b'').status == 404
+
+
+def test_generated_evidence_rejects_missing_invalid_or_escaping_sources(tmp_path):
+    from fitme.server.pipeline_evidence import evidence
+    folder = tmp_path / 'job'
+    folder.mkdir()
+    external = tmp_path / 'outside.json'
+    external.write_text(json.dumps({'measurements': {'chest': 91}}))
+    (folder / 'measurements.json').symlink_to(external)
+    assert evidence('body-measurements', folder) is None
+    (folder / 'measurements.json').unlink()
+    (folder / 'measurements.json').write_text('[]')
+    assert evidence('body-measurements', folder) is None
+    (folder / 'measurements.json').write_text(json.dumps({'measurements': {'chest': 92}, 'estimated': []}))
+    assert evidence('body-measurements', folder)['record']['measurements']['chest'] == 92
+    assert evidence('unknown', folder) is None

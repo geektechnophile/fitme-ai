@@ -85,6 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
+PIPELINE_EVIDENCE_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/evidence/(body-measurements|simulation-diagnostics|runway-diagnostics)$")
 PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/(construction-spec|material-bom|lab-dip)$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
@@ -214,6 +215,9 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_EVIDENCE_ROUTE.match(path)
+        if m:
+            return self.pipeline_evidence(method, m.group(1), m.group(2))
         m = PIPELINE_ATTACHMENT_ROUTE.match(path)
         if m:
             return self.pipeline_attachment(method, m.group(1), m.group(2), body)
@@ -572,6 +576,23 @@ class App:
         return Response(201, json.dumps({"file": target.name, "status": "uploaded",
             "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
 
+    def _pipeline_avatar_folder(self, row, pipeline):
+        avatar_id = pipeline.get("avatar_id")
+        avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
+        return Path(avatar["folder"]) if avatar else None
+
+    def pipeline_evidence(self, method: str, job_id: str, kind: str) -> Response:
+        if method != "GET":
+            return bad(405, "GET for generated evidence")
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f"no job {job_id}")
+        from .pipeline import build_pipeline
+        from .pipeline_evidence import evidence
+        pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
+        result = evidence(kind, Path(row["folder"]), self._pipeline_avatar_folder(row, pipeline))
+        return ok(result) if result is not None else bad(404, "source evidence is not available")
+
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)
         if row is None:
@@ -595,9 +616,30 @@ class App:
                                                        ("measurements.json", "tailor_deliverables", "json", "Avatar measurements")):
                     path = avatar_folder / filename
                     if path.is_file() and not any(item["id"] == filename for item in pipeline["stages"][0][audience]):
+                        pipeline["stages"][0][audience.replace("_deliverables", "_options")] = [
+                            item for item in pipeline["stages"][0][audience.replace("_deliverables", "_options")]
+                            if item["id"] != filename]
                         pipeline["stages"][0][audience].append({"id": filename, "label": label, "type": typ,
                             "url": f"/api/avatars/{avatar_id}/artifacts/{filename}", "status": "CACHED",
                             "meta": {"bytes": path.stat().st_size}})
+            # Generated on request from real records, never guessed or persisted as approvals.
+            from .pipeline_evidence import evidence
+            avatar_folder = self._pipeline_avatar_folder(row, pipeline)
+            for stage_no, roles, kind, label, description in (
+                (1, ('user', 'tailor'), 'body-measurements', 'Body measurement summary', 'Source measurements and estimated fields; no size recommendation is inferred.'),
+                (6, ('tailor',), 'simulation-diagnostics', 'Recorded fit simulation diagnostics', 'Source-backed fit attempts and recorded results; not physical testing.'),
+                (12, ('tailor',), 'runway-diagnostics', 'Recorded runway diagnostics', 'Available bake and render checks; not production approval.'),
+            ):
+                if evidence(kind, Path(row['folder']), avatar_folder) is not None:
+                    for role in roles:
+                        stage = pipeline['stages'][stage_no - 1]
+                        replaced = {'simulation-diagnostics': 'simulation_diagnostics.json',
+                                    'runway-diagnostics': 'runway_diagnostics.json'}.get(kind)
+                        if replaced:
+                            stage[role + '_options'] = [item for item in stage[role + '_options'] if item['id'] != replaced]
+                        stage[role + '_deliverables'].append({
+                            'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
+                            'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
             return ok(pipeline)
         if marker == "/log":
             if method != "GET":
