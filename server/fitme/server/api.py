@@ -41,6 +41,7 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import io
 import os
 import re
 import shutil
@@ -49,6 +50,7 @@ import threading
 import tempfile
 import time
 import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -83,7 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
-PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/construction-spec$")
+PIPELINE_ATTACHMENT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/attachments/(construction-spec|material-bom|lab-dip)$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
@@ -120,6 +122,7 @@ class App:
     def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
                  builder=None, agent=None, preview_builder=None):
         self.db, self.root, self.queue = db, root, queue
+        self._attachment_lock = threading.Lock()
         self._default_avatar_builder = builder is None
         if builder is None:
             from fitme import avatar as av
@@ -213,7 +216,7 @@ class App:
             return self.avatar_one(method, m.group(1), m.group(3))
         m = PIPELINE_ATTACHMENT_ROUTE.match(path)
         if m:
-            return self.pipeline_attachment(method, m.group(1), body)
+            return self.pipeline_attachment(method, m.group(1), m.group(2), body)
         m = JOB_ROUTE.match(path)
         if m:
             return self.job_one(method, m.group(1), m.group(2), m.group(3))
@@ -511,25 +514,53 @@ class App:
                 errors.append({"job_id": job_id, "file": name, "error": str(e)})
         return ok({"deleted": deleted, "skipped_active": skipped, "errors": errors})
 
-    def pipeline_attachment(self, method: str, job_id: str, body: bytes) -> Response:
-        """Store a construction spec without asserting validation or use by a job."""
+    def pipeline_attachment(self, method: str, job_id: str, slot: str, body: bytes) -> Response:
+        """Store an optional attachment, without treating it as validated job input."""
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f"no job {job_id}")
         if method != "POST":
-            return bad(405, "POST a PDF attachment")
-        if not body or len(body) > 10 * 1024 * 1024 or not body.startswith(b"%PDF-"):
-            return bad(400, "send a PDF file no larger than 10 MB")
+            return bad(405, "POST an attachment")
+        if not body or len(body) > 10 * 1024 * 1024:
+            return bad(400, "send a file no larger than 10 MB")
+        names = {"construction-spec": "construction_stitch_spec.pdf", "lab-dip": "lab_dip.pdf"}
+        if slot in names:
+            if not body.startswith(b"%PDF-"):
+                return bad(400, "send a PDF file")
+            filename = names[slot]
+        elif slot == "material-bom":
+            if body.startswith(b"PK\x03\x04"):
+                try:
+                    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                        names_in_zip = set(archive.namelist())
+                        if not {"[Content_Types].xml", "xl/workbook.xml"} <= names_in_zip:
+                            raise ValueError("not an XLSX workbook")
+                except (zipfile.BadZipFile, ValueError):
+                    return bad(400, "send a valid XLSX workbook or UTF-8 CSV")
+                filename = "materials_bom.xlsx"
+            else:
+                try:
+                    text = body.decode("utf-8-sig")
+                    if "\0" in text or not text.strip() or "," not in text.splitlines()[0]:
+                        raise ValueError("not CSV")
+                except (UnicodeError, ValueError, IndexError):
+                    return bad(400, "send a valid XLSX workbook or UTF-8 CSV")
+                filename = "materials_bom.csv"
+        else:
+            return bad(404, "unknown attachment slot")
         temp = None
         try:
-            target = self.root.artifact(Path(row["folder"]), "construction_stitch_spec.pdf")
-            fd, temp = tempfile.mkstemp(prefix=".construction-spec-", dir=target.parent)
+            target = self.root.artifact(Path(row["folder"]), filename)
+            fd, temp = tempfile.mkstemp(prefix=".pipeline-attachment-", dir=target.parent)
             with os.fdopen(fd, "wb") as out:
                 out.write(body)
-            # Link only after a complete write, without replacing an existing spec.
-            os.link(temp, target)
+            with self._attachment_lock:
+                # Protect the two possible BOM extensions from simultaneous writes.
+                if slot == "material-bom" and any((target.parent / n).exists() for n in ("materials_bom.xlsx", "materials_bom.csv")):
+                    return bad(409, "a bill of materials is already attached to this job")
+                os.link(temp, target)
         except FileExistsError:
-            return bad(409, "a construction specification is already attached to this job")
+            return bad(409, "an attachment for this slot is already present")
         except OSError:
             return bad(500, "could not store attachment")
         finally:

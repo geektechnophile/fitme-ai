@@ -56,3 +56,11 @@ test('construction spec upload sends selected file and refreshes', async () => {
     assert.equal(message.textContent,'Stored only');assert.equal(refreshed,true);assert.equal(input.disabled,false);
   } finally {globalThis.fetch=oldFetch;}
 });
+
+test('shows a measured bake progress bar only when live frame counts are recorded', () => {
+  const stage = {stage_number:6,name:'Simulation & Draping',status:'RUNNING',warnings:[],input:'fit',intended_output:'mesh',user_deliverables:[],tailor_deliverables:[],metrics:{frame:24,total_frames:120},operations:[]};
+  const data={job_id:'abc',overall_status:'RUNNING',stages:[stage]};
+  assert.match(dashboardHTML(data,{stage:6,role:'both'}),/<progress max="120" value="24"/);
+  stage.metrics={};
+  assert.doesNotMatch(dashboardHTML(data,{stage:6,role:'both'}),/<progress/);
+});

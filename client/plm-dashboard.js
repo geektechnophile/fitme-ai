@@ -5,7 +5,7 @@ const bytes = n => n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n/10
 function deliverable(d) {
   const label = esc(d.label), file = esc(d.id);
   if (!d.url) {
-    const upload = d.upload_url ? `<label class="plm-upload">Upload spec PDF<input type="file" accept=".pdf,application/pdf" data-upload-url="${esc(d.upload_url)}" aria-label="Upload construction specification PDF"></label><p class="plm-upload-note">${esc(d.upload_note || '')}</p><p class="plm-upload-message" role="status" aria-live="polite"></p>` : '';
+    const upload = d.upload_url ? `<label class="plm-upload">${esc(d.upload_label || 'Upload spec PDF')}<input type="file" accept="${esc(d.upload_accept || '.pdf,application/pdf')}" data-upload-url="${esc(d.upload_url)}" aria-label="${esc(d.upload_label || 'Upload spec PDF')}"></label><p class="plm-upload-note">${esc(d.upload_note || '')}</p><p class="plm-upload-message" role="status" aria-live="polite"></p>` : '';
     return `<article class="plm-file plm-file-unavailable"><div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${esc(d.description || '')}</div></div>${badge('NOT AVAILABLE')}</div>${upload}</article>`;
   }
   const url = esc(d.url);
@@ -15,7 +15,7 @@ function deliverable(d) {
   const warningTitle = d.warning_title || 'DRAFT — Not Validated for Cutting';
   return `<article class="plm-file">${d.warning ? `<div class="plm-warning">${esc(warningTitle)}<br><small>${esc(d.warning)}</small></div>` : ''}
     <div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${file} ${d.meta?.bytes != null ? ` · ${bytes(d.meta.bytes)}` : ''}</div>${d.description ? `<div class="plm-muted">${esc(d.description)}</div>` : ''}</div>${badge(d.status)}</div>
-    ${media}<div class="plm-file-actions"><a href="${url}" target="_blank" rel="noopener">${d.type === 'svg' ? 'View vector' : 'Open'}</a><a href="${url}" download>Download</a></div></article>`;
+    ${media}<div class="plm-file-actions"><a href="${url}" target="_blank" rel="noopener">${d.type === 'svg' ? 'View vector' : 'Open'}</a><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
 }
 
 export function dashboardHTML(data, state) {
@@ -28,11 +28,13 @@ export function dashboardHTML(data, state) {
   const user = selected.user_deliverables || [], tailor = selected.tailor_deliverables || [];
   const userCards = [...user, ...(selected.user_options || [])], tailorCards = [...tailor, ...(selected.tailor_options || [])];
   const ops = (selected.operations || []).map(op => `<div class="plm-operation"><div><strong>${esc(op.title)}</strong> ${badge(op.status)}</div><p>${esc(op.detail || '')}</p>${(op.items || []).map(i => `<p>${esc(i.source)} · ${esc(i.label)}</p>`).join('')}${(op.errors || []).map(e => `<p class="plm-error">${esc(e)}</p>`).join('')}</div>`).join('');
+  const progress = selected.stage_number === 6 && selected.status === 'RUNNING' && Number.isFinite(selected.metrics?.frame) && selected.metrics.total_frames > 0 ? `<div class="plm-progress"><span>Walk bake · frame ${esc(selected.metrics.frame)} of ${esc(selected.metrics.total_frames)}</span><progress max="${esc(selected.metrics.total_frames)}" value="${esc(selected.metrics.frame)}" aria-label="Walk bake frames"></progress></div>` : '';
   const metric = Object.entries(selected.metrics || {}).map(([k,v]) => `<div><span>${esc(k.replaceAll('_',' '))}</span><b>${esc(Array.isArray(v) ? (v.length ? v.join(', ') : 'None recorded') : typeof v === 'object' ? JSON.stringify(v) : v)}</b></div>`).join('');
   return `<div class="plm-shell"><header class="plm-header"><div class="plm-brand"><span class="plm-logo">F</span><div><b>FITME AI</b><small>GARMENT PIPELINE</small></div></div><div class="plm-job"><small>JOB PIPELINE</small><strong>${esc(data.job_id)}</strong><span>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</span></div><div class="plm-header-right"><span class="plm-avatar">Avatar ${esc(data.avatar_id || 'not specified')}</span>${stages[0]?.status === 'CACHED' ? badge('CACHED') : ''}${badge(data.overall_status)}<button data-copy>Copy log</button><button data-refresh>Refresh</button></div></header>
     <div class="plm-toolbar"><div><b>Pipeline overview</b><span> / ${esc(data.job_id)}</span></div><div class="plm-toggle" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div>
     <div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
     <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
+    ${progress}
     ${(selected.warnings || []).map(w => `<div class="plm-warning">DRAFT — Not Validated for Cutting<br><small>${esc(w)}</small></div>`).join('')}
     <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
     <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
@@ -47,17 +49,24 @@ export function mountDashboard(container, data, state, callbacks = {}) {
     const button = event.target.closest('button'); if (!button) return;
     if (button.dataset.stage) {state.stage = Number(button.dataset.stage); callbacks.change?.();}
     if (button.dataset.role) {state.role = button.dataset.role; callbacks.change?.();}
+    if (button.hasAttribute('data-copy-url')) {
+      const url = button.dataset.copyUrl;
+      if (/^\/api\/(jobs|avatars)\/[A-Za-z0-9_-]+\/artifacts\/[A-Za-z0-9._/-]+$/.test(url)) {
+        if (!navigator.clipboard?.writeText) {button.textContent='Copy unavailable';return;}
+        navigator.clipboard.writeText(new URL(url, location.origin).href).then(()=>{button.textContent='Link copied';}).catch(()=>{button.textContent='Copy unavailable';});
+      }
+    }
     if (button.hasAttribute('data-copy')) callbacks.copy?.(button);
     if (button.hasAttribute('data-refresh')) callbacks.refresh?.(button);
   };
   container.querySelectorAll('[data-upload-url]').forEach(input => input.addEventListener('change', async () => {
     const file = input.files?.[0], url = input.dataset.uploadUrl;
-    if (!file || !/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/attachments\/construction-spec$/.test(url)) return;
+    if (!file || !/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/attachments\/(construction-spec|material-bom|lab-dip)$/.test(url)) return;
     const message = input.closest('.plm-file').querySelector('.plm-upload-message');
     if (file.size > 10 * 1024 * 1024) {message.textContent = 'File must be 10 MB or smaller.'; input.value = ''; return;}
     input.disabled = true; message.textContent = 'Uploading…';
     try {
-      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/pdf'}, body:file});
+      const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file});
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || `Upload failed (${response.status})`);
       message.textContent = result.note || 'Uploaded.';

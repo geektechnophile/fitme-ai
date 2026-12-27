@@ -1056,3 +1056,60 @@ def test_stage_three_construction_spec_upload_is_limited_and_not_overwritten(db,
     assert stage['status'] == 'PENDING'
     response = app.dispatch('GET', attachment['url'], {}, b'')
     assert response.status == 200 and response.ctype == 'application/pdf' and response.body == pdf
+
+
+def test_pipeline_has_evidence_based_options_for_stages_four_to_twelve(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'trim_placement.png').write_bytes(b'png')
+    (folder / 'interlining_topstitch_spec.pdf').write_bytes(b'%PDF-1.4\n%%EOF')
+    (folder / 'output2.glb').write_bytes(b'glTF')
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, log = _get(app, '/api/jobs/logjob0001/pipeline')
+    for stage in log['stages'][3:12]:
+        assert stage['user_deliverables'] or stage['user_options']
+        assert stage['tailor_deliverables'] or stage['tailor_options']
+        for item in stage['user_options'] + stage['tailor_options']:
+            assert item['status'] == 'NOT AVAILABLE' and 'url' not in item
+    assert any(x['id'] == 'trim_placement.png' for x in log['stages'][7]['user_deliverables'])
+    assert any(x['id'] == 'interlining_topstitch_spec.pdf' for x in log['stages'][6]['tailor_deliverables'])
+    assert any(x['id'] == 'output3.mp4' for x in log['stages'][11]['user_deliverables'])
+    assert not any(s['status'] in ('DONE', 'READY') for s in log['stages'][2:11])
+
+
+def test_material_and_lab_dip_uploads_are_not_treated_as_validated(db, root):
+    import io
+    import zipfile
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    base = '/api/jobs/logjob0001/pipeline/attachments/'
+    assert app.dispatch('POST', base + 'material-bom', {}, b'bad input').status == 400
+    assert app.dispatch('POST', base + 'lab-dip', {}, b'bad input').status == 400
+    xlsx = io.BytesIO()
+    with zipfile.ZipFile(xlsx, 'w') as z:
+        z.writestr('[Content_Types].xml', '<Types/>')
+        z.writestr('xl/workbook.xml', '<workbook/>')
+    assert app.dispatch('POST', base + 'material-bom', {}, xlsx.getvalue()).status == 201
+    assert app.dispatch('POST', base + 'material-bom', {}, b'gsm,fiber\n100,cotton').status == 409
+    assert app.dispatch('POST', base + 'lab-dip', {}, b'%PDF-1.4\n%%EOF').status == 201
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    for index, name in ((4, 'materials_bom.xlsx'), (9, 'lab_dip.pdf')):
+        item = next(x for x in data['stages'][index]['tailor_deliverables'] if x['id'] == name)
+        assert item['status'] == 'UPLOADED' and item['warning_title'] == 'NOT VALIDATED'
+        assert 'not verified or used' in item['warning']
+        assert data['stages'][index]['status'] == 'PENDING'
+    assert app.dispatch('POST', base + 'unknown', {}, b'%PDF-1.4').status == 404
+
+
+def test_walk_frame_progress_uses_current_observed_attempt(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'livewalk', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'ada', 'outfit': 'shirt', 'video': True}}
+    events = [{'status': 'RUNNING', 'detail': 'stage walk_bake attempt 1'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake baking frame 24 of 120'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake walk_bake: 5 files written'}]
+    metrics = build_pipeline(job, tmp_path, events)['stages'][5]['metrics']
+    assert metrics['frame'] == 24 and metrics['total_frames'] == 120 and metrics['files_written'] == 5
+    events.append({'status': 'RUNNING', 'detail': 'stage walk_bake attempt 2'})
+    metrics = build_pipeline(job, tmp_path, events)['stages'][5]['metrics']
+    assert 'frame' not in metrics and 'files_written' not in metrics

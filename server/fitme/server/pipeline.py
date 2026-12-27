@@ -52,7 +52,8 @@ def build_pipeline(job, folder, events):
     stages.append({'stage_number': 12, 'name': 'Avatar Wrap Walk on Stage', 'status': 'PENDING',
                    'activity_summary': '', 'input': 'Fitted garment and walk simulation',
                    'intended_output': 'Runway walk video and available drape checks', 'actual_inputs': [],
-                   'operations': [], 'warnings': [], 'user_deliverables': [], 'tailor_deliverables': [], 'metrics': {}})
+                   'operations': [], 'warnings': [], 'user_deliverables': [], 'tailor_deliverables': [],
+                   'user_options': [], 'tailor_options': [], 'metrics': {}})
 
     def add(n, audience, name, label, typ, warning=None):
         file = folder / name
@@ -75,7 +76,7 @@ def build_pipeline(job, folder, events):
         stages[1]['warning'] = DRAFT_WARNING
     # Show the requested work-product slots without presenting absent files as
     # generated. Filenames are explicit and scoped to this job's own folder.
-    def option(n, audience, name, label, typ, description, upload=False):
+    def option(n, audience, name, label, typ, description, upload=None):
         if add(n, audience, name, label, typ):
             stages[n - 1][audience + '_deliverables'][-1]['description'] = description
             if upload:
@@ -87,7 +88,9 @@ def build_pipeline(job, folder, events):
         missing = {'id': name, 'label': label, 'type': typ, 'status': 'NOT AVAILABLE',
                    'description': description, 'meta': {}}
         if upload:
-            missing['upload_url'] = f'/api/jobs/{quote(jid, safe="")}/pipeline/attachments/construction-spec'
+            missing['upload_url'] = f'/api/jobs/{quote(jid, safe="")}/pipeline/attachments/{upload}'
+            missing['upload_accept'] = '.csv,.xlsx' if upload == 'material-bom' else '.pdf,application/pdf'
+            missing['upload_label'] = 'Upload BOM (.csv or .xlsx)' if upload == 'material-bom' else 'Upload spec PDF'
             missing['upload_note'] = 'Stored with this job only; not verified or used by the fitting pipeline.'
         stages[n - 1][audience + '_options'].append(missing)
 
@@ -109,28 +112,75 @@ def build_pipeline(job, folder, events):
     ]:
         option(*item)
     option(3, 'tailor', 'construction_stitch_spec.pdf', 'Construction / stitch specification',
-           'pdf', 'Construction and stitch specification sheet', upload=True)
-    add(6, 'user', 'output2.glb', 'Fitted garment', 'glb')
-    add(9, 'user', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json')
-    add(9, 'tailor', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json')
-    add(10, 'user', 'thumbnail.jpg', 'Fit thumbnail', 'image')
-    add(11, 'user', 'output2.glb', 'Fitted garment export', 'glb')
-    # Only publish actual files; never promise CAD, motion, approvals or QA not produced.
-    for name, label, typ in [('pattern.dxf', 'Pattern', 'dxf'), ('tech_pack.pdf', 'Tech pack', 'pdf'), ('bom.xlsx', 'Bill of materials', 'xlsx')]:
-        add(11, 'tailor', name, label, typ)
+           'pdf', 'Construction and stitch specification sheet', upload='construction-spec')
+    # Reference work products in the two audience views. Missing files are
+    # explicitly unavailable; naming a slot does not create or validate it.
+    for item in [
+        (4, 'user', 'seam_assembly.mp4', 'Seam assembly preview', 'video', 'Virtual seam assembly preview'),
+        (4, 'user', 'virtual_stitch_tension.glb', 'Virtual stitch tension preview', 'glb', '3D seam tension visualization'),
+        (4, 'tailor', 'stitch_configuration_spec.pdf', 'Stitch configuration specification', 'pdf', 'Stitch configuration sheet'),
+        (5, 'user', 'fabric_simulation.glb', '3D fabric simulation preview', 'glb', 'Material-assigned garment preview'),
+        (5, 'user', 'fabric_preview.png', 'Fabric and material visualization', 'image', 'Material and texture preview'),
+        (5, 'tailor', 'fabric_physics_spec.json', 'Fabric physics specification', 'json', 'Recorded fabric parameters'),
+        (6, 'user', 'output2.glb', 'Fitted garment', 'glb', 'Fitted garment model'),
+        (6, 'user', 'front_view_render.png', 'Front-view render', 'image', 'Rendered garment view'),
+        (6, 'user', 'turntable_motion.mp4', 'Turntable motion preview', 'video', 'Garment motion preview'),
+        (6, 'user', 'drape_simulation_mesh.obj', 'Drape simulation mesh', 'obj', 'Draped mesh file'),
+        (6, 'tailor', 'pattern_master_panels.dxf', 'Pattern master panels', 'dxf', 'Pattern panel file'),
+        (6, 'tailor', 'knit_gauge_spec.pdf', 'Knit gauge specification', 'pdf', 'Knit gauge specification sheet'),
+        (6, 'tailor', 'yarn_allocation.json', 'Yarn allocation', 'json', 'Yarn and tension data'),
+        (6, 'tailor', 'factory_marker_layout.pdf', 'Factory marker layout', 'pdf', 'Factory marker layout file'),
+        (7, 'user', 'layering_facing.glb', 'Layering and facing visualization', 'glb', '3D internal-layer preview'),
+        (7, 'tailor', 'interlining_topstitch_spec.pdf', 'Interlining / topstitch specification', 'pdf', 'Interlining and topstitch specification'),
+        (8, 'user', 'trim_placement.png', 'Trim placement render', 'image', 'Trim and hardware visualization'),
+        (8, 'tailor', 'trim_hardware_placement_spec.pdf', 'Trim and hardware placement sheet', 'pdf', 'Trim placement and hardware specification'),
+        (9, 'user', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json', 'Recorded fit and clearance measurements'),
+        (9, 'user', 'fit_strain_profile.png', 'Fit strain profile', 'image', 'Fit and stress visualization'),
+        (9, 'tailor', 'fit_reconciliation_report.json', 'Fit reconciliation report', 'json', 'Recorded fit and clearance measurements'),
+        (10, 'user', 'thumbnail.jpg', 'Fit thumbnail', 'image', 'Garment render'),
+        (10, 'user', 'colorway_variants.json', 'Style and colorway variations', 'json', 'Colorway variation data'),
+        (10, 'tailor', 'colorway_spec.json', 'Colorway specification', 'json', 'Color and material references'),
+        (11, 'user', 'output2.glb', 'Fitted garment export', 'glb', 'Interactive fitted garment model'),
+        (11, 'tailor', 'pattern.dxf', 'Final pattern', 'dxf', 'Factory pattern file'),
+        (11, 'tailor', 'tech_pack.pdf', 'Production tech pack', 'pdf', 'Production specification document'),
+        (11, 'tailor', 'bom.xlsx', 'Bill of materials package', 'xlsx', 'Bill of materials export'),
+        (12, 'tailor', 'walk_bake_final.mtn', 'Walk motion', 'mtn', 'Walk motion data'),
+        (12, 'tailor', 'runway_drape_qa.pdf', 'Runway drape QA', 'pdf', 'Runway drape QA report'),
+    ]:
+        option(*item)
+    option(4, 'tailor', 'construction_stitch_spec.pdf', 'Construction / stitch specification',
+           'pdf', 'Construction and stitch specification sheet', upload='construction-spec')
+    bom_name = 'materials_bom.csv' if (folder / 'materials_bom.csv').is_file() else 'materials_bom.xlsx'
+    option(5, 'tailor', bom_name, 'Bill of materials · GSM, fiber and yarn',
+           'csv' if bom_name.endswith('.csv') else 'xlsx', 'Material and yarn specification', upload='material-bom')
+    option(10, 'tailor', 'lab_dip.pdf', 'Pantone / lab-dip colorway card',
+           'pdf', 'Colorway and lab-dip reference', upload='lab-dip')
+    walk_found = False
     for name in ('turntable_runway_walk.mp4', 'output3.mp4'):
         if add(12, 'user', name, 'Runway walk', 'video'):
+            walk_found = True
             stages[11]['status'] = 'READY'
-    for name, label, typ in [('walk_bake_final.mtn', 'Walk motion', 'mtn'), ('runway_drape_qa.pdf', 'Runway drape QA', 'pdf'), ('walk_bake/check.json', 'Runway motion and drape check', 'json'), ('walk_render/check.json', 'Walk render check', 'json')]:
-        add(12, 'tailor', name, label, typ)
-    for ev in reversed(events or []):
-        detail = str(ev.get('detail') or '')
-        if 'walk_bake' in detail:
-            match = re.search(r'(\d+) files written', detail)
+    if not walk_found:
+        option(12, 'user', 'output3.mp4', 'Runway walk preview', 'video', 'Generated runway walk video')
+    for name, label in [('walk_bake/check.json', 'Runway motion and drape check'),
+                        ('walk_render/check.json', 'Walk render check')]:
+        add(12, 'tailor', name, label, 'json')
+    if stages[5]['status'] == 'RUNNING':
+        for ev in reversed(events or []):
+            detail = str(ev.get('detail') or '')
+            if 'stage walk_bake' not in detail:
+                continue
+            if ev.get('status') == 'RUNNING' and 'attempt' in detail:
+                break  # don't use a previous retry's progress
             stages[5]['metrics']['stage'] = 'walk_bake'
-            if match:
+            match = re.search(r'(\d+) files written', detail)
+            if match and 'files_written' not in stages[5]['metrics']:
                 stages[5]['metrics']['files_written'] = int(match.group(1))
-                break
+            match = re.search(r'baking frame (\d+) of (\d+)', detail)
+            if match and 'frame' not in stages[5]['metrics']:
+                frame, total = map(int, match.groups())
+                if 0 < total and 0 <= frame <= total:
+                    stages[5]['metrics'].update(frame=frame, total_frames=total)
     check = _json(folder / 'walk_bake' / 'check.json')
     if check.get('faults') is not None:
         stages[11]['metrics']['walk_bake_faults'] = check['faults']
