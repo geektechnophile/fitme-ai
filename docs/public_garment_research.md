@@ -54,3 +54,24 @@ physical dress simulation or comparison has been completed by this research.
 The first garment accuracy gate remains open; the subsequent fit and drape gates
 must not be declared passed. Blender and full visual validation remain unavailable
 in this environment.
+
+## Reference import progress
+
+FitMe now has an experimental reference importer and a pinned pencil-dress
+fixture (with upstream license). It converts centimetres and relative quadratic
+and cubic controls to the internal millimetre/cubic representation and preserves
+all 23 explicit edge-pair identities, including darts. Tests compare each edge
+length to independently sampled upstream-format curves and check every pair.
+The importer does not preserve 3D placement or establish sewing direction or
+intended ease. Assuming zero ease solely for raw diagnostics, 12 of 23 pairs
+are within 1 mm and the largest absolute difference is approximately 66.59 mm;
+these are not evidence that the source pattern is wrong because design ease is
+unknown. Unsupported curve and stitch metadata are rejected.
+
+**Important:** this importer does not yet drive cloth generation or Blender
+simulation. The current garment mesh generator derives flat panels from a posed
+mesh and welds topology independently of the imported pattern. Connecting the
+new source requires panel meshing, stitch correspondence (including different
+edge lengths and dart orientation), 3D placement, measurement mapping and
+solver integration. This remains unfinished; the user-requested construction
+accuracy gate is not passed.
