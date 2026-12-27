@@ -1113,3 +1113,19 @@ def test_walk_frame_progress_uses_current_observed_attempt(tmp_path):
     events.append({'status': 'RUNNING', 'detail': 'stage walk_bake attempt 2'})
     metrics = build_pipeline(job, tmp_path, events)['stages'][5]['metrics']
     assert 'frame' not in metrics and 'files_written' not in metrics
+
+
+def test_enterprise_work_products_cover_both_audiences_without_claiming_approval(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'enterprise1', 'status': 'QUEUED', 'payload': {}}
+    stages = build_pipeline(job, tmp_path, [])['stages']
+    assert len(stages) == 12
+    for stage in stages:
+        for role in ('user', 'tailor'):
+            cards = stage[role + '_deliverables'] + stage[role + '_options']
+            assert cards
+            assert len({card['id'] for card in cards}) == len(cards)
+            assert all(card['status'] == 'NOT AVAILABLE' and 'url' not in card for card in cards)
+    assert any(c['id'] == 'pom_grading_chart.xlsx' for c in stages[1]['tailor_options'])
+    assert any(c['id'] == 'production_release_record.pdf' for c in stages[10]['tailor_options'])
+    assert not any(c['id'].endswith('.mtn') for c in stages[11]['tailor_options'])

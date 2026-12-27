@@ -7,7 +7,7 @@ these stages or that all example formats are supported by FitMe.
 GARMENT_PIPELINE = (
     ('avatar_sizing', 'Avatar & Sizing Setup',
      'Body measurements (chest, waist, hip, height) or a 3D body scan',
-     'Rigged, scaled 3D avatar ready for fitting (e.g. .avt, .obj, .fbx)'),
+     'Rigged, scaled 3D avatar ready for fitting'),
     ('pattern_drafting', '2D Pattern Drafting',
      'Garment specifications, flat sketch, and avatar measurements',
      'Flat 2D pattern pieces with seam and internal lines (e.g. .dxf or native 2D)'),
@@ -18,7 +18,7 @@ GARMENT_PIPELINE = (
      'Positioned 2D/3D pattern pieces',
      'Stitched digital garment topology with defined edge-to-edge seam relationships'),
     ('fabric_physics', 'Fabric & Physics Assignment',
-     'Fabric specifications (GSM, stretch, bend, shear) and textures or shaders (e.g. .zfab, PBR maps)',
+     'Fabric specifications (GSM, stretch, bend, shear) and textures or shaders',
      'Material-assigned pieces with physical drape properties and UV-mapped visuals'),
     ('simulation', 'Simulation & Draping',
      'Sewn pieces, fabric physics, and avatar collision mesh',
@@ -30,14 +30,14 @@ GARMENT_PIPELINE = (
      '3D trim assets such as buttons, zippers, snaps, drawcords, and graphic decals',
      'Detailed 3D garment with applicable attached hardware and graphics'),
     ('fit_inspection', 'Fit & Stress Inspection',
-     'Complete 3D garment and avatar poses or motion files (e.g. .mtn, .pos)',
+     'Complete 3D garment and avatar poses or motion data',
      'Fit assessment with tension and clipping checks and adjustments where needed'),
     ('rendering', 'Colorways & Rendering',
      'Garment, alternate color palettes (Hex/RGB/Pantone), and lighting',
      'Colorway variants and studio images or turntables (e.g. .png, .mp4)'),
     ('packaging', 'Export & Packaging',
      'Final garment, colorways, and pattern data',
-     'Deliverables such as .zprj, .glb, .fbx, .obj, .dxf, BOM, or tech pack'),
+     'Available previews, patterns, BOM and tech pack; production release requires independent review'),
 )
 
 

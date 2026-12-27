@@ -108,7 +108,7 @@ def build_pipeline(job, folder, events):
         (2, 'tailor', 'component_breakdown_matrix.csv', 'Component breakdown matrix', 'csv', 'Piece breakdown and tolerances'),
         (3, 'user', 'arrangement_map.glb', 'Arrangement map preview', 'glb', 'Unsewn pattern pieces positioned in 3D'),
         (3, 'user', 'placement_grid.png', 'Placement grid visualization', 'image', 'Pattern placement layout'),
-        (3, 'tailor', 'pattern_placement_marker.dxf', 'Pattern placement marker', 'dxf', 'Placement marker file'),
+        (3, 'tailor', 'pattern_placement_marker.dxf', 'Cutting marker layout', 'dxf', 'Cutting marker, separate from 3D arrangement; verify compatibility and approval'),
     ]:
         option(*item)
     option(3, 'tailor', 'construction_stitch_spec.pdf', 'Construction / stitch specification',
@@ -144,10 +144,51 @@ def build_pipeline(job, folder, events):
         (11, 'tailor', 'pattern.dxf', 'Final pattern', 'dxf', 'Factory pattern file'),
         (11, 'tailor', 'tech_pack.pdf', 'Production tech pack', 'pdf', 'Production specification document'),
         (11, 'tailor', 'bom.xlsx', 'Bill of materials package', 'xlsx', 'Bill of materials export'),
-        (12, 'tailor', 'walk_bake_final.mtn', 'Walk motion', 'mtn', 'Walk motion data'),
         (12, 'tailor', 'runway_drape_qa.pdf', 'Runway drape QA', 'pdf', 'Runway drape QA report'),
     ]:
         option(*item)
+    # Proposed enterprise work products are options, not claims of generation,
+    # approval, compatibility, or compliance. A job-local file is evidence of
+    # availability only; its contents still require independent review.
+    for item in [
+        (1, 'user', 'avatar.glb', '3D avatar', 'glb', 'Interactive avatar preview'),
+        (1, 'user', 'body_measurement_summary.pdf', 'Body measurements and sizing summary', 'pdf', 'Measurement source, confidence, size recommendation, fit preference and data-use information'),
+        (1, 'tailor', 'measurements.json', 'Avatar measurements', 'json', 'Body measurement record; confirm landmarks, units, source and date'),
+        (1, 'tailor', 'body_sizing_method.pdf', 'Body sizing and measurement method', 'pdf', 'Measurement landmarks, method, body-size designation and base-size reference'),
+        (2, 'user', 'pattern_piece_preview.pdf', 'Labelled pattern-piece preview', 'pdf', 'Front and back sketches, piece labels and design revision; draft unless validated'),
+        (2, 'tailor', 'pattern_piece_master.pdf', 'Pattern piece and markings specification', 'pdf', 'Piece list, cut and seam lines, grainlines, notches and internal markings'),
+        (2, 'tailor', 'pom_grading_chart.xlsx', 'POM and grading chart', 'xlsx', 'Base-size targets, measurement methods, tolerances, grade rules and revision history'),
+        (3, 'user', 'arrangement_review.pdf', 'Placement views and review comments', 'pdf', 'Unsewn placement views and recorded review comments'),
+        (3, 'tailor', 'arrangement_placement.json', '3D placement and alignment data', 'json', 'Piece-to-avatar positioning, orientation and review notes; not a cutting marker'),
+        (4, 'user', 'sewn_assembly.glb', 'Sewn 3D assembly', 'glb', 'Assembled garment with visible seams and construction details'),
+        (4, 'tailor', 'seam_pair_map.json', 'Seam-pair map and diagnostics', 'json', 'Seam pairings, direction and length mismatch; independently review'),
+        (4, 'tailor', 'sewing_construction_plan.pdf', 'Sewing construction plan', 'pdf', 'Sequence, stitches, seam allowances and reinforcement details'),
+        (5, 'user', 'material_care_summary.pdf', 'Fabric composition and care', 'pdf', 'Material and color summary, care guidance and simulation limitations'),
+        (5, 'tailor', 'material_test_references.pdf', 'Material properties and test references', 'pdf', 'Measured or estimated properties, swatches and test report references'),
+        (6, 'user', 'drape_review.pdf', 'Drape and view review', 'pdf', 'Front and back views with simulation and motion limitations'),
+        (6, 'tailor', 'simulation_diagnostics.json', 'Simulation settings and diagnostics', 'json', 'Inputs, version, solver and collision diagnostics, warnings and retry history'),
+        (6, 'tailor', 'simulation_cache.zip', 'Simulation cache', 'zip', 'Available simulation mesh and cache; review before reuse'),
+        (7, 'user', 'layer_structure_preview.pdf', 'Layer and structure preview', 'pdf', 'Applicable lining, interlining, padding and pleat views'),
+        (7, 'tailor', 'layer_construction_spec.pdf', 'Layer construction specification', 'pdf', 'Layer order, lining BOM, bonding, fusing, reinforcement and placement'),
+        (8, 'user', 'trim_closeups.pdf', 'Trim and graphics close-ups', 'pdf', 'Buttons, closures, labels and graphics with placement views'),
+        (8, 'tailor', 'trim_bom.xlsx', 'Trim and hardware BOM', 'xlsx', 'Supplier, materials, dimensions, colors, placement and attachment method'),
+        (8, 'tailor', 'trim_safety_tests.pdf', 'Trim safety and test records', 'pdf', 'Applicable test requirements and evidence for the product and destination'),
+        (9, 'user', 'fit_review.pdf', 'Fit summary and review comments', 'pdf', 'Area-specific fit, size comparisons and recorded comments; simulation is not physical proof'),
+        (9, 'tailor', 'fit_sample_review.pdf', 'Fit sample review and corrections', 'pdf', 'Measured POM results and tolerances, sample comments and corrective-action history'),
+        (10, 'user', 'color_reference.pdf', 'Color reference and limitations', 'pdf', 'Colorway information; screen colors may differ from physical material'),
+        (10, 'tailor', 'colorway_bom.xlsx', 'Colorway BOM and matching', 'xlsx', 'Color standards, component matching and lab-dip references'),
+        (10, 'tailor', 'colorfastness_report.pdf', 'Colorfastness test report', 'pdf', 'Actual sample, method, results and agreed acceptance criteria'),
+        (11, 'user', 'product_summary.pdf', 'Product summary and care', 'pdf', 'Size, composition, care and product information where available'),
+        (11, 'tailor', 'production_release_record.pdf', 'Production release and change record', 'pdf', 'Authorized decisions, version history, sample and supporting evidence; a file alone is not approval'),
+        (11, 'tailor', 'label_packaging_spec.pdf', 'Label and packaging specification', 'pdf', 'Artwork, labels, folding, packing and destination requirements'),
+        (11, 'tailor', 'traceability_record.json', 'Product traceability record', 'json', 'Product identity, material provenance and care or repair references; not a compliance certification'),
+        (12, 'user', 'runway_review.pdf', 'Runway review feedback', 'pdf', 'Recorded preview review and comments'),
+        (12, 'tailor', 'runway_diagnostics.json', 'Runway simulation diagnostics', 'json', 'Available motion, bake, clipping and strain observations; review limitations'),
+    ]:
+        # Avoid duplicate cards when the same actual artifact was added above.
+        n, audience, name = item[:3]
+        if not any(d['id'] == name for d in stages[n - 1][audience + '_deliverables'] + stages[n - 1][audience + '_options']):
+            option(*item)
     option(4, 'tailor', 'construction_stitch_spec.pdf', 'Construction / stitch specification',
            'pdf', 'Construction and stitch specification sheet', upload='construction-spec')
     bom_name = 'materials_bom.csv' if (folder / 'materials_bom.csv').is_file() else 'materials_bom.xlsx'

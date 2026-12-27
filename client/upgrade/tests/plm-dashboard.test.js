@@ -64,3 +64,11 @@ test('shows a measured bake progress bar only when live frame counts are recorde
   stage.metrics={};
   assert.doesNotMatch(dashboardHTML(data,{stage:6,role:'both'}),/<progress/);
 });
+
+test('dashboard explains that options and files do not imply production approval', () => {
+  const stage={stage_number:1,name:'Avatar',status:'PENDING',user_deliverables:[],tailor_deliverables:[],user_options:[{id:'summary.pdf',label:'Sizing summary',status:'NOT AVAILABLE'}],tailor_options:[],metrics:{},operations:[]};
+  const html=dashboardHTML({job_id:'x',overall_status:'QUEUED',stages:[stage]},{stage:1,role:'both'});
+  assert.match(html,/not implemented capabilities/);
+  assert.match(html,/not factory approval/);
+  assert.match(html,/Sizing summary/);
+});
