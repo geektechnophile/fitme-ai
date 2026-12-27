@@ -243,7 +243,7 @@ button.link:active { transform: scale(0.97); }
 .row button { padding: 7px 13px; font-size: 13.5px; }
 
 /* ---------------------------------------------------------- floating dock */
-nav {
+.app-dock {
   position: fixed;
   left: 50%;
   bottom: 14px;
@@ -261,7 +261,7 @@ nav {
   border-radius: 26px;
   box-shadow: 0 14px 40px rgba(29, 36, 51, 0.22);
 }
-nav button {
+.app-dock button {
   color: var(--ink-soft);
   background: transparent;
   border-radius: 20px;
@@ -271,8 +271,8 @@ nav button {
   white-space: nowrap;
   box-shadow: none;
 }
-nav button:hover { background: rgba(255, 255, 255, 0.9); filter: none; }
-nav button.active {
+.app-dock button:hover { background: rgba(255, 255, 255, 0.9); filter: none; }
+.app-dock button.active {
   color: var(--accent-deep);
   background: #fff;
   box-shadow: 0 3px 10px rgba(29, 36, 51, 0.14);
@@ -680,8 +680,8 @@ details.spec summary {
 @media (max-width: 640px) {
   main { padding: 4px 12px 24px; }
   .cards { grid-template-columns: 1fr; }
-  nav { bottom: 10px; padding: 5px; border-radius: 20px; }
-  nav button { padding: 8px 11px; font-size: 12.5px; }
+  .app-dock { bottom: 10px; padding: 5px; border-radius: 20px; }
+  .app-dock button { padding: 8px 11px; font-size: 12.5px; }
   h2 { font-size: 21px; }
 }
 

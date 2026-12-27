@@ -18,3 +18,12 @@ test('runway video uses native controls and does not invent factory outputs', ()
   assert.match(html,/<video class="plm-media"[^>]* controls/);assert.match(html,/No factory deliverables available/);
   assert.doesNotMatch(html,/walk_bake_final.mtn|runway_drape_qa.pdf/);
 });
+
+test('app dock styling is scoped away from the pipeline sidebar navigation', async () => {
+  const css = await readFile(new URL('../../style.css', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<nav class="app-dock"/);
+  assert.match(css, /\.app-dock\s*\{\s*position:\s*fixed/);
+  assert.doesNotMatch(css, /(?:^|\n)\s*nav\s*\{\s*position:\s*fixed/);
+  assert.doesNotMatch(css, /(?:^|\n)\s*nav\s+button/);
+});
