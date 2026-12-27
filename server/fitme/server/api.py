@@ -85,7 +85,8 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
-PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|development-summary\.html)$")
+PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
+PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
 PIPELINE_REVIEW_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/review/(physical-tests|lab-dip|fit-sample|pp-approval)$")
 REVIEW_SLOTS = {
     'physical-tests': (5, 'Physical test evidence'),
@@ -226,6 +227,9 @@ class App:
         m = PIPELINE_DRAFT_ROUTE.match(path)
         if m:
             return self.pipeline_draft(method, m.group(1), m.group(2))
+        m = PIPELINE_REPORT_ROUTE.match(path)
+        if m:
+            return self.pipeline_report(method, m.group(1), m.group(2))
         m = PIPELINE_REVIEW_ROUTE.match(path)
         if m:
             return self.pipeline_review(method, m.group(1), m.group(2), body)
@@ -597,6 +601,7 @@ class App:
         if row is None:
             return bad(404, f'no job {job_id}')
         from .draft_products import make_drafts, bom_csv, tech_html
+        from .draft_exports import bom_xlsx, records, report_pdf
         draft = make_drafts(Path(row['folder']))
         if draft is None:
             return bad(404, 'fitting garment specification not available')
@@ -604,7 +609,43 @@ class App:
             return ok(draft)
         if name == 'bom.csv':
             return Response(200, bom_csv(draft), 'text/csv; charset=utf-8')
+        if name == 'bom.xlsx':
+            return Response(200, bom_xlsx(draft), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        if name in ('fabric-physics.json', 'colorway.json'):
+            return ok(records(draft, name))
+        if name == 'development-summary.pdf':
+            return Response(200, report_pdf('Garment development summary', [
+                ('Design specification', draft['design_spec']), ('Material data', draft['pieces']),
+                ('Missing information', draft['missing']), ('Limitations', draft['limitations'])]), 'application/pdf')
         return Response(200, tech_html(draft), 'text/html; charset=utf-8')
+
+    def pipeline_report(self, method, job_id, kind):
+        if method != 'GET':
+            return bad(405, 'GET for recorded reports')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f'no job {job_id}')
+        from .pipeline import build_pipeline
+        from .pipeline_evidence import evidence, _read
+        from .draft_exports import report_pdf
+        folder = Path(row['folder'])
+        if kind == 'fit-inspection':
+            report = _read(folder, 'fit_reconciliation_report.json')
+            if not report:
+                return bad(404, 'fit report not available')
+            sections = [('Recorded fit reconciliation', report),
+                        ('Limitations', 'Simulation results are not physical POM measurements or sample sign-off.')]
+            title = 'Recorded fit summary'
+        else:
+            pipeline = build_pipeline(row, folder, self.db.events(job_id))
+            doc = evidence(kind, folder, self._pipeline_avatar_folder(row, pipeline))
+            if doc is None:
+                return bad(404, 'source evidence is not available')
+            title = doc['title']
+            sections = [('Source and limitations', {'source': doc.get('source') or doc.get('sources'),
+                                                    'limitations': doc['limitations']}),
+                        ('Recorded data', doc.get('record') or doc.get('checks'))]
+        return Response(200, report_pdf(title, sections), 'application/pdf')
 
     def pipeline_review(self, method, job_id, slot, body):
         row = self.db.job(job_id)
@@ -699,16 +740,41 @@ class App:
                         stage[role + '_deliverables'].append({
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
+            # PDF reports are rendered from existing job evidence only.
+            from .pipeline_evidence import _read
+            available_reports = (
+                (1, ('user', 'tailor'), 'body-measurements', 'Recorded body measurement summary PDF',
+                 evidence('body-measurements', Path(row['folder']), avatar_folder)),
+                (9, ('user', 'tailor'), 'fit-inspection', 'Recorded fit summary PDF',
+                 _read(Path(row['folder']), 'fit_reconciliation_report.json')),
+                (12, ('user', 'tailor'), 'runway-diagnostics', 'Recorded runway diagnostics PDF',
+                 evidence('runway-diagnostics', Path(row['folder']), avatar_folder)),
+            )
+            for stage_no, roles, kind, label, source in available_reports:
+                if source:
+                    for role in roles:
+                        pipeline['stages'][stage_no - 1][role + '_deliverables'].append({
+                            'id': kind + '.pdf', 'label': label, 'type': 'pdf', 'status': 'DRAFT',
+                            'url': f'/api/jobs/{job_id}/pipeline/reports/{kind}.pdf', 'meta': {},
+                            'warning_title': 'DRAFT — NOT FOR PRODUCTION',
+                            'warning': 'Recorded data only; not physical testing, sign-off or approval.'})
             from .draft_products import make_drafts
             if make_drafts(Path(row['folder'])) is not None:
                 for stage_no, audience, filename, label, typ in (
                     (5, 'tailor', 'bom.json', 'Draft materials and simulation data', 'json'),
                     (5, 'tailor', 'bom.csv', 'Draft materials table', 'csv'),
+                    (5, 'tailor', 'bom.xlsx', 'Draft materials workbook', 'xlsx'),
+                    (5, 'tailor', 'fabric-physics.json', 'Recorded fabric simulation presets', 'json'),
+                    (10, 'user', 'colorway.json', 'Recorded digital colorway', 'json'),
+                    (10, 'tailor', 'colorway.json', 'Recorded digital colorway', 'json'),
+                    (11, 'tailor', 'bom.xlsx', 'Draft materials workbook', 'xlsx'),
+                    (11, 'tailor', 'development-summary.pdf', 'Draft development summary PDF', 'pdf'),
+                    (11, 'user', 'development-summary.pdf', 'Draft garment summary PDF', 'pdf'),
                     (11, 'tailor', 'development-summary.html', 'Draft development summary', 'html'),
                     (11, 'user', 'development-summary.html', 'Draft garment summary', 'html'),
                 ):
                     pipeline['stages'][stage_no - 1][audience + '_deliverables'].append({
-                        'id': filename, 'label': label, 'type': typ, 'status': 'DRAFT',
+                        'id': 'draft-' + filename, 'label': label, 'type': typ, 'status': 'DRAFT',
                         'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
                         'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                         'warning': 'Incomplete source-based development document; not validated for production.'})
