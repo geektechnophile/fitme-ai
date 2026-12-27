@@ -1,0 +1,127 @@
+"""Experimental panel triangulation and explicit seam-edge topology.
+
+This is a geometry prototype, not yet integrated into the fitting simulator.
+It does not arrange panels on an avatar or provide a cloth solver. Coordinates
+are in metres in the returned arrays. Only simple single-loop panels are
+supported; invalid or ambiguous geometry is rejected.
+"""
+from dataclasses import dataclass
+from math import ceil, isfinite
+
+import numpy as np
+
+from fitme.garment.pattern2d import Pattern
+from fitme.garment.stitch_plan import _curve, make_stitch_plan
+
+
+@dataclass(frozen=True)
+class PatternMesh:
+    vertices: np.ndarray  # (N, 2) panel-local coordinates in metres
+    triangles: np.ndarray  # (F, 3)
+    triangle_panels: tuple[str, ...]
+    sewing_edges: np.ndarray  # (S, 2), vertices in explicit seam direction
+    sewing_ids: tuple[str, ...]
+
+
+def _cross(a, b, c):
+    return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+
+
+def _triangulate(points):
+    """Ear clipping on a simple boundary; retain collinear boundary vertices."""
+    area = sum(_cross((0, 0), a, b) for a, b in zip(points, points[1:]+points[:1], strict=True))
+    if abs(area) < 1e-9:
+        raise ValueError('panel has zero area')
+    direction = 1 if area > 0 else -1
+    active = list(range(len(points)))
+    triangles = []
+    eps = 1e-10
+    while len(active) > 3:
+        clipped = False
+        for k, b in enumerate(active):
+            a, c = active[k-1], active[(k+1) % len(active)]
+            if direction * _cross(points[a], points[b], points[c]) <= eps:
+                continue
+            def inside(p):
+                return all(direction * _cross(points[x], points[y], points[p]) >= -eps
+                           for x, y in ((a, b), (b, c), (c, a)))
+            if any(inside(p) for p in active if p not in (a, b, c)):
+                continue
+            triangles.append((a, b, c))
+            del active[k]
+            clipped = True
+            break
+        if not clipped:
+            raise ValueError('panel triangulation failed (degenerate or unsupported boundary)')
+    if direction * _cross(*(points[i] for i in active)) <= eps:
+        raise ValueError('panel triangulation ended with degenerate triangle')
+    triangles.append(tuple(active))
+    return triangles
+
+
+def mesh_pattern(pattern: Pattern, spacing_mm: float = 20., tolerance_mm: float = 1.) -> PatternMesh:
+    """Triangulate panel boundaries with vertices at all explicit stitch points.
+
+    Input seam direction and ease must be established by the caller. The
+    resulting loose sewing edges describe constraints; no welding or simulation
+    has been performed. Curves are approximated with piecewise-linear chords.
+    """
+    if not isfinite(spacing_mm) or spacing_mm < 0.1:
+        raise ValueError('spacing_mm must be finite and at least 0.1')
+    plan = make_stitch_plan(pattern, spacing_mm, tolerance_mm)
+    params = {}
+    for pair in plan:
+        for side in (pair.first, pair.second):
+            params.setdefault((side.panel, side.edge), set()).add(side.t)
+    verts, triangles, face_panels, lookup = [], [], [], {}
+    for panel in pattern.panels:
+        local_points, local_refs = [], []
+        for edge in panel.edges:
+            n = max(1, ceil(edge.length / spacing_mm))
+            if n > 100000:
+                raise ValueError('edge requires too many samples')
+            ts = sorted(set(np.linspace(0, 1, n+1)) | params.get((panel.id, edge.id), set()))
+            # Suppress near-coincident samples but preserve all seam aliases.
+            unique = []
+            aliases = []
+            for t in ts:
+                if unique and abs(t-unique[-1]) < 1e-10:
+                    aliases[-1].append(t)
+                else:
+                    unique.append(t)
+                    aliases.append([t])
+            coords = _curve(edge, np.asarray(unique))
+            for t, coord, group in zip(unique, coords, aliases, strict=True):
+                if t >= 1-1e-10:
+                    # Its endpoint is the next edge's start; bind after loop.
+                    local_refs.append((edge.id, group, None))
+                else:
+                    idx = len(local_points)
+                    local_points.append(tuple(coord))
+                    local_refs.append((edge.id, group, idx))
+        offset = len(verts)
+        if len(local_points) > 1500:
+            raise ValueError('panel has too many boundary vertices')
+        for j, (edge_id, group, idx) in enumerate(local_refs):
+            if idx is None:
+                # Next reference is the start of the next edge (cyclic).
+                next_ref = local_refs[(j+1) % len(local_refs)]
+                if next_ref[2] is None:
+                    raise ValueError('empty boundary edge')
+                idx = next_ref[2]
+            for t in group:
+                lookup[(panel.id, edge_id, round(float(t), 12))] = offset + idx
+        tris = _triangulate(local_points)
+        verts.extend(local_points)
+        triangles.extend(tuple(offset+i for i in tri) for tri in tris)
+        face_panels.extend([panel.id] * len(tris))
+    stitch_edges, seam_ids = [], []
+    for pair in plan:
+        a, b = (lookup[(side.panel, side.edge, round(side.t, 12))] for side in (pair.first, pair.second))
+        if a == b:
+            # Dart apex: the two boundary endpoints are already the same vertex.
+            continue
+        stitch_edges.append((a, b))
+        seam_ids.append(pair.seam)
+    return PatternMesh(np.asarray(verts, dtype=float)/1000, np.asarray(triangles, dtype=np.int64).reshape(-1, 3),
+                       tuple(face_panels), np.asarray(stitch_edges, dtype=np.int64).reshape(-1, 2), tuple(seam_ids))

@@ -17,9 +17,11 @@ specification unless the vendor actually states it.
 
 ## Work in order
 
-The first benchmark is a complete dress. Complete and validate gate 1 before
-advancing to gate 2, and so on. Research, implementation, automated validation
-and comparison are the agent's responsibility. A test passing proves only what
+The first benchmark is a complete dress. The user has requested development and
+testing of all five points in one effort, without further questions. Work across
+the pipeline as needed, while validating the gates in dependency order and
+never claiming a downstream gate has passed without its prerequisites. Research,
+implementation, automated validation and comparison are the agent's responsibility. A test passing proves only what
 the test actually measures; unavailable physical or visual comparisons must be
 reported, not silently treated as passing. The gates are acceptance criteria,
 not claims that these capabilities already exist.
@@ -102,3 +104,19 @@ When a check fails, diagnose and revise rather than moving the goalposts. Keep
 third-party licenses and sample provenance with any redistributed fixtures. Do
 not require vendor software, user-supplied exports or a human-in-the-loop as the
 normal path. If a specific external comparison cannot be run, state that gap.
+
+## Latest implementation increment
+
+`fitme.garment.pattern_mesh` converts simple 2D stitch-line panels and an
+explicit stitch plan to triangulated panel boundaries and indexed loose sewing
+edges. Edits to panel geometry and sewing direction change this topology; seam
+lengths inconsistent with declared ease are rejected. Tests cover rectangles,
+a deliberate geometry edit, seam reversal, and the six-panel public reference
+using **synthetic test-only** ease assumptions (not verified construction).
+
+This is a prototype: it creates no interior refinement or 3D placement and is
+not connected to the fitting simulator, avatar, UI, rendered walk or production
+export. Its polygon triangulation and sampled curves are not manufacturing
+accuracy validation. The public reference's actual seam direction/ease remain
+unverified. No completed end-to-end dress or CLO-equivalent result is claimed;
+all five gates remain open.
