@@ -37,7 +37,9 @@ $("reset-asset-cache").addEventListener("click", async (event) => {
     fitGalleryCache = [];
     $("assets-gallery").src = '/page?embed=1';
     if ($("screen-fit").classList.contains("active")) await refreshFitSelectors();
-    await appNotice(`Reset ${result.reset_count} catalogue preview(s). ${skipped} skipped; ${errors} could not be reset. Avatars, uploads, job outputs, walks and stages were kept.`);
+    const details = [...(result.skipped || []).map(item => `${item.outfit_id}: ${item.reason}`),
+      ...(result.errors || []).map(item => `${item.outfit_id}: ${item.error}`)].join("\n");
+    await appNotice(`Reset ${result.reset_count} catalogue preview(s). ${skipped} skipped; ${errors} could not be reset. Avatars, uploads, job outputs, walks and stages were kept.${details ? `\n\n${details}` : ""}`);
   } catch (error) {await appNotice(`Could not reset preview cache: ${error.message}`);}
   finally {button.disabled = false;}
 });
