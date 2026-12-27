@@ -21,7 +21,7 @@ import json
 import re
 from pathlib import Path
 
-from .pipeline_guide import garment_pipeline_guide
+from .pipeline_guide import stage_progress
 
 STEP_TITLES = {1: ("avatar", "Avatar"), 2: ("outfit", "Outfit"), 3: ("fit", "Fit outfit on avatar"),
                4: ("walk_bake", "Bake the walk cloth"), 5: ("walk_render", "Render the ramp-walk video")}
@@ -378,5 +378,5 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
 
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
             "workflow": workflow or None, "status": status, "seconds": total,
-            "steps": steps, "stage_guide": garment_pipeline_guide(),
+            "steps": steps, "stage_guide": stage_progress(steps, request, folder),
             "errors": row_errors, "recommendations": recommendations}

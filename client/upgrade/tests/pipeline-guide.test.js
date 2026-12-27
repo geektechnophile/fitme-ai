@@ -1,26 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pipelineGuideText, pipelineGuideNotice, createPipelineGuide } from '../src/pipeline-guide.js';
+import { pipelineGuideText, createPipelineGuide } from '../src/pipeline-guide.js';
 
-test('guide copy identifies inputs, intended outputs, and limits', () => {
-  const stages = [{n: 1, title: 'Avatar & Sizing Setup', input: 'Body measurements', output: 'Rigged avatar'}];
+test('progress copy separates related activity from expected output', () => {
+  const stages = [{n: 1, title: 'Avatar', input: 'Measurements', output: 'Rigged avatar', activity: {title:'Avatar',status:'running'}, actual_inputs:['Height: 170'], artifacts:[]}];
   const text = pipelineGuideText(stages);
-  assert.match(text, /1\. Avatar & Sizing Setup/);
-  assert.match(text, /Input: Body measurements/);
+  assert.match(text, /Related activity: Avatar — running/);
+  assert.match(text, /Job input: Height: 170/);
   assert.match(text, /Intended output: Rigged avatar/);
-  assert.ok(text.includes(pipelineGuideNotice));
+  assert.match(text, /Available files: None yet/);
   assert.equal(pipelineGuideText([]), '');
 });
 
-test('guide renders stage strings as text, not markup or invented statuses', () => {
+test('renders text safely and previews only available files', () => {
   const doc = {
-    createElement(tag) { return {tag, children: [], setAttribute(key, val) {this[key] = val;}, append(...xs) {this.children.push(...xs);}}; },
+    createElement(tag) { return {tag, children: [], setAttribute(key, val) {this[key] = val;}, append(...xs) {this.children.push(...xs);}, addEventListener(event, fn) {this[event]=fn;}}; },
     createTextNode(text) { return {text}; }
   };
-  const root = createPipelineGuide([{n: 1, title: '<test>', input: 'source', output: 'result'}], doc);
-  assert.equal(root['aria-label'], 'Garment pipeline stages');
-  const item = root.children[2].children[0];
-  assert.equal(item.children[1].children[0].textContent, '<test>');
-  assert.equal(item.children[1].children[1].children[1].text, 'source');
-  assert.equal(item.children[1].children[2].children[1].text, 'result');
+  let selected;
+  const root = createPipelineGuide([{n:1,title:'<test>',input:'source',output:'result',artifacts:['avatar.glb']}],doc,file=>selected=file);
+  const body = root.children[1].children[0].children[1];
+  assert.equal(body.children[0].textContent,'<test>');
+  assert.equal(body.children[1].textContent,'No stage-specific activity recorded');
+  body.children[5].children[0].click();
+  assert.equal(selected,'avatar.glb');
 });

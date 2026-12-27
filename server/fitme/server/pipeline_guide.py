@@ -44,3 +44,38 @@ GARMENT_PIPELINE = (
 def garment_pipeline_guide():
     return [{'n': i, 'key': key, 'title': title, 'input': source, 'output': result}
             for i, (key, title, source, result) in enumerate(GARMENT_PIPELINE, 1)]
+
+
+def stage_progress(steps, request, folder):
+    """Attach observed job evidence without equating coarse work with stage completion."""
+    from pathlib import Path
+
+    stages = garment_pipeline_guide()
+    by_key = {s['key']: s for s in steps}
+    for stage in stages:
+        stage.update(activity=None, actual_inputs=[], artifacts=[])
+    # These are related coarse operations, not statuses of the full listed stages.
+    for index, key in ((0, 'avatar'), (5, 'fit'), (9, 'walk_render')):
+        step = by_key.get(key)
+        if step and step['status'] != 'skipped':
+            stages[index]['activity'] = {k: step.get(k) for k in ('title', 'status', 'detail')}
+    for key, label, indices in (('avatar', 'Avatar', (0, 5)),
+                                ('outfit', 'Outfit', (5,)), ('name', 'Outfit', (5,))):
+        value = request.get(key)
+        if isinstance(value, str) and value:
+            text = f'{label}: {Path(value).name}'
+            for index in indices:
+                if not any(x.startswith(label + ':') for x in stages[index]['actual_inputs']):
+                    stages[index]['actual_inputs'].append(text)
+    if by_key.get('avatar', {}).get('status') != 'skipped':
+        for key in ('height', 'chest', 'waist', 'hip'):
+            value = request.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                stages[0]['actual_inputs'].append(f'{key.capitalize()}: {value}')
+    # Only expose files actually present in this job, never predicted outputs.
+    for name, indices in (('avatar.glb', (0, 10)), ('measurements.json', (0, 10)),
+                          ('output2.glb', (5, 10)), ('output3.mp4', (9, 10))):
+        if (Path(folder) / name).is_file():
+            for index in indices:
+                stages[index]['artifacts'].append(name)
+    return stages

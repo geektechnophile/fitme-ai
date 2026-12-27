@@ -762,8 +762,11 @@ function logAsText(jobId, log, j) {
     log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
   if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
   if ((log.stage_guide || []).length) {
-    out.push("", "Garment pipeline guide", "Intended inputs and outputs only; not proof of stage completion or format support.");
-    log.stage_guide.forEach((s) => out.push(`${s.n}. ${s.title}`, `   Input: ${s.input}`, `   Intended output: ${s.output}`));
+    out.push("", "Garment pipeline progress");
+    log.stage_guide.forEach((s) => out.push(`${s.n}. ${s.title}`,
+      `   Related activity: ${s.activity ? `${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
+      `   Input: ${s.input}`, `   Job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
+      `   Intended output: ${s.output}`, `   Available files: ${(s.artifacts || []).join(", ") || "None yet"}`));
   }
   out.push("", "Recorded job activity");
   (log.steps || []).forEach((s) => {
@@ -789,8 +792,11 @@ async function jobLogHtml(jobId) {
     <li class="jlog-guide-stage">
       <span class="jlog-guide-number">${escapeLogHtml(s.n)}</span>
       <div><h5>${escapeLogHtml(s.title)}</h5>
+        <p class="jlog-stage-activity">${s.activity ? `Related activity: ${escapeLogHtml(s.activity.title)} — ${escapeLogHtml(s.activity.status)} · ${escapeLogHtml(s.activity.detail)}` : "No stage-specific activity recorded"}</p>
         <p><strong>Input</strong> ${escapeLogHtml(s.input)}</p>
-        <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p></div>
+        <p><strong>Job input</strong> ${escapeLogHtml((s.actual_inputs || []).join(", ") || "Not available")}</p>
+        <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p>
+        <div class="jlog-stage-files">${(s.artifacts || []).length ? s.artifacts.map(f => `<button type="button" data-stage-preview="${escapeLogHtml(f)}" data-job-id="${escapeLogHtml(jobId)}">Preview ${escapeLogHtml(f)}</button>`).join("") : "Output preview: not available yet"}</div></div>
     </li>`).join("");
   const steps = (log.steps || []).map((s) => {
     const [txt, cls] = STEP_PILL[s.status] || [s.status, "skip"];
@@ -834,8 +840,8 @@ async function jobLogHtml(jobId) {
         ${log.seconds != null ? `<span class="jlog-chip">total ${fmtSecs(log.seconds)}</span>` : ""}
       </div>
     </div>
-    ${guide ? `<section class="jlog-guide" aria-label="Garment pipeline stages">
-      <h4>Garment pipeline</h4><p class="jlog-guide-note">Stage inputs and outputs are a workflow guide, not proof of completion or support for every example format. Actual job activity is shown below.</p>
+    ${guide ? `<section class="jlog-guide" aria-label="Garment pipeline progress">
+      <h4>Garment pipeline progress</h4>
       <ol>${guide}</ol></section>` : ""}
     <h4 class="jlog-activity-heading">Recorded job activity</h4>
     ${steps}
@@ -849,6 +855,15 @@ async function jobLogHtml(jobId) {
 
 /* one delegated listener for the panel's Copy button */
 $("job-detail").addEventListener("click", (e) => {
+  const preview = e.target.closest("[data-stage-preview]");
+  if (preview) {
+    const file = preview.dataset.stagePreview;
+    const url = `/api/jobs/${encodeURIComponent(preview.dataset.jobId)}/artifacts/${encodeURIComponent(file)}`;
+    if (file.endsWith(".glb")) popupGlb(url, file);
+    else if (file.endsWith(".mp4")) popupVideo(url, file);
+    else window.open(url, "_blank", "noopener");
+    return;
+  }
   const b = e.target.closest("[data-copy-log]");
   if (!b) return;
   const id = b.dataset.copyLog;

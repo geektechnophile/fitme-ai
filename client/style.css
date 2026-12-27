@@ -776,3 +776,4 @@ table.chart tr.on td { background: rgba(10, 114, 232, 0.08); }
 .jlog-guide-stage h5{margin:2px 0 7px;font-size:14px}.jlog-guide-stage p{margin:5px 0 0;color:var(--ink-soft);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .jlog-guide-stage strong{color:var(--accent-deep);font-size:10px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
 .jlog-activity-heading{border-top:1px solid var(--line);padding-top:15px}
+.jlog-stage-activity{font-weight:600;color:var(--accent-deep)!important}.jlog-stage-files{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;color:var(--muted);font-size:12px}.jlog-stage-files button{border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:transparent;color:inherit;cursor:pointer}

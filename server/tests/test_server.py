@@ -882,3 +882,18 @@ def test_job_log_includes_eleven_stage_guide_without_inventing_status(db, root):
     ]
     assert all(s['input'] and s['output'] and 'status' not in s for s in stages)
     assert [s['key'] for s in log['steps']] == ['avatar', 'outfit', 'fit', 'walk_bake', 'walk_render']
+
+
+def test_pipeline_progress_shows_only_observed_activity_and_existing_artifacts(db, root):
+    _fake_c_job(root, db)
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = log['stage_guide']
+    assert stages[0]['activity']['title'] == 'Avatar'
+    assert stages[1]['activity'] is None
+    assert stages[5]['activity']['title'] == 'Fit outfit on avatar'
+    assert 'Outfit: shirt-classic' in stages[5]['actual_inputs']
+    assert stages[5]['artifacts'] == []  # not promised by a finished fit record
+    assert stages[9]['artifacts'] == ['output3.mp4']
+    assert stages[10]['artifacts'] == ['output3.mp4']
+    assert all('status' not in stage for stage in stages)

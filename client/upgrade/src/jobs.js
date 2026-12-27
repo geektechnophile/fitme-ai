@@ -23,14 +23,15 @@ export async function waitForJob(id){
     await new Promise(resolve=>setTimeout(resolve,2500));
   }
 }
-const dialog=$('#result-dialog'), content=$('#result-content');let stopViewer=()=>{};
+const dialog=$('#result-dialog'), content=$('#result-content');let stopViewer=()=>{}, logTimer=null, activeLog=null, logGeneration=0, lastLogSnapshot=null;
 $('#result-close').addEventListener('click',()=>dialog.close());
-dialog.addEventListener('close',()=>{stopViewer();stopViewer=()=>{};content.replaceChildren();});
+dialog.addEventListener('close',()=>{activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();stopViewer=()=>{};content.replaceChildren();});
 $('#submitted-close').addEventListener('click',()=>$('#submitted-dialog').close());
 $('#notification-trigger').addEventListener('click',()=>{const panel=$('#notification-panel');panel.hidden=!panel.hidden;$('#notification-trigger').setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)refresh();});
 async function showOutput(id,file){
-  stopViewer();content.replaceChildren();$('#result-title').textContent=file.endsWith('.mp4')?'Ramp walk':'Avatar output';
-  dialog.showModal();const url=`/api/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(file)}`;
+  activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file.endsWith('.mp4')?'Ramp walk':'Avatar output';
+  if(!dialog.open)dialog.showModal();const url=`/api/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(file)}`;
+  if(!file.endsWith('.glb')&&!file.endsWith('.mp4')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent=`Open ${file}`;content.append(link);return;}
   if(file.endsWith('.mp4')){const video=document.createElement('video');video.controls=true;video.src=url;content.append(video);return;}
   const message=document.createElement('p');message.textContent='Loading 3D avatar…';content.append(message);
   try{
@@ -45,13 +46,24 @@ async function showOutput(id,file){
     stopViewer=()=>{cancelAnimationFrame(frame);model.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());});renderer.dispose();};
   }catch(error){message.textContent=`Cannot display this 3D output: ${error.message}`;}
 }
-async function showLog(id){
+async function showLog(id, background=false){
   if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error('Enter a valid job ID.');
+  if(!background){activeLog=id;logGeneration++;lastLogSnapshot=null;clearTimeout(logTimer);}
+  const generation=logGeneration;
   const encoded=encodeURIComponent(id);
   const [log,job,diagnostics]=await Promise.all([
     api(`/api/jobs/${encoded}/log`),api(`/api/jobs/${encoded}`),
     api('/api/upgrade/diagnostics').catch(()=>null)
   ]);
+  if(activeLog!==id||generation!==logGeneration)return;
+  const schedule=()=>{if(['QUEUED','RUNNING'].includes(log.status))logTimer=setTimeout(async function retry(){
+    if(activeLog!==id||generation!==logGeneration)return;
+    try{await showLog(id,true);}catch{if(activeLog===id&&generation===logGeneration)logTimer=setTimeout(retry,5000);}
+  },5000);};
+  const snapshot=JSON.stringify([log,job,diagnostics]);
+  if(background&&snapshot===lastLogSnapshot){schedule();return;}
+  lastLogSnapshot=snapshot;
+  const scrollTop=dialog.scrollTop;
   stopViewer();stopViewer=()=>{};content.replaceChildren();
   $('#result-title').textContent='Pipeline log';
   const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
@@ -84,9 +96,11 @@ async function showLog(id){
   actions.append(copy,reload);
   const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
   content.append(actions);
-  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide));
+  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide, document, file=>showOutput(id,file)));
   const activity=document.createElement('h3');activity.className='pipeline-activity-heading';activity.textContent='Recorded job activity';
   content.append(activity,pre);if(!dialog.open)dialog.showModal();
+  if(background)dialog.scrollTop=scrollTop;
+  schedule();
 }
 $('#find-job').addEventListener('submit',async event=>{
   event.preventDefault();const error=$('#find-job-error');error.textContent='';
