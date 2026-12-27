@@ -85,6 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
+PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
 PIPELINE_DEFAULTS_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/material-defaults$")
 PIPELINE_DERIVED_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/derived/(component-list\.csv|zone-stretch\.svg)$")
@@ -252,6 +253,9 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_STAGE6_ROUTE.match(path)
+        if m:
+            return self.pipeline_stage6(method, m.group(1), m.group(2))
         m = PIPELINE_MATERIAL_ROUTE.match(path)
         if m:
             return self.pipeline_material(method, m.group(1), m.group(2))
@@ -664,6 +668,57 @@ class App:
                     pass
         return Response(201, json.dumps({"file": target.name, "status": "uploaded",
             "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
+
+    def pipeline_stage6(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET stage six document')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .draft_products import make_drafts
+        from .stage6_products import marker, knit_sheet, yarn_sheet, doc_html, review_html, cache_files, cache_zip
+        from .stage6_render import state as render_state
+        folder = Path(row['folder'])
+        draft = make_drafts(folder)
+        if name == 'master.svg':
+            source = folder / 'pattern.svg'
+            try:
+                if source.is_symlink() or source.stat().st_size > 4_000_000:
+                    return bad(404, 'pattern source unavailable')
+                svg = source.read_text(encoding='utf-8')
+                if '<svg ' not in svg or '</svg>' not in svg:
+                    return bad(404, 'pattern source invalid')
+                # Keep the original drawing and calibration; place a visible warning at its origin.
+                svg = svg.replace('</svg>', '<text x="0" y="8" font-size="7" fill="#a00000">DRAFT — PARAMETRIC — NOT FOR CUTTING</text></svg>', 1)
+                return Response(200, svg, 'image/svg+xml')
+            except (OSError, UnicodeError):
+                return bad(404, 'pattern source unavailable')
+        if name == 'marker.svg':
+            data = marker(folder)
+            return Response(200, data, 'image/svg+xml') if data else bad(404, 'recorded panel outlines unavailable or exceed roll width')
+        if name in ('knit.html', 'yarn.json'):
+            if draft is None:
+                return bad(404, 'recorded fabric specification unavailable')
+            data = knit_sheet(draft) if name == 'knit.html' else yarn_sheet(draft, folder)
+            if data is None:
+                return bad(404, 'recorded panel outlines unavailable')
+            return Response(200, doc_html('Knit gauge draft', data), 'text/html; charset=utf-8') if name == 'knit.html' else ok(data)
+        if name == 'review.html':
+            if render_state(folder, start=False)['status'] != 'READY':
+                return bad(404, 'fitted front and back previews not available')
+            data = review_html(folder)
+            return Response(200, data, 'text/html; charset=utf-8') if data else bad(404, 'fit evidence not available')
+        files = cache_files(folder)
+        if not files:
+            return bad(404, 'cache sources absent or exceed the 128 MB safety limit')
+        if name == 'cache-manifest.json':
+            return ok({'status':'DRAFT — REVIEW BEFORE REUSE', 'included_files':files + ['simulation-diagnostics.json'],
+                       'limitations':['Finished GLB is not a raw static solver cache.',
+                                      'Any walk cache is included as recorded, including incomplete caches; inspect the walk metadata.'],
+                       'current_solver_presets':[{'piece':p['piece'],'fabric':p['fabric_model'],
+                                                  'preset':p['simulation_preset']} for p in (draft or {}).get('pieces',[])]})
+        data = cache_zip(folder, draft)
+        return Response(200, data, 'application/zip') if data is not None else bad(404, 'cache sources unavailable')
 
     def pipeline_material(self, method, job_id, name):
         if method != 'GET':
@@ -1101,6 +1156,59 @@ class App:
                                         upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
                                         upload_note='Stored with this job only; not verified or approved.')
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
+            # Stage six previews are derived from the fitted GLB, not another simulation.
+            from .pipeline_evidence import _read
+            from .stage6_render import state as stage6_state
+            from .stage6_products import marker as stage6_marker, yarn_sheet, cache_files
+            folder = Path(row['folder'])
+            stage6 = pipeline['stages'][5]
+            render = stage6_state(folder, start=(row.get('status') not in ('QUEUED', 'RUNNING') and
+                                                 pipeline.get('workflow') == 'C'))
+            stage6['preview_generation'] = {k: render[k] for k in ('status', 'detail') if k in render}
+            pipeline['stage6_generation'] = stage6['preview_generation']
+            generated = [
+                ('front_view_render.png', 'stage6/front.png', 'Front orthographic view', 'image', 'A neutral-studio view of the fitted GLB.'),
+                ('turntable_motion.mp4', 'stage6/turntable.gif', 'Static 360° turntable', 'image', 'The fitted pose rotates; this is not cloth motion.'),
+                ('drape_simulation_mesh.obj', 'stage6/drape.glb', 'Fitted garment-only mesh', 'glb', 'Garment objects extracted from the fitted GLB; not a solver cache.'),
+                ('drape_review.pdf', 'drape-review.html', 'Drape and view review', 'html', 'Recorded fit checks with front and back previews; not physical validation.'),
+            ]
+            for original, identifier, label, typ, description in generated:
+                stage6['user_options'] = [c for c in stage6['user_options'] if c['id'] != original]
+                is_review = identifier == 'drape-review.html'
+                if render['status'] == 'READY' and (not is_review or (_read(folder, 'check.json') and _read(folder, 'fit_reconciliation_report.json'))):
+                    url = (f'/api/jobs/{job_id}/pipeline/stage6/review.html' if is_review else
+                           f'/api/jobs/{job_id}/artifacts/{identifier}')
+                    stage6['user_deliverables'].append({'id':identifier, 'label':label, 'type':typ,
+                        'status':'DRAFT', 'url':url, 'description':description, 'meta':{},
+                        'warning_title':'DRAFT — REVIEW', 'warning':'Preview only; no physical test or production approval.'})
+                else:
+                    stage6['user_options'].append({'id':identifier, 'label':label, 'type':typ,
+                        'status':render['status'] if render['status'] != 'READY' else 'NOT AVAILABLE',
+                        'description':render.get('detail') if render['status'] != 'READY' else 'Fit evidence was not recorded.', 'meta':{}})
+            tailor_cards = []
+            if (folder/'pattern.svg').is_file():
+                tailor_cards.append(('pattern_master_panels.dxf','draft-pattern-panels.svg','Draft parametric panel visualization','svg',
+                    f'/api/jobs/{job_id}/pipeline/stage6/master.svg','Mesh-derived panel outlines, not verified master cutting patterns.',None))
+            if material_draft:
+                tailor_cards.append(('knit_gauge_spec.pdf','draft-knit-gauge.html','Draft knit gauge sheet','html',
+                    f'/api/jobs/{job_id}/pipeline/stage6/knit.html','Generic knit baselines only; woven fabrics are marked not applicable.',None))
+                if yarn_sheet(material_draft,folder):
+                    tailor_cards.append(('yarn_allocation.json','draft-yarn-allocation.json','Draft yarn allocation','json',
+                        f'/api/jobs/{job_id}/pipeline/stage6/yarn.json','One-outline fabric weight proxy; yarn length and garment weight remain unknown without recorded yarn data.',None))
+            if stage6_marker(folder):
+                tailor_cards.append(('factory_marker_layout.pdf','draft-marker.svg','Draft roll layout','svg',
+                    f'/api/jobs/{job_id}/pipeline/stage6/marker.svg','Bounding-box shelf layout; not a factory marker or validated utilization.',None))
+            if cache_files(folder):
+                tailor_cards.append(('simulation_cache.zip','simulation-cache.zip','Simulation evidence bundle','zip',
+                    f'/api/jobs/{job_id}/pipeline/stage6/simulation-cache.zip','Recorded fitted mesh and available walk cache; review completeness before reuse.',
+                    f'/api/jobs/{job_id}/pipeline/stage6/cache-manifest.json'))
+            for original, identifier, label, typ, url, description, preview in tailor_cards:
+                stage6['tailor_options'] = [c for c in stage6['tailor_options'] if c['id'] != original]
+                card={'id':identifier, 'label':label, 'type':typ, 'status':'DRAFT', 'url':url,
+                      'description':description, 'meta':{}, 'warning_title':'DRAFT — PARAMETRIC / REVIEW',
+                      'warning':'Not validated for production, factory cutting, or physical performance.'}
+                if preview: card.update(preview_url=preview,preview_type='json')
+                stage6['tailor_deliverables'].append(card)
             # Promote an existing recorded physics/colorway draft into the matching
             # requested slot, without implying measured properties or physical approval.
             for number, roles, missing_id, draft_id in (
@@ -1581,7 +1689,7 @@ class App:
         ctype = {"json": "application/json", "npz": "application/octet-stream",
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
                  "svg": "image/svg+xml", "mp4": "video/mp4", "pdf": "application/pdf",
-                 "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
+                 "gif": "image/gif", "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
     def _client(self, name: str) -> Response:

@@ -81,7 +81,7 @@ async function showLog(id){
       const running=next.overall_status==='RUNNING' ? (next.stages||[]).find(s=>s.stage_number===next.active_stage&&s.status==='RUNNING')||(next.stages||[]).find(s=>s.status==='RUNNING') : null;
       if(state.stage==null||(state.followLive!==false&&running))state.stage=running?.stage_number||next.active_stage||1;
       if(changed){snapshot=JSON.stringify(next);render();}
-      if(['RUNNING','QUEUED'].includes(next.overall_status))logTimer=setTimeout(load,5000);
+      if(['RUNNING','QUEUED'].includes(next.overall_status) || next.stage6_generation?.status === 'GENERATING')logTimer=setTimeout(load,5000);
     }catch(error){captureUiDiagnostic('error','Pipeline refresh failed',error);if(activeLog!==id||generation!==logGeneration)return;if(!pipeline)content.textContent=`Cannot load pipeline: ${error.message}`;logTimer=setTimeout(load,5000);}
   };
   await load();
