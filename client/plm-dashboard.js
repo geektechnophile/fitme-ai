@@ -93,14 +93,14 @@ function deliverable(d) {
     const upload = d.upload_url ? `<label class="plm-upload">${esc(d.upload_label || 'Upload spec PDF')}<input type="file" accept="${esc(d.upload_accept || '.pdf,application/pdf')}" data-upload-url="${esc(d.upload_url)}" aria-label="${esc(d.upload_label || 'Upload spec PDF')}"></label><p class="plm-upload-note">${esc(d.upload_note || '')}</p><p class="plm-upload-message" role="status" aria-live="polite"></p>` : '';
     return `<article class="plm-file plm-file-unavailable"><div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${esc(d.description || '')}</div></div>${badge(d.status || 'NOT AVAILABLE')}</div>${upload}</article>`;
   }
-  const url = esc(d.url);
+  const url = esc(d.url), previewUrl = esc(d.preview_url || d.url), previewType = esc(d.preview_type || d.type);
   const media = d.type === 'image' || d.type === 'svg' ? `<img class="plm-media" src="${url}" alt="${label}">` :
     d.type === 'video' ? `<video class="plm-media" src="${url}" controls playsinline preload="metadata"></video>` :
     d.type === 'glb' ? `<div class="plm-model" data-model-url="${url}"><span>Loading 3D preview…</span></div>` : '';
   const warningTitle = d.warning_title || 'DRAFT — Not Validated for Cutting';
   return `<article class="plm-file">${d.warning ? `<div class="plm-warning">${esc(warningTitle)}<br><small>${esc(d.warning)}</small></div>` : ''}
     <div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${file} ${d.meta?.bytes != null ? ` · ${bytes(d.meta.bytes)}` : ''}</div>${d.description ? `<div class="plm-muted">${esc(d.description)}</div>` : ''}</div>${badge(d.status)}</div>
-    ${media}<div class="plm-file-actions"><button type="button" data-preview-url="${url}" data-preview-type="${esc(d.type)}" data-preview-title="${label}">${d.type === 'svg' ? 'View vector' : 'Open'}</button><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
+    ${media}<div class="plm-file-actions"><button type="button" data-preview-url="${previewUrl}" data-preview-type="${previewType}" data-preview-title="${label}">${d.type === 'svg' ? 'View vector' : 'Open'}</button><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
 }
 
 function evidenceForm(form) {
@@ -122,6 +122,23 @@ function evidenceForm(form) {
     <p class="plm-muted">Enter actual observations only. Values are unverified and do not approve or release a product.</p>
     <form data-evidence-form="${esc(form.url)}" class="plm-evidence-form">${fields.map(([id,label,type,step]) => `<label>${esc(label)}<input name="${esc(id)}" type="${type}" ${step ? `step="${step}"` : ''} value="${esc(record[id] ?? '')}" maxlength="2000"></label>`).join('')}
     <button type="submit">Save unverified record</button><p data-evidence-message role="status" aria-live="polite"></p></form></article>`;
+}
+
+function materialDefaultsForm(form) {
+  if (!form) return '';
+  const fields = [['gsm','Draft GSM','number'],['fiber_composition','Fiber composition','text'],
+    ['pantone','Pantone reference','text'],['care_wash','Wash','text'],['care_dry','Dry','text'],['care_iron','Iron','text']];
+  const pieces = (form.pieces || []).map((p,i)=>{
+    const values={gsm:p.draft_gsm, fiber_composition:p.draft_fiber_composition, pantone:p.pantone,
+      care_wash:p.care?.wash?.value,care_dry:p.care?.dry?.value,care_iron:p.care?.iron?.value};
+    const sources={gsm:p.gsm_source, fiber_composition:p.fiber_composition_source, pantone:p.pantone_source,
+      care_wash:p.care?.wash?.source,care_dry:p.care?.dry?.source,care_iron:p.care?.iron?.source};
+    return `<fieldset data-material-piece><legend>${esc(p.piece)} · ${esc(p.fabric_model)}</legend>${fields.map(([key,label,type])=>
+      `<label>${esc(label)} <small>${esc(sources[key] || '')}</small><input name="${key}" type="${type}" ${type === 'number' ? 'step="any" min="1" max="3000"' : 'maxlength="300"'} value="${esc(values[key] ?? '')}"></label>`).join('')}</fieldset>`;
+  }).join('');
+  return `<article class="plm-file"><div class="plm-file-head"><strong>Editable material defaults</strong>${badge('DRAFT')}</div>
+    <p class="plm-muted">Illustrative assumptions only. Saving marks entered values unverified; it does not change or rerun the simulation. Clear a field to restore its baseline.</p>
+    <form data-material-defaults="${esc(form.url)}" class="plm-evidence-form">${pieces}<button type="submit">Save draft defaults</button><p data-material-message role="status" aria-live="polite"></p></form></article>`;
 }
 
 function pomRow(row = {}) {
@@ -217,8 +234,8 @@ export function dashboardHTML(data, state) {
     <div class="plm-warning">EVIDENCE &amp; PRODUCTION REVIEW<br><small>Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.</small></div>
     ${progress}
     ${(selected.warnings || []).map(w => `<div class="plm-warning">REVIEW REQUIRED<br><small>${esc(w)}</small></div>`).join('')}
-    <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${(selected.observation_forms || []).filter(f => f.slot !== 'fit-pom').map(observationForm).join('')}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
-    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${evidenceForm(selected.evidence_form)}${(selected.observation_forms || []).filter(f => f.slot === 'fit-pom').map(observationForm).join('')}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
+    <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${userCards.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${selected.stage_number === 5 ? materialDefaultsForm(selected.material_defaults_form) + evidenceForm(selected.evidence_form) : ''}${(selected.observation_forms || []).filter(f => f.slot !== 'fit-pom').map(observationForm).join('')}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
+    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailorCards.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${selected.stage_number === 5 ? materialDefaultsForm(selected.material_defaults_form) : ''}${evidenceForm(selected.evidence_form)}${(selected.observation_forms || []).filter(f => f.slot === 'fit-pom').map(observationForm).join('')}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
     <section class="plm-context"><h3>Stage activity</h3><div class="plm-context-grid"><p><b>Input</b>${esc(selected.input)}</p><p><b>Intended output</b>${esc(selected.intended_output)}</p></div>${(selected.actual_inputs || []).length ? `<p class="plm-actual">Job input: ${esc(selected.actual_inputs.join(' · '))}</p>` : ''}${ops || '<p class="plm-muted">No related operations recorded.</p>'}</section>
     ${(data.errors || []).length ? `<section class="plm-context"><h3>Job errors</h3>${data.errors.map(e=>`<p class="plm-error">${esc(e)}</p>`).join('')}</section>` : ''}
     <details class="plm-raw"><summary>Diagnostics &amp; raw events</summary><pre>${esc(JSON.stringify({recommendations:data.recommendations,events:data.events},null,2))}</pre></details></main></div></div>`;
@@ -317,6 +334,27 @@ export function mountDashboard(container, data, state, callbacks = {}) {
       callbacks.refresh?.();
     } catch (error) {captureUiDiagnostic('error','Evidence upload failed',error);message.textContent = error.message || 'Upload failed.';}
     finally {input.disabled = false; input.value = '';}
+  }));
+  container.querySelectorAll('[data-material-defaults]').forEach(form => form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const url=form.dataset.materialDefaults;
+    if (!/^\/api\/jobs\/[A-Za-z0-9_-]+\/pipeline\/material-defaults$/.test(url)) return;
+    const output=form.querySelector('[data-material-message]');
+    const pieces=Array.from(form.querySelectorAll('[data-material-piece]')).map(section=>{
+      const values={};
+      for (const input of section.querySelectorAll('input[name]')) {
+        const value=input.value.trim();
+        if(value) values[input.name]=input.type==='number' ? Number(value) : value;
+      }
+      return values;
+    });
+    output.textContent='Saving…';
+    try {
+      const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pieces})});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result.error || 'Save failed');
+      output.textContent='Saved; pending verification.';callbacks.refresh?.();
+    } catch(error) {captureUiDiagnostic('error','Material draft save failed',error);output.textContent=error.message || 'Save failed';}
   }));
   container.querySelectorAll('[data-evidence-form]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();

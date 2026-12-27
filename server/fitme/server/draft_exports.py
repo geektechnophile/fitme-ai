@@ -29,7 +29,7 @@ def records(draft, kind):
 def bom_xlsx(draft):
     """Build a minimal XLSX with string cells; unknown material data stays blank."""
     fields = ('piece', 'role', 'fabric_model', 'hex', 'gsm', 'fiber_composition',
-              'pantone', 'lining', 'interlining', 'thread_color', 'trim_quantities')
+              'pantone', 'draft_gsm', 'gsm_source', 'draft_fiber_composition', 'fiber_composition_source', 'pantone_source', 'lining', 'interlining', 'thread_color', 'trim_quantities')
     rows = [list(fields)] + [[p.get(k) for k in fields] for p in draft['pieces']]
     xmlrows = []
     for n, row in enumerate(rows, 1):

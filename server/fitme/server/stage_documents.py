@@ -76,6 +76,19 @@ def stage_html(job_id, stage, folder, avatar_folder=None):
                     continue
                 rows.append({k: item[k] for k in ('label', 'status', 'description', 'warning') if k in item})
         lists += block(audience.title() + ' work-product inventory', 'current pipeline projection', rows)
+        links = []
+        for group in ('deliverables', 'options'):
+            for item in stage.get(audience + '_' + group, []):
+                url = item.get('url', '')
+                if not isinstance(url, str) or not url.startswith('/api/') or item.get('id') == f'stage-{number}-workbook.html':
+                    continue
+                preview = item.get('preview_url') or url
+                if not isinstance(preview, str) or not preview.startswith('/api/'):
+                    preview = url
+                links.append('<li>' + esc(item.get('label', 'File')) + ' · ' + esc(item.get('status', '')) +
+                             ' — <a href="' + esc(preview) + '">Open</a> · <a download href="' + esc(url) + '">Download</a></li>')
+        if links:
+            lists += '<section><h2>' + esc(audience.title()) + ' links</h2><p>Links require the FitMe server.</p><ul>' + ''.join(links) + '</ul></section>'
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Stage ' + esc(number) + ' workbook</title><style>'

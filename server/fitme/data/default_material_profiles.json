@@ -1,5 +1,5 @@
 {
-  "source": "illustrative_baseline_assumption",
+  "source": "industry_baseline_default",
   "warning": "Example inputs for early digital development only, not measured or approved fabric properties. Replace from actual supplier specifications before production. These are not universal industry standards.",
   "common": {
     "thread": "polyester core-spun, ticket unspecified",

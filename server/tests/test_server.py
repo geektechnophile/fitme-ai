@@ -1469,3 +1469,52 @@ def test_stage_html_workbooks_are_source_backed_and_not_approvals(db, root):
     assert 'not a cutting marker' in response.body.lower() or 'missing' in response.body.lower()
     assert app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/13/workbook.html', {}, b'').status == 404
     assert app.dispatch('GET', '/api/jobs/missing/pipeline/stages/3/workbook.html', {}, b'').status == 404
+
+
+def test_stage_five_material_outputs_and_unverified_evidence(db, root):
+    import struct
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'Two pieces', 'pieces': [
+        {'name': 'Top', 'kind': 'top', 'fabric': 'cotton'},
+        {'name': 'Legs', 'kind': 'trousers', 'fabric': 'denim'}]}}))
+    (folder / 'fit_reconciliation_report.json').write_text('{"pieces": []}')
+    (folder / 'initial_placement.json').write_text(json.dumps({'meshes': [
+        {'ordered_piece_index': 0}, {'ordered_piece_index': 1}]}))
+    content = json.dumps({'asset': {'version': '2.0'}, 'nodes': [
+        {'name': 'piece0', 'mesh': 0}, {'name': 'piece1', 'mesh': 1}], 'meshes': [{}, {}]}).encode()
+    content += b' ' * (-len(content) % 4)
+    (folder / 'output2.glb').write_bytes(struct.pack('<4sIIII', b'glTF', 2, 20 + len(content), len(content), 0x4e4f534a) + content)
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    stage = pipeline['stages'][4]
+    for role in ('user', 'tailor'):
+        cards = {d['id']: d for d in stage[role + '_deliverables']}
+        for key in ('material-assigned.glb', 'material-swatches.svg', 'material-care.html', 'draft-bom.xlsx'):
+            assert key in cards and cards[key]['status'] == 'DRAFT'
+            assert app.dispatch('GET', cards[key]['url'], {}, b'').status == 200
+        assert any(d['id'] == 'review_physical-tests.pdf' and d['status'] == 'AWAITING EVIDENCE'
+                   and d.get('upload_url') for d in stage[role + '_options'])
+    preview = app.dispatch('GET', cards['material-assigned.glb']['url'], {}, b'').body
+    _, _, _, n, _ = struct.unpack('<4sIIII', preview[:20])
+    gltf = json.loads(preview[20:20+n])
+    bound = [node['extras']['fitme_material'] for node in gltf['nodes']]
+    assert {entry['fabric_identifier'] for entry in bound} == {'cotton', 'denim'}
+    assert all(entry['gsm_source'] == 'industry_baseline_default' for entry in bound)
+    status, report = _get(app, '/api/jobs/logjob0001/pipeline/materials/care.json')
+    assert status == 200 and len(report['pieces']) == 2
+    assert all(p['gsm_source'] == 'industry_baseline_default' for p in report['pieces'])
+    update = {'pieces': [{'gsm': 200, 'care_wash': 'Sample wash'}, {}]}
+    response = app.dispatch('POST', '/api/jobs/logjob0001/pipeline/material-defaults', {}, json.dumps(update).encode())
+    assert response.status == 200
+    _, report = _get(app, '/api/jobs/logjob0001/pipeline/materials/care.json')
+    assert report['pieces'][0]['gsm'] == 200 and report['pieces'][0]['gsm_source'] == 'user_entered_unverified'
+    assert report['pieces'][1]['gsm_source'] == 'industry_baseline_default'
+    assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline/records/physical-tests', {},
+                        b'{"measured_gsm":200}').status == 200
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert pipeline['stages'][4]['evidence_form']['status'] == 'PENDING_VERIFICATION'
+    assert any(x['status'] == 'PENDING_VERIFICATION' for x in pipeline['stages'][4]['user_options']
+               if x['id'] == 'review_physical-tests.pdf')
+    html = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/5/workbook.html', {}, b'')
+    assert 'material-preview.glb' in html.body and 'industry_baseline_default' in html.body

@@ -85,10 +85,12 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
+PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
+PIPELINE_DEFAULTS_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/material-defaults$")
 PIPELINE_DERIVED_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/derived/(component-list\.csv|zone-stretch\.svg)$")
 PIPELINE_STAGE_INVENTORY_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/inventory\.(json|pdf|html)$")
 PIPELINE_WORKBOOK_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stages/(1[0-2]|[1-9])/workbook\.html$")
-PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
+PIPELINE_DRAFT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/drafts/(bom\.json|bom\.csv|bom\.xlsx|bom\.html|development-summary\.html|fabric-physics\.json|colorway\.json|development-summary\.pdf)$")
 PIPELINE_REPORT_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/reports/(body-measurements|fit-inspection|runway-diagnostics)\.pdf$")
 PIPELINE_OBSERVATION_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/observations/(fit-pom|fit-feedback|runway-feedback)$")
 PIPELINE_RECORD_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/records/(physical-tests|lab-dip)$")
@@ -250,6 +252,12 @@ class App:
         m = AVATAR_ROUTE.match(path)
         if m:
             return self.avatar_one(method, m.group(1), m.group(3))
+        m = PIPELINE_MATERIAL_ROUTE.match(path)
+        if m:
+            return self.pipeline_material(method, m.group(1), m.group(2))
+        m = PIPELINE_DEFAULTS_ROUTE.match(path)
+        if m:
+            return self.pipeline_material_defaults(method, m.group(1), body)
         m = PIPELINE_DERIVED_ROUTE.match(path)
         if m:
             return self.pipeline_derived(method, m.group(1), m.group(2))
@@ -657,13 +665,61 @@ class App:
         return Response(201, json.dumps({"file": target.name, "status": "uploaded",
             "note": "Stored with this job only; not validated or used by the fitting pipeline."}) + "\n")
 
+    def pipeline_material(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET material previews')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .draft_products import make_drafts
+        from .stage5_materials import care_document, care_html, swatches_svg, material_glb
+        draft = make_drafts(Path(row['folder']))
+        if draft is None:
+            return bad(404, 'recorded garment specification unavailable')
+        if name == 'material-preview.glb':
+            value = material_glb(Path(row['folder']), draft)
+            return Response(200, value, 'model/gltf-binary') if value is not None else bad(404, 'fitted mesh or recorded placement mapping unavailable')
+        if name == 'swatches.svg':
+            return Response(200, swatches_svg(draft), 'image/svg+xml')
+        doc = care_document(draft)
+        if name == 'care.json':
+            return ok(doc)
+        return Response(200, care_html(doc), 'text/html; charset=utf-8')
+
+    def pipeline_material_defaults(self, method, job_id, body):
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .draft_products import make_drafts
+        from .stage5_materials import overrides, parse_defaults, save_defaults
+        folder = Path(row['folder'])
+        draft = make_drafts(folder)
+        if draft is None:
+            return bad(404, 'recorded garment specification unavailable')
+        if method == 'GET':
+            return ok({'pieces': draft['pieces'], 'overrides': overrides(folder),
+                       'note': 'Editable draft values are unverified and do not change the fitted simulation.'})
+        if method != 'POST':
+            return bad(405, 'GET or POST material defaults')
+        if not body or len(body) > 16384:
+            return bad(400, 'material defaults must be 16 KB or smaller')
+        try:
+            parsed = parse_defaults(json.loads(body), draft)
+            with self._attachment_lock:
+                save_defaults(folder, parsed)
+        except (ValueError, TypeError, UnicodeError) as exc:
+            return bad(400, str(exc))
+        except OSError:
+            return bad(500, 'could not save material defaults')
+        return ok(parsed)
+
     def pipeline_draft(self, method, job_id, name):
         if method != 'GET':
             return bad(405, 'GET for draft documents')
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .draft_products import make_drafts, bom_csv, tech_html
+        from .draft_products import make_drafts, bom_csv, bom_html, tech_html
         from .draft_exports import bom_xlsx, records, report_pdf
         draft = make_drafts(Path(row['folder']))
         if draft is None:
@@ -672,6 +728,8 @@ class App:
             return ok(draft)
         if name == 'bom.csv':
             return Response(200, bom_csv(draft), 'text/csv; charset=utf-8')
+        if name == 'bom.html':
+            return Response(200, bom_html(draft), 'text/html; charset=utf-8')
         if name == 'bom.xlsx':
             return Response(200, bom_xlsx(draft), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         if name in ('fabric-physics.json', 'colorway.json'):
@@ -764,7 +822,7 @@ class App:
         audiences = {}
         for audience in ('user', 'tailor'):
             audiences[audience] = [
-                {k: item[k] for k in ('id', 'label', 'type', 'status', 'url', 'description', 'warning', 'upload_url', 'upload_note') if k in item}
+                {k: item[k] for k in ('id', 'label', 'type', 'status', 'url', 'preview_url', 'preview_type', 'description', 'warning', 'upload_url', 'upload_note') if k in item}
                 for kind in ('deliverables', 'options') for item in stage.get(audience + '_' + kind, [])
             ]
         inventory = {'schema_version': '1.0', 'job_id': job_id,
@@ -936,8 +994,12 @@ class App:
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
             from .draft_products import make_drafts
-            if make_drafts(Path(row['folder'])) is not None:
+            material_draft = make_drafts(Path(row['folder']))
+            if material_draft is not None:
                 for stage_no, audience, filename, label, typ in (
+                    (5, 'user', 'bom.json', 'Draft materials and simulation data', 'json'),
+                    (5, 'user', 'bom.csv', 'Draft materials table', 'csv'),
+                    (5, 'user', 'bom.xlsx', 'Draft materials workbook', 'xlsx'),
                     (5, 'tailor', 'bom.json', 'Draft materials and simulation data', 'json'),
                     (5, 'tailor', 'bom.csv', 'Draft materials table', 'csv'),
                     (5, 'tailor', 'bom.xlsx', 'Draft materials workbook', 'xlsx'),
@@ -953,6 +1015,44 @@ class App:
                         'url': f'/api/jobs/{job_id}/pipeline/drafts/{filename}', 'meta': {},
                         'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                         'warning': 'Incomplete source-based development document; not validated for production.'})
+                    if filename == 'bom.xlsx':
+                        pipeline['stages'][stage_no - 1][audience + '_deliverables'][-1].update(
+                            preview_url=f'/api/jobs/{job_id}/pipeline/drafts/bom.html', preview_type='html')
+            if material_draft is not None:
+                stage = pipeline['stages'][4]
+                folder = Path(row['folder'])
+                from .stage5_materials import material_glb
+                stage['material_defaults_form'] = {
+                    'url': f'/api/jobs/{job_id}/pipeline/material-defaults',
+                    'pieces': material_draft['pieces']}
+                material_desc = '; '.join(
+                    f"{p['piece']}: {p['fabric_model']} (mass {p['simulation_preset']['mass']}, "
+                    f"tension {p['simulation_preset']['tension']}, bend {p['simulation_preset']['bending']}, "
+                    f"shear {p['simulation_preset']['shear']}, draft GSM {p['draft_gsm']})"
+                    for p in material_draft['pieces'])
+                has_material_mesh = ((folder / 'fit_reconciliation_report.json').is_file() and
+                                     material_glb(folder, material_draft, metadata_only=True))
+                for role in ('user', 'tailor'):
+                    cards = [
+                        ('fabric_preview.png', 'material-swatches.svg', 'Fabric and material swatches', 'svg',
+                         f'/api/jobs/{job_id}/pipeline/materials/swatches.svg',
+                         'Illustrative textures, digital color and current solver presets; not physical swatches.'),
+                        ('material_care_summary.pdf', 'material-care.html', 'Draft fabric composition and care', 'html',
+                         f'/api/jobs/{job_id}/pipeline/materials/care.html',
+                         'Editable illustrative defaults; not supplier specifications or care approval.'),
+                    ]
+                    if has_material_mesh:
+                        cards.insert(0, ('fabric_simulation.glb', 'material-assigned.glb',
+                                        'Fitted material-assigned garment', 'glb',
+                                        f'/api/jobs/{job_id}/pipeline/materials/material-preview.glb',
+                                        'Existing fitted GLB with exported materials and source-labelled per-mesh metadata; not a new simulation. ' + material_desc))
+                    for old_id, identifier, label, typ, url, description in cards:
+                        stage[role + '_options'] = [item for item in stage[role + '_options'] if item['id'] != old_id]
+                        stage[role + '_deliverables'].append({
+                            'id': identifier, 'label': label, 'type': typ, 'status': 'DRAFT',
+                            'url': url, 'description': description, 'meta': {},
+                            'warning_title': 'DRAFT — NOT FOR PRODUCTION',
+                            'warning': 'Current solver presets are not measured properties and may differ from historical settings. Baseline values do not alter the simulation.'})
             from .derived_artifacts import component_csv, strain_svg
             folder = Path(row['folder'])
             for stage_no, filename, label, typ, generate in (
@@ -994,8 +1094,9 @@ class App:
                                     warning='Uploaded evidence only; not validated or used by fitting.')
                         pipeline['stages'][stage_no - 1][audience + '_deliverables'].append(card)
                     else:
-                        card['status'] = 'AWAITING EVIDENCE'
-                        if audience == 'tailor':
+                        card['status'] = ('PENDING_VERIFICATION' if slot == 'physical-tests' and get_record(Path(row['folder']), slot)
+                                          else 'AWAITING EVIDENCE')
+                        if audience == 'tailor' or slot == 'physical-tests':
                             card.update(upload_url=f'/api/jobs/{job_id}/pipeline/review/{slot}',
                                         upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
                                         upload_note='Stored with this job only; not verified or approved.')
