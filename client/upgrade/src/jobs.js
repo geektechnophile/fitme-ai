@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPipelineGuide, pipelineGuideText } from './pipeline-guide.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mountDashboard } from '../../plm-dashboard.js';
+import '../../plm-dashboard.css';
 
 const $=selector=>document.querySelector(selector);
 const key='fitme-upgrade-jobs-v1';
@@ -25,11 +27,11 @@ export async function waitForJob(id){
 }
 const dialog=$('#result-dialog'), content=$('#result-content');let stopViewer=()=>{}, logTimer=null, activeLog=null, logGeneration=0, lastLogSnapshot=null;
 $('#result-close').addEventListener('click',()=>dialog.close());
-dialog.addEventListener('close',()=>{activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();stopViewer=()=>{};content.replaceChildren();});
+dialog.addEventListener('close',()=>{dialog.classList.remove('plm-dialog');activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();stopViewer=()=>{};content.replaceChildren();});
 $('#submitted-close').addEventListener('click',()=>$('#submitted-dialog').close());
 $('#notification-trigger').addEventListener('click',()=>{const panel=$('#notification-panel');panel.hidden=!panel.hidden;$('#notification-trigger').setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)refresh();});
 async function showOutput(id,file){
-  activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file;
+  dialog.classList.remove('plm-dialog');activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file;
   if(!dialog.open)dialog.showModal();const url=`/api/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(file)}`;
   if(/\.(svg|png|jpe?g|webp)$/i.test(file)){const image=document.createElement('img');image.src=url;image.alt=`Preview of ${file}`;image.className='pipeline-output-image';content.append(image);return;}
   if(!file.endsWith('.glb')&&!file.endsWith('.mp4')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent=`Open ${file}`;content.append(link);return;}
@@ -47,56 +49,40 @@ async function showOutput(id,file){
     stopViewer=()=>{cancelAnimationFrame(frame);model.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());});renderer.dispose();};
   }catch(error){message.textContent=`Cannot display this 3D output: ${error.message}`;}
 }
-async function showLog(id, background=false){
+async function showLog(id){
   if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error('Enter a valid job ID.');
-  if(!background){activeLog=id;logGeneration++;lastLogSnapshot=null;clearTimeout(logTimer);}
-  const generation=logGeneration;
-  const encoded=encodeURIComponent(id);
-  const [log,job,diagnostics]=await Promise.all([
-    api(`/api/jobs/${encoded}/log`),api(`/api/jobs/${encoded}`),
-    api('/api/upgrade/diagnostics').catch(()=>null)
-  ]);
-  if(activeLog!==id||generation!==logGeneration)return;
-  const schedule=()=>{if(['QUEUED','RUNNING'].includes(log.status))logTimer=setTimeout(async function retry(){
-    if(activeLog!==id||generation!==logGeneration)return;
-    try{await showLog(id,true);}catch{if(activeLog===id&&generation===logGeneration)logTimer=setTimeout(retry,5000);}
-  },5000);};
-  const snapshot=JSON.stringify([log,job,diagnostics]);
-  if(background&&snapshot===lastLogSnapshot){schedule();return;}
-  lastLogSnapshot=snapshot;
-  const scrollTop=dialog.scrollTop;
-  const diagnosticsOpen=background && !!content.querySelector('details')?.open;
-  stopViewer();stopViewer=()=>{};content.replaceChildren();
-  $('#result-title').textContent='Pipeline log';
-  const lines=[`Job: ${id}`,`Status: ${log.status}`,`Template: ${log.template || 'job'}`];
-  if(log.seconds!=null)lines.push(`Total: ${log.seconds}s`);
-  if(log.errors?.length)lines.push('','Errors:',...log.errors);
-  if(log.recommendations?.length)lines.push('','Suggested fixes:',...log.recommendations);
-  if(diagnostics){
-    lines.push('','Current server dependency check:',`Python ${diagnostics.python}`);
-    for(const dep of diagnostics.dependencies||[])lines.push(`${dep.present?'Present':'MISSING'}: ${dep.module} (${dep.package})`);
-    lines.push(diagnostics.note||'',`Install from server directory: ${diagnostics.install}`);
-  }
-  lines.push('','Raw event stream:');
-  for(const event of job.events||[])lines.push(`${event.at??''}  ${event.status}  ${event.detail||''}`);
-  const text=lines.join('\n');
-  const copyText=[pipelineGuideText(log.stage_guide), text].filter(Boolean).join('\n\n');
-  const actions=document.createElement('div');actions.className='pipeline-actions';
-  const copy=document.createElement('button');copy.type='button';copy.textContent='Copy log';
-  copy.addEventListener('click',async()=>{
-    try{await navigator.clipboard.writeText(copyText);copy.textContent='Copied';}
-    catch{copy.textContent='Select the log text to copy';}
-  });
-  const reload=document.createElement('button');reload.type='button';reload.textContent='Refresh';
-  reload.addEventListener('click',()=>showLog(id).catch(error=>{reload.textContent=error.message;}));
-  actions.append(copy,reload);
-  const pre=document.createElement('pre');pre.className='pipeline-text';pre.textContent=text;
-  content.append(actions);
-  if(log.stage_guide?.length)content.append(createPipelineGuide(log.stage_guide,document,file=>showOutput(id,file)));
-  const details=document.createElement('details'), summary=document.createElement('summary');summary.textContent='Diagnostics and raw events';details.open=diagnosticsOpen;details.append(summary,pre);
-  content.append(details);if(!dialog.open)dialog.showModal();
-  if(background)dialog.scrollTop=scrollTop;
-  schedule();
+  activeLog=id;logGeneration++;clearTimeout(logTimer);const generation=logGeneration;
+  const state={stage:null,role:'both'};let pipeline=null, snapshot='', cleanup=[];
+  stopViewer(); stopViewer=()=>{for(const dispose of cleanup)dispose();cleanup=[];};
+  dialog.classList.add('plm-dialog'); $('#result-title').textContent=''; content.replaceChildren();
+  if(!dialog.open)dialog.showModal();
+  const mountModel=(node,url)=>{
+    let cancelled=false,renderer,controls,frame,model;
+    const dispose=()=>{cancelled=true;cancelAnimationFrame(frame);controls?.dispose();model?.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());});renderer?.dispose();};
+    cleanup.push(dispose);
+    new GLTFLoader().loadAsync(url).then(result=>{
+      if(cancelled)return;model=result;
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0xeef2f7);scene.add(model.scene);
+      const box=new THREE.Box3().setFromObject(model.scene),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());model.scene.position.sub(center);
+      const extent=Math.max(size.x,size.y,size.z)||1,camera=new THREE.PerspectiveCamera(35,1,.01,extent*100);camera.position.set(0,0,extent*2.6);
+      scene.add(new THREE.HemisphereLight(0xffffff,0x667788,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,5);scene.add(light);
+      renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));node.replaceChildren(renderer.domElement);controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
+      const draw=()=>{if(cancelled)return;const w=node.clientWidth||400,h=node.clientHeight||300;if(renderer.domElement.width!==Math.round(w*renderer.getPixelRatio())||renderer.domElement.height!==Math.round(h*renderer.getPixelRatio())){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}controls.update();renderer.render(scene,camera);frame=requestAnimationFrame(draw);};draw();
+    }).catch(()=>{if(!cancelled)node.textContent='3D preview unavailable. Use Open or Download.';});
+  };
+  const render=()=>{stopViewer();mountDashboard(content,pipeline,state,{model:mountModel,change:render,refresh:()=>load(),copy:async button=>{try{await navigator.clipboard.writeText(JSON.stringify(pipeline,null,2));button.textContent='Copied';}catch{button.textContent='Copy unavailable';}}});};
+  const load=async()=>{
+    clearTimeout(logTimer);
+    try{
+      const next=await api(`/api/jobs/${encodeURIComponent(id)}/pipeline`);
+      if(activeLog!==id||generation!==logGeneration)return;
+      const changed=JSON.stringify(next)!==snapshot; pipeline=next;
+      if(state.stage==null)state.stage=next.active_stage||1;
+      if(changed){snapshot=JSON.stringify(next);render();}
+      if(['RUNNING','QUEUED'].includes(next.overall_status))logTimer=setTimeout(load,5000);
+    }catch(error){if(activeLog!==id||generation!==logGeneration)return;if(!pipeline)content.textContent=`Cannot load pipeline: ${error.message}`;logTimer=setTimeout(load,5000);}
+  };
+  await load();
 }
 $('#find-job').addEventListener('submit',async event=>{
   event.preventDefault();const error=$('#find-job-error');error.textContent='';

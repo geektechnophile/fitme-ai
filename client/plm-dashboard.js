@@ -1,0 +1,47 @@
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge = status => `<span class="plm-status plm-${esc(String(status).toLowerCase())}">${esc(status)}</span>`;
+const bytes = n => n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n/1024).toFixed(1)} KB` : `${(n/1048576).toFixed(1)} MB`;
+
+function deliverable(d) {
+  const url = esc(d.url), label = esc(d.label), file = esc(d.id);
+  const media = d.type === 'image' || d.type === 'svg' ? `<img class="plm-media" src="${url}" alt="${label}">` :
+    d.type === 'video' ? `<video class="plm-media" src="${url}" controls playsinline preload="metadata"></video>` :
+    d.type === 'glb' ? `<div class="plm-model" data-model-url="${url}"><span>Loading 3D preview…</span></div>` : '';
+  return `<article class="plm-file">${d.warning ? `<div class="plm-warning">DRAFT — Not Validated for Cutting<br><small>${esc(d.warning)}</small></div>` : ''}
+    <div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${file} ${d.meta?.bytes != null ? ` · ${bytes(d.meta.bytes)}` : ''}</div></div>${badge(d.status)}</div>
+    ${media}<div class="plm-file-actions"><a href="${url}" target="_blank" rel="noopener">Open</a><a href="${url}" download>Download</a></div></article>`;
+}
+
+export function dashboardHTML(data, state) {
+  const stages = data.stages || [];
+  const selected = stages.find(s => s.stage_number === state.stage) || stages[0];
+  if (!selected) return '<p>No pipeline stages available.</p>';
+  const role = state.role || 'both';
+  const timeline = stages.map(s => `<button class="plm-stage ${s.stage_number === selected.stage_number ? 'selected' : ''}" data-stage="${s.stage_number}" ${s.stage_number === selected.stage_number ? 'aria-current="step"' : ''}>
+    <span class="plm-number ${s.status === 'RUNNING' ? 'running' : ''}">${String(s.stage_number).padStart(2,'0')}</span><span class="plm-stage-name">${esc(s.name)}</span>${badge(s.status)}</button>`).join('');
+  const user = selected.user_deliverables || [], tailor = selected.tailor_deliverables || [];
+  const ops = (selected.operations || []).map(op => `<div class="plm-operation"><div><strong>${esc(op.title)}</strong> ${badge(op.status)}</div><p>${esc(op.detail || '')}</p>${(op.items || []).map(i => `<p>${esc(i.source)} · ${esc(i.label)}</p>`).join('')}${(op.errors || []).map(e => `<p class="plm-error">${esc(e)}</p>`).join('')}</div>`).join('');
+  const metric = Object.entries(selected.metrics || {}).map(([k,v]) => `<div><span>${esc(k.replaceAll('_',' '))}</span><b>${esc(Array.isArray(v) ? (v.length ? v.join(', ') : 'None recorded') : typeof v === 'object' ? JSON.stringify(v) : v)}</b></div>`).join('');
+  return `<div class="plm-shell"><header class="plm-header"><div class="plm-brand"><span class="plm-logo">F</span><div><b>FITME AI</b><small>GARMENT PIPELINE</small></div></div><div class="plm-job"><small>JOB PIPELINE</small><strong>${esc(data.job_id)}</strong><span>${esc(data.outfit_name || data.outfit_id || 'Outfit not specified')}</span></div><div class="plm-header-right"><span class="plm-avatar">Avatar ${esc(data.avatar_id || 'not specified')}</span>${stages[0]?.status === 'CACHED' ? badge('CACHED') : ''}${badge(data.overall_status)}<button data-copy>Copy log</button><button data-refresh>Refresh</button></div></header>
+    <div class="plm-toolbar"><div><b>Pipeline overview</b><span> / ${esc(data.job_id)}</span></div><div class="plm-toggle" aria-label="Audience view">${[['both','Both'],['user','User Only'],['tailor','Tailor Only']].map(([key,label]) => `<button data-role="${key}" aria-pressed="${role === key}">${label}</button>`).join('')}</div></div>
+    <div class="plm-layout"><aside class="plm-sidebar"><div class="plm-sidebar-title">PIPELINE STAGES <span>12 STAGES</span></div><nav aria-label="Pipeline stages">${timeline}</nav></aside>
+    <main class="plm-main"><div class="plm-heading"><div><div class="plm-eyebrow">STAGE ${String(selected.stage_number).padStart(2,'0')} / 12</div><h2>${esc(selected.name)}</h2><p>${esc(selected.activity_summary || 'No stage-specific activity recorded')}</p></div>${badge(selected.status)}</div>
+    ${(selected.warnings || []).map(w => `<div class="plm-warning">DRAFT — Not Validated for Cutting<br><small>${esc(w)}</small></div>`).join('')}
+    <div class="plm-columns plm-role-${esc(role)}"><section class="plm-column plm-user"><h3>User Preview Deliverables <span>${user.length} items</span></h3><div class="plm-column-body">${user.map(deliverable).join('') || '<div class="plm-empty"><b>No user deliverables available</b><p>Files will appear here when produced by this job.</p></div>'}${selected.stage_number === 9 && metric ? `<article class="plm-file"><strong>Recorded fit measurements</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section>
+    <section class="plm-column plm-tailor"><h3>Tailor / Factory Deliverables <span>${tailor.length} items</span></h3><div class="plm-column-body">${tailor.map(deliverable).join('') || '<div class="plm-empty"><b>No factory deliverables available</b><p>Production files and checks will appear when available.</p></div>'}${metric ? `<article class="plm-file"><strong>Recorded measurements &amp; checks</strong><div class="plm-metrics">${metric}</div></article>` : ''}</div></section></div>
+    <section class="plm-context"><h3>Stage activity</h3><div class="plm-context-grid"><p><b>Input</b>${esc(selected.input)}</p><p><b>Intended output</b>${esc(selected.intended_output)}</p></div>${(selected.actual_inputs || []).length ? `<p class="plm-actual">Job input: ${esc(selected.actual_inputs.join(' · '))}</p>` : ''}${ops || '<p class="plm-muted">No related operations recorded.</p>'}</section>
+    ${(data.errors || []).length ? `<section class="plm-context"><h3>Job errors</h3>${data.errors.map(e=>`<p class="plm-error">${esc(e)}</p>`).join('')}</section>` : ''}
+    <details class="plm-raw"><summary>Diagnostics &amp; raw events</summary><pre>${esc(JSON.stringify({recommendations:data.recommendations,events:data.events},null,2))}</pre></details></main></div></div>`;
+}
+
+export function mountDashboard(container, data, state, callbacks = {}) {
+  container.innerHTML = dashboardHTML(data, state);
+  container.onclick = event => {
+    const button = event.target.closest('button'); if (!button) return;
+    if (button.dataset.stage) {state.stage = Number(button.dataset.stage); callbacks.change?.();}
+    if (button.dataset.role) {state.role = button.dataset.role; callbacks.change?.();}
+    if (button.hasAttribute('data-copy')) callbacks.copy?.(button);
+    if (button.hasAttribute('data-refresh')) callbacks.refresh?.(button);
+  };
+  container.querySelectorAll('[data-model-url]').forEach(node => callbacks.model?.(node, node.dataset.modelUrl));
+}

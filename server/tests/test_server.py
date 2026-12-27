@@ -971,3 +971,46 @@ def test_pipeline_groups_all_coarse_operations_without_losing_details(db, root):
     for step in log['steps']:
         assert next(op for op in grouped if op['key'] == step['key']) == step
     assert all('status' not in stage for stage in log['stage_guide'])
+
+
+def test_enterprise_pipeline_endpoint_maps_real_files_without_fabrication(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    for name in ('pattern.svg', 'output2.glb', 'thumbnail.jpg', 'fit_reconciliation_report.json'):
+        (folder / name).write_text('{}')
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, result = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert status == 200 and result['overall_status'] == 'COMPLETED'
+    assert len(result['stages']) == 12
+    assert result['stages'][1]['is_draft'] is True
+    assert 'not validated for cutting' in result['stages'][1]['warnings'][0]
+    assert result['stages'][1]['tailor_deliverables'][0]['id'] == 'pattern.svg'
+    assert result['stages'][5]['user_deliverables'][0]['id'] == 'output2.glb'
+    assert result['stages'][8]['user_deliverables'][0]['id'] == 'fit_reconciliation_report.json'
+    assert result['stages'][9]['user_deliverables'][0]['id'] == 'thumbnail.jpg'
+    assert result['stages'][11]['user_deliverables'][0]['id'] == 'output3.mp4'
+    assert not any(d['type'] == 'mtn' for d in result['stages'][11]['tailor_deliverables'])
+    assert result['stages'][2]['status'] == 'PENDING'
+    assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline', {}, b'').status == 405
+
+
+def test_pipeline_live_walk_and_uncertain_status(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id':'livejob', 'status':'RUNNING', 'template':'agent_workflow',
+           'payload':{'workflow':'C','avatar':'avatar1','outfit':'shirt','video':True}}
+    events = [{'status':'RUNNING','detail':'stage walk_bake attempt 1'},
+              {'status':'PROGRESS','detail':'stage walk_bake walk_bake: 5 files written'}]
+    pipeline = build_pipeline(job, tmp_path, events)
+    assert pipeline['active_stage'] == 6
+    assert pipeline['stages'][5]['status'] == 'RUNNING'
+    assert pipeline['stages'][5]['metrics']['files_written'] == 5
+    assert pipeline['stages'][3]['status'] == 'PENDING'
+    job['status'] = 'NEEDS_REVIEW'
+    assert build_pipeline(job, tmp_path, events)['source_status'] == 'NEEDS_REVIEW'
+
+
+def test_pipeline_serves_shared_dashboard_assets(db, root):
+    app = App(db, root, preview_builder=lambda _i: None)
+    for path, mime in (('/app/plm-dashboard.js', 'text/javascript'), ('/app/plm-dashboard.css', 'text/css')):
+        response = app.dispatch('GET', path, {}, b'')
+        assert response.status == 200 and response.ctype.startswith(mime)

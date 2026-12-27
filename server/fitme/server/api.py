@@ -61,7 +61,7 @@ MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
 MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 CLIENT = Path(__file__).resolve().parents[3] / "client"
-CLIENT_FILES = {"index.html", "app.js", "style.css"}
+CLIENT_FILES = {"index.html", "app.js", "style.css", "plm-dashboard.js", "plm-dashboard.css"}
 UPGRADE_ROOT = CLIENT / "upgrade"
 UPGRADE_DIST = UPGRADE_ROOT / "built"
 UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
@@ -80,7 +80,7 @@ UPGRADE_ASSET_TYPES = {
 # the artifact segment is optional so old links without /artifacts/ keep working
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
-    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log)?$")
+    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline)?$")
 GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
@@ -515,6 +515,23 @@ class App:
             return self._cancel(job_id, row)
         if marker == "/events":
             return self._events(job_id)
+        if marker == "/pipeline":
+            if method != "GET":
+                return bad(405, "GET for pipeline status")
+            from .pipeline import build_pipeline
+            pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
+            avatar_id = pipeline.get("avatar_id")
+            avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
+            if avatar and pipeline["stages"][0]["status"] == "CACHED":
+                avatar_folder = Path(avatar["folder"])
+                for filename, audience, typ, label in (("avatar.glb", "user_deliverables", "glb", "Cached 3D avatar"),
+                                                       ("measurements.json", "tailor_deliverables", "json", "Avatar measurements")):
+                    path = avatar_folder / filename
+                    if path.is_file() and not any(item["id"] == filename for item in pipeline["stages"][0][audience]):
+                        pipeline["stages"][0][audience].append({"id": filename, "label": label, "type": typ,
+                            "url": f"/api/avatars/{avatar_id}/artifacts/{filename}", "status": "CACHED",
+                            "meta": {"bytes": path.stat().st_size}})
+            return ok(pipeline)
         if marker == "/log":
             if method != "GET":
                 return bad(405, "GET for the pipeline log")

@@ -739,152 +739,38 @@ $("outputs-delete-all").addEventListener("click", async () => {
 });
 setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
-/* Eleven intended garment stages are shown separately from recorded job activity.
-   The server does not report individual completion status for those stages. */
-let selectedJobId = null;
-let lastLogHtml = "";
-const STEP_PILL = {
-  done: ["done", "ok"], cached: ["from cache", "cached"], running: ["running…", "run"],
-  failed: ["failed", "fail"], review: ["needs review", "review"], skipped: ["skipped", "skip"],
-  pending: ["waiting", "pending"],
-};
-const fmtSecs = (s) => s == null ? ""
-  : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`
-  : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
-  : `${Number.isInteger(Number(s)) ? Number(s) : Number(s).toFixed(1)}s`;
-
-/* the panel's plain-text copy (owner, 24 Dec): pipeline steps and the raw event stream,
-   ready to paste into a message for deep debugging */
-const copyBuf = {};   // job_id -> plain text of the last pipeline log drawn
-
-function logAsText(jobId, log, j) {
-  const out = [`Pipeline log — ${jobId}`, `status: ${log.status}`,
-    log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
-  if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
-  if ((log.stage_guide || []).length) {
-    out.push("", "Recorded job activity");
-    log.stage_guide.forEach((s) => {
-      out.push(`${s.n}. ${s.title}`,
-        `   ${s.activity ? `Related activity: ${s.activity.title} — ${s.activity.status} — ${s.activity.detail || ""}` : "No stage-specific activity recorded"}`,
-        `   Input: ${s.input}`, `   Available job input: ${(s.actual_inputs || []).join(", ") || "Not available"}`,
-        `   Intended output: ${s.output}`, `   Available output: ${(s.artifacts || []).join(", ") || "None yet"}`);
-      (s.operations || []).forEach((op) => {
-        out.push(`   Related operation: ${op.title} — ${op.status}${op.seconds != null ? ` — ${fmtSecs(op.seconds)}` : ""}`);
-        if (op.detail) out.push(`      ${op.detail}`);
-        (op.items || []).forEach(it => out.push(`      ${it.source === "cached" ? "used cached" : "created"}: ${it.label}${it.seconds != null ? ` (${fmtSecs(it.seconds)})` : ""}`));
-        (op.errors || []).forEach(er => out.push(`      ERROR: ${er}`));
-      });
-    });
-  }
-  (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
-  (log.recommendations || []).forEach((advice) => out.push(`FIX: ${advice}`));
-  out.push("", "Raw event stream");
-  (j.events || []).forEach((e) => out.push(`${e.at ?? ""}  ${e.status}  ${e.detail || ""}`));
-  return out.join("\n");
-}
-
-const escapeLogHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-})[c]);
-
-
-function renderLogOperation(op) {
-  const [text] = STEP_PILL[op.status] || [op.status];
-  const items = (op.items || []).map(it => `<p>${it.source === "cached" ? "Used cached" : "Created"}: ${escapeLogHtml(it.label)}${it.seconds != null ? ` · ${fmtSecs(it.seconds)}` : ""}</p>`).join("");
-  const errors = (op.errors || []).map(error => `<p class="jlog-operation-error">Error: ${escapeLogHtml(error)}</p>`).join("");
-  return `<div class="jlog-operation"><div class="jlog-operation-head"><b>Related operation · ${escapeLogHtml(op.title)}</b>
-    <span class="jlog-operation-status${op.status === "running" ? " is-running" : ""}">${escapeLogHtml(text)}${op.seconds != null ? ` · ${fmtSecs(op.seconds)}` : ""}</span></div>
-    ${op.detail ? `<p>${escapeLogHtml(op.detail)}</p>` : ""}${items}${errors}</div>`;
-}
-
-async function jobLogHtml(jobId) {
-  const [log, j] = await Promise.all([api(`/api/jobs/${jobId}/log`), api(`/api/jobs/${jobId}`)]);
-  const guide = (log.stage_guide || []).map((s) => `
-    <li class="jlog-guide-stage${s.activity?.status === "running" || (s.operations || []).some(op => op.status === "running") ? " is-running" : ""}">
-      <span class="jlog-guide-number">${escapeLogHtml(s.n)}</span>
-      <div><h5>${escapeLogHtml(s.title)}</h5>
-        <p class="jlog-stage-activity">${s.activity ? `Related activity: ${escapeLogHtml(s.activity.title)} — ${escapeLogHtml(s.activity.status)} · ${escapeLogHtml(s.activity.detail)}` : "No stage-specific activity recorded"}</p>
-        <p><strong>Input</strong> ${escapeLogHtml(s.input)}</p>
-        <p><strong>Available job input</strong> ${escapeLogHtml((s.actual_inputs || []).join(", ") || "Not available")}</p>
-        <p><strong>Intended output</strong> ${escapeLogHtml(s.output)}</p>
-        <div class="jlog-stage-files">${(s.artifacts || []).length ? s.artifacts.map(f => `<button type="button" data-stage-preview="${escapeLogHtml(f)}" data-job-id="${escapeLogHtml(jobId)}">Preview ${escapeLogHtml(f)}</button>`).join("") : "Output preview: not available yet"}</div>
-        ${(s.operations || []).map(renderLogOperation).join("")}</div>
-    </li>`).join("");
-  const jobErrs = (log.errors || []).map((er) =>
-    `<div class="jlog-error">${escapeLogHtml(er)}</div>`).join("");
-  const advice = (log.recommendations || []).map((text) =>
-    `<div class="jlog-detail">${String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
-  const files = (j.artifacts || []).map((f) =>
-    `<a class="jlog-file" href="/api/jobs/${jobId}/artifacts/${f}" download>${f}</a>`).join("");
-  const raw = (j.events || []).map((e) =>
-    `<div class="log-line">${e.at ?? ""}  ${e.status}  ${String(e.detail || "").replace(/</g, "&lt;")}</div>`).join("");
-  copyBuf[jobId] = logAsText(jobId, log, j);
-  return `<div class="jlog">
-    <div class="jlog-top">
-      <h3>Pipeline log — ${jobId}</h3>
-      <button class="link jlog-copy" data-copy-log="${jobId}">Copy log</button>
-      <div class="jlog-meta">
-        <span class="pill ${log.status === "DONE" ? "ok" : TERMINAL.includes(log.status) && log.status !== "NEEDS_REVIEW" && log.status !== "CANCELLED" ? "fail" : log.status === "RUNNING" ? "run" : "pending"}">${log.status}</span>
-        ${log.workflow ? `<span class="jlog-chip">workflow ${log.workflow}</span>` : `<span class="jlog-chip">${log.template || "job"}</span>`}
-        ${log.seconds != null ? `<span class="jlog-chip">total ${fmtSecs(log.seconds)}</span>` : ""}
-      </div>
-    </div>
-    ${guide ? `<section class="jlog-guide" aria-label="Recorded job activity">
-      <h4>Recorded job activity</h4>
-      <ol>${guide}</ol></section>` : ""}
-    ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
-    ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
-    ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}
-    <details class="spec jlog-raw"><summary>raw event stream (for deep debugging)</summary>
-      <div class="log-lines">${raw || '<div class="log-line">no events</div>'}</div></details>
-  </div>`;
-}
-
-/* one delegated listener for the panel's Copy button */
-$("job-detail").addEventListener("click", (e) => {
-  const preview = e.target.closest("[data-stage-preview]");
-  if (preview) {
-    const file = preview.dataset.stagePreview;
-    const url = `/api/jobs/${encodeURIComponent(preview.dataset.jobId)}/artifacts/${encodeURIComponent(file)}`;
-    if (file.endsWith(".glb")) popupGlb(url, file);
-    else if (file.endsWith(".mp4")) popupVideo(url, file);
-    else if (/\.(svg|png|jpe?g|webp)$/i.test(file)) {
-      const body = openPopup(file, url), img = document.createElement("img");
-      img.src = url; img.alt = `Preview of ${file}`; img.style.cssText = "display:block;max-width:100%;max-height:65vh;margin:auto"; body.append(img);
-    } else window.open(url, "_blank", "noopener");
-    return;
-  }
-  const b = e.target.closest("[data-copy-log]");
-  if (!b) return;
-  const id = b.dataset.copyLog;
-  copyText(copyBuf[id] || "");
-  b.textContent = "copied";
-  setTimeout(() => { b.textContent = "Copy log"; }, 1200);
-});
-
-async function showJob(jobId) {
-  selectedJobId = jobId;
-  lastLogHtml = "";
-  try {
-    const html = await jobLogHtml(jobId);
-    lastLogHtml = html;
-    $("job-detail").innerHTML = html;
-  } catch (e) {
-    $("job-detail").innerHTML = `<p class="hint">could not read the pipeline log: ${e.message}</p>`;
-  }
-}
-
-async function refreshSelectedJob() {
-  if (!selectedJobId) return;
-  try {
-    const html = await jobLogHtml(selectedJobId);
-    if (html !== lastLogHtml) {   // only redraw when something actually changed
-      const detailsOpen = Array.from($("job-detail").querySelectorAll("details"), el => el.open);
-      lastLogHtml = html;
-      $("job-detail").innerHTML = html;
-      $("job-detail").querySelectorAll("details").forEach((el, i) => { el.open = !!detailsOpen[i]; });
+/* Shared 12-stage enterprise dashboard. Preserve selection during live refresh. */
+let selectedJobId = null, pipelineSnapshot = '', pipelineData = null;
+let pipelineState = {stage: null, role: 'both'};
+const dashboardModule = import('/app/plm-dashboard.js');
+async function drawPipeline() {
+  const {mountDashboard} = await dashboardModule;
+  if (!pipelineData) return;
+  mountDashboard($("job-detail"), pipelineData, pipelineState, {
+    change: drawPipeline,
+    refresh: () => refreshSelectedJob(true),
+    copy: async button => {try {await navigator.clipboard.writeText(JSON.stringify(pipelineData,null,2));button.textContent='Copied';} catch {button.textContent='Copy unavailable';}},
+    model: (node, url) => {
+      if (!customElements.get('model-viewer')) {node.textContent='3D preview unavailable. Use Open or Download.';return;}
+      const viewer=document.createElement('model-viewer');viewer.src=url;viewer.setAttribute('camera-controls','');viewer.setAttribute('touch-action','pan-y');viewer.setAttribute('alt','3D garment preview');node.replaceChildren(viewer);
     }
-  } catch { /* keep the last log on screen */ }
+  });
+}
+async function showJob(jobId) {
+  selectedJobId = jobId; pipelineSnapshot = ''; pipelineData = null; pipelineState = {stage:null,role:'both'};
+  $("job-detail").textContent = 'Loading pipeline…';
+  await refreshSelectedJob(true);
+}
+async function refreshSelectedJob(force=false) {
+  if (!selectedJobId) return;
+  const id=selectedJobId;
+  try {
+    const next=await api(`/api/jobs/${encodeURIComponent(id)}/pipeline`);
+    if(id!==selectedJobId)return;
+    const snapshot=JSON.stringify(next);pipelineData=next;
+    if(pipelineState.stage==null)pipelineState.stage=next.active_stage || 1;
+    if(force||snapshot!==pipelineSnapshot){pipelineSnapshot=snapshot;await drawPipeline();}
+  } catch(e) {if(!pipelineData && id===selectedJobId)$("job-detail").textContent=`Could not read pipeline: ${e.message}`;}
 }
 
 /* ---------------------------------------------------------------- popup window */
