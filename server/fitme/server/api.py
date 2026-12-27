@@ -157,6 +157,8 @@ class App:
         self.preview_builder = preview_builder or self._build_outfit_preview
         self._preview_started: set[str] = set()  # one preview render per asset per run
         self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
+        self._asset_reset_lock = threading.RLock()
+        self._asset_threads: list[threading.Thread] = []
         self._outfit_preview_lock = threading.Lock()
         self._outfit_preview_inflight: set[str] = set()
 
@@ -164,6 +166,16 @@ class App:
 
     def dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
         try:
+            # Serialize asset creation, job submission and reset, but leave ordinary
+            # read-only status/health requests responsive during synchronous builds.
+            guarded = (path == '/api/gallery/cache/reset' or path.startswith(('/api/stages', '/api/walks'))
+                       or (method == 'DELETE' and path.startswith(('/api/avatars/', '/api/gallery/', '/api/jobs/', '/api/outputs')))
+                       or (method == 'POST' and (path in ('/api/avatars', '/api/jobs', '/api/agent/run',
+                                                           '/api/upgrade/avatar-job', '/api/upgrade/fit-job')
+                                                or (path.startswith('/api/gallery/') and path.endswith('/preview')))))
+            if guarded:
+                with self._asset_reset_lock:
+                    return self._dispatch(method, path, query, body)
             return self._dispatch(method, path, query, body)
         except ValueError as e:
             return bad(400, str(e))
@@ -379,7 +391,9 @@ class App:
                 self.db.mark_done(job_id, 0)
             except Exception as e:
                 self.db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
-        threading.Thread(target=build, daemon=True).start()
+        thread = threading.Thread(target=build, daemon=True)
+        thread.start()
+        self._asset_threads.append(thread)
         return Response(202, json.dumps({"job_id": job_id, "avatar_id": avatar_id}))
 
     def upgrade_fit_job(self, method: str, body: bytes) -> Response:
@@ -1065,8 +1079,9 @@ class App:
         folder.mkdir(parents=True, exist_ok=True)
         self.db.submit_job(job_id, f"agent_{workflow}", request, str(folder))
         self.db.mark_running(job_id)  # the agent starts immediately; the worker queue skips it
-        threading.Thread(target=self.agent, args=(request, job_id, str(folder)),
-                         daemon=True).start()
+        thread = threading.Thread(target=self.agent, args=(request, job_id, str(folder)), daemon=True)
+        thread.start()
+        self._asset_threads.append(thread)
         return Response(202, json.dumps(
             {"job_id": job_id, "workflow": workflow,
              "events": f"/api/jobs/{job_id}/events",
@@ -1093,50 +1108,126 @@ class App:
     # ---- gallery
 
     def reset_gallery_cache(self, method: str) -> Response:
-        """Clear only reproducible catalogue previews; never user/job-owned assets."""
+        """Delete built asset libraries, without deleting uploads or other job files."""
         if method != 'POST':
-            return bad(405, 'POST to reset catalogue preview cache')
+            return bad(405, 'POST to reset built assets')
         from fitme.library import builds
+        active = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED','RUNNING')").fetchone()[0]
+        self._asset_threads = [t for t in self._asset_threads if t.is_alive()]
+        if active or self._asset_threads or self._outfit_preview_inflight or (self.queue and self.queue._executing.is_set()):
+            return bad(409, 'Wait for running or queued jobs and asset previews to finish before resetting assets.')
+        root = self.root.root.resolve()
         catalogue_ids = {b.id for b in builds()}
-        known_files = {'outfit.json', 'outfit.glb', 'thumbnail.jpg', 'pattern.svg'}
-        deleted, skipped, errors = [], [], []
-        gallery_root = (self.root.root / 'gallery').resolve()
+        deleted = {'avatars': [], 'garments': [], 'walks': [], 'stages': []}
+        skipped, errors = [], []
+
+        def remove_tree(folder, parent, label):
+            # Reject symlinks and paths outside the managed direct child directory.
+            if folder.is_symlink() or parent.is_symlink() or folder.resolve().parent != parent.resolve() or parent.resolve().parent != root:
+                raise ValueError(f'{label} is outside its managed asset folder')
+            if folder.exists():
+                if not folder.is_dir():
+                    raise ValueError(f'{label} is not a directory')
+                shutil.rmtree(folder)
+
         with self._outfit_preview_lock:
-            for row in self.db.gallery():
-                outfit_id = row['outfit_id']
-                if outfit_id not in catalogue_ids or not row.get('folder'):
-                    continue
+            for record in self.db.conn.execute('SELECT * FROM avatars').fetchall():
+                row = dict(record); ident = row['avatar_id']
                 try:
-                    expected = self.root.outfit(outfit_id)
-                    folder = Path(row['folder'])
-                    # Avoid symlinks, non-catalogue paths and photo-generated job outputs.
-                    if folder.is_symlink() or folder.resolve() != expected.resolve() or expected.resolve().parent != gallery_root:
-                        skipped.append({'outfit_id': outfit_id, 'reason': 'not a catalogue cache folder'})
+                    expected = self.root.avatar(ident)
+                    if Path(row['folder']).absolute() != expected.absolute():
+                        raise ValueError('avatar folder is outside the managed library')
+                    remove_tree(expected, root / 'avatars', 'avatar')
+                    self.db.delete_avatar(ident)
+                    deleted['avatars'].append(ident)
+                except (OSError, ValueError, KeyError) as exc:
+                    errors.append({'asset': f'avatar {ident}', 'error': str(exc)})
+
+            # Include orphaned generated avatar folders; leave unrecognized folders alone.
+            avatar_parent = root / 'avatars'
+            if not avatar_parent.is_symlink() and avatar_parent.is_dir():
+                for folder in avatar_parent.iterdir():
+                    if folder.name in deleted['avatars'] or self.db.avatar(folder.name):
                         continue
-                    if outfit_id in self._outfit_preview_inflight:
-                        skipped.append({'outfit_id': outfit_id, 'reason': 'preview is being generated'})
+                    if not folder.is_symlink() and folder.is_dir() and any((folder / name).is_file() for name in ('avatar.glb', 'body.npz', 'measurements.json')):
+                        try:
+                            remove_tree(folder, avatar_parent, 'avatar')
+                            deleted['avatars'].append(folder.name)
+                        except (OSError, ValueError) as exc:
+                            errors.append({'asset': f'avatar {folder.name}', 'error': str(exc)})
+                    else:
+                        skipped.append({'asset': f'avatar {folder.name}', 'reason': 'unrecognized folder'})
+
+            for row in self.db.gallery():
+                ident = row['outfit_id']
+                try:
+                    folder = Path(row['folder']) if row.get('folder') else self.root.outfit(ident)
+                    if ident in catalogue_ids:
+                        expected = self.root.outfit(ident)
+                        if folder.absolute() != expected.absolute():
+                            raise ValueError('catalogue folder is outside the managed library')
+                        existed = expected.exists()
+                        remove_tree(expected, root / 'gallery', 'garment')
+                        self.db.conn.execute("UPDATE outfits SET built=0, status='pending', faults='[]', folder=NULL, thumbnail=NULL, preview=NULL, pattern=NULL WHERE outfit_id=?", (ident,))
+                        self.db.conn.commit()
+                        if existed or row.get('built'): deleted['garments'].append(ident)
+                    elif folder.absolute() == self.root.outfit(ident).absolute():
+                        marker = folder / 'outfit.json'
+                        if not marker.is_file() or marker.is_symlink() or json.loads(marker.read_text()).get('outfit_id') != ident:
+                            raise ValueError('garment identity could not be verified')
+                        remove_tree(folder, root / 'gallery', 'garment')
+                        self.db.delete_gallery(ident)
+                        deleted['garments'].append(ident)
+                    elif row.get('folder'):
+                        # Photo-built outfits are job-owned asset subfolders. Delete only
+                        # verified outfit folders, not their parent job or other outputs.
+                        parent = folder.parent
+                        jobs = root / 'jobs'
+                        if (folder.is_symlink() or parent.is_symlink() or jobs.is_symlink()
+                            or parent.resolve().parent != jobs.resolve() or jobs.resolve().parent != root
+                            or folder.resolve().parent != parent.resolve()):
+                            raise ValueError('not a managed job garment folder')
+                        marker = folder / 'outfit.json'
+                        if not marker.is_file() or marker.is_symlink() or json.loads(marker.read_text()).get('outfit_id') != ident:
+                            raise ValueError('garment identity could not be verified')
+                        shutil.rmtree(folder)
+                        self.db.delete_gallery(ident)
+                        deleted['garments'].append(ident)
+                except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                    errors.append({'asset': f'garment {ident}', 'error': str(exc)})
+
+            # Recognize completed library builds not currently registered in SQLite.
+            gallery_parent = root / 'gallery'
+            if not gallery_parent.is_symlink() and gallery_parent.is_dir():
+                for folder in gallery_parent.iterdir():
+                    if self.db.outfit(folder.name) or folder.name in deleted['garments']:
                         continue
-                    if folder.exists():
-                        entries = list(folder.iterdir())
-                        if any(p.is_symlink() or not p.is_file() or p.name not in known_files for p in entries):
-                            skipped.append({'outfit_id': outfit_id, 'reason': 'folder contains other files'})
+                    try:
+                        marker = folder / 'outfit.json'
+                        if folder.is_symlink() or not folder.is_dir() or marker.is_symlink() or not marker.is_file() or json.loads(marker.read_text()).get('outfit_id') != folder.name:
+                            skipped.append({'asset': f'garment {folder.name}', 'reason': 'unrecognized folder'})
                             continue
-                        # Remove the marker first: a partial failure cannot be re-registered as complete.
-                        for item in sorted(entries, key=lambda p: p.name != 'outfit.json'):
-                            item.unlink()
-                        folder.rmdir()
-                    self.db.conn.execute("UPDATE outfits SET built=0, status='pending', faults='[]', folder=NULL, thumbnail=NULL, preview=NULL, pattern=NULL WHERE outfit_id=?", (outfit_id,))
-                    self.db.conn.commit()
-                    self._preview_started.discard(outfit_id)
-                    self._preview_failed.pop(outfit_id, None)
-                    deleted.append(outfit_id)
-                except (OSError, ValueError) as exc:
-                    # Missing marker means this row should no longer advertise a complete build.
-                    self.db.conn.execute("UPDATE outfits SET built=0, status='pending', thumbnail=NULL, preview=NULL, pattern=NULL WHERE outfit_id=?", (outfit_id,))
-                    self.db.conn.commit()
-                    errors.append({'outfit_id': outfit_id, 'error': str(exc)})
-        return ok({'reset_count': len(deleted), 'reset': deleted, 'skipped': skipped, 'errors': errors,
-                   'scope': 'Catalogue outfit previews only; avatars, job outputs, uploads, walk and stage assets are preserved.'})
+                        remove_tree(folder, gallery_parent, 'garment')
+                        deleted['garments'].append(folder.name)
+                    except (OSError, ValueError) as exc:
+                        errors.append({'asset': f'garment {folder.name}', 'error': str(exc)})
+
+            for kind, category in (('walks', 'walks'), ('stages', 'stages')):
+                parent = root / kind
+                if not parent.exists(): continue
+                if parent.is_symlink() or parent.resolve().parent != root:
+                    errors.append({'asset': kind, 'error': 'asset directory is outside the data root'})
+                    continue
+                for folder in parent.iterdir():
+                    try:
+                        remove_tree(folder, parent, kind)
+                        deleted[category].append(folder.name)
+                    except (OSError, ValueError) as exc:
+                        errors.append({'asset': f'{kind} {folder.name}', 'error': str(exc)})
+            self._preview_started.clear()
+            self._preview_failed.clear()
+        return ok({'deleted': deleted, 'reset_count': sum(map(len, deleted.values())), 'skipped': skipped,
+                   'errors': errors, 'scope': 'Built avatars, garments, walks and stages. Uploads and other job outputs are kept.'})
 
     def gallery(self, method: str, path: str, query: dict) -> Response:
         if path.rstrip("/") != "/api/gallery":
@@ -1253,6 +1344,11 @@ class App:
 
     # ---- ramp walk assets: stages and walk types (built once, cached, reused)
 
+    def _track_asset_thread(self, thread):
+        self._asset_threads = [t for t in self._asset_threads if t.is_alive()]
+        if thread is not None:
+            self._asset_threads.append(thread)
+
     def _assets(self):
         from fitme.rampwalk import WalkAssets
 
@@ -1273,7 +1369,7 @@ class App:
                 record = assets.create_stage(stage_id, str(req["name"]),
                                              str(req.get("description") or ""),
                                              req.get("params"))
-                assets.render_preview_async("stage", stage_id)
+                self._track_asset_thread(assets.render_preview_async("stage", stage_id))
             except ValueError as e:
                 return bad(400, str(e))
             return ok(record)
@@ -1285,7 +1381,7 @@ class App:
             if (s["stage_id"] in BUILTIN_BY_ID and not s.get("preview")
                     and s["stage_id"] not in self._preview_started):
                 self._preview_started.add(s["stage_id"])
-                assets.render_preview_async("stage", s["stage_id"])  # first look: draw it
+                self._track_asset_thread(assets.render_preview_async("stage", s["stage_id"]))  # first look: draw it
         return ok(out)
 
     def stage_one(self, method: str, stage_id: str, name: str | None) -> Response:
@@ -1304,7 +1400,7 @@ class App:
         if action == "build" and method == "POST":
             try:
                 record = assets.build_walk(type_id)
-                assets.render_preview_async("walk", type_id)
+                self._track_asset_thread(assets.render_preview_async("walk", type_id))
             except ValueError as e:
                 return bad(400, str(e))
             return ok(record | {"built": True})

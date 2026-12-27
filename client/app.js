@@ -29,18 +29,15 @@ const appNotice = message => appDialog(String(message));
 const appConfirm = message => appDialog(message, {confirm:true});
 
 $("reset-asset-cache").addEventListener("click", async (event) => {
-  if (!await appConfirm("Reset generated catalogue outfit previews? They will be rebuilt when selected. Avatars, photo-built outfits, job outputs, uploads, walk and stage assets are kept. Previews being generated and folders with other files are skipped.")) return;
+  if (!await appConfirm("Permanently delete ALL built avatars, catalogue and photo-built garments, ramp walks and ramp stages, including custom stages? Photo-built garment folders inside jobs are deleted. Uploaded sources and other job outputs remain. Built-in walks and stages may be recreated when next used. Jobs and previews must finish first. This cannot be undone.")) return;
   const button = event.currentTarget; button.disabled = true;
   try {
     const result = await api('/api/gallery/cache/reset', {method:'POST'});
-    const skipped = result.skipped?.length || 0, errors = result.errors?.length || 0;
-    fitGalleryCache = [];
-    $("assets-gallery").src = '/page?embed=1';
-    if ($("screen-fit").classList.contains("active")) await refreshFitSelectors();
-    const details = [...(result.skipped || []).map(item => `${item.outfit_id}: ${item.reason}`),
-      ...(result.errors || []).map(item => `${item.outfit_id}: ${item.error}`)].join("\n");
-    await appNotice(`Reset ${result.reset_count} catalogue preview(s). ${skipped} skipped; ${errors} could not be reset. Avatars, uploads, job outputs, walks and stages were kept.${details ? `\n\n${details}` : ""}`);
-  } catch (error) {await appNotice(`Could not reset preview cache: ${error.message}`);}
+    const counts = result.deleted;
+    const details = [...(result.skipped || []).map(item => `${item.asset}: ${item.reason}`), ...(result.errors || []).map(item => `${item.asset}: ${item.error}`)].join("\n");
+    await appNotice(`Deleted ${counts.avatars.length} avatar(s), ${counts.garments.length} garment(s), ${counts.walks.length} walk(s), and ${counts.stages.length} stage(s). ${result.skipped.length} skipped; ${result.errors.length} could not be deleted. Uploaded sources and other job outputs were kept.${details ? `\n\n${details}` : ""}`);
+    location.reload();
+  } catch (error) {await appNotice(`Could not reset asset cache: ${error.message}`);}
   finally {button.disabled = false;}
 });
 
