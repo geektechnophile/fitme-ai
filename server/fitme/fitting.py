@@ -251,6 +251,11 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
     """Settle the outfit on the body, export Output 2 and the report. Leaves nothing half done."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    # Each retry starts a fresh operation log; previous attempts must not look current.
+    try:
+        (out / "pipeline_events.jsonl").write_text("", encoding="utf-8")
+    except OSError:
+        pass
     work = Path(tempfile.mkdtemp(prefix=".fit.", dir=out))
     try:
         cuts, made = [], {}
@@ -264,7 +269,8 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
                "cut": [str(p) for p in cuts], "ease": plan.ease, "plan": plan.to_dict(),
                "folder": str(work), "report": str(work / "check.json"),
                "fit_report": str(work / "fit_reconciliation_report.json"),
-               "output": str(work / "output2.glb")} | (SIM | {"pixels": 900, "samples": 12}) | (options or {})
+               "output": str(work / "output2.glb"),
+               "pipeline_events": str(out / "pipeline_events.jsonl")} | (SIM | {"pixels": 900, "samples": 12}) | (options or {})
         (work / "job.json").write_text(json.dumps(job))
         # one thread each: several fittings run side by side, and more threads only get in the way
         env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "PYTHONPATH":

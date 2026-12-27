@@ -44,7 +44,9 @@ GARMENT_PIPELINE = (
 def garment_pipeline_guide():
     return [{'n': i, 'key': key, 'title': title, 'input': source, 'output': result}
             for i, (key, title, source, result) in enumerate(GARMENT_PIPELINE, 1)]
-def stage_progress(steps, request, folder):
+
+
+def stage_progress(steps, request, folder, job_status=None):
     """Attach observed job evidence without equating coarse work with stage completion."""
     from pathlib import Path
 
@@ -57,6 +59,9 @@ def stage_progress(steps, request, folder):
         step = by_key.get(key)
         if step and step['status'] != 'skipped':
             stages[index]['activity'] = {k: step.get(k) for k in ('title', 'status', 'detail')}
+    bake = by_key.get('walk_bake')
+    if bake and bake.get('status') == 'running':
+        stages[5]['activity'] = {k: bake.get(k) for k in ('title', 'status', 'detail')}
     for key, label, indices in (('avatar', 'Avatar', (0, 5)),
                                 ('outfit', 'Outfit', (5,)), ('name', 'Outfit', (5,))):
         value = request.get(key)
@@ -70,9 +75,23 @@ def stage_progress(steps, request, folder):
             value = request.get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 stages[0]['actual_inputs'].append(f'{key.capitalize()}: {value}')
+    # Fine-grained operation records override broad related activity, but never
+    # represent completion of the overall eleven-stage production process.
+    from fitme.pipeline_events import OPERATIONS, read
+    keyed = {stage['key']: stage for stage in stages}
+    for operation, event in read(Path(folder) / 'pipeline_events.jsonl').items():
+        stage_key, title = OPERATIONS[operation]
+        observed = dict(event)
+        if observed['status'] == 'running' and job_status not in (None, 'RUNNING'):
+            observed['status'] = 'interrupted'
+        # A running walk bake is newer than the completed standing-fit operation.
+        if stage_key != 'simulation' or not bake or bake.get('status') != 'running':
+            keyed[stage_key]['activity'] = {'title': title, **observed}
     # Only expose files actually present in this job, never predicted outputs.
     for name, indices in (('avatar.glb', (0, 10)), ('measurements.json', (0, 10)),
-                          ('output2.glb', (5, 10)), ('output3.mp4', (9, 10))):
+                          ('pattern.svg', (1,)), ('fit_reconciliation_report.json', (8,)),
+                          ('output2.glb', (5, 10)), ('thumbnail.jpg', (9,)),
+                          ('output3.mp4', (9, 10))):
         if (Path(folder) / name).is_file():
             for index in indices:
                 stages[index]['artifacts'].append(name)

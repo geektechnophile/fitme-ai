@@ -860,7 +860,10 @@ $("job-detail").addEventListener("click", (e) => {
     const url = `/api/jobs/${encodeURIComponent(preview.dataset.jobId)}/artifacts/${encodeURIComponent(file)}`;
     if (file.endsWith(".glb")) popupGlb(url, file);
     else if (file.endsWith(".mp4")) popupVideo(url, file);
-    else window.open(url, "_blank", "noopener");
+    else if (/\.(svg|png|jpe?g|webp)$/i.test(file)) {
+      const body = openPopup(file, url), img = document.createElement("img");
+      img.src = url; img.alt = `Preview of ${file}`; img.style.cssText = "display:block;max-width:100%;max-height:65vh;margin:auto"; body.append(img);
+    } else window.open(url, "_blank", "noopener");
     return;
   }
   const b = e.target.closest("[data-copy-log]");

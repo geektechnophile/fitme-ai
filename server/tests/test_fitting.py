@@ -208,3 +208,38 @@ def test_save_plan_persists_the_cut_for_the_walk(tmp_path, woman):
         assert (folder / name).exists()
     # two pieces sharing a size share one saved body
     assert len(set(doc["cut_files"])) <= len(doc["cut_files"])
+
+
+def test_fit_forwards_live_operation_log_to_worker(tmp_path, monkeypatch):
+    """The child writes observations into the job folder, not its temporary workspace."""
+    import json
+    from types import SimpleNamespace
+    from pathlib import Path
+    import fitme.fitting as fitting
+    from fitme.pipeline_events import record, read
+
+    class Body:
+        def save(self, path):
+            path.write_bytes(b'body')
+
+    class Plan:
+        pieces = [SimpleNamespace(cut_for=SimpleNamespace(body=Body()))]
+        ease = {}
+        def to_dict(self):
+            return {}
+
+    class Spec:
+        def model_dump(self, **kwargs):
+            return {'name': 'test'}
+
+    def run(args, **kwargs):
+        job = json.loads(Path(args[-1]).read_text())
+        assert Path(job['pipeline_events']) == tmp_path / 'pipeline_events.jsonl'
+        record(job['pipeline_events'], 'garment_settle', 'running', 'working')
+        Path(job['report']).write_text('{}')
+        return SimpleNamespace(returncode=0, stderr='')
+
+    monkeypatch.setattr(fitting.subprocess, 'run', run)
+    monkeypatch.setattr(fitting, 'save_plan', lambda *args: None)
+    fitting.fit_outfit(tmp_path / 'body.npz', Spec(), Plan(), tmp_path)
+    assert read(tmp_path / 'pipeline_events.jsonl')['garment_settle']['status'] == 'running'

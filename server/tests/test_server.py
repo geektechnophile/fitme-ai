@@ -911,3 +911,53 @@ def test_pipeline_progress_updates_from_running_to_completed(tmp_path):
     assert completed[0]['activity']['status'] == 'done'
     assert completed[0]['artifacts'] == ['avatar.glb']
     assert completed[3]['activity'] is None
+
+
+def test_pipeline_operation_events_and_preview_files(db, root):
+    from fitme.pipeline_events import record
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    events = folder / 'pipeline_events.jsonl'
+    record(events, 'garment_settle', 'running', 'settling cloth')
+    record(events, 'procedural_pattern_preview', 'done', 'mesh-derived visualization')
+    (folder / 'pattern.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (folder / 'fit_reconciliation_report.json').write_text('{}')
+    (folder / 'thumbnail.jpg').write_bytes(b'jpeg')
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = {stage['key']: stage for stage in log['stage_guide']}
+    assert stages['simulation']['activity']['title'] == 'Garment settling'
+    assert stages['simulation']['activity']['status'] == 'interrupted'  # job already finished
+    assert stages['pattern_drafting']['activity']['status'] == 'done'  # visualization, not stage completion
+    assert stages['pattern_drafting']['artifacts'] == ['pattern.svg']
+    assert stages['fit_inspection']['artifacts'] == ['fit_reconciliation_report.json']
+    assert stages['rendering']['artifacts'] == ['thumbnail.jpg', 'output3.mp4']
+    assert stages['sewing']['activity'] is None
+    assert 'status' not in stages['pattern_drafting']
+
+
+def test_pipeline_events_tolerate_partial_and_invalid_lines(tmp_path):
+    from fitme.pipeline_events import read, record
+    path = tmp_path / 'events.jsonl'
+    record(path, 'garment_settle', 'running', 'started')
+    with path.open('a') as stream:
+        stream.write('{"operation":[] ,"status":"done"}\nnot json\n')
+    record(path, 'garment_settle', 'done', 'finished')
+    with path.open('a') as stream:
+        stream.write('{"operation":')
+    assert read(path) == {'garment_settle': {'status': 'done', 'detail': 'finished'}}
+
+
+def test_live_walk_progress_reaches_related_stage(db, root):
+    from fitme.server.joblog import build_job_log
+    folder = root.job('livewalk0001')
+    folder.mkdir(parents=True, exist_ok=True)
+    job = {'job_id': 'livewalk0001', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'ada', 'outfit': 'dress', 'video': True}}
+    events = [{'status': 'RUNNING', 'detail': 'stage walk_bake attempt 1'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake simulated frame 25 of 100'}]
+    log = build_job_log(job, folder, events)
+    stage = log['stage_guide'][5]
+    assert stage['activity']['title'] == 'Bake the walk cloth'
+    assert stage['activity']['status'] == 'running'
+    assert 'frame 25 of 100' in stage['activity']['detail']

@@ -29,8 +29,9 @@ dialog.addEventListener('close',()=>{activeLog=null;logGeneration++;clearTimeout
 $('#submitted-close').addEventListener('click',()=>$('#submitted-dialog').close());
 $('#notification-trigger').addEventListener('click',()=>{const panel=$('#notification-panel');panel.hidden=!panel.hidden;$('#notification-trigger').setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)refresh();});
 async function showOutput(id,file){
-  activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file.endsWith('.mp4')?'Ramp walk':'Avatar output';
+  activeLog=null;logGeneration++;clearTimeout(logTimer);stopViewer();content.replaceChildren();$('#result-title').textContent=file;
   if(!dialog.open)dialog.showModal();const url=`/api/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(file)}`;
+  if(/\.(svg|png|jpe?g|webp)$/i.test(file)){const image=document.createElement('img');image.src=url;image.alt=`Preview of ${file}`;image.className='pipeline-output-image';content.append(image);return;}
   if(!file.endsWith('.glb')&&!file.endsWith('.mp4')){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent=`Open ${file}`;content.append(link);return;}
   if(file.endsWith('.mp4')){const video=document.createElement('video');video.controls=true;video.src=url;content.append(video);return;}
   const message=document.createElement('p');message.textContent='Loading 3D avatar…';content.append(message);

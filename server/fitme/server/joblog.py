@@ -333,14 +333,14 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         current = None
         for e in events:
             detail = str(e.get("detail") or "")
-            if e.get("status") == "RUNNING":
+            if e.get("status") in ("RUNNING", "PROGRESS"):
                 for name, n in EVENT_STAGE.items():
                     if f"stage {name}" in detail:
                         current = (n, detail)
         if current:
             n, detail = current
             for s in steps:
-                if s["n"] == n and s["status"] in ("pending", "skipped"):
+                if s["n"] == n and s["status"] in ("pending", "skipped", "running"):
                     s.update(status="running", detail=detail[:200])
         elif status == "RUNNING":
             for s in steps:
@@ -378,5 +378,5 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
 
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
             "workflow": workflow or None, "status": status, "seconds": total,
-            "steps": steps, "stage_guide": stage_progress(steps, request, folder),
+            "steps": steps, "stage_guide": stage_progress(steps, request, folder, status),
             "errors": row_errors, "recommendations": recommendations}
