@@ -829,3 +829,34 @@ def test_walk_repair_propagates_all_simulation_controls(tmp_path):
     req.update(body='body.npz', out=str(tmp_path), job_id='repair')
     assert all(machine._walk_job(req, 'walk_bake')[0]['simulation_controls'][k] == req[k]
                for k in ('cloth_substeps', 'collision_margin', 'collision_quality', 'air', 'ramp_scale'))
+
+
+
+def test_fit_qc_checks_finished_geometry_and_unknown_faults():
+    check = {"used": 0, "attempts": [{"simulated": [{"penetration_count": 0}],
+              "finished": [{"penetration_count": 117, "penetration_mm": 8.2}],
+              "faults": ["shorts: 117 points are up to 8.2 mm inside the skin"]}]}
+    verdict = qc.pre_render_fit_qc(check)
+    assert not verdict["passed"] and verdict["repairable"]
+    assert any("117 vertices" in fault for fault in verdict["faults"])
+    verdict = machine.qc_fit({"outcome": "needs_review", "check": {"faults": ["skin shows through"]},
+                              "faults": ["skin shows through"]})
+    assert not verdict["passed"] and not verdict["repairable"]
+
+
+def test_failed_fit_never_reaches_bake_or_render(tmp_path):
+    calls = []
+    def fit(req):
+        return {"outcome": "needs_review", "faults": ["skin shows through"],
+                "inputs": {"body": "body.npz"}, "check": {"faults": ["skin shows through"]}}
+    def walk(req):
+        calls.append("walk")
+        return {"outcome": "fitted"}
+    stages = [machine.Stage("fit_outfit", (3,), fit, machine.qc_fit),
+              machine.Stage("walk_bake", (5,), walk, lambda r: {"passed": True}),
+              machine.Stage("walk_render", (6,), walk, lambda r: {"passed": True})]
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", stages), {"out": str(tmp_path)})
+    assert report["outcome"] == "needs_review"
+    assert not calls and report["escalations"]
+    assert not report["stages"][0]["passed"]

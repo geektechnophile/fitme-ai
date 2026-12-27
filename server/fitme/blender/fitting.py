@@ -21,7 +21,7 @@ import bpy  # isort: skip  (must load first: it provides bmesh and mathutils)
 
 from fitme.blender import TEMPLATE_VERSION
 from fitme.blender.common import reset
-from fitme.blender.garment import RETRIES, objects, photograph, settle
+from fitme.blender.garment import RETRIES, attempt_rank, objects, photograph, settle
 from fitme.body.model import Body
 from fitme.fitting import reconcile
 from fitme.pipeline_events import record as record_progress
@@ -64,7 +64,7 @@ def main(job_file: str) -> None:
     for _ in range(1 + min(job["max_retries"], RETRIES)):
         outfit, tried = settle(spec, dressed, sim)
         tries.append(tried)
-        if outfit is not None and (best is None or len(tried["faults"]) < len(tries[best[1]]["faults"])):
+        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
             best = outfit, len(tries) - 1
         if not tried["faults"]:
             break

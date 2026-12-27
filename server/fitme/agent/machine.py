@@ -320,7 +320,7 @@ def run_fit(req: dict) -> dict:
     check_file = folder / "check.json"
     check = json.loads(check_file.read_text()) if check_file.exists() else {}
     report.update(check=check, faults=list(check.get("faults") or []) or report["faults"])
-    if check and not report["faults"]:
+    if check and not report["faults"] and code == 0:
         report["outcome"] = "fitted"
     elif check:
         report["outcome"] = "needs_review" if code in (0, 3) else "broke"
@@ -371,9 +371,10 @@ def qc_fit(report: dict) -> dict:
         return {"passed": False, "repairable": False, "faults": faults, "repair": {}}
     if report.get("outcome") in ("fitted", "needs_review"):
         verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
-        return verdict if not verdict["passed"] and verdict.get("repairable") else (
-            {"passed": True, "repairable": False, "faults": report.get("faults") or [],
-             "repair": {}})
+        if verdict["passed"] and (report.get("outcome") != "fitted" or report.get("faults")):
+            return {"passed": False, "repairable": False,
+                    "faults": report.get("faults") or ["fit requires review"], "repair": {}}
+        return verdict
     if report.get("outcome") == "rejected":
         return {"passed": False, "repairable": False,
                 "faults": report.get("faults") or [], "repair": {}}
@@ -841,6 +842,18 @@ class Orchestrator:
                            detail="; ".join(entry["faults"])[:300])
             outcome = outcome if SEVERITY[last.get("outcome", "broke")] <= SEVERITY[outcome] \
                 else last.get("outcome", "broke")
+            # A body path or fit plan is not an approval: no downstream walk may
+            # consume a failed fit, including non-repairable and exhausted verdicts.
+            if stage.name == "fit_outfit" and not entry["passed"]:
+                if not any(e["stage"] == stage.name for e in report["escalations"]):
+                    report["escalations"].append({"stage": stage.name,
+                        "attempts": len(entry["attempts"]), "faults": entry["faults"],
+                        "note": "fit did not pass QC; walk withheld for review"})
+                self._emit(stage=stage.name, status="ESCALATED",
+                           detail="fit did not pass QC; walk bake and render withheld")
+                if outcome == "fitted":
+                    outcome = "needs_review"
+                break
         report["outcome"] = outcome
         report["seconds"] = round(time.time() - started, 1)
         if report["escalations"] and report["outcome"] != "cancelled":

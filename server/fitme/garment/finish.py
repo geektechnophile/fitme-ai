@@ -218,12 +218,19 @@ def finish(ordered: list[Piece], piece_of: list[int], cloths: list[Cloth], settl
             fine[i] = c, firm @ m
     check = Checker([f for f, _ in fine], body.faces, body.stature)
     v = check.tidy([m @ s for (_, m), s in zip(fine, settled, strict=True)], body.vertices)
+    joined = False
     for i, c in enumerate(cloths):
         p = ordered[piece_of[i]]
         if p.kind == "trousers" and p.waistband == "joined":
             for j in range(i):
                 if ordered[piece_of[j]].kind == "top":
                     v[i] = join_waist(v[i], fine[i][0], v[j], fine[j][0], body.stature / 1.7)
+                    joined = True
+    # Joining moves vertices after the first clearance pass; recheck the actual
+    # resulting geometry, not the pre-join mesh. Unresolved faults remain visible.
+    before_join_cleanup = check.measure(v, body.vertices) if joined else None
+    if joined:
+        v = check.tidy(v, body.vertices)
     report = check.measure(v, body.vertices)
     inner = Collider().add(body.vertices, body.faces)
     pieces, points = [], []
@@ -248,4 +255,6 @@ def finish(ordered: list[Piece], piece_of: list[int], cloths: list[Cloth], settl
         one.hidden = [cv[p.faces].all(1) for cv, p in zip(cover, one.parts, strict=True)]
     feet = [Cover(q, part.faces, q[:0]) for one, placed in zip(pieces, points, strict=True)
             for part, q in zip(one.parts, placed, strict=True) if part.name == "foot"]
-    return Outfit(body, pieces, v, points, report, bare_skin(body, layers + feet))
+    outfit = Outfit(body, pieces, v, points, report, bare_skin(body, layers + feet))
+    outfit.before_join_cleanup = before_join_cleanup
+    return outfit
