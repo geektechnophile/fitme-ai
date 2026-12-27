@@ -165,3 +165,90 @@ def test_improve_triangulation_rejects_invalid_limit():
     p = Pattern((a, b), (Seam('side', (EdgeRef('a', '0'),), (EdgeRef('b', '0'),)),))
     with pytest.raises(ValueError, match='max_flips'):
         improve_triangulation(mesh_pattern(p), max_flips=0)
+
+
+def test_pattern_mesh_converts_to_existing_cloth_and_roundtrips(tmp_path):
+    from fitme.garment.mesh import Cloth
+    from fitme.garment.pattern_mesh import to_cloth
+    from fitme.garment.drawing import outline
+    a = panel('front', [(0., 0.), (100., 0.), (100., 100.), (0., 100.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    mesh = mesh_pattern(p, 25)
+    placed = {'front': ((0, 0, 1), (1, 0, 0), (0, 0, 1)),
+              'back': ((0, .3, 1), (1, 0, 0), (0, 0, 1))}
+    cloth = to_cloth(mesh, placed)
+    assert len(cloth.faces) == 3*len(mesh.triangles)
+    assert cloth.panels == ['front', 'back']
+    assert np.array_equal(cloth.sewing_edges, mesh.sewing_edges)
+    assert len(outline(cloth.flat[cloth.panel == 0])) == 1
+    xy = cloth.flat
+    signed = np.sum(xy[:, :, 0]*np.roll(xy[:, :, 1], -1, axis=1) -
+                    xy[:, :, 1]*np.roll(xy[:, :, 0], -1, axis=1), axis=1)/2
+    assert np.abs(signed).sum() == pytest.approx(.02)
+    path = tmp_path/'pattern.npz'
+    cloth.save(path)
+    loaded = Cloth.load(path)
+    assert np.array_equal(loaded.sewing_edges, cloth.sewing_edges)
+    assert np.allclose(loaded.rest, cloth.rest)
+    assert np.allclose(loaded.flat, cloth.flat)
+
+
+def test_cloth_sewing_edges_are_validated_as_loose_constraints(tmp_path):
+    from fitme.garment.mesh import Cloth, validate_sewing_edges
+    from fitme.garment.pattern_mesh import to_cloth
+    a = panel('front', [(0., 0.), (100., 0.), (100., 100.), (0., 100.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    mesh = mesh_pattern(p, 25)
+    placements = {'front': ((0, 0, 1), (1, 0, 0), (0, 0, 1)),
+                  'back': ((0, .3, 1), (1, 0, 0), (0, 0, 1))}
+    cloth = to_cloth(mesh, placements)
+    expected = np.unique(np.sort(mesh.sewing_edges, axis=1), axis=0)
+    assert np.array_equal(validate_sewing_edges(cloth), expected)
+    path = tmp_path / 'cloth.npz'
+    cloth.save(path)
+    assert np.array_equal(validate_sewing_edges(Cloth.load(path)), expected)
+    cloth.sewing_edges = np.array([[0, 0]])
+    with pytest.raises(ValueError, match='invalid vertex'):
+        validate_sewing_edges(cloth)
+    cloth.sewing_edges = cloth.edges[:1]
+    with pytest.raises(ValueError, match='surface face'):
+        validate_sewing_edges(cloth)
+    cloth.sewing_edges = np.array([[0., 1.]])
+    with pytest.raises(ValueError, match='integer array'):
+        validate_sewing_edges(cloth)
+
+
+def test_legacy_cloth_files_without_sewing_edges_still_load(tmp_path):
+    from fitme.garment.mesh import Cloth, validate_sewing_edges
+    a = panel('front', [(0., 0.), (100., 0.), (100., 100.), (0., 100.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    from fitme.garment.pattern_mesh import to_cloth
+    m = mesh_pattern(p, 25)
+    cloth = to_cloth(m, {'front': ((0, 0, 1), (1, 0, 0), (0, 0, 1)),
+                         'back': ((0, .3, 1), (1, 0, 0), (0, 0, 1))})
+    modern, legacy = tmp_path/'modern.npz', tmp_path/'legacy.npz'
+    cloth.save(modern)
+    with np.load(modern, allow_pickle=False) as data:
+        np.savez(legacy, **{k: data[k] for k in data.files if k != 'sewing_edges'})
+    loaded = Cloth.load(legacy)
+    assert validate_sewing_edges(loaded).shape == (0, 2)
+    assert np.array_equal(loaded.faces, cloth.faces)
+
+
+def test_converted_pattern_mesh_runs_existing_surface_refinement():
+    from fitme.garment.pattern_mesh import to_cloth
+    from fitme.garment.surface import refine, frames
+    a = panel('front', [(0., 0.), (100., 0.), (100., 100.), (0., 100.)])
+    b = replace(a, id='back')
+    p = Pattern((a, b), (Seam('side', (EdgeRef('front', '1'),), (EdgeRef('back', '3', True),)),))
+    mesh = mesh_pattern(p, 25)
+    cloth = to_cloth(mesh, {'front': ((0, 0, 1), (1, 0, 0), (0, 0, 1)),
+                            'back': ((0, .3, 1), (1, 0, 0), (0, 0, 1))})
+    fine, mix = refine(cloth)
+    assert fine.faces.shape == (len(cloth.faces)*4, 4)
+    assert np.isfinite(fine.rest).all()
+    assert np.isfinite(frames(fine, fine.rest)).all()
+    assert np.allclose(mix @ cloth.rest, fine.rest)

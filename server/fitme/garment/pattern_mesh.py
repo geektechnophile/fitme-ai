@@ -296,3 +296,49 @@ def improve_triangulation(mesh: PatternMesh, max_flips: int = 100000) -> Pattern
             raise ValueError('triangulation improvement exceeded safety limit')
     return PatternMesh(mesh.vertices.copy(), np.asarray(faces, dtype=np.int64).reshape(-1, 3),
                        mesh.triangle_panels, mesh.sewing_edges.copy(), mesh.sewing_ids)
+
+
+def to_cloth(mesh: PatternMesh, placements: dict[str, tuple], name: str = 'Pattern cloth'):
+    """Convert a placed pattern mesh into the existing quad-based Cloth format.
+
+    Each triangle becomes three quads using shared midpoints and a centroid.
+    Pattern coordinates remain the source of per-face UV/flat coordinates, and
+    explicit stitch pairs are retained as loose sewing edges. Placement and
+    collision handling still have to be supplied by the caller.
+    """
+    from fitme.garment.mesh import Cloth
+
+    if not isinstance(name, str) or not name:
+        raise ValueError('cloth name must be non-empty')
+    positions = place_panels(mesh, placements)
+    points_3d = [tuple(p) for p in positions]
+    points_2d = [tuple(p) for p in mesh.vertices]
+    mids = {}
+    faces, panel_numbers = [], []
+    panels = list(dict.fromkeys(mesh.triangle_panels))
+    for tri, panel in zip(mesh.triangles, mesh.triangle_panels, strict=True):
+        a, b, c = (int(i) for i in tri)
+        ab, bc, ca = [], [], []
+        for x, y, output in ((a, b, ab), (b, c, bc), (c, a, ca)):
+            key = tuple(sorted((x, y)))
+            if key not in mids:
+                mids[key] = len(points_3d)
+                points_3d.append(tuple((positions[x] + positions[y]) / 2))
+                points_2d.append(tuple((mesh.vertices[x] + mesh.vertices[y]) / 2))
+            output.append(mids[key])
+        center = len(points_3d)
+        points_3d.append(tuple(np.mean(positions[[a, b, c]], axis=0)))
+        points_2d.append(tuple(np.mean(mesh.vertices[[a, b, c]], axis=0)))
+        faces.extend(((a, ab[0], center, ca[0]), (b, bc[0], center, ab[0]),
+                      (c, ca[0], center, bc[0])))
+        panel_numbers.extend([panels.index(panel)] * 3)
+    faces = np.asarray(faces, dtype=np.int64).reshape(-1, 4)
+    positions = np.asarray(points_3d, dtype=float)
+    flat = np.asarray(points_2d, dtype=float)[faces]
+    sewing = np.asarray(mesh.sewing_edges, dtype=np.int64).reshape(-1, 2)
+    if sewing.size and (np.any(sewing < 0) or np.any(sewing >= len(mesh.vertices)) or
+                        np.any(sewing[:, 0] == sewing[:, 1])):
+        raise ValueError('invalid sewing edge indices')
+    return Cloth(name, faces, np.asarray(panel_numbers, dtype=int), panels, flat,
+                 positions.copy(), positions.copy(), np.zeros(len(positions)),
+                 sewing_edges=sewing.copy())

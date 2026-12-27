@@ -143,3 +143,21 @@ Per the user's instruction, Blender testing is not required for this effort.
 Other tests remain necessary and do not by themselves demonstrate fitting, walk,
 fabric appearance or production readiness. The prototype is not yet wired into
 the fitting application.
+
+## Pattern-to-cloth adapter increment
+
+`pattern_mesh.to_cloth` now converts a manually placed, explicitly sewn pattern
+mesh into the existing quad-based `Cloth` representation, retaining the pattern
+coordinates and loose sewing-edge indices. Cloth NPZ persistence includes these
+indices and can read legacy files without them. The cloth solver adapter is
+prepared to register validated loose edges as sewing springs. Tests cover mesh
+to cloth conversion, flat outlines, serialization compatibility and existing
+surface refinement; the frontend build and targeted non-Blender tests pass.
+
+This is **not yet end-to-end fitting integration**: normal catalogue jobs still
+use the existing generator, placements are explicit rather than body-driven, and
+no agent-generated dress uses this adapter in the application. Solver execution,
+collision behavior, cloth fit, fabric appearance, walking and production output
+have not been verified for this new path. The old path has not been removed, since
+the replacement is not yet functional or validated. The sewing-spring adapter
+was not run in Blender in accordance with the instruction to omit Blender testing.
