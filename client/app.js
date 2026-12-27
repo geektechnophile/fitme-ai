@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 const api = async (path, options) => {
-  const r = await fetch(path, options);
+  const r = await fetch(path, {cache: 'no-store', ...options});
   const text = await r.text();
   let data;
   try { data = JSON.parse(text); } catch { data = { raw: text }; }
@@ -27,10 +27,13 @@ function appDialog(message, {confirm = false, title = confirm ? "Please confirm"
 }
 const appNotice = message => appDialog(String(message));
 const appConfirm = message => appDialog(message, {confirm:true});
+// Bypass gallery pages retained by browsers from earlier server versions.
+$("assets-gallery").src = `/page?embed=1&fresh=${Date.now()}`;
 
 $("reset-asset-cache").addEventListener("click", async (event) => {
   if (!await appConfirm("Permanently delete ALL built avatars, catalogue and photo-built garments, ramp walks and ramp stages, including custom stages? Photo-built garment folders inside jobs are deleted. Uploaded sources and other job outputs remain. Built-in walks and stages may be recreated when next used. Jobs and previews must finish first. This cannot be undone.")) return;
   const button = event.currentTarget; button.disabled = true;
+  ++fitPreviewToken; // Stop polling or repainting a preview selected before reset.
   try {
     const result = await api('/api/gallery/cache/reset', {method:'POST'});
     const counts = result.deleted;
@@ -282,9 +285,10 @@ function fitOutfitOptions(gallery) {
   const matchText = (o) => !q || `${o.name} ${o.category} ${o.outfit_id}`.toLowerCase().includes(q);
   const rows = gallery.filter((o) => matchText(o) && (showAll || outfitFitsAvatar(o, avatar)));
   const keep = $("fit-outfit").value;
-  $("fit-outfit").innerHTML = rows.map((o) =>
-    `<option value="${o.outfit_id}">${o.name} (${o.category})${o.built ? "" : " — picture on first pick"}</option>`).join("")
-    || (avatar && !showAll
+  $("fit-outfit").innerHTML = rows.length
+    ? '<option value="">Choose an outfit</option>' + rows.map((o) =>
+        `<option value="${o.outfit_id}">${o.name} (${o.category})${o.built ? "" : " — picture on first pick"}</option>`).join("")
+    : (avatar && !showAll
         ? '<option value="">no garment is made for this avatar — tick "show every garment" below</option>'
         : '<option value="">no outfit matches — clear the filter or build the gallery</option>');
   if (rows.some((o) => o.outfit_id === keep)) $("fit-outfit").value = keep;
@@ -326,7 +330,7 @@ async function showFitOutfitPreview() {
   const facts = `<b>${row.name}</b><br><small>${row.category || ""} ${row.sex || ""} ${row.age_group || ""}</small>`;
   const paint = (inner) => { if (token === fitPreviewToken) box.innerHTML = inner; };
   if (row.built && row.thumbnail) {
-    paint(`${facts}<br><img class="outfit-thumb" alt="${row.name}" src="/api/gallery/${row.outfit_id}/artifacts/${row.thumbnail}">`
+    paint(`${facts}<br><img class="outfit-thumb" alt="${row.name}" src="/api/gallery/${row.outfit_id}/artifacts/${row.thumbnail}?v=${encodeURIComponent(row.created_at || '')}">`
       + (row.preview ? `<div class="row"><button class="link" id="fit-outfit-3d">Open 3D preview</button></div>` : "")
       + (swatches ? `<p class="hint">${swatches}</p>` : ""));
     if ($("fit-outfit-3d")) $("fit-outfit-3d").addEventListener("click", () =>
@@ -825,7 +829,7 @@ function openPopup(title, dl) {
 $("open-gallery-expanded").addEventListener("click", () => {
   const body = openPopup("Outfit assets", null);
   const frame = document.createElement("iframe");
-  frame.src = "/page?embed=1"; frame.title = "Outfit assets catalogue";
+  frame.src = `/page?embed=1&fresh=${Date.now()}`; frame.title = "Outfit assets catalogue";
   frame.className = "popup-gallery-frame"; body.append(frame);
 });
 

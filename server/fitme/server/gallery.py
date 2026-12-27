@@ -263,7 +263,7 @@ form.filters input,form.filters select{min-height:44px;max-width:100%;border-rad
 .card{border-radius:20px;min-width:0;box-shadow:0 6px 24px #2937500e}
 .thumb{aspect-ratio:4/5;padding:0;background:linear-gradient(145deg,#fafbfe,#e6edf7)}
 .thumb img{object-fit:contain}.card .body{gap:7px}.card h2{overflow-wrap:anywhere}.meta{line-height:1.4}
-.card .actions{gap:8px}.card .actions button{min-height:44px;background:#fff;color:#245b95;border:1px solid #d6e1ee}
+.card .actions{gap:8px}.card .actions button{min-height:44px;background:#fff;color:#245b95;border:1px solid #d6e1ee}.card .actions button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #377bd2;outline-offset:2px}
 .sheet-card{overscroll-behavior:contain}.sheet-head{position:sticky;top:-18px;z-index:2;padding:10px 0;background:#f6f8fcf2;backdrop-filter:blur(18px);flex-wrap:wrap}
 .sheet-head h2{flex:1;min-width:100px;overflow-wrap:anywhere}.sheet-head button{min-height:44px}
@@ -305,7 +305,7 @@ async function openPreview(id, mode) {
   $("#sheet-body").textContent = "Loading outfit…";
   let o;
   try {
-    const response = await fetch(`/api/gallery/${encodeURIComponent(id)}`);
+    const response = await fetch(`/api/gallery/${encodeURIComponent(id)}`, {cache:"no-store"});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     o = await response.json();
   } catch (error) {
@@ -324,7 +324,7 @@ async function openPreview(id, mode) {
   const body = $("#sheet-body");
   if (mode === "3d") {
     if (!o.preview) { body.innerHTML = '<p class="note">The 3D garment is not drawn yet — it is drawn the first time the garment is picked in the Fit tab.</p>'; return; }
-    body.innerHTML = `<model-viewer src="/api/gallery/${encodeURIComponent(id)}/artifacts/${esc(o.preview)}" camera-controls touch-action="pan-y" alt="3D garment" auto-rotate></model-viewer>
+    body.innerHTML = `<model-viewer src="/api/gallery/${encodeURIComponent(id)}/artifacts/${esc(o.preview)}?v=${encodeURIComponent(o.created_at || '')}" camera-controls touch-action="pan-y" alt="3D garment" auto-rotate></model-viewer>
       <p class="note">Drag to turn the garment, pinch or scroll to zoom.</p>`;
     return;
   }
@@ -339,7 +339,7 @@ async function openPreview(id, mode) {
     ? `<tr><td>${k}</td><td>${esc(size[k + "_cm"][0])} – ${esc(size[k + "_cm"][1])} cm</td></tr>` : "").join("");
   body.innerHTML = `
     <h3>2D Sewing Pattern Marker (100% Scale)</h3>
-    <div class="marker"><img src="/api/gallery/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(o.pattern)}" alt="2D sewing pattern marker, scaled to fit the preview"></div>
+    <div class="marker"><img src="/api/gallery/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(o.pattern)}?v=${encodeURIComponent(o.created_at || '')}" alt="2D sewing pattern marker, scaled to fit the preview"></div>
     <p class="note">The on-screen preview is scaled to fit. Download the original and print at 100% for true-size pieces; check one square against a ruler before cutting.</p>
     <a class="pill-btn" href="/api/gallery/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(o.pattern)}" download>Download original pattern</a>
     <h3>Cut Piece Layouts</h3>
@@ -372,11 +372,13 @@ def render_page(db, query: dict, embed: bool = False) -> str:
     2D / 3D preview popup. `embed=1` (the Assets tab) drops the bar and keeps the grid."""
     esc = html_escape
     one = lambda k: _query_value(query, k)  # noqa: E731
-    built_raw = one("built")
+    # Outfit assets shows actual generated items by default. The complete catalogue
+    # remains available explicitly and is the default on the standalone gallery page.
+    built_raw = one("built") or ("1" if embed else "all")
     rows = db.gallery(
         category=one("category") or None, gender=one("gender") or None,
         wave=int(one("wave")) if one("wave").isdigit() else None,
-        built=None if built_raw == "" else built_raw not in ("0", "false"),
+        built=None if built_raw == "all" else built_raw not in ("0", "false"),
         q=one("q") or None)
     per = int(one("per")) if one("per").isdigit() and 1 <= int(one("per")) <= 60 else PAGE_SIZE
     try:
@@ -400,7 +402,7 @@ def render_page(db, query: dict, embed: bool = False) -> str:
     for r in shown:
         oid = esc(str(r["outfit_id"]))
         picture = (f'<img alt="{esc(r["name"])}" loading="lazy" '
-                   f'src="/api/gallery/{oid}/artifacts/{esc(str(r["thumbnail"]))}">'
+                   f'src="/api/gallery/{oid}/artifacts/{esc(str(r["thumbnail"]))}?v={esc(str(r.get("created_at") or ""))}">'
                    if r["built"] and r["thumbnail"] else
                    f'<span>{esc(r["category"] or "garment")}<br><small>picture drawn on first pick</small></span>')
         status = ('<span class="tag">built</span>' if r["built"]
@@ -413,18 +415,23 @@ def render_page(db, query: dict, embed: bool = False) -> str:
             f'<div class="meta">{esc(r["category"])} · {esc(r["sex"])} · {esc(str(r["age_group"]).replace("_", " "))}</div>'
             f'<div class="tags">{status}<span class="tag dim">wave {esc(r["simulation_wave"])}</span>'
             f'<span class="tag dim">{esc(r["default_fabric"])}</span></div>'
-            f'<div class="actions"><button data-preview="{oid}" data-mode="2d">2D</button>'
-            f'<button data-preview="{oid}" data-mode="3d">3D</button></div>'
+            f'<div class="actions"><button data-preview="{oid}" data-mode="2d"'
+            + ('' if r["built"] and r["pattern"] else ' disabled title="2D pattern not generated"')
+            + f'>2D</button><button data-preview="{oid}" data-mode="3d"'
+            + ('' if r["built"] and r["preview"] else ' disabled title="3D model not generated"')
+            + '>3D</button></div>'
             "</div></article>")
-    grid = "".join(cards) or '<div class="empty">No garment matches these filters.</div>'
+    empty = ('No generated outfits match these filters. Choose “All catalogue outfits” to browse designs.'
+             if built_raw not in ('all', '0', 'false') else 'No garment matches these filters.')
+    grid = "".join(cards) or f'<div class="empty">{empty}</div>'
     filters = (f'<label>Category<input name="category" value="{esc(one("category"))}" placeholder="All categories"></label>'
                f'<label>Search<input type="search" name="q" value="{esc(one("q"))}" placeholder="Find an outfit"></label>')
     if one("gender"):
         filters += f'<input type="hidden" name="gender" value="{esc(one("gender"))}">'
     filters += (f'<label>wave <input name="wave" value="{esc(one("wave"))}" size="3"></label>'
-                f'<label>built <select name="built"><option value="">any</option>'
-                f'<option value="1"{" selected" if built_raw not in ("", "0", "false") else ""}>built</option>'
-                f'<option value="0"{" selected" if built_raw in ("0", "false") else ""}>not built</option>'
+                f'<label>Outfits <select name="built"><option value="1"{" selected" if built_raw == "1" else ""}>Generated assets</option>'
+                f'<option value="all"{" selected" if built_raw == "all" else ""}>All catalogue outfits</option>'
+                f'<option value="0"{" selected" if built_raw in ("0", "false") else ""}>Not generated</option>'
                 "</select></label>")
     pager = ""
     if pages > 1:
@@ -445,7 +452,7 @@ def render_page(db, query: dict, embed: bool = False) -> str:
 <style>{_GLASS_CSS}{'html,body{height:100%}body{overflow:hidden}main.embed{height:100vh;overflow-y:auto}' if embed else ''}</style>
 </head><body>{head}
 <main class="{'embed' if embed else ''}">
-  <div class="gallery-heading"><div><h2>Explore outfits</h2><p>Browse the catalogue and open a 2D or 3D preview.</p></div><span class="gallery-count">{len(rows)} outfits</span></div>
+  <div class="gallery-heading"><div><h2>Explore outfits</h2><p>Generated outfits appear here. Use the filter to browse all catalogue designs.</p></div><span class="gallery-count">{len(rows)} outfits</span></div>
   {'<form class="filters" method="get" aria-label="Filter outfits">' + filters + f'<input type="hidden" name="embed" value="1"><input type="hidden" name="per" value="{per}"><button>Apply filters</button></form>' if embed else ''}
   <section class="grid" aria-label="Outfit catalogue">{grid}</section>
   {pager}

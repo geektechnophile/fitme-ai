@@ -158,6 +158,7 @@ class App:
         self._preview_started: set[str] = set()  # one preview render per asset per run
         self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
         self._asset_reset_lock = threading.RLock()
+        self._asset_generation = 0
         self._asset_threads: list[threading.Thread] = []
         self._outfit_preview_lock = threading.Lock()
         self._outfit_preview_inflight: set[str] = set()
@@ -174,7 +175,11 @@ class App:
                                                            '/api/upgrade/avatar-job', '/api/upgrade/fit-job')
                                                 or (path.startswith('/api/gallery/') and path.endswith('/preview')))))
             if guarded:
+                generation = self._asset_generation
                 with self._asset_reset_lock:
+                    if (method == 'POST' and path.startswith('/api/gallery/') and path.endswith('/preview')
+                            and generation != self._asset_generation):
+                        return bad(409, 'Asset cache was reset; select the outfit again to rebuild its preview.')
                     return self._dispatch(method, path, query, body)
             return self._dispatch(method, path, query, body)
         except ValueError as e:
@@ -1116,6 +1121,7 @@ class App:
         self._asset_threads = [t for t in self._asset_threads if t.is_alive()]
         if active or self._asset_threads or self._outfit_preview_inflight or (self.queue and self.queue._executing.is_set()):
             return bad(409, 'Wait for running or queued jobs and asset previews to finish before resetting assets.')
+        self._asset_generation += 1
         root = self.root.root.resolve()
         catalogue_ids = {b.id for b in builds()}
         deleted = {'avatars': [], 'garments': [], 'walks': [], 'stages': []}
@@ -1506,6 +1512,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
             self.send_header("Access-Control-Allow-Origin", "*")
+            if response.ctype != "text/event-stream" and (url.path.startswith('/api/') or url.path in ('/', '/page') or url.path.startswith('/app')):
+                self.send_header("Cache-Control", "no-store")
             if response.ctype == "text/event-stream":
                 self.send_header("Cache-Control", "no-cache")
                 self.end_headers()

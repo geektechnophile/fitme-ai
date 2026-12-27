@@ -1381,3 +1381,26 @@ def test_reset_does_not_follow_asset_directory_symlinks(db, root, tmp_path):
     result = json.loads(app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').body)
     assert result['errors'] and db.avatar('linked') is not None
     assert (outside / 'body.npz').is_file() and link.is_symlink()
+
+
+def test_reset_clears_embedded_outfit_assets_but_keeps_catalogue_definitions(db, root):
+    from fitme.server.gallery import render_page
+    seed_catalogue(db)
+    row = db.gallery()[0]
+    ident = row['outfit_id']
+    folder = root.outfit(ident); folder.mkdir()
+    for name in ('outfit.json', 'thumbnail.jpg', 'pattern.svg', 'outfit.glb'):
+        (folder / name).write_text('generated')
+    db.conn.execute("UPDATE outfits SET built=1, folder=?, thumbnail='thumbnail.jpg', pattern='pattern.svg', preview='outfit.glb' WHERE outfit_id=?", (str(folder), ident))
+    db.conn.commit()
+    app = App(db, root, preview_builder=lambda _: None)
+    assert f'data-preview="{ident}"' in render_page(db, {}, embed=True)
+    assert app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').status == 200
+    page = render_page(db, {}, embed=True)
+    assert 'No generated outfits' in page and f'data-preview="{ident}"' not in page
+    assert app.dispatch('GET', f'/api/gallery/{ident}/artifacts/outfit.glb', {}, b'').status == 404
+    assert app.dispatch('GET', f'/api/gallery/{ident}/artifacts/pattern.svg', {}, b'').status == 404
+    catalogue = render_page(db, {'built': ['all'], 'q': [ident]}, embed=True)
+    assert f'data-preview="{ident}"' in catalogue
+    assert 'disabled title="2D pattern not generated"' in catalogue
+    assert 'disabled title="3D model not generated"' in catalogue

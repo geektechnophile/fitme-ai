@@ -162,7 +162,7 @@ def test_reference_walk_is_whole_fps_and_takes_the_route_and_ramp():
 
 def test_embedded_catalogue_keeps_its_mode_for_filters_and_pagination(app):
     a, _ = app
-    body = a.dispatch('GET', '/page', {'embed': ['1'], 'per': ['2']}, b'').body
+    body = a.dispatch('GET', '/page', {'embed': ['1'], 'per': ['2'], 'built': ['all']}, b'').body
     assert 'name="embed" value="1"' in body
     assert 'embed=1' in body and 'Next ›' in body
     assert 'repeat(2,minmax(0,1fr))' in body
