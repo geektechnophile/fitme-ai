@@ -285,6 +285,8 @@ class Piece:
         m = re.match(r"<([a-z]+)", svg)
         if not m or m.group(1) not in ("path", "rect", "circle", "line"):
             return None
+        if 'class="labelrule"' in svg:
+            return None                  # caption furniture, not a construction mark
         col = re.search(r'stroke="([^"]+)"', svg)
         col = (col.group(1) if col else INK).lower()
         if col in (GRAIN.lower(), NOTCH.lower(), SA.lower(), LIGHT.lower(),
@@ -481,6 +483,26 @@ class Piece:
             self.text(q[0], q[1] + 3, label, 7.5, anchor="middle",
                       fill=NOTCH, weight=700, family=MONO)
 
+    def notch_at(self, x, y, angle=0.0, label=None, span=5.0):
+        """A red tick centred on (x, y), perpendicular to *angle* (degrees).
+
+        Used where the match point is known by coordinate rather than by edge
+        parameter — knee line ends, crotch point, waistband ends.
+        """
+        if not hasattr(self, "dxf"):
+            self.dxf = []
+        th = math.radians(angle)
+        nx, ny = -math.sin(th), math.cos(th)
+        a = (x - nx * span, y - ny * span)
+        b = (x + nx * span, y + ny * span)
+        self.dxf.append(("NOTCH", [a, b]))
+        self.add(f'<line x1="{f(a[0])}" y1="{f(a[1])}" x2="{f(b[0])}" '
+                 f'y2="{f(b[1])}" stroke="{NOTCH}" stroke-width="1.15" '
+                 f'stroke-linecap="round"/>')
+        if label:
+            self.text(x + nx * 13, y + ny * 13 + 3, label, 7.5, anchor="middle",
+                      fill=NOTCH, weight=700, family=MONO)
+
     def grain(self, x, y1, y2, label="STRAIGHT GRAIN", flip=False):
         if not hasattr(self, "dxf"):
             self.dxf = []
@@ -581,9 +603,18 @@ def _piece_abs_edge(self, name, frac=0.5):
 
 def _piece_label(self, x, y, name, spec, mat=None, extra=None, anchor="start",
                  size=12.5):
-    self.text(x, y, name, size, weight=700, spacing=2.2, anchor=anchor)
+    """Piece label: 'FRONT LEG (x2)' on line one, cut spec underneath.
+
+    The quantity comes from the piece's own cut spec, so the label can never
+    drift from the manifest the agent parses.
+    """
+    m = re.search(r"CUT\s*(\d+)", spec or "", re.I)
+    qty = f" (x{m.group(1)})" if m else ""
+    self.text(x, y, name + qty, size, weight=700, spacing=2.2, anchor=anchor,
+              family=FONT)
     y2 = y + 12
-    self.add(f'<line x1="{f(x if anchor == "start" else x - 150)}" y1="{f(y2)}" '
+    self.add(f'<line class="labelrule" '
+             f'x1="{f(x if anchor == "start" else x - 150)}" y1="{f(y2)}" '
              f'x2="{f(x + 150 if anchor == "start" else x)}" y2="{f(y2)}" '
              f'stroke="{INK}" stroke-width="0.7"/>')
     bx0, by0, bx1, by1 = self.bbox()

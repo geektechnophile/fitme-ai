@@ -66,7 +66,7 @@ band.outline(
 )
 
 # ----------------------------------------------------------- FLY PIECE ----
-fly = Piece("FLY PIECE", "CUT 2", "SELF + 1 INTERLINING", sa=10.0)
+fly = Piece("FLY PIECE", "CUT 1", "SELF + 1 INTERLINING", sa=10.0)
 fly.outline(
     line("top", (0, 0), (62, 0)),
     cubic("front", (62, 0), (66, 70), (60, 140), (44, 196)),
@@ -75,7 +75,7 @@ fly.outline(
 )
 
 # ---------------------------------------------------------- FLY SHIELD ----
-shield = Piece("FLY SHIELD", "CUT 2", "SELF", sa=10.0)
+shield = Piece("FLY SHIELD", "CUT 1", "SELF", sa=10.0)
 shield.outline(
     line("top", (0, 0), (52, 0)),
     cubic("front", (52, 0), (54, 70), (46, 150), (26, 186)),
@@ -93,7 +93,7 @@ bag.outline(
 )
 
 # ----------------------------------------------------------- COIN POCKET ----
-coin = Piece("COIN POCKET", "CUT 2", "SELF", sa=10.0)
+coin = Piece("COIN POCKET", "CUT 1", "SELF", sa=10.0)
 coin.outline(
     line("top", (0, 0), (80, 0)),
     line("side", (80, 0), (80, 56)),
@@ -168,17 +168,17 @@ yoke.place(740, 170)
 band.place(740, 372)
 fly.place(740, 540)
 shield.place(920, 540)
-bag.place(1070, 540)
-coin.place(1260, 540)
+bag.place(1120, 540)
+coin.place(1330, 540)
 bpack.place(740, 870)
-loop.place(990, 870)
-facing.place(1200, 860)
+loop.place(1000, 880)
+facing.place(1180, 870)
 
 # ==========================================================================
 # 4.  PIECE ANNOTATION
 # ==========================================================================
 # ---------------------------------------------------------- FRONT LEG ----
-front.add(f'<path d="M45,0 L45,150 C45,204 30,236 8,254" fill="none" '
+front.add(f'<path d="M45,0 L45,142 C45,172 32,188 14,196" fill="none" '
           f'stroke="{STITCH}" stroke-width="0.9" stroke-dasharray="5 3"/>')
 for zy, tag in ((24, "ZIP TOP STOP"), (176, "ZIP BTM STOP")):
     front.add(f'<rect x="41" y="{zy - 4}" width="8" height="8" fill="none" '
@@ -223,6 +223,9 @@ front.notch("outseam", 0.30, "A")
 front.notch("outseam", 0.60, "A")
 front.notch("inseam", 0.35, "B")
 front.notch("inseam", 0.65, "B")
+front.notch_at(52, 700, 90, "K")            # knee, inseam side
+front.notch_at(241, 700, 55, "K")           # knee, outseam side
+front.notch_at(26, 318, 35, "R")            # front rise / crotch notch
 front.text(16, 430, "CF", 7.2, family=MONO, fill=MUTED, weight=700,
            rotate=-90)
 front.text(140, 1012, "HEM 1.2 — TWIN NEEDLE 0.6", 7.0, anchor="middle",
@@ -250,6 +253,9 @@ back.notch("outseam", 0.60, "A")
 back.notch("inseam", 0.35, "B")
 back.notch("inseam", 0.65, "B")
 back.notch("yoke", 0.5, "C")
+back.notch_at(36, 700, 90, "K")             # knee, inseam side
+back.notch_at(252, 700, 55, "K")            # knee, outseam side
+back.notch_at(16, 300, 30, "R")             # back rise notch
 back.text(14, 200, "CB", 7.2, family=MONO, fill=MUTED, weight=700,
           rotate=-90)
 back.text(144, 1012, "HEM 1.2 — TWIN NEEDLE 0.6", 7.0, anchor="middle",
@@ -271,23 +277,27 @@ band.text(108, 30, "WAISTBAND  4.5 FINISHED", 7.6, anchor="middle",
 band.buttonhole(220, 32, 18, 3.6)
 band.notch("bottom", 0.5, "D")
 band.notch("bottom", 0.08, None)
+band.grain(210, 10, 55, "G")
 band.label(84, 92, "WAISTBAND", "CUT 2 (PAIR)", "SELF + FUSE",
            ["24.0 + 3.0 OVERLAP · 4.5 FIN · 1 BH"])
 
 # ------------------------------------------------------------ FLY PIECE ----
+fly.grain(30, 24, 176, "GRAIN")
 fly.text(30, 120, "FLY", 7.6, anchor="middle", family=MONO, weight=700,
          rotate=-90, spacing=1.6)
-fly.label(0, 246, "FLY PIECE", "CUT 2", "SELF + FUSE",
+fly.label(0, 246, "FLY PIECE", "CUT 1", "SELF + FUSE",
           ["6.0 × 19.6 FINISHED"])
 
 # ----------------------------------------------------------- FLY SHIELD ----
+shield.grain(26, 22, 166, "GRAIN")
 shield.text(26, 104, "SHIELD", 7.2, anchor="middle", family=MONO,
             weight=700, rotate=-90, spacing=1.2)
-shield.label(0, 236, "FLY SHIELD", "CUT 2", "SELF",
+shield.label(0, 236, "FLY SHIELD", "CUT 1", "SELF",
              ["GUARD BEHIND ZIP"])
 
 # ------------------------------------------------------ FRONT POCKET BAG ----
 bag.add(f'<path d="{bag.stitch_path(["bottom", "side"], 10)}" class="stitch"/>')
+bag.grain(140, 22, 186, "G")
 bag.text(80, 92, "POCKET BAG", 8.0, anchor="middle", family=MONO,
          weight=700, spacing=1.4)
 bag.text(80, 108, "POCKETING", 6.8, anchor="middle", family=MONO,
@@ -299,13 +309,18 @@ bag.label(0, 250, "POCKET BAG", "CUT 2", "SELF + POCKETING",
 
 # ----------------------------------------------------------- COIN POCKET ----
 coin.add(f'<path d="{coin.stitch_path(["top"], 8)}" class="stitch"/>')
-coin.text(40, 36, "COIN", 6.6, anchor="middle", family=MONO, fill=MUTED)
-coin.label(0, 122, "COIN POCKET", "CUT 2", "SELF",
+coin.grain(56, 16, 62, "")
+coin.text(20, 36, "COIN", 6.6, anchor="middle", family=MONO, fill=MUTED)
+coin.label(0, 122, "COIN POCKET", "CUT 1", "SELF",
            ["8.0 × 7.6 POINTED"])
 
 # ----------------------------------------------------------- BACK POCKET ----
 bpack.add(f'<path d="{bpack.stitch_path(["top", "side_r", "pt_r", "pt_l", "side_l"], 12)}" class="stitch"/>')
 bpack.add(f'<path d="{bpack.stitch_path(["top", "side_r", "pt_r", "pt_l", "side_l"], 4)}" class="stitch"/>')
+bpack.grain(130, 14, 108, "GRAIN")
+for bx in (7.0, 143.0):
+    bpack.add(f'<line x1="{bx}" y1="0" x2="{bx}" y2="9" stroke="{INK}" '
+              f'stroke-width="3.2" stroke-linecap="round"/>')
 bpack.text(75, 56, "BACK POCKET", 8.0, anchor="middle", family=MONO,
            weight=700, spacing=1.4)
 bpack.text(75, 72, "15.0 × 15.0", 6.8, anchor="middle", family=MONO,
@@ -322,6 +337,7 @@ facing.label(0, 214, "POCKET FACING", "CUT 2", "SELF + FUSE",
              ["4.5 × 18.0 · EDGE STITCH 0.6"])
 
 # ------------------------------------------------------------ BELT LOOP ----
+loop.grain(18, 10, 80, "")
 loop.text(12, 48, "LOOP", 6.4, anchor="middle", family=MONO, fill=MUTED,
           rotate=-90)
 loop.label(0, 128, "BELT LOOP", "CUT 7", "SELF + FUSE",

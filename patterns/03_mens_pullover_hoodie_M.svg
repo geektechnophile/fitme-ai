@@ -152,8 +152,8 @@
 <text x="96" y="524" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.37" font-weight="400" fill="#6d7682" text-anchor="middle">CENTRE ON CF · 38 × 19</text>
 <text x="96" y="540" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.09" font-weight="400" fill="#0b7a5a" text-anchor="middle">OPEN EDGES — DOUBLE NEEDLE 0.6</text>
 <text x="150" y="630" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.59">COVERSTITCH HEM 2.5</text>
-<text x="150" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">FRONT</text>
-<line x1="150" y1="312" x2="300" y2="312" stroke="#101418" stroke-width="0.7"/>
+<text x="150" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">FRONT (x1)</text>
+<line class="labelrule" x1="150" y1="312" x2="300" y2="312" stroke="#101418" stroke-width="0.7"/>
 <text x="150" y="323" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 1 ON FOLD / SELF</text>
 <text x="150" y="335" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">LENGTH 70.0 · 1/2 CHEST 30.5</text>
 <text x="150" y="348" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">HOOD ATTACH AT NECKLINE</text>
@@ -177,8 +177,8 @@
 <line x1="39.84" y1="8.47" x2="42.94" y2="17.98" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
 <text x="37.67" y="4.82" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.65" font-weight="700" fill="#d81f2a" text-anchor="middle">F</text>
 <text x="150" y="630" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.59">COVERSTITCH HEM 2.5</text>
-<text x="148" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">BACK</text>
-<line x1="148" y1="312" x2="298" y2="312" stroke="#101418" stroke-width="0.7"/>
+<text x="148" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">BACK (x1)</text>
+<line class="labelrule" x1="148" y1="312" x2="298" y2="312" stroke="#101418" stroke-width="0.7"/>
 <text x="148" y="323" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 1 ON FOLD / SELF</text>
 <text x="148" y="335" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">LENGTH 72.0 · 1/2 CHEST 30.5</text>
 <text x="148" y="348" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">YOKE-FREE · CB FOLD</text>
@@ -201,8 +201,8 @@
 <text x="-206" y="300" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.94" transform="rotate(-90 -206 300)">EASE 0.8</text>
 <text x="206" y="300" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.94" transform="rotate(-90 206 300)">EASE 0.8</text>
 <text x="0" y="520" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.66" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.59">CUFF ATTACH 22.0 — NO GATHER</text>
-<text x="-190" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">SLEEVE</text>
-<line x1="-190" y1="312" x2="-40" y2="312" stroke="#101418" stroke-width="0.7"/>
+<text x="-190" y="300" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">SLEEVE (x2)</text>
+<line class="labelrule" x1="-190" y1="312" x2="-40" y2="312" stroke="#101418" stroke-width="0.7"/>
 <text x="-190" y="323" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 2 / SELF</text>
 <text x="-190" y="335" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">CAP HT 17.8 · LENGTH 62.0</text>
 <text x="-190" y="348" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">BICEP 46.0 · CUFF 22.0</text>
@@ -220,8 +220,8 @@
 <line x1="3.91" y1="107.51" x2="-6.07" y2="108.01" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
 <text x="10.9" y="110.16" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.65" font-weight="700" fill="#d81f2a" text-anchor="middle">H</text>
 <text x="96" y="118" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.79" font-weight="700" fill="#101418" text-anchor="middle" letter-spacing="1.89">HOOD SIDE</text>
-<text x="0" y="292" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HOOD SIDE</text>
-<line x1="0" y1="304" x2="150" y2="304" stroke="#101418" stroke-width="0.7"/>
+<text x="0" y="292" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HOOD SIDE (x2)</text>
+<line class="labelrule" x1="0" y1="304" x2="150" y2="304" stroke="#101418" stroke-width="0.7"/>
 <text x="0" y="315" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 2 (MIRROR)</text>
 <text x="0" y="327" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">FACE 24.0 · CROWN 25.0 · E—E</text>
 </g>
@@ -235,8 +235,8 @@
 <text x="71.79" y="98.37" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.65" font-weight="700" fill="#d81f2a" text-anchor="middle">E</text>
 <line x1="25.87" y1="190.74" x2="25.98" y2="180.74" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
 <text x="24" y="96" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.51" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="1.42" transform="rotate(-90 24 96)">CENTRE</text>
-<text x="0" y="230" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HOOD CENTRE</text>
-<line x1="0" y1="242" x2="150" y2="242" stroke="#101418" stroke-width="0.7"/>
+<text x="0" y="230" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HOOD CENTRE (x1)</text>
+<line class="labelrule" x1="0" y1="242" x2="150" y2="242" stroke="#101418" stroke-width="0.7"/>
 <text x="0" y="253" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 1 ON FOLD</text>
 <text x="0" y="265" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">WIDTH 6.6 HALF · CB PANEL</text>
 </g>
@@ -249,8 +249,8 @@
 <path d="M0,10 C38.32,10 191.59,10 229.9,10" class="stitch"/>
 <path d="" class="stitch"/>
 <text x="112" y="44" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.59">RIB 2×2 · 4.0 FINISHED</text>
-<text x="0" y="137" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">CUFF</text>
-<line x1="0" y1="149" x2="150" y2="149" stroke="#101418" stroke-width="0.7"/>
+<text x="0" y="137" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">CUFF (x2)</text>
+<line class="labelrule" x1="0" y1="149" x2="150" y2="149" stroke="#101418" stroke-width="0.7"/>
 <text x="0" y="160" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 2</text>
 <text x="0" y="172" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">22.0 CIRC · 8.1 FLAT</text>
 <text x="0" y="185" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">G—G TO SLEEVE HEM</text>
@@ -263,8 +263,8 @@
 <text x="146" y="47" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.65" transform="rotate(-90 146 47)">GRAIN</text>
 <line x1="0" y1="0" x2="0" y2="94" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
 <text x="156" y="42" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.59">RIB 2×2 · 4.7 FINISHED</text>
-<text x="0" y="148" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HEM BAND</text>
-<line x1="0" y1="160" x2="150" y2="160" stroke="#101418" stroke-width="0.7"/>
+<text x="0" y="148" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">HEM BAND (x1)</text>
+<line class="labelrule" x1="0" y1="160" x2="150" y2="160" stroke="#101418" stroke-width="0.7"/>
 <text x="0" y="171" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 1 ON FOLD / RIB 2×2</text>
 <text x="0" y="183" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">31.2 + 2.0 RECOVERY</text>
 <text x="0" y="196" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">H—H TO BODY HEM</text>
@@ -278,8 +278,8 @@
 <line x1="190" y1="43" x2="190" y2="147" stroke="#1f4ed8" stroke-width="0.9"/><path d="M190,150 L187.9,145 L192.1,145 Z" fill="#1f4ed8"/><path d="M190,40 L192.1,45 L187.9,45 Z" fill="#1f4ed8"/>
 <text x="186" y="95" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="9.94" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.65" transform="rotate(-90 186 95)">STRAIGHT GRAIN</text>
 <text x="190" y="96" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.36" font-weight="700" fill="#101418" text-anchor="middle" letter-spacing="1.89">KANGAROO POCKET</text>
-<text x="0" y="240" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">KANGAROO POCKET</text>
-<line x1="0" y1="252" x2="150" y2="252" stroke="#101418" stroke-width="0.7"/>
+<text x="0" y="240" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="17.75" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">KANGAROO POCKET (x1)</text>
+<line class="labelrule" x1="0" y1="252" x2="150" y2="252" stroke="#101418" stroke-width="0.7"/>
 <text x="0" y="263" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="11.08" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.18">CUT 1 / SELF</text>
 <text x="0" y="275" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace" font-size="10.22" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.59">38.0 × 19.0 · BAG 0.6 TOPSTITCH</text>
 </g>

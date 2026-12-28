@@ -81,7 +81,7 @@ def _mark_kind(m):
         if box and (box[2] - box[0]) < 26 and (box[3] - box[1]) < 26:
             return "hardware"
         return "stitch"
-    if "0b7a5a" in m or "stroke-dasharray" in m:
+    if 'class="stitch"' in m or "0b7a5a" in m or "stroke-dasharray" in m:
         return "stitch"
     return "structure"
 
@@ -221,8 +221,11 @@ def _sheet_view(pieces, man, view, hints):
     seams = []
     if view == "back":
         cb_top = yy(band_h)
+        crop = _pts(leg, "backrise") or []
+        cb_bot = (max(q[1] for q in crop) + dy_leg) if crop else \
+            (y1 - (y1 - y0) * 0.42)
         seams.append(f'<path class="seam" d="M{f(mx)} {f(cb_top)}L{f(mx)} '
-                     f'{f(y1 - (y1 - y0) * 0.42)}"/>')
+                     f'{f(cb_bot)}"/>')
     layer.append(_layer(f"{view}.seams", "seams", "".join(seams), box))
 
     # ---- hem topstitch: twin needle, offset from the hem ----------------
@@ -244,13 +247,23 @@ def _sheet_view(pieces, man, view, hints):
     # ---- waistband: band outline is in the silhouette, add its seam -----
     band_w = half
     if band is not None:
-        below = stack[1][0] if len(stack) > 1 else None
-        band_w = _top_width(below) if below is not None else (
-            band.bbox()[2] - band.bbox()[0])
+        # the band is exactly as wide as the body it is sewn to: read the
+        # leg's own waist (front) or yoke (back) edge rather than the sheet bbox
+        edge = _pts(leg, "waist") if view != "back" else _pts(leg, "yoke")
+        if edge:
+            band_w = max(abs(abs(p[0]) - abs(mx)) for p in edge) or half
+        else:
+            below = stack[1][0] if len(stack) > 1 else None
+            band_w = _top_width(below) if below is not None else (
+                band.bbox()[2] - band.bbox()[0])
     if band is not None and feats.get("waistband", True):
         wb = []
         seam_y = yy(band_h)
         a_, b_ = mx - band_w, mx + band_w
+        # the band is a separate piece: fill it so the yoke/leg edge behind it
+        # does not read as a seam running through the waistband
+        wb.append(f'<rect x="{f(a_)}" y="{f(yy(0))}" width="{f(b_ - a_)}" '
+                  f'height="{f(band_h)}" fill="#ffffff" stroke="none"/>')
         wb.append(f'<path class="seam" d="M{f(a_)} {f(seam_y)}'
                   f'L{f(b_)} {f(seam_y)}"/>')
         wb.append(f'<path class="stitch" d="M{f(a_)} {f(seam_y - 9)}'
@@ -273,6 +286,7 @@ def _sheet_view(pieces, man, view, hints):
     if n_loops:
         lw, lh = feats.get("belt_loop_cm") or [2.5, 9.0]
         lw, lh = lw * 10.0, lh * 10.0
+        lh = min(lh, band_h + 8.0) if band_h else lh
         spots = (0.30, 0.93) if view != "back" else (0.55, 0.0)
         loops = []
         for t in spots:
@@ -281,10 +295,10 @@ def _sheet_view(pieces, man, view, hints):
                 centres.append(2 * mx - centres[0])
             for cx in centres:
                 loops.append(f'<rect class="seam" x="{f(cx - lw / 2)}" '
-                             f'y="{f(yy(0) + 2)}" width="{f(lw)}" '
+                             f'y="{f(yy(0) - 4)}" width="{f(lw)}" '
                              f'height="{f(lh)}"/>')
                 loops.append(f'<path class="stitch" d="M{f(cx)} '
-                             f'{f(yy(0) + 10)}L{f(cx)} {f(yy(0) + lh - 8)}"/>')
+                             f'{f(yy(0) + 4)}L{f(cx)} {f(yy(0) + lh - 10)}"/>')
         layer.append(_layer(f"{view}.belt_loops", "belt_loops", "".join(loops),
                             None, len(loops) // 2,
                             f"{feats.get('belt_loops')} total"))
@@ -341,8 +355,11 @@ def _sheet_view(pieces, man, view, hints):
                 f'L{f(mx - 24)} {f(yy(band_h) + 150)}'
                 f'C{f(mx - 24)} {f(yy(band_h) + 176)} {f(mx - 12)} '
                 f'{f(yy(band_h) + 186)} {f(mx - 2)} {f(yy(band_h) + 186)}"/>')
-            flym_svg = mv(svg) + f'<g transform="{mirror}">{mv(svg)}</g>'
-            layer.append(_layer(f"{view}.fly", "fly", flym_svg, None, 1,
+            # one J-stitch only: the fly opens on a single side, so mirroring
+            # it would read as two fly openings
+            bar = (f'<path class="seam" d="M{f(mx + 40)} {f(yy(band_h) + 196)}'
+                   f'L{f(mx + 52)} {f(yy(band_h) + 196)}" stroke-width="2.6"/>')
+            layer.append(_layer(f"{view}.fly", "fly", mv(svg) + bar, None, 1,
                                 "J-stitch + bar tack"))
 
         if feats.get("coin_pocket"):
@@ -370,10 +387,30 @@ def _sheet_view(pieces, man, view, hints):
             yb = yoke.bbox()
             dy = dict((p_.name, dd) for p_, dd in stack).get(yoke.name, 0.0)
             seam_y = yb[3] + dy
-            svg = (f'<path class="stitch" d="M{f(min(x0, 2 * mx - x0))} '
-                   f'{f(seam_y + 8)}L{f(max(x1, 2 * mx - x1))} {f(seam_y + 8)}"/>'
-                   f'<path class="stitch" d="M{f(min(x0, 2 * mx - x0))} '
-                   f'{f(seam_y + 16)}L{f(max(x1, 2 * mx - x1))} {f(seam_y + 16)}"/>')
+            yl, yr = min(x0, 2 * mx - x0), max(x1, 2 * mx - x1)
+            # the seam follows the leg's drafted yoke edge, so the band is as
+            # wide as the body it is sewn to (not the full sheet bbox)
+            pts = _pts(leg, "yoke") or []
+            if len(pts) > 2:
+                def _d(off):
+                    q = [f"M{f(mx + p[0])} {f(p[1] + dy_leg + off)}"
+                         for p in (pts[0],)]
+                    q += [f"L{f(mx + p[0])} {f(p[1] + dy_leg + off)}"
+                          for p in pts[1:]]
+                    return "".join(q)
+                half = (f'<path class="stitch" d="{_d(9)}"/>'
+                        f'<path class="stitch" d="{_d(18)}"/>')
+                svg = (f'<path class="seam" d="{_d(0)}"/>' + half +
+                       f'<g transform="{mirror}">{half}</g>'
+                       f'<g transform="{mirror}"><path class="seam" '
+                       f'd="{_d(0)}"/></g>')
+            else:
+                svg = (f'<path class="seam" d="M{f(yl)} {f(seam_y + 0.4)}'
+                       f'L{f(yr)} {f(seam_y + 0.4)}"/>'
+                       f'<path class="stitch" d="M{f(yl)} {f(seam_y + 9)}'
+                       f'L{f(yr)} {f(seam_y + 9)}"/>'
+                       f'<path class="stitch" d="M{f(yl)} {f(seam_y + 18)}'
+                       f'L{f(yr)} {f(seam_y + 18)}"/>')
             drop = feats.get("yoke_drop_cm") or [round((yb[3] - yb[1]) / 10, 2)]
             layer.append(_layer(f"{view}.yoke", "yoke", svg,
                                 (x0, yb[1] + dy, x1, seam_y), 1,
@@ -405,10 +442,13 @@ def _sheet_view(pieces, man, view, hints):
                                     (spot[0], spot[1], spot[2], spot[3]),
                                     2, f"{n_pockets} x {w_cm} x {h_cm} cm"))
         if feats.get("cb_seam", True):
+            crop = _pts(leg, "backrise") or []
+            cb_bot = (max(q[1] for q in crop) + dy_leg) if crop else \
+                (y1 - (y1 - y0) * 0.42)
             cb = (f'<path class="stitch" d="M{f(mx - 7)} {f(yy(band_h) + 4)}'
-                  f'L{f(mx - 7)} {f(y1 - (y1 - y0) * 0.42)}"/>'
+                  f'L{f(mx - 7)} {f(cb_bot)}"/>'
                   f'<path class="stitch" d="M{f(mx + 7)} {f(yy(band_h) + 4)}'
-                  f'L{f(mx + 7)} {f(y1 - (y1 - y0) * 0.42)}"/>')
+                  f'L{f(mx + 7)} {f(cb_bot)}"/>')
             layer.append(_layer(f"{view}.cb_seam", "cb_seam", cb, None, 2,
                                 "double row 0.6"))
 
