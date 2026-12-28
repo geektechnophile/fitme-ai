@@ -967,14 +967,6 @@ def assemble(spec, pieces, view="front"):
     mirror = "scale(-1 1)" if not mx else f"translate({f(2 * mx)} 0) scale(-1 1)"
     out.append(f'<g transform="{mirror}">{blob}</g>')
 
-    # ---- armhole seam reads the sleeve in -------------------------------
-    if arm is not None:
-        for sd in (1, -1):
-            seg = body.edge_path(["armhole"], move_first=True)
-            wrap = (f'<g transform="scale({sd} 1)">'
-                    f'<path d="{seg}" class="t"/></g>')
-            out.append(wrap)
-
     # ---- collar (drawn on the neckline) ---------------------------------
     o = (spec.get("parts") or [{}])[0].get("opts") or {}
     try:
@@ -1034,7 +1026,8 @@ def assemble(spec, pieces, view="front"):
                    f'L{f(kw / 2)} {f(by1 - kh * 1.12 + kh + 6)}" class="st"/>')
 
     pk = _pick(pieces, "POCKET")
-    if pk is not None and view != "back" and "KANGAROO" not in pk.name.upper():
+    if (pk is not None and view != "back" and spec.get("family") != "pant"
+            and "KANGAROO" not in pk.name.upper()):
         px0, py0, px1, py1 = pk.bbox()
         pw, ph = px1 - px0, py1 - py0
         if 60 < pw < 220 and 60 < ph < 220:
@@ -1044,10 +1037,181 @@ def assemble(spec, pieces, view="front"):
                        f'<path d="{pk.cut_path()}" class="t"/></g>')
             ext += [(ax, ay), (ax + pw + 20, ay + ph + 20)]
 
+    if spec.get("family") == "pant":
+        _denim(spec, view, out, ext, bx0, bx1, mx, by0, by1, pieces, body)
+
     if mx:
         out = [f'<g transform="translate({f(-mx)} 0)">'] + out + ["</g>"]
         ext = [(x - mx, y) for x, y in ext]
     return out, ext
+
+
+def _dbl(out, x0, y0, x1, y1, dx=0.0, dy=6.0):
+    """Outline plus a parallel topstitch row."""
+    out.append(f'<path d="M{f(x0)} {f(y0)}L{f(x1)} {f(y1)}" class="t"/>')
+    out.append(f'<path d="M{f(x0 + dx)} {f(y0 + dy)}L{f(x1 + dx)} {f(y1 + dy)}" '
+               f'class="st"/>')
+
+
+def _rivet(out, x, y, r=6.0):
+    out.append(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" class="t"/>')
+    out.append(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r * 0.38)}" class="t"/>')
+
+
+def _denim(spec, view, out, ext, bx0, bx1, mx, by0, by1, pieces, body=None):
+    """Denim / trouser construction drawn over the leg panels.
+
+    Everything is measured off the drafted leg: the band sits on the waist
+    edge, the fly runs one fly-length below it, the pocket scoop sweeps from
+    the band to the side seam, the yoke drops 10.0 cm at the CB and 7.8 cm at
+    the side, the patch pockets are 15.0 × 15.0 pointed.
+    """
+    name = str(spec.get("garment") or "").lower()
+    fab = str(spec.get("fabric") or "").lower()
+    if spec.get("family") != "pant":
+        return
+    denim = "jean" in name or "denim" in fab or "5-pocket" in name
+    side, cf = bx0, mx
+    band = by0 + 46.0                    # waistband seam
+    fly = 170.0                          # fly J-stitch length
+    half = cf - side
+
+    def xs(t):                           # 0 at the CF, 1 at the side seam
+        return cf + (side - cf) * t
+
+    left, centre = [], []
+    # ---- waistband: seam + stitch rows + centre-front overlap -------------
+    _dbl(left, side, band, cf, band, 0, -9)
+    if view != "back":
+        centre.append(f'<path d="M{f(cf - 16)} {f(by0 + 2)}L{f(cf - 16)} '
+                      f'{f(band)}" class="t"/>')
+        centre.append(f'<path d="M{f(cf - 11)} {f(by0 + 4)}L{f(cf - 11)} '
+                      f'{f(band - 4)}" class="st"/>')
+        # shank button + buttonhole on the overlap
+        centre.append(f'<circle cx="{f(cf - 8)}" cy="{f(by0 + 23)}" r="8" '
+                      f'class="btn"/>')
+        centre.append(f'<circle cx="{f(cf - 8)}" cy="{f(by0 + 23)}" r="3" '
+                      f'class="t"/>')
+        centre.append(f'<rect x="{f(cf - 62)}" y="{f(by0 + 18)}" width="26" '
+                      f'height="10" rx="5" class="t"/>')
+        # ---- fly: J-stitch with a bar tack -------------------------------
+        fx = cf - 22
+        centre.append(f'<path d="M{f(fx)} {f(band)}L{f(fx)} {f(band + fly - 34)}'
+                      f'C{f(fx)} {f(band + fly - 12)} {f(cf - 12)} {f(band + fly)} '
+                      f'{f(cf - 2)} {f(band + fly)}" class="t"/>')
+        centre.append(f'<path d="M{f(fx - 6)} {f(band + 4)}L{f(fx - 6)} '
+                      f'{f(band + fly - 36)}C{f(fx - 6)} {f(band + fly - 16)} '
+                      f'{f(cf - 16)} {f(band + fly - 7)} {f(cf - 8)} '
+                      f'{f(band + fly - 7)}" class="st"/>')
+        centre.append(f'<path d="M{f(cf - 16)} {f(band + fly - 13)}L{f(cf - 16)} '
+                      f'{f(band + fly - 3)}" class="t"/>')
+
+    # ---- front scoop pocket opening --------------------------------------
+    if view != "back":
+        p0 = (xs(0.52), band)
+        p3 = (side + 3, band + 196)
+        left.append(f'<path d="M{f(p0[0])} {f(p0[1])}C{f(xs(0.56))} {f(band + 62)} '
+                    f'{f(xs(0.80))} {f(band + 128)} {f(p3[0])} {f(p3[1])}" '
+                    f'class="t"/>')
+        left.append(f'<path d="M{f(p0[0] - 7)} {f(p0[1] + 6)}'
+                    f'C{f(xs(0.56) - 7)} {f(band + 68)} {f(xs(0.80) - 7)} '
+                    f'{f(band + 130)} {f(p3[0] - 4)} {f(p3[1] - 4)}" class="st"/>')
+        _rivet(left, p0[0] + 2, p0[1] + 4)
+        _rivet(left, p3[0] + 5, p3[1] - 6)
+        # front belt loops (the side one is shared with the back view)
+        for t in (0.22,):
+            lx = xs(t)
+            left.append(f'<rect x="{f(lx - 12)}" y="{f(by0 - 6)}" width="24" '
+                        f'height="88" class="t"/>')
+            left.append(f'<path d="M{f(lx)} {f(by0 + 2)}L{f(lx)} {f(band + 26)}" '
+                        f'class="st"/>')
+
+    # ---- coin pocket (inside the right-hand opening) ---------------------
+    if denim and view != "back":
+        cx0, cx1 = xs(0.34), xs(0.34) - 80.0
+        coin = []
+        cy0, cy1 = band + 14, band + 90
+        coin.append(f'<path d="M{f(cx0)} {f(cy0)}L{f(cx1)} {f(cy0)}'
+                    f'L{f(cx1)} {f(cy1 - 12)}L{f((cx0 + cx1) / 2)} {f(cy1 + 12)}'
+                    f'L{f(cx0)} {f(cy1 - 12)}Z" class="t"/>')
+        coin.append(f'<path d="M{f(cx0 - 7)} {f(cy0 + 7)}L{f(cx1 + 7)} {f(cy0 + 7)}'
+                    f'L{f(cx1 + 7)} {f(cy1 - 16)}L{f((cx0 + cx1) / 2)} '
+                    f'{f(cy1 + 3)}L{f(cx0 - 7)} {f(cy1 - 16)}" class="st"/>')
+        _rivet(coin, cx0 - 6, cy0 + 8)
+        _rivet(coin, cx1 + 6, cy0 + 8)
+
+    # ---- back yoke + patch pockets ---------------------------------------
+    if view == "back":
+        y0, y1 = band + 100.0, band + 78.0            # CB / side drop
+        left.append(f'<path d="M{f(cf)} {f(y0)}C{f(xs(0.35))} {f(y0 + 16)} '
+                    f'{f(xs(0.72))} {f(y1 + 12)} {f(side)} {f(y1)}" class="t"/>')
+        left.append(f'<path d="M{f(cf)} {f(y0 + 9)}C{f(xs(0.35))} {f(y0 + 25)} '
+                    f'{f(xs(0.72))} {f(y1 + 21)} {f(side)} {f(y1 + 9)}" '
+                    f'class="st"/>')
+        pcx = xs(0.55)
+        px0, px1 = pcx - 75, pcx + 75
+        py0, py1 = band + 150.0, band + 300.0
+        left.append(f'<path d="M{f(px0)} {f(py0)}L{f(px1)} {f(py0)}'
+                    f'L{f(px1)} {f(py1 - 26)}L{f(pcx)} {f(py1 + 20)}'
+                    f'L{f(px0)} {f(py1 - 26)}Z" class="t"/>')
+        left.append(f'<path d="M{f(px0 + 7)} {f(py0 + 7)}L{f(px1 - 7)} {f(py0 + 7)}'
+                    f'L{f(px1 - 7)} {f(py1 - 30)}L{f(pcx)} {f(py1 + 10)}'
+                    f'L{f(px0 + 7)} {f(py1 - 30)}" class="st"/>')
+        for bx_ in (px0, px1):                        # corner bar tacks
+            left.append(f'<path d="M{f(bx_)} {f(py0 + 3)}L{f(bx_)} {f(py0 + 19)}" '
+                        f'class="t"/>')
+        crotch = by0 + 0.32 * (by1 - by0)
+        if body is not None:
+            for nm in ("crotch", "seat"):
+                try:
+                    cp = body.edge_points(nm)
+                except Exception:                       # noqa: BLE001
+                    continue
+                if cp:
+                    crotch = max(p[1] for p in cp)
+                    break
+        left.append(f'<path d="M{f(cf)} {f(band)}L{f(cf)} {f(crotch)}" class="st"/>')
+        for t in (0.55, 0.0):
+            lx = xs(t)
+            left.append(f'<rect x="{f(lx - 12)}" y="{f(by0 - 6)}" width="24" '
+                        f'height="88" class="t"/>')
+            left.append(f'<path d="M{f(lx)} {f(by0 + 2)}L{f(lx)} {f(band + 20)}" '
+                        f'class="st"/>')
+        centre.append(f'<rect x="{f(cf - 12)}" y="{f(by0 - 6)}" width="24" '
+                      f'height="88" class="t"/>')
+        centre.append(f'<path d="M{f(cf)} {f(by0 + 2)}L{f(cf)} {f(band + 20)}" '
+                      f'class="st"/>')
+        centre.append(f'<path d="M{f(cf - 7)} {f(band + 6)}L{f(cf - 7)} '
+                      f'{f(crotch)}" class="t"/>')
+        centre.append(f'<path d="M{f(cf + 7)} {f(band + 6)}L{f(cf + 7)} '
+                      f'{f(crotch)}" class="t"/>')
+
+    # ---- side loop sits on the silhouette in both views -------------------
+    for bucket in (left,):
+        bucket.append(f'<path d="M{f(side)} {f(by0 - 6)}L{f(side)} {f(by0 + 82)}" '
+                      f'class="t"/>')
+
+    # ---- twin-needle hem: follows the drafted leg at the hem -------------
+    for d in (14.0, 34.0):
+        yy = by1 - d
+        xa, xb = side, cf
+        if body is not None:
+            try:
+                xa = body.x_at_y("side", yy + 2)
+                xb = body.x_at_y("inseam", yy + 2)
+            except Exception:                           # noqa: BLE001
+                pass
+        left.append(f'<path d="M{f(xa)} {f(yy)}L{f(xb)} {f(yy)}" class="t"/>')
+        left.append(f'<path d="M{f(xa)} {f(yy - 8)}L{f(xb)} {f(yy - 8)}" class="st"/>')
+
+    blob = "".join(left)
+    if view != "back" and denim:
+        out.extend(coin)
+    out.append(blob)
+    out.append(f'<g transform="translate({f(2 * mx)} 0) scale(-1 1)">{blob}</g>')
+    out.extend(centre)
+    ext += [(xs(0.34) - 80, band), (cf + 8, by0)]
+
 
 
 def _pieces_for(spec):
@@ -1103,6 +1267,13 @@ def svg_for(spec, view="front"):
                                    (spec.get("fabric") or "").upper()[:26],
                                    f"{spec.get('audience', '').upper()}"] if x)
     cap_y = vh - cap_h + 44
+    cap_fs = 20.0                       # shrink rather than clip the caption
+    est = len(sub) * cap_fs * 0.80
+    if est > vw - PAD * 2 and sub:
+        cap_fs = max(10.0, (vw - PAD * 2) / (len(sub) * 0.80))
+    lbl_fs = 30.0
+    if len(name) * lbl_fs * 0.86 > vw - PAD * 2 and name:
+        lbl_fs = max(14.0, (vw - PAD * 2) / (len(name) * 0.86))
     svg = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{f(vw)}mm" '
@@ -1116,9 +1287,9 @@ def svg_for(spec, view="front"):
         f'<line x1="0" y1="{f(cap_y - 40)}" x2="{f(vw)}" y2="{f(cap_y - 40)}" '
         'class="rule"/>',
         f'<text x="{f(vw / 2)}" y="{f(cap_y)}" class="lbl" '
-        f'text-anchor="middle" style="font-size:30px">{name}</text>',
+        f'text-anchor="middle" style="font-size:{f(lbl_fs)}px">{name}</text>',
         f'<text x="{f(vw / 2)}" y="{f(cap_y + 40)}" class="cap" '
-        f'text-anchor="middle" style="font-size:20px">{sub}</text>',
+        f'text-anchor="middle" style="font-size:{f(cap_fs)}px">{sub}</text>',
         "</svg>",
     ]
     return "\n".join(svg)
@@ -1137,8 +1308,17 @@ def spec_for_meta(meta):
     aud = str(meta.get("audience") or "").lower() or None
     cat = str(meta.get("category") or "").lower() or None
     size = meta.get("size")
+
+    def _caption(sp):
+        """The sheet's own size / fabric labels win over the catalog's."""
+        if meta.get("size"):
+            sp = dict(sp, size=str(meta["size"]))
+        if meta.get("fabric"):
+            sp = dict(sp, fabric=str(meta["fabric"]))
+        return sp
+
     try:
-        return garments.resolve(g, aud or "men", cat or "outerwear", size)
+        return _caption(garments.resolve(g, aud or "men", cat or "outerwear", size))
     except Exception:                                   # noqa: BLE001
         pass
     pool = [(a, c, n) for a in catalog.audiences()
@@ -1150,13 +1330,13 @@ def spec_for_meta(meta):
         for a, c, n in pool:
             if want(n) and (aud is None or a == aud) and (cat is None or c == cat):
                 try:
-                    return garments.resolve(n, a, c, size)
+                    return _caption(garments.resolve(n, a, c, size))
                 except Exception:                       # noqa: BLE001
                     continue
         for a, c, n in pool:
             if want(n):
                 try:
-                    return garments.resolve(n, a, c, size)
+                    return _caption(garments.resolve(n, a, c, size))
                 except Exception:                       # noqa: BLE001
                     continue
     body = measure.chart(aud or "men", size)
