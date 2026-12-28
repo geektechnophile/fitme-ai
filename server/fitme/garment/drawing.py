@@ -146,7 +146,7 @@ def draw(cloths: list[Cloth], pieces: list[Piece], title: str) -> str:
     body = ['<rect x="0" y="12" width="100" height="100" fill="none" stroke="#222" stroke-width="0.35"/>',
             '<text x="50" y="65" font-size="7" text-anchor="middle">100 mm</text>',
             '<text x="0" y="125" font-size="5">Print at 100%; verify the square measures 100 x 100 mm.</text>',
-            '<text x="0" y="133" font-size="5">Draft preview: sewing construction and seam allowance are not verified.</text>']
+            '<text x="0" y="133" font-size="5">LEGACY MESH VISUALIZATION — NOT A PATTERN. Do not use for cutting.</text>']
     top, right = 150.0, 200.0
     for c, p in zip(cloths, pieces, strict=True):
         sizes = ", ".join(f"{k.replace('_', ' ')} {x * 100:.1f} cm" for k, x in c.dims.items()

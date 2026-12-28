@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "draft_status": "DRAFT — PENDING PHYSICAL SAMPLE FIT",
+  "schema_errors": [],
+  "pieces": [
+    {
+      "id": "A",
+      "status": "PASS",
+      "errors": []
+    },
+    {
+      "id": "B",
+      "status": "PASS",
+      "errors": []
+    }
+  ],
+  "seams": [
+    {
+      "id": "join",
+      "status": "PASS",
+      "length_a_mm": 200.0,
+      "length_b_mm": 200.0,
+      "ratio_a_over_b": 1.0,
+      "errors": []
+    }
+  ],
+  "warnings": [
+    "No physical sample approval; grain, notches, fit and construction are not proven.",
+    "Self-intersection detection samples cubic curves; it is not an exact intersection proof."
+  ]
+}

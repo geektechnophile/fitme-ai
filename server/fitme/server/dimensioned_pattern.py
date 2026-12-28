@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .stage6_products import _panels
 
-WARNING = 'DRAFT — NOT VALIDATED FOR CUTTING'
+WARNING = 'LEGACY MESH VISUALIZATION — NOT A PATTERN'
 
 
 def measurements(folder, panels=None):
@@ -114,7 +114,7 @@ def overview(folder):
            '<title>Dimensioned panel overview — not validated for cutting</title>',
            '<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#276797"/></marker></defs>',
            '<rect width="100%" height="100%" fill="#f4f6f8"/><g font-family="Arial,sans-serif">',
-           '<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">DRAFT — NOT VALIDATED FOR CUTTING</text>',
+           '<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">LEGACY MESH VISUALIZATION — NOT A PATTERN</text>',
            '<text x="30" y="67" font-size="16" fill="#273a49">Recorded mesh-derived outlines; shapes and missing pieces are not validated sewing patterns.</text>',
            '<text x="30" y="92" font-size="15" fill="#273a49">Dimensions are bounding extents, not seam lengths. Each panel is scaled separately for readability.</text>',
            '<text x="30" y="116" font-size="15" fill="#273a49">No seam allowances, grainlines, notches or cut quantities were recorded. Download the separate 1:1 reference.</text>',

@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from .joblog import build_job_log
 
-DRAFT_WARNING = 'Mesh-derived visualization; not validated for cutting'
+DRAFT_WARNING = 'LEGACY MESH VISUALIZATION — NOT A PATTERN; do not use for cutting'
 
 
 def _json(path):

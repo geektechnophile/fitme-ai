@@ -722,7 +722,7 @@ class App:
                 if '<svg ' not in svg or '</svg>' not in svg:
                     return bad(404, 'pattern source invalid')
                 # Keep the original drawing and calibration; place a visible warning at its origin.
-                svg = svg.replace('</svg>', '<text x="0" y="8" font-size="7" fill="#a00000">DRAFT — PARAMETRIC — NOT FOR CUTTING</text></svg>', 1)
+                svg = svg.replace('</svg>', '<text x="0" y="8" font-size="7" fill="#a00000">LEGACY MESH VISUALIZATION — NOT A PATTERN</text></svg>', 1)
                 return Response(200, svg, 'image/svg+xml')
             except (OSError, UnicodeError):
                 return bad(404, 'pattern source unavailable')
@@ -1198,11 +1198,11 @@ class App:
                 for role in ('user', 'tailor'):
                     for card in stage2[role + '_deliverables']:
                         if card['id'] == 'pattern.svg':
-                            card.update(label='Dimensioned mesh-derived panel reference', type='svg', status='DRAFT',
+                            card.update(label='Legacy mesh visualization — not a pattern', type='svg', status='DRAFT',
                                 url=f'/api/jobs/{job_id}/pipeline/stage2/dimensioned.svg',
                                 preview_url=f'/api/jobs/{job_id}/pipeline/stage2/overview.svg', preview_type='svg',
                                 description='1:1 recorded outlines with measured bounding dimensions and calibration square; not validated cutting pieces.',
-                                warning_title='DRAFT — NOT VALIDATED FOR CUTTING',
+                                warning_title='LEGACY MESH VISUALIZATION — NOT A PATTERN',
                                 warning='Outline extents are not sewing measurements. Seam allowances, grain, notches and cut quantities remain unverified.')
                     stage2[role + '_deliverables'].append({
                         'id':'dimensioned-pattern-measurements.json', 'label':'Recorded panel dimensions', 'type':'json', 'status':'DRAFT',
@@ -1240,6 +1240,8 @@ class App:
                           'description':description,'meta':{},'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
                           'warning':'Reference only; missing construction and measurement data must be established and reviewed.'}
                     if preview: card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/{preview}',preview_type='json')
+                    if filename in ('panel-preview.svg', 'reference-base.dxf', 'component-matrix.csv', 'markings.json'):
+                        card['warning_title'] = 'LEGACY MESH VISUALIZATION — NOT A PATTERN'
                     if filename == 'panel-preview.svg':
                         card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/overview.svg',preview_type='svg')
                     st[role+'_deliverables'].append(card)
@@ -1294,7 +1296,7 @@ class App:
                         'description':render.get('detail') if render['status'] != 'READY' else 'Fit evidence was not recorded.', 'meta':{}})
             tailor_cards = []
             if (folder/'pattern.svg').is_file():
-                tailor_cards.append(('pattern_master_panels.dxf','draft-pattern-panels.svg','Draft parametric panel visualization','svg',
+                tailor_cards.append(('pattern_master_panels.dxf','draft-pattern-panels.svg','Legacy mesh-derived panel visualization','svg',
                     f'/api/jobs/{job_id}/pipeline/stage6/master.svg','Mesh-derived panel outlines, not verified master cutting patterns.',None))
             if material_draft:
                 tailor_cards.append(('knit_gauge_spec.pdf','draft-knit-gauge.html','Draft knit gauge sheet','html',
@@ -1315,6 +1317,8 @@ class App:
                       'description':description, 'meta':{}, 'warning_title':'DRAFT — PARAMETRIC / REVIEW',
                       'warning':'Not validated for production, factory cutting, or physical performance.'}
                 if preview: card.update(preview_url=preview,preview_type='json')
+                if original in ('pattern_master_panels.dxf', 'factory_marker_layout.pdf'):
+                    card['warning_title'] = 'LEGACY MESH VISUALIZATION — NOT A PATTERN'
                 stage6['tailor_deliverables'].append(card)
             # Promote an existing recorded physics/colorway draft into the matching
             # requested slot, without implying measured properties or physical approval.
