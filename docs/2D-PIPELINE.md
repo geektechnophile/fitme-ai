@@ -297,6 +297,12 @@ Balconette Bra   PASSED (>=95%)  S2=100.0  S3=100.0  pieces: CUP UNDERBAND STRAP
   (`GET /api/log/<stem>` is still there for scripts, and the generate response
   already carries the text), and the **circular-arrow** glyph starts a new run
   with new parameters. Nothing is stored between runs.
+* **The pictograms** — `patterns/icons/*.webp` (25 ink plates, 1.9–4.9 KB each)
+  plus `_cache.json`. Missing keys are drawn by `scripts/icon_agent.py`, which
+  plans, prompts a local model (or its built-in sketch fallback), gates the
+  result and caches it; `--verify` cross-checks `icons.js`, the cache and the
+  files. The viewer calls the same worker through `POST /api/icons/run` when a
+  tile's plate is absent, so a new garment family fills itself in.
 * **The two images on their own**:
 
   ```bash

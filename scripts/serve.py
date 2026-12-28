@@ -58,6 +58,74 @@ ARTIFACTS = (".svg", ".dxf", ".meta.json", ".flat-front-back.svg",
              ".brain-step3.png")
 
 
+def icon_ledger():
+    """The plate cache the icon agent writes: which pictograms exist, and how."""
+    try:
+        with open(ICON_CACHE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {"plates": {}, "budget": ICON_BUDGET, "generated_at": None}
+    data.setdefault("plates", {})
+    data.setdefault("budget", ICON_BUDGET)
+    return data
+
+
+def icon_status():
+    """What the viewer needs to know about the pictogram set."""
+    data = icon_ledger()
+    cached, missing, total = [], [], 0
+    for key, rec in sorted(data["plates"].items()):
+        path = os.path.join(ICON_DIR, str(rec.get("file") or ""))
+        if rec.get("status") == "ok" and os.path.exists(path):
+            size = os.path.getsize(path)
+            total += size
+            cached.append({"key": key, "file": rec.get("file"), "bytes": size,
+                           "source": rec.get("source"),
+                           "model": rec.get("model"),
+                           "created": rec.get("created")})
+        else:
+            missing.append({"key": key, "reason": rec.get("reason")})
+    return {
+        "ok": True,
+        "budget": int(data.get("budget") or ICON_BUDGET),
+        "cached": cached,
+        "missing": missing,
+        "count": len(cached),
+        "bytes": total,
+        "generated_at": data.get("generated_at"),
+        "backends": {
+            "images": bool(os.environ.get("FITME_ICON_IMAGE")
+                           or os.environ.get("FITME_IMAGE_ENDPOINT")),
+            "llm": bool(os.environ.get("FITME_ICON_LLM")
+                        or os.environ.get("FITME_LLM_ENDPOINT")),
+            "sketch": True,
+        },
+    }
+
+
+def run_icon_agent(keys=None, backend="auto", force=False, limit=0):
+    """Let the viewer fill a missing pictogram by itself."""
+    cmd = [sys.executable, ICON_AGENT, "--json", "--backend", backend]
+    if keys:
+        cmd += ["--keys", ",".join(str(k) for k in keys)]
+    if force:
+        cmd += ["--force"]
+    if limit:
+        cmd += ["--limit", str(int(limit))]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300,
+                              cwd=ROOT)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "the icon agent ran past its 5 minute budget"}
+    try:
+        report = json.loads(proc.stdout or "{}")
+    except ValueError:
+        tail = (proc.stderr or proc.stdout or "").strip()[-400:]
+        return {"ok": False, "error": tail or "the icon agent said nothing"}
+    report["exit"] = proc.returncode
+    return report
+
+
 def detail_log(stem, p_rep=None, f_rep=None, meta=None, state=None,
                seconds=None):
     """The full, copyable validation log for one garment creation.
@@ -188,6 +256,10 @@ from patterncad import measure                     # noqa: E402
 BUILD_TARGETS = ("all", "shirt", "jeans", "hoodie", "catalog")
 # on-demand generation goes through /api/generate only
 GENERATE_ROUTE = "/api/generate"
+ICON_DIR = os.path.join(PATTERNS, "icons")
+ICON_CACHE = os.path.join(ICON_DIR, "_cache.json")
+ICON_AGENT = os.path.join(ROOT, "scripts", "icon_agent.py")
+ICON_BUDGET = 5 * 1024
 
 # what a user can choose as the fabric for an on-demand run (label -> sheet)
 FABRICS = (
@@ -602,6 +674,9 @@ class Handler(SimpleHTTPRequestHandler):
         if route == "/api/health":
             self._json({"ok": True, "root": ROOT})
             return
+        if route == "/api/icons":
+            self._json(icon_status())
+            return
         if route == "/api/catalog":
             payload = catalog_mod.menu()
             payload["sizes"] = {a: measure.sizes(a)
@@ -651,6 +726,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         route = unquote(urlparse(self.path).path)
+        if route in ("/api/icons", "/api/icons/run"):
+            payload = self._body_json()
+            keys = payload.get("keys") or []
+            if isinstance(keys, str):
+                keys = [k.strip() for k in keys.split(",") if k.strip()]
+            keys = [str(k) for k in keys if str(k).strip()][:32]
+            report = run_icon_agent(keys=keys,
+                                    backend=str(payload.get("backend") or "auto"),
+                                    force=bool(payload.get("force")),
+                                    limit=int(payload.get("limit") or 0))
+            self._json(report, 200 if report.get("ok") else 400)
+            return
         if route not in ("/api/build", "/api/create", GENERATE_ROUTE):
             self._json({"ok": False, "error": "unknown endpoint"}, 404)
             return

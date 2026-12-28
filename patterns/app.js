@@ -152,9 +152,22 @@
       var img = node("img", "plate");
       img.alt = "";
       img.draggable = false;
+      img.dataset.key = icon;
       img.src = src;
+      /* a missing drawing is not a dead end: show the bit glyph and ask the
+         icon agent to draw the plate. When it lands, the load handler brings
+         the picture in and drops the glyph. */
       img.addEventListener("error", function () {
-        img.replaceWith(node("span", "fallback", I.svg(icon, 54, null)));
+        img.hidden = true;
+        if (!b.querySelector(".fallback")) {
+          b.appendChild(node("span", "fallback", I.svg(icon, 54, null)));
+        }
+        requestPlate(icon);
+      });
+      img.addEventListener("load", function () {
+        img.hidden = false;
+        var fb = b.querySelector(".fallback");
+        if (fb) { fb.remove(); }
       });
       b.appendChild(img);
     } else if (icon === null) {
@@ -201,6 +214,41 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1400);
+  }
+
+  /* ------------------------------------------------------- the icon agent
+     If a plate is not on disk yet, the tile falls back to its bit glyph and
+     asks /api/icons/run once for that key. The agent draws it, gates it,
+     writes a sub-5 KB WebP and records it in patterns/icons/_cache.json, so
+     the next visit is a plain cached image. One request per key per sitting:
+     no model configured means the glyph simply stays. */
+  var asked = {};
+
+  function requestPlate(key) {
+    if (asked[key] || !key) { return; }
+    asked[key] = true;
+    fetch("/api/icons/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keys: [key] })
+    }).then(function (res) { return res.json(); })
+      .then(function (report) {
+        var drawn = (report && report.generated) || [];
+        for (var i = 0; i < drawn.length; i++) {
+          if (drawn[i].key === key) { refreshPlate(key); }
+        }
+      })
+      .catch(function () { /* offline: the glyph stays */ });
+  }
+
+  function refreshPlate(key) {
+    var src = I.plate(key);
+    if (!src) { return; }
+    var imgs = document.querySelectorAll('img.plate[data-key="' + key + '"]');
+    var stamp = "?v=" + Date.now();
+    for (var i = 0; i < imgs.length; i++) {
+      imgs[i].src = src + stamp;      /* the load handler un-hides it */
+    }
   }
 
   /* ------------------------------------------------------- the name plaque
@@ -574,6 +622,7 @@
     S.audience = null; S.category = null; S.garment = null; S.size = null;
     S.page = 0; S.query = ""; S.finding = false;
     S.result = null; S.error = null; S.busy = false; S.zoom = 1;
+    asked = {};                       /* a new run may ask the agent again */
     setLamp("idle", "idle");
     announce("New run");
     render();

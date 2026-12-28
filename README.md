@@ -124,16 +124,61 @@ disappears and only the line work sits on the console — a man reads as a man, 
 blazer reads as a blazer. Choosing one inverts the plate into a paper-on-ink
 negative.
 
-Twenty plates are drawn: `man · woman · boy · girl` and `tee · shirt · hoodie ·
-blazer · coat · dress · skirt · jeans · trousers · shorts · jumpsuit · bra ·
-brief · slip · robe · poncho`. Every one of the 2 293 catalog garments resolves
-to one of them — the rule table plus a suffix pass (`"Bishop-Sleeve Top"` → tee,
-`"Half-Tight"` → trousers, `"Chunri"`/kimono ranks → robe …) leaves **zero**
-garments on the abstract fallback. Variants of a family deliberately share the
-family plate (all 75 bra cuts show the bra); hovering names the exact one. The
-last five keys — `apron · sash · sock · swim · hat` — still use their bit glyph
-until their drawings land, and the tile swaps itself over the moment the file
-appears.
+All **25 keys** are drawn: `man · woman · boy · girl` and `tee · shirt ·
+hoodie · blazer · coat · dress · skirt · jeans · trousers · shorts · jumpsuit ·
+bra · brief · slip · robe · poncho · apron · sash · sock · swim · hat`. Every one
+of the 2 293 catalog garments resolves to one of them — the rule table plus a
+suffix pass (`"Bishop-Sleeve Top"` → tee, `"Half-Tight"` → trousers, `"Tsumugi"`
+and the kimono ranks → robe …) leaves **zero** garments on the abstract
+fallback. Variants of a family deliberately share the family plate (all 75 bra
+cuts show the bra); hovering names the exact one.
+
+### The icon agent
+
+A plate should not need a human every time a family is added, so
+`scripts/icon_agent.py` keeps `patterns/icons/` complete and inside the byte
+budget on its own:
+
+* **plan** — compare `icons.js` against `patterns/icons/_cache.json`, skip what
+  is already cached and verified, resume wherever the last run stopped
+* **draw** — ask a backend, best first: `images` (any OpenAI-compatible
+  `/v1/images/generations` — sd.cpp, LocalAI, a ComfyUI bridge; SD-Turbo at
+  512 px fp16 peaks ≈1.6 GB), `llm` (any OpenAI-compatible chat model that can
+  emit SVG — Qwen2.5-Coder-0.5B Q4_K_M ≈400 MB, TinyLlama-1.1B Q4 ≈700 MB, both
+  comfortably inside 2 GB), or `sketch` (built-in deterministic vector art, no
+  model and no network — what runs on a bare machine)
+* **gate** — a candidate must be a well-formed SVG of real primitives, put
+  0.4–45 % ink on the canvas, keep 3 px clear of the frame, compress under 5 KB,
+  and not overlap an existing plate (32 × 32 ink mask; IoU > 0.90 means "the
+  same drawing")
+* **repair** — a rejection becomes the next prompt ("the drawing bleeds off the
+  canvas"), up to `--retries`; after that the key is quarantined with its reason
+* **remember** — the plate lands as WebP and `_cache.json` records file,
+  sha256, bytes, mask, backend, model, attempts and timestamp. Commit both: that
+  is what makes the set static and reusable, and makes the next run a no-op
+
+```bash
+python3 scripts/icon_agent.py --status      # cached / missing, with sizes
+python3 scripts/icon_agent.py               # draw whatever is missing
+python3 scripts/icon_agent.py --verify      # icons.js ↔ cache ↔ disk, and the budget
+python3 scripts/icon_agent.py --selftest    # prove the gate rejects bad drawings
+FITME_ICON_LLM=http://127.0.0.1:8080 python3 scripts/icon_agent.py --backend llm
+FITME_ICON_IMAGE=http://127.0.0.1:8080 python3 scripts/icon_agent.py --backend images
+```
+
+Env: `FITME_ICON_LLM` / `FITME_ICON_MODEL` / `FITME_ICON_LLM_KEY` for SVG
+models, `FITME_ICON_IMAGE` / `FITME_ICON_IMAGE_MODEL` / `FITME_ICON_IMAGE_KEY`
+for diffusion endpoints. Nothing to install: the rasteriser is the resvg copy
+the repo already vendors. `--hard-ram 2048` pins the agent's own address space
+to prove the 2 GB claim, and it reports peak RSS whether or not you ask.
+
+Plates drawn by hand are protected — `--force` will not overwrite a `seed`
+entry, only `--allow-seed` will.
+
+The viewer runs the same worker lazily: a tile whose plate is not on disk shows
+its bit glyph and calls `POST /api/icons/run` once for that key, then swaps the
+drawing in when the agent reports it. `GET /api/icons` reports coverage, bytes
+and which backends are configured.
 
 **Names arrive on demand.** Hover or keyboard-focus any tile, button or gate
 lamp and a letterpress plaque drops out underneath it with the name — below the
@@ -289,6 +334,7 @@ python3 scripts/build_catalog.py --audience women --category outerwear \
 python3 scripts/build_catalog.py --check     # draft all 2 293 garments, report failures
 python3 scripts/preview_flats.py --check     # ... and their front/back flats (0 failed)
 python3 scripts/icon_plates.py --check       # verify every pictogram is under 5 KB
+python3 scripts/icon_agent.py --verify       # ... and that the icon cache agrees
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
