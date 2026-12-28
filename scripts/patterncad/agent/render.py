@@ -69,8 +69,13 @@ def view_svg(graph, man, view):
 
 
 def _header(man, title, width, score=None):
-    line2 = "  ·  ".join(x for x in (man.get("metadata_line") or "",
-                                     man.get("style_id") or "") if x)
+    meta = (man.get("metadata_line") or "").strip()
+    style = (man.get("style_id") or "").strip()
+    # the manifest may already carry the style id in its metadata line — never
+    # print it twice on the same header
+    if style and style.upper() in meta.upper():
+        style = ""
+    line2 = "  ·  ".join(x for x in (meta, style) if x)
     qa = ""
     if score is not None:
         qa = (f'<text x="{_f(width - 2 * PAD)}" y="30" class="sub" '
