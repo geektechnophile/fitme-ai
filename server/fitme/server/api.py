@@ -86,6 +86,7 @@ AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Z
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
 PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
+PIPELINE_STAGE7_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage7/(layering\.svg|structure\.html|interlining\.json|construction\.json)$")
 PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
 PIPELINE_DEFAULTS_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/material-defaults$")
@@ -257,6 +258,9 @@ class App:
         m = PIPELINE_STAGE2_ROUTE.match(path)
         if m:
             return self.pipeline_stage2(method, m.group(1), m.group(2))
+        m = PIPELINE_STAGE7_ROUTE.match(path)
+        if m:
+            return self.pipeline_stage7(method, m.group(1), m.group(2))
         m = PIPELINE_STAGE6_ROUTE.match(path)
         if m:
             return self.pipeline_stage6(method, m.group(1), m.group(2))
@@ -682,6 +686,16 @@ class App:
         from .stage2_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'required recorded source is unavailable')
+
+    def pipeline_stage7(self, method, job_id, name):
+        if method != 'GET':
+            return bad(405, 'GET stage seven draft')
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, 'job not found')
+        from .stage7_products import generate
+        result = generate(Path(row['folder']), name)
+        return Response(200, *result) if result else bad(404, 'recorded garment specification unavailable')
 
     def pipeline_stage6(self, method, job_id, name):
         if method != 'GET':
@@ -1201,6 +1215,25 @@ class App:
                           'warning':'Reference only; missing construction and measurement data must be established and reviewed.'}
                     if preview: card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/{preview}',preview_type='json')
                     st[role+'_deliverables'].append(card)
+            # Stage seven documents distinguish recorded shell/style from unknown internal layers.
+            if material_draft is not None:
+                stage7 = pipeline['stages'][6]
+                for role, old, filename, label, typ, description in (
+                    ('user', 'layering_facing.glb', 'layering.svg', 'Draft layering schematic', 'svg',
+                     'Illustrative exploded diagram of the recorded garment components; internal layers and order are unconfirmed, not simulated geometry.'),
+                    ('user', 'layer_structure_preview.pdf', 'structure.html', 'Draft layer and structure guide', 'html',
+                     'Recorded design zones and unconfirmed lining, interlining, padding and reinforcement; includes a schematic.'),
+                    ('tailor', 'interlining_topstitch_spec.pdf', 'interlining.json', 'Draft interlining and topstitch options', 'json',
+                     'Illustrative source-labelled examples; placement and supplier-specific settings require physical validation.'),
+                    ('tailor', 'layer_construction_spec.pdf', 'construction.json', 'Draft layer construction checklist', 'json',
+                     'Conditional stack example and explicit unknowns for BOM, bonding, fusing and placement; not a factory instruction.'),
+                ):
+                    stage7[role + '_options'] = [c for c in stage7[role + '_options'] if c['id'] != old]
+                    stage7[role + '_deliverables'].append({
+                        'id':'stage7-' + filename, 'label':label, 'type':typ, 'status':'DRAFT',
+                        'url':f'/api/jobs/{job_id}/pipeline/stage7/{filename}', 'description':description,
+                        'meta':{}, 'warning_title':'DRAFT — NOT FOR PRODUCTION',
+                        'warning':'Internal layers are not recorded or simulated; baseline examples are not approved manufacturing settings.'})
             # Stage six previews are derived from the fitted GLB, not another simulation.
             from .pipeline_evidence import _read
             from .stage6_render import state as stage6_state
