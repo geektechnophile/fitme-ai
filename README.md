@@ -101,9 +101,9 @@ manifest. It is never presented as a model result.
 ```bash
 git clone https://github.com/Qualcomm-AI-research/garment-gen ../garment-gen
 cd ../garment-gen && bash scripts/download_weights.sh   # release v1.0.0, ~8.6 GB
-# then, from backend/ — point the studio at the model environment:
-export SWIFTTAILOR_ROOT=$PWD/../garment-gen
-export SWIFTTAILOR_ENV=swifttailor        # or SWIFTTAILOR_PYTHON=<conda>/bin/python
+
+cd ../fitme-ai/backend
+cp .env.example .env                      # SWIFTTAILOR_ROOT / SWIFTTAILOR_ENV / device
 make check                                # exit 0 only if the real engine is usable
 make run
 ```

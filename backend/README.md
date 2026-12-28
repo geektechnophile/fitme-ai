@@ -135,6 +135,10 @@ presented as a model result.
 
 ## Configuration
 
+A deployment is a handful of variables, so `backend/.env` is read at import —
+copy `.env.example`, edit, and every command sees it. Anything already exported
+wins over the file, and `python -m app.cli check` prints which keys it read.
+
 | variable | default | meaning |
 | --- | --- | --- |
 | `FITME_ENGINE` | `auto` | `auto` · `swifttailor` · `mock` |
@@ -146,7 +150,9 @@ presented as a model result.
 | `SWIFTTAILOR_RESOLUTION` | model default | stage 2 `--resolution` (larger = coarser/faster) |
 | `SWIFTTAILOR_GS_CHECKPOINT` | `weights/garmentsewer/dpt.pt` | stage 2 `--gs-checkpoint` |
 | `SWIFTTAILOR_PRECISION` | `bf16` | `bf16` · `fp16` · `fp32` |
-| `SWIFTTAILOR_EXTRA_ARGS` | – | extra hydra overrides for stage 1 |
+| `SWIFTTAILOR_EXTRA_ARGS` | – | extra hydra overrides for stage 1, e.g. `data_wrapper.dataset.max_num_patches=8` on a small card |
+| `SWIFTTAILOR_SEWER_ARGS` | – | extra flags for stage 2, e.g. `--resolution 0.03` |
+| `FITME_ENV_FILE` | `backend/.env` | file read at import (KEY=value, `export` tolerated, real env wins) |
 | `FITME_STAGE_TIMEOUT` | `1800` | seconds per stage |
 | `FITME_MAX_PANELS` | `8` | hard ceiling on the panel budget |
 | `FITME_PATTERN_RETRIES` | `2` | extra attempts the pattern agent gets |

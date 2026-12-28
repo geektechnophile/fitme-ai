@@ -12,6 +12,10 @@ Thumbs.db
 # local preview scratch
 node_modules/
 
+# machine-specific deployment settings (see backend/.env.example)
+backend/.env
+.env
+
 # studio job directories (ephemeral — one run, then the cache evicts it)
 backend/var/
 backend/.pytest_cache/

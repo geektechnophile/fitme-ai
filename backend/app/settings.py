@@ -14,6 +14,38 @@ from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_ROOT.parent
+ENV_FILE = Path(os.environ.get("FITME_ENV_FILE", str(BACKEND_ROOT / ".env")))
+
+
+def load_env_file(path: Path) -> list[str]:
+    """Read `KEY=value` lines into the environment without overriding it.
+
+    A deployment is six environment variables; asking someone to `source` them
+    again in every new shell (and to remember to) is how a GPU box ends up
+    silently serving the mock. So `backend/.env` is read at import, `export` is
+    tolerated, quotes are stripped, and anything already set wins — a real
+    environment variable always beats a file.
+    """
+    if not path.is_file():
+        return []
+    loaded: list[str] = []
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if not key or key in os.environ:
+            continue
+        os.environ[key] = value
+        loaded.append(key)
+    return loaded
+
+
+LOADED_ENV_KEYS: list[str] = load_env_file(ENV_FILE)
 
 
 def _env(name: str, default: str) -> str:
@@ -64,6 +96,9 @@ class Settings:
     host: str = field(default_factory=lambda: _env("FITME_HOST", "0.0.0.0"))
     port: int = field(default_factory=lambda: _env_int("FITME_PORT", 8000))
     cache_jobs: int = field(default_factory=lambda: _env_int("FITME_CACHE_JOBS", 256))
+
+    env_file: Path = field(default_factory=lambda: ENV_FILE)
+    env_keys: tuple[str, ...] = field(default_factory=lambda: tuple(LOADED_ENV_KEYS))
 
     def job_dir(self, job_id: str) -> Path:
         return self.var_dir / "jobs" / job_id

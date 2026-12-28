@@ -89,10 +89,24 @@ def test_stage2_command_passes_paths_and_optional_flags(tmp_path):
     assert "--gs-checkpoint" in tuned
 
 
-def test_extra_args_come_from_the_environment(tmp_path, monkeypatch):
-    monkeypatch.setenv("SWIFTTAILOR_EXTRA_ARGS", "--limit 1 --resolution 0.03")
+def test_stage1_takes_hydra_overrides_from_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWIFTTAILOR_EXTRA_ARGS",
+                       "data_wrapper.dataset.max_num_patches=8")
+    command = make(tmp_path).stage1_command(text="a wrap dress", out_dir=tmp_path)
+    assert command[-1] == "data_wrapper.dataset.max_num_patches=8"
+    assert "input_text=a wrap dress" in " ".join(command)
+
+
+def test_stage2_takes_flags_from_the_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWIFTTAILOR_SEWER_ARGS", "--limit 1 --resolution 0.03")
     command = make(tmp_path).stage2_command(spec_path=tmp_path / "s.json", out_dir=tmp_path)
     assert command[-4:] == ["--limit", "1", "--resolution", "0.03"]
+
+
+def test_stage1_ignores_the_sewer_variable(tmp_path, monkeypatch):
+    monkeypatch.setenv("SWIFTTAILOR_SEWER_ARGS", "--resolution 0.03")
+    command = make(tmp_path).stage1_command(text="x", out_dir=tmp_path)
+    assert "--resolution" not in command
 
 
 # -------------------------------------------------------------------- probe
@@ -203,3 +217,34 @@ def test_garmentcode_hint_explains_the_layout(tmp_path):
     (root / "GarmentCode" / "pygarment").mkdir(parents=True)
     (root / "GarmentCode" / "pygarment" / "__init__.py").write_text("")
     assert "pip install -e" in make(root).garmentcode_hint()
+
+
+# ---------------------------------------------------------------- .env file
+def test_env_file_is_read_without_overriding_the_environment(tmp_path, monkeypatch):
+    from app.settings import load_env_file
+
+    path = tmp_path / ".env"
+    path.write_text(
+        "# deployment\n"
+        "export SWIFTTAILOR_ROOT=/models/garment-gen\n"
+        'SWIFTTAILOR_PRECISION="fp16"\n'
+        "SWIFTTAILOR_ENV='swifttailor'\n"
+        "not a setting\n"
+        "\n"
+    )
+    monkeypatch.delenv("SWIFTTAILOR_ROOT", raising=False)
+    monkeypatch.delenv("SWIFTTAILOR_PRECISION", raising=False)
+    monkeypatch.setenv("SWIFTTAILOR_ENV", "already-exported")
+    loaded = load_env_file(path)
+    import os
+
+    assert set(loaded) == {"SWIFTTAILOR_ROOT", "SWIFTTAILOR_PRECISION"}
+    assert os.environ["SWIFTTAILOR_ROOT"] == "/models/garment-gen"
+    assert os.environ["SWIFTTAILOR_PRECISION"] == "fp16"        # quotes stripped
+    assert os.environ["SWIFTTAILOR_ENV"] == "already-exported"  # env wins
+
+
+def test_missing_env_file_is_not_an_error(tmp_path):
+    from app.settings import load_env_file
+
+    assert load_env_file(tmp_path / "nope") == []

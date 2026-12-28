@@ -85,6 +85,11 @@ def _lines(state: dict[str, object]) -> list[str]:
         f"{'' if settings.catalog_path.exists() else '   (missing)'}",
         f"var             {settings.var_dir}",
     ]
+    if settings.env_keys:
+        lines.append(f"env file        {settings.env_file}   "
+                     f"({len(settings.env_keys)} keys: {', '.join(settings.env_keys)})")
+    elif settings.env_file.exists():
+        lines.append(f"env file        {settings.env_file}   (no usable keys)")
     if ready:
         lines += ["", "Run it:  make run    (or uvicorn app.main:app --host 0.0.0.0 --port 8000)"]
     elif state["garmentcode"] == "missing":

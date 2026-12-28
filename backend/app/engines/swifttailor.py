@@ -216,7 +216,7 @@ class SwiftTailorEngine:
 
     def stage1_command(self, *, text: str, out_dir: Path) -> list[str]:
         out_dir = Path(out_dir)
-        return self.interpreter() + [
+        command = self.interpreter() + [
             "scripts/run_patternmaker_generate.py",
             f"input_text={self.safe_text(text)}",
             f"precision={self.precision}",
@@ -224,6 +224,12 @@ class SwiftTailorEngine:
             f"hydra.run.dir={out_dir}",
             "hydra.job.chdir=False",
         ]
+        # hydra overrides, e.g. data_wrapper.dataset.max_num_patches=8 on a
+        # small card — the knob that decides whether stage 1 fits in VRAM
+        extra = os.environ.get("SWIFTTAILOR_EXTRA_ARGS", "").strip()
+        if extra:
+            command += shlex.split(extra)
+        return command
 
     def stage2_command(self, *, spec_path: Path, out_dir: Path) -> list[str]:
         out_dir = Path(out_dir)
@@ -238,7 +244,7 @@ class SwiftTailorEngine:
             command += ["--gs-checkpoint", self.gs_checkpoint]
         if self.resolution:
             command += ["--resolution", self.resolution]
-        extra = os.environ.get("SWIFTTAILOR_EXTRA_ARGS", "").strip()
+        extra = os.environ.get("SWIFTTAILOR_SEWER_ARGS", "").strip()
         if extra:
             command += shlex.split(extra)
         return command

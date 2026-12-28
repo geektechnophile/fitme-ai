@@ -173,15 +173,27 @@ cd ~/ai-space/fitme-ai/backend
 source ../.venv-fitme/bin/activate          # or: make install
 pip install -e '.[dev]'
 
-export SWIFTTAILOR_ROOT=~/ai-space/garment-gen
-export SWIFTTAILOR_ENV=swifttailor          # → conda run -n swifttailor …
-#   or, if you prefer the absolute path (no conda on PATH at runtime):
-#   export SWIFTTAILOR_PYTHON=~/miniconda3/envs/swifttailor/bin/python
+cp .env.example .env                        # then edit the paths
+$EDITOR .env
+```
 
-export SWIFTTAILOR_DEVICE=cuda:0
-export SWIFTTAILOR_PRECISION=bf16
-export FITME_STAGE_TIMEOUT=1800             # seconds per stage
+`.env` is read at import (no `source`, no re-exporting in every new shell), and a
+real environment variable always wins over the file:
 
+```ini
+SWIFTTAILOR_ROOT=/home/you/ai-space/garment-gen
+SWIFTTAILOR_ENV=swifttailor                 # → conda run -n swifttailor …
+# SWIFTTAILOR_PYTHON=/home/you/miniconda3/envs/swifttailor/bin/python
+                                            # (use this if conda is not on PATH)
+SWIFTTAILOR_DEVICE=cuda:0
+SWIFTTAILOR_PRECISION=bf16
+FITME_STAGE_TIMEOUT=1800
+```
+
+`make check` also works with exports instead, if you prefer:
+
+```bash
+export SWIFTTAILOR_ROOT=~/ai-space/garment-gen SWIFTTAILOR_ENV=swifttailor
 python -m app.cli check
 ```
 
@@ -203,20 +215,48 @@ Then serve:
 make run            # 0.0.0.0:8000 — console at /, API at /docs
 ```
 
-`make run` on a GPU box needs the same exports, so keep them in a file:
+`backend/.env` is git-ignored — the variables are the deployment, not the code.
+Every command (`make check`, `make run`, `python -m app.cli check`) picks it up,
+and `check` prints which keys it read.
 
-```bash
-cat > ~/ai-space/fitme-ai/backend/.env.gpu <<'EOF'
-export SWIFTTAILOR_ROOT=$HOME/ai-space/garment-gen
-export SWIFTTAILOR_ENV=swifttailor
-export SWIFTTAILOR_DEVICE=cuda:0
-export SWIFTTAILOR_PRECISION=bf16
-EOF
-source .env.gpu && make run
+## 6b · Cards with 8 GB — the RTX 4070 laptop class
+
+This is the tight case, and it does work: the arithmetic is the whole story.
+
+| stage | resident weights | headroom needed | 8 GB verdict |
+| --- | --- | --- | --- |
+| 1 · PatternMaker (InternVL3-2B) | ≈ 4.4 GB at bf16 | activations for the vision tiles | fits, ~6 GB peak |
+| 2 · GarmentSewer (DPT-ViT + remesh) | ≈ 0.4 GB | boxmesh remeshing runs on CPU | fits easily |
+| fp32 anywhere | ≈ 8.8 GB | — | will not fit; don't |
+
+Two things eat the margin before the model does:
+
+* **WSL shares VRAM with Windows.** The desktop compositor, a browser with many
+  tabs, Teams, a game — `nvidia-smi` shows their usage even with "No running
+  processes found" on the Linux side. Close them before a run; the 986 MiB in the
+  sample below is Windows, not the studio.
+* **A whole run keeps each stage's memory briefly.** Runs are serialised
+  (`FITME_CACHE_JOBS` worker is single-threaded) so two stages never overlap.
+
+If stage 1 runs out of memory, turn the knobs in this order — each is a config
+value in `configs/patternmaker/data_wrapper/dataset/gcd_mm.yaml`, passed through
+as a hydra override:
+
+```ini
+SWIFTTAILOR_EXTRA_ARGS=data_wrapper.dataset.max_num_patches=8     # default 12
+# then 6, then 4 — fewer image tiles, less activation memory
 ```
 
-`.env.gpu` is git-ignored by convention here (add it to `.gitignore` if you commit
-machine config); the variables are the deployment, not the code.
+And, if it is still tight:
+
+```bash
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True   # less fragmentation
+```
+
+`SWIFTTAILOR_PRECISION=fp16` is the same size as bf16 (no help), but on older
+kernels it can be faster; `fp32` is not an option on this class of card. Stage 2
+takes `SWIFTTAILOR_SEWER_ARGS`, e.g. `--resolution 0.03` for a coarser, faster
+remesh.
 
 ## 7 · Confirm from the API, not the UI
 
@@ -244,6 +284,8 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | `No module named 'pygarment'` | `pip install -e GarmentCode` never creates that package name (see step 3) | `export PYTHONPATH=$PWD/src:$PWD/GarmentCode`, or `export SWIFTTAILOR_GC_ROOT=/abs/path/GarmentCode` and let the studio wire it |
 | `CUDA out of memory` | 2B VLM + DPT at once on a small card | `SWIFTTAILOR_PRECISION=fp16`, or free the GPU; the adapter adds this hint to the error itself |
 | stage times out at 1800 s | first run + cold cache on a slow disk | raise `FITME_STAGE_TIMEOUT` |
+| `source: .env.gpu: No such file` | the file was never created | `cp .env.example .env` — no `source` needed, it is read at import |
+| OOM on an 8 GB card | vision tiles + desktop VRAM | `SWIFTTAILOR_EXTRA_ARGS=data_wrapper.dataset.max_num_patches=8`, close Windows GPU apps, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` |
 | `rejected the draft · … panel budget` | the model really made too many panels | it retries with the rejection; raise `FITME_MAX_PANELS` if the garment needs it |
 | engine reverts to `mock` after a good `check` | the server was started before the exports | restart `make run` in the same shell |
 | Hydra: `Could not override 'input_text'` | a prompt with `:` or brackets | the adapter flattens prompts; report it if you still see it |
