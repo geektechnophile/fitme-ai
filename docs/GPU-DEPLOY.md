@@ -308,6 +308,17 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | engine reverts to `mock` after a good `check` | the server was started before the exports | restart `make run` in the same shell |
 | Hydra: `Could not override 'input_text'` | a prompt with `:` or brackets | the adapter flattens prompts; report it if you still see it |
 
+### Confirming the vocabulary guard on real weights
+
+Two runs, one of each half, is enough after any prompt change:
+
+| ask for | expect |
+| --- | --- |
+| `Padded Bra` · women · innerwear | fails in **under a second**, the message beginning `PatternMaker has no panel class for cups…`, and **no** `stage1.log` — the engine was never started |
+| `Camisole` · women · innerwear | runs the two stages; the prompt in `stage1.log` begins `Camisole, innerwear garment for women, size S, made of …`, all ASCII, and the panels come back as torso/sleeve pieces rather than a skirt |
+
+`FITME_TRY_UNSUPPORTED=1` flips the first into a real run; do not leave it set.
+
 ## Running the studio inside the conda env instead
 
 Perfectly valid, and the shortest path if you do not care about the venv: install
