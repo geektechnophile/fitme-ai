@@ -3,10 +3,12 @@
 Parametric **2D pattern-drafting engine** that emits production-ready vector
 pattern sheets (SVG) plus DXF-ready cut files, drafted to CLO 3D CAD conventions.
 
-Everything is generated from geometry — no tracings, no raster art, no 3D views.
-Curves are true cubic Béziers, piece outlines are closed, seam allowances are
-computed as offset curves, and every measurement arrow is derived from the same
-draft, so the sheet can never disagree with itself.
+Everything is generated from geometry — no tracings, no raster art. Curves are
+true cubic Béziers, piece outlines are closed, seam allowances are computed as
+offset curves, and every measurement arrow is derived from the same draft, so the
+sheet can never disagree with itself. (A glossy 3D render is still not the
+deliverable — the optional **3D view** popup is a monochrome volume sketch
+reconstructed from the very same pieces, documented below.)
 
 ```
 scripts/
@@ -85,10 +87,20 @@ What the page does:
   search → garment → size, then *Generate sheet*. A **Quick** row at the top of
   the dialog still rebuilds the presets (Oxford Shirt, 5-Pocket Jeans, Pullover
   Hoodie, All sheets) and **Rebuild all** (`B`) lives in the header
+* **3D view** (`V`, the header button or *3D VIEW · BLACK & WHITE* in the panel) —
+  a popup that reconstructs the drafted garment as a monochrome volume and lets
+  you orbit it: drag to rotate, scroll to zoom, `Front / Back / Left / Right / 3-4`
+  presets, pause-spin, **Save PNG**. The mesh is rebuilt from the sheet's own
+  pieces (names + bboxes), so every catalogue garment gets a 3D view — torso shell
+  from FRONT/BACK, sleeves, trouser legs, skirt cone, waist/collar bands, sash and
+  hood. Headless twin: `GET /api/3d/<stem>.svg`, or *Save PNG* right in the popup
 * **Delete** — from the rail ✕ or the panel button; a confirm dialog names the
   exact files, then the SVG, DXF and metadata are removed and `manifest.json` is
   rewritten. Deleting everything is fine: the stage shows an empty state and
   **Rebuild all** brings the sheets back
+* **Delete all** — the *Delete all (n)* button above the rail clears every sheet
+  (SVG + DXF + metadata, `patterns/` UI assets untouched) after a confirm that
+  states the sheet and file count; the empty state then offers **Rebuild all**
 * Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
 
 UI type is iPadOS-flavoured: the `-apple-system / SF Pro Text · SF Pro Display`
@@ -106,7 +118,10 @@ Endpoints (only available through `serve.py`):
 | `GET /api/catalog` | the garment catalog (audiences, categories, garments, size runs) |
 | `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
 | `POST /api/build` | body `{"target": "catalog", "audience": "women", "category": "outerwear", "garment": "Wrap Dress", "size": "M"}` → drafts that garment, returns its `stem` |
+| `GET /api/3d/<stem>` | black-and-white 3D mesh of one sheet (positions, indices, parts) |
+| `GET /api/3d/<stem>.svg` | the same mesh rendered headless as a printable SVG |
 | `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
+| `DELETE /api/sheets` | removes **every** sheet (returns the deleted file list) |
 
 Served by any plain static server the page still works read-only — Create and
 Delete then explain the CLI command instead of running.
@@ -123,6 +138,7 @@ uniforms, corsetry, shapewear and every underwear/base-layer variant.
 python3 scripts/build_catalog.py --audience women --category outerwear \
     --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
 python3 scripts/build_catalog.py --check     # draft all 2 293 garments, report failures
+python3 scripts/preview3d.py --check         # ... and their 3D volumes (0 failed)
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
@@ -182,6 +198,23 @@ hand-drafted preset sheets.
 Catalog sheets are written as `patterns/cat_<audience>_<category>_<garment>_<size>.*`
 and are git-ignored (generated on demand); `manifest.json` is refreshed after
 every build so the viewer lists them.
+
+## 3D preview — black & white volume from the flat pieces
+
+`scripts/preview3d.py` rebuilds a garment shell from the sheet sidecar alone: each
+piece is classified (front / back / sleeve / leg / skirt / band / collar / hood),
+then measured into rings — the torso loop is `2 × (front + back)` panel width,
+sleeve and leg radii come from their bbox width, skirt flare from the panel hem.
+The result is a ~500–1100 triangle monochrome mesh, flat-shaded and painted
+back-to-front by a painter sort (2D canvas in the popup, SVG headless), which is
+what keeps it reading as a technical sketch next to the flat sheet:
+
+```bash
+python3 scripts/preview3d.py --stem cat_women_outerwear_hanbok_M --out /tmp/hanbok.svg
+python3 scripts/preview3d.py --stem 01_mens_oxford_shirt_M --json   # mesh only
+python3 scripts/preview3d.py --yaw 90 --pitch 20 --stem <stem>      # another angle
+python3 scripts/preview3d.py --check        # mesh all 2 293 garments, report failures
+```
 
 ## Regenerate
 

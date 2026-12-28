@@ -28,6 +28,17 @@ h1,h2,h3{letter-spacing:-.02em}
 button,input,select{font-family:inherit;letter-spacing:inherit;color:inherit}
 ::selection{background:rgba(0,122,255,.18)}
 
+/* rail header + delete all ------------------------------------------------ */
+.rail-top{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:2px 4px 12px}
+.rail-top .rail-h{padding:0}
+.rail-all{height:26px;padding:0 10px;border:0;border-radius:999px;
+  background:transparent;box-shadow:inset 0 0 0 .5px var(--line);
+  color:var(--muted);font:600 11.5px/1 var(--ui);letter-spacing:-.05px;
+  cursor:pointer;transition:.14s;white-space:nowrap}
+.rail-all:hover:not(:disabled){color:#fff;background:var(--danger);box-shadow:none}
+.rail-all:disabled{opacity:.35;cursor:not-allowed}
+
 /* micro label ------------------------------------------------------------ */
 .rail-h,.p-h,.menu-h{font:600 11px/1 var(--ui);letter-spacing:.06em;
   text-transform:uppercase;color:var(--muted)}
@@ -317,6 +328,31 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
   appearance:none;-webkit-appearance:none;cursor:pointer}
 .pk-meta{font:500 11px/1.4 var(--ui);letter-spacing:.02em;color:var(--muted);
   flex:1;text-transform:uppercase;font-variant-numeric:tabular-nums}
+
+/* 3D viewer ------------------------------------------------------------- */
+.dialog.view3d{max-width:860px;width:100%;padding:20px 22px 18px;display:flex;
+  flex-direction:column;gap:12px;max-height:90vh}
+.v3d-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.v3d-head h3{margin:0;font:650 17px/1.25 var(--display);letter-spacing:-.35px;
+  color:var(--ink);text-transform:uppercase}
+.v3d-sub{font:500 11px/1.5 var(--ui);color:var(--muted);letter-spacing:.04em;
+  text-transform:uppercase;margin-top:3px}
+.v3d-stage{position:relative;flex:1;min-height:340px;height:min(58vh,560px);
+  border-radius:var(--r-md);overflow:hidden;background:#fafafc;
+  box-shadow:inset 0 0 0 .5px var(--line)}
+#v3dCanvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.v3d-badge{position:absolute;top:10px;left:12px;font:600 10px/1 var(--ui);
+  letter-spacing:.08em;color:var(--muted);background:rgba(255,255,255,.86);
+  padding:5px 9px;border-radius:999px;backdrop-filter:blur(8px);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.06)}
+.v3d-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.v3d-meta{margin-left:auto;font:500 10.5px/1.4 var(--ui);letter-spacing:.04em;
+  color:var(--muted);text-transform:uppercase;font-variant-numeric:tabular-nums}
+#v3dSpin[aria-pressed="false"]{background:var(--fill)}
+@media (pointer:coarse){
+  .v3d-stage{height:min(52vh,520px)}
+  .v3d-badge{font-size:11px}
+}
 
 /* responsive ------------------------------------------------------------ */
 @media (max-width:1180px){

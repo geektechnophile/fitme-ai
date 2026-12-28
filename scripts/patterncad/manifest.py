@@ -40,6 +40,26 @@ def write(out_dir):
     return path, manifest
 
 
+def delete_all(out_dir):
+    """Remove every generated sheet (svg + dxf + metadata). -> removed names.
+
+    UI assets in the same folder (index.html, app.css, app.js, manifest.json)
+    are untouched — only the sheet extensions are cleared.
+    """
+    removed = []
+    for path in sorted(glob.glob(os.path.join(out_dir, "*.meta.json"))):
+        stem = os.path.basename(path)[:-len(".meta.json")]
+        try:
+            removed += delete_sheet(out_dir, stem)
+        except ValueError:
+            continue
+    for ext in (".svg", ".dxf"):                     # strays without a sidecar
+        for path in glob.glob(os.path.join(out_dir, "*" + ext)):
+            os.remove(path)
+            removed.append(os.path.basename(path))
+    return removed
+
+
 def delete_sheet(out_dir, stem):
     """Remove one sheet's SVG, DXF and metadata. -> list of removed filenames.
 

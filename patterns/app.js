@@ -80,10 +80,16 @@ function paintHead(offline) {
 
 function renderRail() {
   const box = $("#sheetList");
+  const delAll = $("#deleteAllBtn");
+  if (delAll) {
+    delAll.disabled = !state.sheets.length;
+    delAll.textContent = state.sheets.length > 1
+      ? `Delete all (${state.sheets.length})` : "Delete all";
+  }
   box.innerHTML = "";
   if (!state.sheets.length) {
     box.innerHTML =
-      `<div class="rail-empty">no sheets<br><span>create one from the <b>+ Create</b> menu</span></div>`;
+      `<div class="rail-empty">no sheets<br><span>build one with <b>+ Create</b> or <b>Rebuild all</b></span></div>`;
     return;
   }
   state.sheets.forEach((s, i) => {
@@ -162,7 +168,7 @@ function showEmpty() {
   $("#canvas").innerHTML =
     `<div class="empty"><b>no pattern sheets</b>
       <span>everything in <code>patterns/</code> was deleted</span>
-      <span>use <b>+ Create → All sheets</b> to build them again</span></div>`;
+      <span>use <b>Rebuild all</b> (or <b>+ Create</b>) to build them again</span></div>`;
   $("#pTitle").textContent = "—";
   $("#pSub").textContent = "—";
   $("#kv").innerHTML = "";
@@ -291,6 +297,7 @@ function wireViewport() {
 
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($("#modal3d") && $("#modal3d").classList.contains("open")) return;
     if ($("#catalog").classList.contains("open")) {
       if (e.key === "Escape") closeCatalog();
       return;
@@ -305,6 +312,7 @@ function wireViewport() {
     else if (k === "-" || k === "_") { zoomAt(1 / 1.25); }
     else if (k === "b" || k === "B") { runBuild("all"); }
     else if (k === "c" || k === "C") { openCatalog(); }
+    else if (k === "v" || k === "V") { open3d(); }
     else if (k === "Escape") { closeCatalog(); }
     else if (k === "ArrowLeft") { state.x += 60; apply(); }
     else if (k === "ArrowRight") { state.x -= 60; apply(); }
@@ -349,6 +357,17 @@ function wireChrome() {
   });
   $("#buildAllBtn").addEventListener("click", () => runBuild("all"));
   $("#panelDelete").addEventListener("click", () => askDelete());
+  $("#deleteAllBtn").addEventListener("click", () => askDeleteAll());
+  $("#view3dBtn").addEventListener("click", open3d);
+  $("#panel3d").addEventListener("click", open3d);
+}
+
+/* black & white 3D preview of the sheet on screen */
+function open3d() {
+  const s = state.sheets[state.index];
+  if (!s) { toast("NO SHEET SELECTED"); return; }
+  if (!window.view3d) { toast("3D VIEWER NOT LOADED"); return; }
+  window.view3d.open(s);
 }
 
 function setBusy(on, label) {
@@ -592,6 +611,37 @@ function askDelete(index) {
   confirmDialog(`“${title(s)}” will be removed from patterns/ — ${s.file}, ` +
     `${s.dxf} and its metadata. It can be rebuilt at any time from the Create menu.`)
     .then((yes) => { if (yes) deleteSheet(i); });
+}
+
+function askDeleteAll() {
+  const n = state.sheets.length;
+  if (!n) { toast("NOTHING TO DELETE"); return; }
+  const files = n * 3;
+  confirmDialog(`Every sheet in patterns/ will be removed — ${n} sheet${n === 1 ? "" : "s"}, ` +
+    `${files} files (SVG + DXF + metadata). Rebuild them any time with Rebuild all.`)
+    .then((yes) => { if (yes) deleteAllSheets(); });
+}
+
+async function deleteAllSheets() {
+  const btn = $("#deleteAllBtn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/sheets", { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    await loadManifest();
+    showEmpty();
+    toast(`${data.count || 0} FILES DELETED · 0 SHEETS`);
+    openLog("ALL SHEETS DELETED",
+      "patterns/ is empty.\n\nRebuild everything with the header button:\n" +
+      "    Rebuild all        (or: + Create → Quick → All sheets)\n" +
+      "or from a terminal:\n    python3 scripts/build_all.py", "");
+  } catch (err) {
+    openLog("DELETE FAILED", STATIC_HELP + "\n(" + ((err && err.message) || err) + ")", "");
+    toast("DELETE NEEDS THE DEV SERVER — python3 scripts/serve.py");
+  } finally {
+    renderRail();
+  }
 }
 
 async function deleteSheet(i) {
