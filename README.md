@@ -73,6 +73,15 @@ who → which group → which garment → which size, then ▶.
   model made them
 * the finished sheet is stamped with its own duration, engine and panel count
   (`0:38 · swifttailor · 8 panels`)
+* **the draft has to be the garment you asked for.** PatternMaker predicts a
+  panel class from a fixed vocabulary, and it does not always listen: asked for
+  a nursing bra it returned `skirt_front` and `skirt_back`, 64 × 58 cm, which used
+  to sail through every structural check and be graded 100/100. The studio now
+  reads the class back as a garment family (`app/garments.py`) and refuses a
+  draft whose family cannot be the request — one hinted redraft, then a refusal
+  that says which garment it got instead. Small innerwear is also checked for
+  size: a bra is not 64 cm across. The critic runs the same audit again, so even
+  a spec that reached the model whole cannot be marked pass.
 * **copy log** is the whole bug report: the stage story, then a diagnostics section
   with the exact command that ran (argv, cwd, PYTHONPATH, exit code), what it
   printed, and the specification panel by panel. A refused run also offers

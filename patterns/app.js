@@ -613,7 +613,11 @@
     var r = S.result;
     if (!r) { return; }
 
-    var stopped = r.status === "failed" || r.verdict === "fail" || !r.artifacts;
+    /* a run can be refused before anything was drawn (nothing to show, only a
+       log), or it can be sewn and then rejected by the critic — in which case
+       the sheet and the views are exactly what you need to look at. Only the
+       first is a dead end. */
+    var stopped = r.status === "failed" || !r.artifacts;
     if (S.error || stopped) {
       var fail = node("div", "busy");
       fail.innerHTML = I.svg("cross", 72, null);
@@ -651,18 +655,16 @@
     var back = frames[(index + Math.floor(total / 2)) % total] || null;
 
     var wrap = node("div", "result");
+    var paneState = r.verdict === "pass" ? "pass" : r.verdict === "fail" ? "fail" : "run";
 
     /* the sewing pattern: panels, seam allowance, grainline, notches */
     wrap.appendChild(paneShell("sheet", sheet, "sheet",
-      "STEP 2 · sewing pattern · " + panelCount(r) + " panels",
-      r.verdict === "pass" ? "pass" : "run"));
+      "STEP 2 · sewing pattern · " + panelCount(r) + " panels", paneState));
 
     /* front and back, projected from the mesh the sewer actually produced */
     var flats = node("div", "flats");
-    flats.appendChild(paneShell("", front, "flat",
-      "STEP 3 · front view", r.verdict === "pass" ? "pass" : "run"));
-    flats.appendChild(paneShell("", back, "flat",
-      "STEP 3 · back view", r.verdict === "pass" ? "pass" : "run"));
+    flats.appendChild(paneShell("", front, "flat", "STEP 3 · front view", paneState));
+    flats.appendChild(paneShell("", back, "flat", "STEP 3 · back view", paneState));
     wrap.appendChild(flats);
 
     /* the turntable: every view the critic rendered, plus the geometry image */
@@ -690,9 +692,26 @@
       button("newRun", "again", "New garment, new parameters", reset, "")
     ].forEach(function (b) { actions.appendChild(b); });
     stage.appendChild(actions);
+    if (r.verdict === "fail" && r.notes && r.notes.length) {
+      stage.appendChild(issueList(r.notes));
+    }
     stage.appendChild(stamp(r));
 
-    setLamp(r.verdict === "pass" ? "pass" : "run", verdictLine(r));
+    setLamp(r.verdict === "pass" ? "pass" : r.verdict === "fail" ? "fail" : "run",
+      verdictLine(r));
+  }
+
+  /* the reasons, when the verdict is a refusal — a red lamp with no sentence
+     under it is worse than no lamp at all */
+  function issueList(notes) {
+    var box = node("div", "issues");
+    notes.forEach(function (note) {
+      var row = node("div", "issue");
+      row.appendChild(lampEl("fail", note));
+      row.appendChild(node("span", "issue-text", note));
+      box.appendChild(row);
+    });
+    return box;
   }
 
   function stamp(r) {

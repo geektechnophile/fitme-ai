@@ -14,6 +14,12 @@ from .. import catalog, measure
 from ..schemas import Brief, JobRequest
 from .base import Agent, AgentFailed
 
+# the catalog's fabric list starts with denim, which is right for a jacket and
+# absurd for a bra; the model reads this word, so it gets picked per category
+FABRIC_PREFERENCE = {
+    "innerwear": ("jersey", "mesh", "cotton", "satin", "silk", "linen"),
+}
+
 TEMPLATE = (
     "a {audience} {garment}, {category} garment, size {size}, {fabric} fabric, "
     "flat pattern pieces, {colourway}, {detail}"
@@ -23,6 +29,17 @@ NEGATIVE = (
     "person, mannequin, hanger, logo, text, watermark, several garments, "
     "photograph, blurry, cropped"
 )
+
+
+def _default_fabric(category: str, fabrics: list[str]) -> str:
+    """The first fabric the catalog offers that suits the category."""
+    if not fabrics:
+        return ""
+    for want in FABRIC_PREFERENCE.get(category, ()):
+        for fabric in fabrics:
+            if want in fabric.lower():
+                return fabric
+    return fabrics[0]
 
 
 class IntakeAgent(Agent):
@@ -51,7 +68,8 @@ class IntakeAgent(Agent):
 
         options = list(menu["sizes"].get(request.audience) or [])
         size = request.size if request.size in options else catalog.default_size(request.audience)
-        fabric = request.fabric if request.fabric in menu["fabrics"] else menu["fabrics"][0]
+        fabric = request.fabric if request.fabric in menu["fabrics"] else _default_fabric(
+            request.category, list(menu["fabrics"]))
         colourway = (request.colorway or "natural").strip().lower()
 
         chart = measure.chart(request.audience, size)

@@ -231,7 +231,9 @@ class SwiftTailorEngine:
 
     @staticmethod
     def safe_text(text: str) -> str:
-        return SAFE_TEXT.sub(" ", text).strip()
+        # a stripped character leaves a space behind: "180 g/m²" became
+        # "180 g/m  fabric" in every log line that quoted the prompt
+        return " ".join(SAFE_TEXT.sub(" ", text).split())
 
     @staticmethod
     def hydra_value(value: str) -> str:

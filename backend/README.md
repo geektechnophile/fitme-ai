@@ -155,6 +155,31 @@ the header lamp's plaque (`swifttailor · build 576eaa8 · ready`). Uvicorn with
 `--reload` keeps serving the code it imported at start-up, so "I pulled but the old
 error is still there" is answerable in one line instead of a process listing.
 
+## Is the draft the garment that was asked for?
+
+`app/garments.py` maps the model's panel vocabulary back to garment families
+(`skirt_front` → skirt, `left_ftorso` → torso, `pant_f_l` → pant, …) and compares
+them with what the request implies. A nursing bra may come back as torso or
+sleeve panels; it may not come back as a skirt, and the draft is refused with the
+mistake in the sentence the user sees:
+
+```
+pattern retry   rejected the draft · the draft is a skirt (skirt_back, skirt_front),
+                not a Nursing Bra — draft the Nursing Bra itself
+```
+
+Rules, in `garments.py`:
+
+| rule | what it does |
+| --- | --- |
+| family | refuses when the produced families and the requested families are disjoint. Unrecognised names (`front`, `back`, `panel_0`) are never judged |
+| size | small innerwear (`bra`, `brief`, `thong`, …) may not have a panel over 60 cm across or 3 000 cm² of cloth in total |
+| retry budget | a wrong garment gets **one** hinted redraft, not three: the class prediction does not move for a hint, and each redraft is a minute of GPU |
+| critic | audits the same spec again, so a bad draft cannot be graded pass even if the pattern gate was bypassed |
+
+The intake agent also picks the default fabric per category — the catalog starts
+with denim, which is right for a jacket and wrong for a bra.
+
 ## Diagnostics
 
 A failed run is the one you cannot debug from a screenshot, so every run — good or

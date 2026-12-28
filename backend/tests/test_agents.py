@@ -115,3 +115,58 @@ def test_cut_file_is_a_real_dxf():
     assert body.count("\nPOLYLINE\n") >= 2          # cut + seam for every panel
     assert "\nCUT\n" in body and "\nSEAM\n" in body
     assert "WRAP DRESS" in body
+
+
+# ------------------------------------------------------------- intake defaults
+def test_innerwear_does_not_get_denim():
+    """The fabric word goes into the prompt, so the default cannot be absurd:
+    asking for a nursing bra in denim is a different garment."""
+    from app.agents.intake import IntakeAgent
+    from app.schemas import JobReport, JobRequest
+
+    report = JobReport(id="a", request=JobRequest(audience="women", category="innerwear",
+                                                  garment="Nursing Bra", size="S"))
+    brief = IntakeAgent(report).run(max_panels=24)
+    assert "denim" not in brief.fabric.lower()
+    assert brief.fabric in brief.prompt
+
+    heavy = JobReport(id="b", request=JobRequest(audience="women", category="outerwear",
+                                                 garment="Wrap Dress", size="M"))
+    assert "denim" in IntakeAgent(heavy).run(max_panels=24).fabric.lower()
+
+
+# ------------------------------------------------------------ the sheet layout
+def test_the_title_block_does_not_print_over_itself():
+    """`NURSING BRA` used to be printed straight through the seam list: both sat
+    on the same baseline and a two-panel draft had eight seams to name."""
+    from app import garments
+
+    spec = good_spec()
+    spec["pattern"]["stitches"] = spec["pattern"]["stitches"] * 4      # 8 pairs, all alike
+    svg = patternmod.sheet_svg(spec, title="Nursing Bra",
+                               subtitle="Nursing Bra · women · size S · Jersey 180 g/m²",
+                               engine="swifttailor", metrics={"area_cm2": 6603.0})
+
+    import re
+
+    rows = [(float(m.group(1)), m.group(2)) for m in
+            re.finditer(r'<text x="44\.0" y="([\d.]+)"[^>]*>([^<]*)</text>', svg)]
+    texts = [text for _, text in rows]
+    assert any("NURSING BRA" in t for t in texts)
+    seam = next(t for t in texts if t.startswith("SEW "))
+    assert seam.count("–") <= 4, seam                       # each pair named once
+    assert len({y for y, _ in rows}) == len(rows), "two lines share a baseline"
+
+    # and no row runs off the paper
+    width = float(re.search(r'viewBox="0 0 ([\d.]+)', svg).group(1))
+    room = width - 2 * patternmod.MARGIN
+    for _, text in rows:
+        assert patternmod._text_width(text, 21 if "NURSING" in text else 10, 0) <= room + 1, text
+
+
+def test_seam_names_are_deduped_and_capped():
+    pair = [{"panel": "skirt_front", "edge": 1}, {"panel": "skirt_back", "edge": 1}]
+    assert patternmod._seam_list([pair, pair, pair]) == "skirt_front–skirt_back"
+    many = [[{"panel": f"p{i}", "edge": 0}, {"panel": "q", "edge": 0}] for i in range(7)]
+    assert patternmod._seam_list(many).endswith("(+3)")
+    assert patternmod._seam_list([]) == ""

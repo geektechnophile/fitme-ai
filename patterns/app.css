@@ -550,6 +550,21 @@ body {
 }
 .viewer-spec .cap b { color: var(--ink); font-weight: 600; }
 
+/* why a run was refused, when there is still something to look at */
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 900px;
+  width: 100%;
+}
+.issues .issue { display: flex; align-items: baseline; gap: 8px; }
+.issues .issue-text {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
 /* the finished run's own duration, set like a stamp on the sheet */
 .stamp {
   display: flex;

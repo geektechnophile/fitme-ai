@@ -24,7 +24,7 @@ RULE = "#b9ab8c"
 SEAM = 1.0            # cm of seam allowance drawn outside each edge
 GUTTER = 58.0         # px between rows: the name block hangs in here
 MARGIN = 44.0
-TITLE_H = 104.0
+TITLE_H = 122.0
 MAX_W = 1120.0
 MAX_H = 1500.0
 
@@ -41,6 +41,42 @@ def _offset(points: list[tuple[float, float]], amount: float) -> list[tuple[floa
         length = math.hypot(vx, vy) or 1.0
         out.append((x + vx / length * amount, y + vy / length * amount))
     return out
+
+
+def _text_width(text: str, size: float, spacing: float = 0.0) -> float:
+    """Rough advance width of monospace text at this size — good enough to lay out."""
+    return len(str(text)) * (size * 0.62 + spacing)
+
+
+def _ellipsis(text: str, room: float, size: float, spacing: float = 0.0) -> str:
+    """Cut `text` so it fits `room` px, or drop it when it cannot say anything."""
+    if room <= 0:
+        return ""
+    if _text_width(text, size, spacing) <= room:
+        return text
+    keep = int(room / (size * 0.62 + spacing)) - 1
+    if keep < 12:                       # not even "SEW 8 · a–b": say nothing
+        return ""
+    return text[:keep].rstrip(" ·") + "…"
+
+
+def _seam_list(stitches: list[Any], limit: int = 4) -> str:
+    """`skirt_front–skirt_back, left_ftorso–right_ftorso (+6)` — each pair once."""
+    seen: list[str] = []
+    for pair in stitches if isinstance(stitches, list) else []:
+        if not isinstance(pair, list) or len(pair) != 2:
+            continue
+        sides = []
+        for side in pair:
+            name = str(side.get("panel", "?")) if isinstance(side, dict) else "?"
+            sides.append(name)
+        label = "–".join(sides)
+        if label not in seen:
+            seen.append(label)
+    if not seen:
+        return ""
+    head = ", ".join(seen[:limit])
+    return head + (f" (+{len(seen) - limit})" if len(seen) > limit else "")
 
 
 def _normalise(panels: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -110,7 +146,22 @@ def sheet_svg(spec: dict[str, Any], *, title: str, subtitle: str, engine: str,
     stitches = spec.get("pattern", {}).get("stitches", []) or []
     placed, content_w, content_h, scale = _layout(panels)
 
-    sheet_w = max(520.0, content_w + 2 * MARGIN)
+    # The title block is text, and text has a width: the sheet grows to fit it
+    # instead of the text running off the paper. (A two-panel draft made a 760 px
+    # sheet, and the facts line printed 40 px past the border.)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    facts = [f"ENGINE {engine.upper()}",
+             f"PANELS {len(panels)}",
+             f"SEAMS {len(stitches)}",
+             "GRID 10 CM",
+             f"AREA {metrics.get('area_cm2', 0):.0f} CM²" if metrics.get("area_cm2") else "",
+             stamp]
+    facts_line = "  ·  ".join(f for f in facts if f)
+    seam_line = f"SEW {len(stitches)} · {_seam_list(stitches)}" if stitches else ""
+    widest = max(_text_width(title.upper(), 21, 3), _text_width(subtitle, 11),
+                 _text_width(facts_line, 10, 1.2), _text_width(seam_line, 10))
+
+    sheet_w = max(520.0, content_w + 2 * MARGIN, min(MAX_W + 80, widest + 2 * MARGIN + 6))
     sheet_h = content_h + 2 * MARGIN + TITLE_H
 
     out: list[str] = [
@@ -188,38 +239,34 @@ def sheet_svg(spec: dict[str, Any], *, title: str, subtitle: str, engine: str,
                    f'{meta["w"]:.0f} × {meta["h"]:.0f} cm</text>')
 
     # ---------------------------------------------------------------- title
+    # One row per idea, left to right, and nothing shares a row unless it has
+    # been measured: the seam list used to sit on the title's own baseline and a
+    # long draft printed straight through the garment's name.
     top = sheet_h - TITLE_H + 6
     out.append(f'<line x1="12" y1="{top:.1f}" x2="{sheet_w - 12:.1f}" y2="{top:.1f}" '
                f'stroke="{INK}" stroke-width="2"/>')
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    out.append(f'<text x="{MARGIN}" y="{top + 36:.1f}" font-family="ui-monospace,Menlo,monospace" '
-               f'font-size="21" letter-spacing="3" fill="{INK}">{title.upper()}</text>')
-    out.append(f'<text x="{MARGIN}" y="{top + 56:.1f}" font-family="ui-monospace,Menlo,monospace" '
-               f'font-size="11" fill="{SOFT}">{subtitle}</text>')
-    facts = [f"ENGINE {engine.upper()}",
-             f"PANELS {len(panels)}",
-             f"SEAMS {len(stitches)}",
-             "GRID 10 CM",
-             f"AREA {metrics.get('area_cm2', 0):.0f} CM²" if metrics.get("area_cm2") else "",
-             stamp]
-    out.append(f'<text x="{MARGIN}" y="{top + 76:.1f}" font-family="ui-monospace,Menlo,monospace" '
-               f'font-size="10" letter-spacing="1.2" fill="{SOFT}">'
-               f'{"  ·  ".join(f for f in facts if f)}</text>')
 
-    if stitches:
-        names = " / ".join("–".join(str(side.get("panel", "?")) for side in pair)
-                           for pair in stitches[:6])
-        out.append(f'<text x="{sheet_w - MARGIN}" y="{top + 36:.1f}" text-anchor="end" '
-                   f'font-family="ui-monospace,Menlo,monospace" font-size="10" fill="{SOFT}">'
-                   f'SEW {len(stitches)} · {names}</text>')
+    room = sheet_w - 2 * MARGIN
+    rows = [
+        (title.upper(), top + 34, 21, 3.0, INK),
+        (subtitle, top + 54, 11, 0.0, SOFT),
+        (facts_line, top + 74, 10, 1.2, SOFT),
+        (seam_line, top + 90, 10, 0.0, SOFT),
+    ]
+    for text, y, size, spacing, colour in rows:
+        text = _ellipsis(text, room, size, spacing)
+        if not text:
+            continue
+        out.append(f'<text x="{MARGIN}" y="{y:.1f}" font-family="ui-monospace,Menlo,monospace" '
+                   f'font-size="{size}" letter-spacing="{spacing}" fill="{colour}">{text}</text>')
 
-    # corner ruler, 10 cm
+    # corner ruler, 10 cm — its own row, under the text
     bar = 10 * scale
-    if bar < sheet_w - 2 * MARGIN:
-        out.append(f'<line x1="{sheet_w - MARGIN - bar:.1f}" y1="{top + 80:.1f}" '
-                   f'x2="{sheet_w - MARGIN:.1f}" y2="{top + 80:.1f}" stroke="{INK}" '
+    if bar < room:
+        out.append(f'<line x1="{sheet_w - MARGIN - bar:.1f}" y1="{top + 108:.1f}" '
+                   f'x2="{sheet_w - MARGIN:.1f}" y2="{top + 108:.1f}" stroke="{INK}" '
                    f'stroke-width="2"/>')
-        out.append(f'<text x="{sheet_w - MARGIN - bar:.1f}" y="{top + 74:.1f}" '
+        out.append(f'<text x="{sheet_w - MARGIN - bar:.1f}" y="{top + 102:.1f}" '
                    f'font-family="ui-monospace,Menlo,monospace" font-size="9" fill="{SOFT}">'
                    f'10 cm</text>')
     out.append("</svg>")

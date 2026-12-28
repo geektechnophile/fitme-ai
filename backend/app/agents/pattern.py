@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from .. import garments
 from ..engines.base import EngineConfigError, EngineError
 from ..schemas import Brief
 from .base import Agent, AgentFailed
@@ -60,7 +61,8 @@ def _endpoints(edge: Any) -> tuple[int, int] | None:
     return None
 
 
-def inspect(spec: dict[str, Any], *, max_panels: int) -> tuple[list[str], dict[str, Any]]:
+def inspect(spec: dict[str, Any], *, max_panels: int,
+            garment: str | None = None) -> tuple[list[str], dict[str, Any]]:
     """Return (problems, metrics) for a pattern spec. Empty problems = usable.
 
     The rules mirror what GarmentCode will accept when it reloads the file:
@@ -159,12 +161,25 @@ def inspect(spec: dict[str, Any], *, max_panels: int) -> tuple[list[str], dict[s
     if total_area < 40:
         problems.append(f"pattern area {total_area:.0f} cm² is too small to be a garment")
 
+    # The class the model predicted is a fact about the draft, and it can
+    # contradict the request outright: a nursing bra came back as skirt_front and
+    # skirt_back, which passed every structural rule above.
+    panel_spans = garments.spans(spec)
+    families = sorted({family for name in panel_spans if (family := garments.family_of(name))})
+    wrong_garment = garments.mismatch(garment, panel_spans) if garment else None
+    if garment:
+        problems.extend(garments.audit(garment, panel_spans))
+
     metrics = {
         "panels": len(panels),
         "over_ceiling": over_ceiling,
         "stitches": len(stitches) if isinstance(stitches, list) else 0,
         "vertices": total_vertices,
         "area_cm2": round(total_area, 1),
+        "families": families,
+        "family_mismatch": bool(wrong_garment),
+        "largest_panel_cm": round(max((max(w, h) for w, h in panel_spans.values()),
+                                      default=0.0), 1),
     }
     return problems, metrics
 
@@ -194,6 +209,7 @@ class PatternAgent(Agent):
         max_panels = brief.max_panels
         hint = ""
         last_problem = "unknown"
+        last_metrics: dict[str, Any] = {}
 
         for attempt in range(1, self.retries + 2):
             where = f"attempt {attempt}/{self.retries + 1}"
@@ -219,7 +235,9 @@ class PatternAgent(Agent):
                 continue
 
             self._record(attempt, result)
-            problems, metrics = inspect(result.spec, max_panels=max_panels)
+            problems, metrics = inspect(result.spec, max_panels=max_panels,
+                                        garment=brief.garment)
+            last_metrics = metrics
             if metrics.get("over_ceiling"):
                 self.note(f"{metrics['panels']} panels is over the {max_panels}-panel ceiling "
                           f"— raise FITME_MAX_PANELS to allow drafts this large")
@@ -229,6 +247,11 @@ class PatternAgent(Agent):
                 self.retry(f"rejected the draft · {last_problem}",
                            attempt=attempt, **metrics)
                 hint = last_problem
+                # A wrong garment is the model's class prediction, not a shape
+                # it can be argued out of: one hint, then stop. Three 56-second
+                # redrafts of the same skirt is not a retry policy.
+                if metrics.get("family_mismatch") and attempt >= 2:
+                    break
                 continue
 
             self.report.debug["pattern"] = {
@@ -248,4 +271,10 @@ class PatternAgent(Agent):
             self.report.logs.append(log)
             return result.spec, metrics, hint
 
+        # the refusal is a result too: the diagnostics should carry what the last
+        # draft looked like and why it was turned down
+        self.report.debug["pattern"] = {
+            "attempts": attempt, "problems": [last_problem], "metrics": last_metrics,
+            "budget": max_panels, "hint": hint or "", "result": "refused",
+        }
         raise AgentFailed(f"PatternMaker could not produce a usable spec · {last_problem}")

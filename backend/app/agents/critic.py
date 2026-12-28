@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .. import garments
 from ..render import mesh as meshmod
 from ..render import pattern as patternmod
 from .base import Agent
@@ -82,6 +83,14 @@ class CriticAgent(Agent):
             issues.append("no stitches — panels are loose pieces")
             score -= 15
 
+        # The critic does not trust the pattern agent's verdict: the draft is
+        # audited again here, from the spec, against the request. A skirt graded
+        # 100/100 for a nursing bra is exactly the failure this is for.
+        if brief:
+            for problem in garments.audit(brief.garment, garments.spans(spec)):
+                issues.append(problem)
+                score -= 35
+
         tris = int(mesh_metrics.get("triangles", 0))
         if tris < 200:
             issues.append(f"mesh is coarse ({tris} triangles)")
@@ -94,6 +103,11 @@ class CriticAgent(Agent):
         if not (15 <= height <= 400):
             issues.append(f"height {height:.0f} cm is out of range")
             score -= 15
+        # a bra is not half a metre tall, whatever the panels are called
+        if brief and garments.is_small(brief.garment) and height > 45:
+            issues.append(f"the sewn mesh stands {height:.0f} cm tall — "
+                          f"that is not a {brief.garment}")
+            score -= 25
 
         if min(densities) < 0.06:
             issues.append("a turntable frame is nearly blank")
