@@ -77,8 +77,11 @@ def inspect(spec: dict[str, Any], *, max_panels: int) -> tuple[list[str], dict[s
 
     if not isinstance(panels, dict) or not panels:
         return ["no panels in the spec"], {"panels": 0}
-    if len(panels) > max_panels:
-        problems.append(f"{len(panels)} panels exceeds the {max_panels} panel budget")
+    over_ceiling = len(panels) > max_panels
+    if over_ceiling:
+        # the model reads this as a hint, so it talks about panels; the env var
+        # that can move the ceiling is advice for the human, and goes to a note
+        problems.append(f"{len(panels)} panels is past the {max_panels}-panel ceiling")
 
     total_area = 0.0
     total_vertices = 0
@@ -158,6 +161,7 @@ def inspect(spec: dict[str, Any], *, max_panels: int) -> tuple[list[str], dict[s
 
     metrics = {
         "panels": len(panels),
+        "over_ceiling": over_ceiling,
         "stitches": len(stitches) if isinstance(stitches, list) else 0,
         "vertices": total_vertices,
         "area_cm2": round(total_area, 1),
@@ -174,6 +178,16 @@ class PatternAgent(Agent):
         self.engine = engine
         self.out_dir = Path(out_dir)
         self.retries = max(0, retries)
+
+    def _record(self, attempt: int, source: Any) -> None:
+        """Keep the invocation: argv, cwd, exit code, and the tail of its output."""
+        command = getattr(source, "command", None)
+        if not isinstance(command, dict):        # exceptions carry `.args`, not a command
+            command = None
+        if not command:
+            command = {"stage": "pattern", "note": f"attempt {attempt} · no command recorded"}
+        entry = {"attempt": attempt, "agent": "pattern", **command}
+        self.report.debug.setdefault("commands", []).append(entry)
 
     def run(self) -> tuple[dict[str, Any], dict[str, Any], str]:
         brief: Brief = self.report.brief
@@ -194,15 +208,21 @@ class PatternAgent(Agent):
                 )
             except EngineConfigError as exc:
                 # same argv, same failure: retrying only triples the log
+                self._record(attempt, exc)
                 self.fail(f"stage 1 failed · {exc}", attempt=attempt)
                 raise AgentFailed(f"PatternMaker could not run · {exc}") from exc
             except EngineError as exc:
                 last_problem = str(exc)
+                self._record(attempt, exc)
                 self.fail(f"stage 1 failed · {last_problem}", attempt=attempt)
                 hint = last_problem
                 continue
 
+            self._record(attempt, result)
             problems, metrics = inspect(result.spec, max_panels=max_panels)
+            if metrics.get("over_ceiling"):
+                self.note(f"{metrics['panels']} panels is over the {max_panels}-panel ceiling "
+                          f"— raise FITME_MAX_PANELS to allow drafts this large")
             spec_path = Path(result.path)
             if problems:
                 last_problem = "; ".join(problems)
@@ -211,6 +231,10 @@ class PatternAgent(Agent):
                 hint = last_problem
                 continue
 
+            self.report.debug["pattern"] = {
+                "attempts": attempt, "problems": problems[:8], "metrics": metrics,
+                "budget": max_panels, "hint": hint or "",
+            }
             final = self.out_dir / "pattern.json"
             final.write_text(json.dumps(result.spec, indent=1))
             self.report.spec = result.spec

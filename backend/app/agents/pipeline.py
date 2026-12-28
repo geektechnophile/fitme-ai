@@ -16,6 +16,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import diagnostics
 from ..engines.base import Engine, EngineError
 from ..schemas import Capabilities, JobReport, JobRequest
 from .base import AgentFailed
@@ -71,8 +72,10 @@ class Pipeline:
         max_panels = report.request.max_panels or self.settings.max_panels
         max_panels = max(1, min(int(max_panels), self.settings.max_panels))
 
+        brief = spec = pattern_metrics = mesh_metrics = None
         try:
             brief = IntakeAgent(report, self._push).run(max_panels=max_panels)
+            report.debug["max_panels"] = max_panels
 
             spec, pattern_metrics, _ = PatternAgent(
                 report, self._push, engine=self.engine,
@@ -103,6 +106,7 @@ class Pipeline:
                 gim_path=gim if gim.exists() else None,
                 mesh_metrics=mesh_metrics,
                 verdict=report.verdict or "review", score=report.score or 0.0,
+                engine=self.engine, settings=self.settings,
             )
             report.status = "done"
         except (AgentFailed, EngineError) as exc:
@@ -117,8 +121,35 @@ class Pipeline:
 
         report.finished = round(time.time(), 3)
         report.seconds = round(report.finished - started, 2)
+        if report.status != "done":
+            # the publisher never ran, so the evidence is gathered here: the
+            # spec that was refused, the stage output, and the commands
+            report.debug = diagnostics.build(
+                report=report, engine=self.engine, settings=self.settings,
+                spec=spec or report.spec, pattern_metrics=pattern_metrics,
+                mesh_metrics=mesh_metrics,
+                problems=(report.debug.get("pattern") or {}).get("problems"),
+                notes=report.notes,
+            )
+            self._explain_failure(report, work)
         self._push(report)
         return report
+
+    def _explain_failure(self, report: JobReport, work: Path) -> None:
+        """A failed run still ships its evidence: the spec it was refused for,
+        the stage logs, and the diagnostics that name the interpreter."""
+        job_dir = Path(self.settings.job_dir(report.id))
+        evidence = [
+            (work / "pattern" / "pattern.json", "pattern.json", "doc",
+             "the specification PatternMaker produced"),
+            (work / "pattern" / "pattern_specification.json", "pattern_specification.json",
+             "doc", "the model's own specification file"),
+            (job_dir / "stage1.log", "stage1.log", "doc", "stage 1 output"),
+            (job_dir / "stage2.log", "stage2.log", "doc", "stage 2 output"),
+        ]
+        for src, name, kind, label in evidence:
+            diagnostics.attach_file(report, src, job_dir, name=name, kind=kind, label=label)
+        diagnostics.attach(report, diagnostics.write(job_dir, report.debug, report))
 
     # ------------------------------------------------------------------
     def _push(self, report: JobReport) -> None:

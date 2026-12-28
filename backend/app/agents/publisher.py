@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
+from .. import diagnostics
 from ..schemas import Artifact
 from .base import Agent
 
@@ -31,7 +32,8 @@ class PublisherAgent(Agent):
 
     def run(self, *, job_dir: Path, brief: dict[str, Any], renders: dict[str, Any],
             mesh_path: Path, spec_path: Path, gim_path: Path | None,
-            mesh_metrics: dict[str, Any], verdict: str, score: float) -> list[Artifact]:
+            mesh_metrics: dict[str, Any], verdict: str, score: float,
+            engine: Any = None, settings: Any = None) -> list[Artifact]:
         self.start("packing the deliverables")
         job_dir = Path(job_dir)
         artifacts_dir = job_dir / "artifacts"
@@ -82,6 +84,19 @@ class PublisherAgent(Agent):
         log_path = job_dir / "run.log"
         log_path.write_text(log_text)
         deliverable.append((log_path, "doc", "run log", None))
+
+        # the diagnostics go with every successful run too: when a result looks
+        # wrong later, the argv and the spec summary are already in the bundle
+        debug = diagnostics.build(
+            report=self.report, engine=engine, settings=settings,
+            spec=self.report.spec, mesh_metrics=mesh_metrics,
+            problems=(self.report.debug.get("pattern") or {}).get("problems"),
+            notes=self.report.notes,
+        )
+        self.report.debug = debug
+        paths = diagnostics.write(job_dir, debug, self.report)   # appends to run.log
+        deliverable.append((paths["debug.txt"], "doc", "diagnostics (text)", None))
+        deliverable.append((paths["debug.json"], "doc", "diagnostics (json)", None))
 
         copied: list[Artifact] = []
         for src, kind, label, published in deliverable:

@@ -98,10 +98,16 @@ def list_jobs(limit: int = 12) -> list[JobReport]:
 
 
 @app.get("/api/jobs/{job_id}", response_model=JobReport)
-def get_job(job_id: str) -> JobReport:
+def get_job(job_id: str, debug: bool = False) -> JobReport:
     report = store().get(job_id)
     if report is None:
         raise HTTPException(404, f"no job {job_id}")
+    if report.status in ("queued", "running") and not debug:
+        # the console polls this every 800 ms for the live readout; the verbose
+        # bundle is only worth carrying once the run has something to explain
+        trimmed = report.model_copy(deep=False)
+        trimmed.debug = {}
+        return trimmed
     return report
 
 

@@ -28,6 +28,13 @@ class SewerAgent(Agent):
         self.out_dir = Path(out_dir)
         self.retries = max(0, retries)
 
+    def _record(self, attempt: int, source: Any) -> None:
+        command = getattr(source, "command", None)
+        if not command:
+            command = {"stage": "sewer", "note": f"attempt {attempt} · no command recorded"}
+        self.report.debug.setdefault("commands", []).append(
+            {"attempt": attempt, "agent": "sewer", **command})
+
     def run(self) -> tuple[meshmod.Mesh, dict[str, Any]]:
         brief = self.report.brief
         expected = float(brief.measurements.get("torso", 60.0)) if brief else 60.0
@@ -42,14 +49,17 @@ class SewerAgent(Agent):
                 result = self.engine.sewer(spec_path=self.spec_path,
                                            out_dir=self.out_dir, hint=hint)
             except EngineConfigError as exc:
+                self._record(attempt, exc)
                 self.fail(f"stage 2 failed · {exc}", attempt=attempt)
                 raise AgentFailed(f"GarmentSewer could not run · {exc}") from exc
             except EngineError as exc:
                 last_problem = str(exc)
+                self._record(attempt, exc)
                 self.fail(f"stage 2 failed · {last_problem}", attempt=attempt)
                 hint = last_problem
                 continue
 
+            self._record(attempt, result)
             try:
                 mesh = meshmod.load_obj(result.path)
             except (ValueError, OSError) as exc:

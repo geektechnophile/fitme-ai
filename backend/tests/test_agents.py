@@ -41,7 +41,7 @@ def test_pattern_gate_catches_open_loops_and_panel_budget():
     assert any("not closed" in problem for problem in problems)
 
     problems, _ = inspect(good_spec(), max_panels=1)
-    assert any("panel budget" in problem for problem in problems)
+    assert any("1-panel ceiling" in problem for problem in problems)
 
 
 def test_family_detection_spans_the_catalog():

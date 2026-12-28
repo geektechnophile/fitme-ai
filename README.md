@@ -62,6 +62,10 @@ who → which group → which garment → which size, then ▶.
   back follows at half a turn, the geometry image closes the strip
 * the finished sheet is stamped with its own duration, engine and panel count
   (`0:38 · swifttailor · 8 panels`)
+* **copy log** is the whole bug report: the stage story, then a diagnostics section
+  with the exact command that ran (argv, cwd, PYTHONPATH, exit code), what it
+  printed, and the specification panel by panel. A refused run also offers
+  `debug.txt` and the specification it was refused for as downloads
 * under the drawing: **copy log** · save the pattern · save the front view ·
   save the mesh (GLB) · save the pattern data (JSON) · save everything (ZIP) ·
   zoom − · zoom + · **create again**
@@ -84,7 +88,7 @@ The model is good, not infallible. Each agent is allowed to refuse:
 
 * **intake** normalises the request and writes the prompt the model actually sees
 * **pattern** checks the spec the model returned — closed edge loops, endpoints
-  in range, stitches that point at real panels, a sane panel budget and area —
+  in range, stitches that point at real panels, a panel count under the ceiling and area —
   and re-asks with the rejection as a hint
 * **sewer** measures the mesh — collapsed body, garment far taller than the body,
   panels that never sewed — and reruns

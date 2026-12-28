@@ -535,9 +535,14 @@
       var fail = node("div", "busy");
       fail.innerHTML = I.svg("cross", 72, null);
       stage.appendChild(fail);
-      /* the log of a refused run is the whole point: it says which gate bit */
+      /* the log of a refused run is the whole point: it says which gate bit,
+         which command ran, and what the model actually produced */
       var retry = node("div", "row");
-      retry.appendChild(button("copyLog", "copy", "Copy the run log", copyLog, ""));
+      retry.appendChild(button("copyLog", "copy", "Copy the run log and its diagnostics", copyLog, ""));
+      retry.appendChild(fileBtn("download", artifact("debug.txt"),
+        "Save the diagnostics (debug.txt)"));
+      retry.appendChild(fileBtn("download", artifact("pattern_specification.json") ||
+        artifact("pattern.json"), "Save the specification it was refused for"));
       retry.appendChild(button("newRun", "again", "New garment, new parameters",
         reset, ""));
       stage.appendChild(retry);
@@ -593,6 +598,7 @@
         S.zoom = Math.min(3, S.zoom + 0.25); render();
       }, "small ghost"),
       node("span", "sep"),
+      fileBtn("download", artifact("debug.txt"), "Save the diagnostics (debug.txt)"),
       fileBtn("download", zip, "Save everything (ZIP)"),
       button("newRun", "again", "New garment, new parameters", reset, "")
     ].forEach(function (b) { actions.appendChild(b); });
@@ -907,16 +913,25 @@
     var r = S.result;
     if (!r) { toast("cross", "fail"); return; }
     var text = (r.logs || []).join("\n");
-    var published = artifact("run.log");
+    /* run.log: the publisher's own story, with the diagnostics appended */
+    var published = artifact("run.log") || artifact("debug.txt");
     var ready = published
       ? fetch(published.url).then(function (res) { return res.text(); })
-      : Promise.resolve(joinStages(r));
+      : Promise.resolve(joinStages(r) + debugText(r));
     ready.then(function (publishedText) {
-      return publishedText || joinStages(r);
+      return publishedText || (joinStages(r) + debugText(r));
     })
       .then(copyText)
       .then(function () { toast("check"); announce("log copied"); })
       .catch(function () { toast("cross", "fail"); announce("log copy failed"); });
+  }
+
+  /* the API's copy of the diagnostics, for when the file is not there */
+  function debugText(r) {
+    if (!r || !r.debug) { return ""; }
+    var text = "";
+    try { text = JSON.stringify(r.debug, null, 1); } catch (e) { text = ""; }
+    return text ? "\n\nDIAGNOSTICS (from the report)\n" + text + "\n" : "";
   }
 
   /* fallback: the report already carries every stage event, so the log can be

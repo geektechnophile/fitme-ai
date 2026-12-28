@@ -46,7 +46,7 @@ WEIGHT_HINTS = ("patternmaker", "garmentsewer", "dpt")
 # Hydra parses `key=value` itself: a value containing ": " or brackets is read as
 # a nested structure and the override is rejected. Prompts are prose, so the text
 # is flattened before it goes on the command line.
-SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,'%/+-]")
+SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,_'%/+-]")   # `_` survives: env var names travel in hints
 
 # hydra's grammar, not the shell's: an unquoted comma turns `input_text=a, b` into
 # a sweep of two values, which fails as "Ambiguous value for argument". Single
@@ -273,42 +273,101 @@ class SwiftTailorEngine:
             command += shlex.split(extra)
         return command
 
-    def _run(self, args: list[str], *, log_name: str, job_dir: Path) -> Path:
+    def _command_meta(self, args: list[str], env: dict[str, str], log_path: Path,
+                      *, exit_code: int | None = None, seconds: float | None = None,
+                      stdout: str = "", stderr: str = "") -> dict[str, Any]:
+        """What a support ticket needs: the exact argv, where it ran, what it said."""
+        return {
+            "stage": log_path.stem,
+            "argv": list(args),
+            "cwd": str(self.root),
+            "pythonpath": env.get("PYTHONPATH", ""),
+            "exit": exit_code,
+            "seconds": seconds,
+            "log": str(log_path),
+            "stdout_tail": "\n".join((stdout or "").strip().splitlines()[-40:]),
+            "stderr_tail": "\n".join((stderr or "").strip().splitlines()[-40:]),
+        }
+
+    def _run(self, args: list[str], *, log_name: str, job_dir: Path) -> tuple[Path, dict[str, Any]]:
         job_dir.mkdir(parents=True, exist_ok=True)
         log_path = job_dir / log_name
         started = time.time()
+        env = self._env()
         try:
-            proc = subprocess.run(args, cwd=str(self.root), env=self._env(),
+            proc = subprocess.run(args, cwd=str(self.root), env=env,
                                   capture_output=True, text=True, timeout=self.timeout)
         except subprocess.TimeoutExpired as exc:
             log_path.write_text(f"$ {' '.join(args)}\n\ntimeout after {self.timeout}s\n"
                                 f"{(exc.stdout or '')[-4000:]}\n")
-            raise EngineError(f"stage ran past the {self.timeout}s budget") from exc
+            error = EngineError(f"stage ran past the {self.timeout}s budget")
+            error.command = self._command_meta(  # type: ignore[attr-defined]
+                args, env, log_path, exit_code=None,
+                seconds=round(time.time() - started, 2),
+                stdout=str(exc.stdout or ""), stderr=str(exc.stderr or ""))
+            raise error from exc
         log_path.write_text(f"$ {' '.join(args)}\n\n{proc.stdout[-20000:]}\n"
                             f"--- stderr ---\n{proc.stderr[-8000:]}\n")
+        meta = self._command_meta(args, env, log_path, exit_code=proc.returncode,
+                                  seconds=round(time.time() - started, 2),
+                                  stdout=proc.stdout, stderr=proc.stderr)
         if proc.returncode != 0:
             tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-8:]
             hint = ""
             joined = " ".join(tail)
             if "Ambiguous value for argument" in joined or "OverrideParseException" in joined:
-                raise EngineConfigError(
+                error = EngineConfigError(
                     (joined[:400] or f"exit {proc.returncode}")
                     + " — hydra read a comma in the override as a sweep; the adapter "
                       "quotes its values, so this means SWIFTTAILOR_EXTRA_ARGS has an "
                       "unquoted comma")
+                error.command = meta  # type: ignore[attr-defined]
+                raise error
             if "ConfigCompositionException" in joined:
-                raise EngineConfigError((joined[:400] or f"exit {proc.returncode}")
-                                        + " — the override does not match this checkout's config")
+                error = EngineConfigError((joined[:400] or f"exit {proc.returncode}")
+                                          + " — the override does not match this checkout's config")
+                error.command = meta  # type: ignore[attr-defined]
+                raise error
             if "CUDA out of memory" in joined:
                 hint = " — lower the input resolution or close other GPU work"
             elif "No module named 'pygarment'" in joined:
                 hint = f" — {self.garmentcode_hint()}"
             elif "No module named" in joined:
                 hint = f" — {self.interpreter_label()} is missing a dependency"
-            raise EngineError((joined[:500] or f"exit {proc.returncode}") + hint)
+            error = EngineError((joined[:500] or f"exit {proc.returncode}") + hint)
+            error.command = meta  # type: ignore[attr-defined]
+            raise error
         if time.time() - started > self.timeout * 0.95:
-            raise EngineError("stage finished suspiciously close to the timeout")
-        return log_path
+            error = EngineError("stage finished suspiciously close to the timeout")
+            error.command = meta  # type: ignore[attr-defined]
+            raise error
+        return log_path, meta
+
+    @staticmethod
+    def _spec_summary(spec: dict[str, Any], spec_path: Path) -> dict[str, Any]:
+        """Panel-by-panel shape of what the model wrote — the part a log must show."""
+        pattern = spec.get("pattern") or {}
+        panels = pattern.get("panels") or {}
+        detail = []
+        for name, panel in list(panels.items())[:40]:
+            if not isinstance(panel, dict):
+                detail.append({"panel": str(name), "shape": type(panel).__name__})
+                continue
+            verts = panel.get("vertices") or []
+            edges = panel.get("edges") or []
+            detail.append({
+                "panel": str(name),
+                "vertices": len(verts) if isinstance(verts, list) else str(type(verts).__name__),
+                "edges": len(edges) if isinstance(edges, list) else str(type(edges).__name__),
+                "label": panel.get("label", ""),
+            })
+        return {
+            "file": str(spec_path),
+            "panels": len(panels),
+            "stitches": len(pattern.get("stitches") or []),
+            "properties": spec.get("properties") or {},
+            "detail": detail,
+        }
 
     def _specs_under(self, directory: Path, since: float) -> list[Path]:
         if not directory.exists():
@@ -330,29 +389,37 @@ class SwiftTailorEngine:
 
         # a retry carries the rejection, but as prose: hydra parses the value
         text = prompt if not hint else f"{prompt} - rejected before, {hint}"
-        log_path = self._run(self.stage1_command(text=text, out_dir=out_dir),
-                             log_name="stage1.log", job_dir=out_dir.parent)
+        log_path, meta = self._run(self.stage1_command(text=text, out_dir=out_dir),
+                                   log_name="stage1.log", job_dir=out_dir.parent)
 
         specs = self._specs_under(out_dir, started)
         if not specs:
-            raise EngineError("PatternMaker produced no specification.json — see stage1.log")
+            error = EngineError("PatternMaker produced no specification.json — see stage1.log")
+            error.command = meta  # type: ignore[attr-defined]
+            raise error
         spec_path = specs[0]
         spec = json.loads(spec_path.read_text())
         panels = spec.get("pattern", {}).get("panels", {})
         if not panels:
-            raise EngineError("PatternMaker returned a pattern with no panels")
-        if len(panels) > max_panels:
-            raise EngineError(f"pattern has {len(panels)} panels, over the {max_panels} budget")
+            error = EngineError("PatternMaker returned a pattern with no panels")
+            error.command = meta  # type: ignore[attr-defined]
+            raise error
+        # the model's panel count is *reported*, not adjudicated here: the agent
+        # decides what is usable (a real jeans draft has twelve panels; a hard
+        # budget in the adapter refused perfectly good drafts)
 
         copy = out_dir / "pattern_specification.json"
         copy.write_text(json.dumps(spec, indent=1))
+        meta["spec"] = self._spec_summary(spec, spec_path)
         return PatternOutput(
             path=copy, seconds=stage.seconds, log=log_path.read_text(),
             metrics={"panels": len(panels),
                      "stitches": len(spec.get("pattern", {}).get("stitches", []) or []),
+                     "budget": max_panels,
                      "source": str(spec_path.relative_to(self.root))
                      if spec_path.is_relative_to(self.root) else str(spec_path)},
             spec=spec,
+            command=meta,
         )
 
     def sewer(self, *, spec_path: Path, out_dir: Path, hint: str = "") -> MeshOutput:
@@ -361,12 +428,14 @@ class SwiftTailorEngine:
         out_dir.mkdir(parents=True, exist_ok=True)
         started = time.time()
 
-        log_path = self._run(self.stage2_command(spec_path=spec_path, out_dir=out_dir),
-                             log_name="stage2.log", job_dir=out_dir)
+        log_path, meta = self._run(self.stage2_command(spec_path=spec_path, out_dir=out_dir),
+                                   log_name="stage2.log", job_dir=out_dir)
 
         objs = [p for p in out_dir.rglob("*.obj") if p.stat().st_mtime >= started]
         if not objs:
-            raise EngineError("GarmentSewer produced no .obj — see stage2.log")
+            error = EngineError("GarmentSewer produced no .obj — see stage2.log")
+            error.command = meta  # type: ignore[attr-defined]
+            raise error
         obj = max(objs, key=lambda p: p.stat().st_mtime)
         if obj.parent != out_dir:
             shutil.copy2(obj, out_dir / obj.name)
@@ -379,8 +448,9 @@ class SwiftTailorEngine:
             elif line.startswith("f "):
                 faces += 1
         metrics: dict[str, Any] = {"source": obj.name, "vertices": vertices, "faces": faces}
+        meta["mesh"] = {"obj": str(obj), "vertices": vertices, "faces": faces}
         return MeshOutput(path=obj, seconds=stage.seconds, log=log_path.read_text(),
-                          metrics=metrics, geometry=metrics)
+                          metrics=metrics, geometry=metrics, command=meta)
 
 
 def looks_like_swifttailor(path: Path) -> bool:

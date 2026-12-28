@@ -209,3 +209,66 @@ def test_no_geometry_image_is_attached_but_the_run_still_passes(run):
     names = {artifact.name for artifact in report.artifacts}
     assert "garment.gim.png" not in names
     assert report.score is not None and report.score >= 85
+
+
+# ------------------------------------------------- panels: reported, not refused
+def test_a_twelve_panel_draft_is_not_refused_by_the_adapter(tmp_path):
+    """The reported failure: a G-String draft with 12 panels was refused by an
+    8-panel budget that lived in the adapter. A draft is the model's business;
+    the agent decides what is usable, and 12 is a normal jeans-sized draft."""
+    root = build_checkout(tmp_path / "garment-gen")
+    panels = {}
+    for i in range(12):
+        panels[f"p{i}"] = {
+            "vertices": [[0, 0], [20, 0], [20, 30], [0, 30]],
+            "edges": [{"endpoints": [j, (j + 1) % 4]} for j in range(4)],
+        }
+    (root / "scripts" / "run_patternmaker_generate.py").write_text(
+        "import json, pathlib, sys\n"
+        f"spec = {json.dumps({'pattern': {'panels': panels, 'stitches': []}})!r}\n"
+        "args = dict(p.split('=', 1) for p in sys.argv[1:] if '=' in p)\n"
+        "out = pathlib.Path(args['output_dir'].strip(chr(39)))\n"
+        "out.mkdir(parents=True, exist_ok=True)\n"
+        "(out / 'many_specification.json').write_text(spec)\n"
+    )
+    engine = SwiftTailorEngine(root, device="cpu", python=sys.executable)
+    result = engine.pattern(prompt="a women g-string", negative="", measurements={},
+                            max_panels=8, out_dir=tmp_path / "out",
+                            garment="G-String", size="S")
+    assert len(result.spec["pattern"]["panels"]) == 12
+    assert result.metrics["panels"] == 12
+    # and the command that produced it is on the result, for the log
+    assert result.command["argv"][1] == "scripts/run_patternmaker_generate.py"
+    assert result.command["exit"] == 0
+    assert result.command["spec"]["panels"] == 12
+
+
+def test_a_failed_run_publishes_its_evidence(tmp_path):
+    """A refusal has to leave the spec, the stage log and the diagnostics behind:
+    "12 panels, over budget" is unanswerable without seeing the 12 panels."""
+    from app.agents.pipeline import Pipeline
+    from app.settings import Settings
+
+    root = build_checkout(tmp_path / "garment-gen")
+    (root / "scripts" / "run_patternmaker_generate.py").write_text(
+        "import sys\n"
+        "sys.stderr.write('RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB\\n')\n"
+        "raise SystemExit(1)\n"
+    )
+    settings = Settings(var_dir=tmp_path / "var")
+    engine = SwiftTailorEngine(root, device="cpu", python=sys.executable)
+    request = JobRequest(audience="women", category="innerwear", garment="G-String", size="S")
+    report = JobReport(id="evidence", request=request, engine=engine.name)
+
+    Pipeline(settings=settings, engine=engine).run(report)
+
+    assert report.status == "failed"
+    names = {artifact.name for artifact in report.artifacts}
+    assert {"run.log", "debug.txt", "debug.json"} <= names
+
+    log = (tmp_path / "var" / "jobs" / "evidence" / "debug.txt").read_text()
+    assert "run_patternmaker_generate.py" in log        # the command that ran
+    assert "CUDA out of memory" in log                  # what it said
+    assert "swifttailor" in log and "device cpu" in log
+    assert report.debug["commands"], "the invocation must be recorded"
+    assert report.debug["commands"][0]["exit"] == 1

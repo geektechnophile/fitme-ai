@@ -78,6 +78,9 @@ class JobReport(BaseModel):
     score: float | None = None
     notes: list[str] = Field(default_factory=list)
     error: str | None = None
+    # everything needed to explain a run without asking the user to poke around:
+    # the commands, their exit codes, the spec summary, the engine probe
+    debug: dict[str, Any] = Field(default_factory=dict)
     cache_hit: bool = False
     created: float = Field(default_factory=lambda: round(time.time(), 3))
     finished: float | None = None

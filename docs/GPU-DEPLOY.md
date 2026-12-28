@@ -301,7 +301,8 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | stage times out at 1800 s | first run + cold cache on a slow disk | raise `FITME_STAGE_TIMEOUT` |
 | `source: .env.gpu: No such file` | the file was never created | `cp .env.example .env` — no `source` needed, it is read at import |
 | OOM on an 8 GB card | vision tiles + desktop VRAM | `SWIFTTAILOR_EXTRA_ARGS=data_wrapper.dataset.max_num_patches=8`, close Windows GPU apps, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` |
-| `rejected the draft · … panel budget` | the model really made too many panels | it retries with the rejection; raise `FITME_MAX_PANELS` if the garment needs it |
+| `… panels is past the 24-panel ceiling` | the draft is noise, not a garment | it retries with that hint; if the garment really is that complex raise `FITME_MAX_PANELS` (upstream's own patterns run 6–12) |
+| a failed run | — | the job dir keeps `run.log`, `debug.txt`, `debug.json`, `stage1.log` and the refused `pattern_specification.json`; copy log in the console gives you the same text |
 | engine reverts to `mock` after a good `check` | the server was started before the exports | restart `make run` in the same shell |
 | Hydra: `Could not override 'input_text'` | a prompt with `:` or brackets | the adapter flattens prompts; report it if you still see it |
 

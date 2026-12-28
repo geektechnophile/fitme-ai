@@ -32,7 +32,7 @@ is one origin, no build step, and no second server to forget about.
 | agent | stage | what it is allowed to refuse |
 | --- | --- | --- |
 | **intake** | `intake` | a garment that is not in the catalog; it also normalises size and fabric and writes the prompt |
-| **pattern** | `pattern` | a spec with open edge loops, out-of-range endpoints, dangling stitches, a blown panel budget or an implausible area — then retries with the rejection as a hint |
+| **pattern** | `pattern` | a spec with open edge loops, out-of-range endpoints, dangling stitches, more panels than the ceiling or an implausible area — then retries with the rejection as a hint |
 | **sewer** | `sewer` | a collapsed mesh (under 15 cm), a garment three times the body, or panels that never sewed (boundary edges) — then retries |
 | **critic** | `critic` | grades 0–100 from the spec, the mesh and the renders it just drew; `pass` ≥ 85, `review` ≥ 60, else `fail` |
 | **publisher** | `publish` | packs the manifest, the GLB and the ZIP, and writes the log |
@@ -148,6 +148,27 @@ the artifact manifest. The mock writes the same file types in the same schema fr
 body chart, so the renderers, the critic and the UI are exercised for real. It is never
 presented as a model result.
 
+## Diagnostics
+
+A failed run is the one you cannot debug from a screenshot, so every run — good or
+bad — leaves its evidence in the job directory and in the bundle:
+
+| file | what it holds |
+| --- | --- |
+| `run.log` | the publisher's story of the run, with the diagnostics appended |
+| `debug.txt` | the same, standalone: environment, request, **every command with its argv/cwd/PYTHONPATH/exit code**, each stage's output tail, the spec panel by panel |
+| `debug.json` | the same as data, for a script or an issue template |
+
+`app/diagnostics.py` builds it: the engine's resolved interpreter and device (not
+the ones configured), the probe, the checkout, the panel list with per-panel
+vertex/edge counts, the problems the agents reported, and the artifacts. A failed
+run gets the same treatment *plus* the spec file it was refused for and the stage
+logs, published as artifacts so the console can offer them.
+
+The console's **copy log** hands back `run.log`; the failure view also offers
+`debug.txt` and the refused specification as downloads. `GET /api/jobs/{id}` carries
+the same bundle as `debug` once the run has finished (`?debug=1` while it runs).
+
 ## Configuration
 
 A deployment is a handful of variables, so `backend/.env` is read at import —
@@ -172,7 +193,7 @@ on the result. It never overwrites an existing file without `--force`.
 | `SWIFTTAILOR_SEWER_ARGS` | – | extra flags for stage 2, e.g. `--resolution 0.03` |
 | `FITME_ENV_FILE` | `backend/.env` | file read at import (KEY=value, `export` tolerated, real env wins) |
 | `FITME_STAGE_TIMEOUT` | `1800` | seconds per stage |
-| `FITME_MAX_PANELS` | `8` | hard ceiling on the panel budget |
+| `FITME_MAX_PANELS` | `24` | ceiling on the panel count — a draft under it continues, over it is refused as noise (upstream's own patterns run 6–12) |
 | `FITME_PATTERN_RETRIES` | `2` | extra attempts the pattern agent gets |
 | `FITME_SEWER_RETRIES` | `1` | extra attempts the sewer agent gets |
 | `FITME_FRAMES` | `12` | turntable views |

@@ -96,7 +96,7 @@ def test_out_of_range_endpoints_are_rejected():
 def test_too_many_panels_is_rejected():
     panels = dict(box(f"p{i}") for i in range(9))
     problems, metrics = inspect(spec_of(panels), max_panels=6)
-    assert any("panel budget" in p for p in problems)
+    assert any("past the 6-panel ceiling" in p for p in problems)
     assert metrics["panels"] == 9
 
 

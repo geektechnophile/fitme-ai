@@ -91,7 +91,11 @@ class Settings:
     gs_checkpoint: str = field(default_factory=lambda: _env("SWIFTTAILOR_GS_CHECKPOINT", ""))
 
     # -- pipeline ----------------------------------------------------------
-    max_panels: int = field(default_factory=lambda: _env_int("FITME_MAX_PANELS", 8))
+    # a *ceiling* on absurd drafts, not a target: upstream's own patterns run from
+    # 6 (dress) to 12 panels (jeans), and the model sometimes splits a garment into
+    # more pieces than a human would. Below this the run continues and the critic
+    # comments; above it the spec is refused as noise.
+    max_panels: int = field(default_factory=lambda: _env_int("FITME_MAX_PANELS", 24))
     pattern_retries: int = field(default_factory=lambda: _env_int("FITME_PATTERN_RETRIES", 2))
     sewer_retries: int = field(default_factory=lambda: _env_int("FITME_SEWER_RETRIES", 1))
     turntable_frames: int = field(default_factory=lambda: _env_int("FITME_FRAMES", 12))

@@ -33,6 +33,8 @@ class StageResult:
     seconds: float
     log: str = ""
     metrics: dict[str, Any] = field(default_factory=dict)
+    # the exact invocation, for the run log: argv, cwd, exit code, PYTHONPATH
+    command: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

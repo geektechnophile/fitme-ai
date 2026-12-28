@@ -354,7 +354,10 @@ class MockEngine:
         if hint:
             log += f"\n[mock.pattern] repaired after: {hint}"
         return PatternOutput(path=path, seconds=stage.seconds, log=log,
-                             metrics=geometry, spec=spec)
+                             metrics=geometry, spec=spec,
+                             command={"stage": "pattern", "exit": 0,
+                                      "seconds": stage.seconds,
+                                      "note": "mock engine · no subprocess was run"})
 
     def sewer(self, *, spec_path: Path, out_dir: Path, hint: str = "") -> MeshOutput:
         stage = TimedStage()
@@ -390,4 +393,7 @@ class MockEngine:
         if hint:
             log += f"\n[mock.sewer] reran after: {hint}"
         return MeshOutput(path=obj_path, seconds=stage.seconds, log=log, metrics=metrics,
-                          geometry={"gim": str(gim_path), **metrics})
+                          geometry={"gim": str(gim_path), **metrics},
+                          command={"stage": "sewer", "exit": 0,
+                                   "seconds": stage.seconds,
+                                   "note": "mock engine · no subprocess was run"})
