@@ -99,11 +99,46 @@ def _mid_sentence(text: str) -> str:
     return text
 
 
+# what the vocabulary can actually cut, best first — used to answer "then what?"
+DRAFTABLE_HINT = re.compile(
+    r"camisole|undershirt|vest|tee|t-shirt|shirt|blouse|top|slip|dress|skirt|"
+    r"trouser|pant|short|jumpsuit|jacket|coat|hoodie|sweater|cardigan|robe")
+
+
+def _draftable_examples(audience: str, category: str, limit: int = 4) -> str:
+    """Four garments in this audience and category the model can actually draft."""
+    menu = catalog.menu()
+    row = next((a for a in menu["audiences"] if a["id"] == audience), None)
+    pool: list[str] = []
+    if row:
+        for group in [row] + list(menu["audiences"]):
+            for cat in group.get("categories", []):
+                if group is row and cat["id"] != category:
+                    continue
+                pool.extend(cat.get("garments", []))
+            if pool:
+                break
+    # a bra is refused, but suggesting "Shaping Shorts" to someone who asked for
+    # one is its own small insult: keep the shapewear out of the list
+    blocked = re.compile(r"cinch|shap|control|liner|insert|pad|gusset")
+    usable = [g for g in pool if not garments.no_class_for(g) and not blocked.search(g.lower())]
+    best = [g for g in usable if DRAFTABLE_HINT.search(g.lower())]
+    picks: list[str] = []
+    for name in best + usable:
+        if name not in picks:
+            picks.append(name)
+        if len(picks) == limit:
+            break
+    if not picks:
+        return "a top, a dress, a skirt or a pair of trousers"
+    return ", ".join(picks)
+
+
 class IntakeAgent(Agent):
     stage = "intake"
     label = "intake"
 
-    def run(self, *, max_panels: int) -> Brief:
+    def run(self, *, max_panels: int, allow_unsupported: bool = False) -> Brief:
         request: JobRequest = self.report.request
         self.start("reading the request")
 
@@ -122,6 +157,22 @@ class IntakeAgent(Agent):
         if hard:
             self.fail("; ".join(hard))
             raise AgentFailed("; ".join(hard))
+
+        # Ask the model for something its vocabulary has no class for and it will
+        # round the request to the nearest class it does have — a bra became a
+        # skirt and a waistband in every attempt. So say it now, in a second,
+        # instead of twice in two minutes of GPU.
+        missing = garments.no_class_for(request.garment)
+        if missing and not allow_unsupported:
+            message = (
+                f"PatternMaker has no panel class for {missing}, and a "
+                f"{request.garment} is built from them. Its vocabulary is "
+                f"{garments.VOCABULARY}, so the model rounds the request to the "
+                f"nearest class it has — a bra comes back as a skirt. Nothing was "
+                f"run. Draftable instead: {_draftable_examples(request.audience, request.category)}."
+            )
+            self.fail(message)
+            raise AgentFailed(message)
 
         options = list(menu["sizes"].get(request.audience) or [])
         size = request.size if request.size in options else catalog.default_size(request.audience)

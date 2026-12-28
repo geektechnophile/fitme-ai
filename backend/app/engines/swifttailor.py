@@ -47,6 +47,13 @@ WEIGHT_HINTS = ("patternmaker", "garmentsewer", "dpt")
 # a nested structure and the override is rejected. Prompts are prose, so the text
 # is flattened before it goes on the command line.
 SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,_'%/+-]")   # `_` survives: env var names travel in hints
+# Punctuation is replaced, not deleted: a hint read "the draft is a skirt
+# skirt_back, skirt_front , not a Padded Bra draft the Padded Bra itself" once
+# the dashes and brackets had been turned into spaces. A comma keeps the sentence
+# parseable for the model, which is the only reader of a hint.
+SAFE_MAP = str.maketrans({"\u2014": ",", "\u2013": ",", ";": ",", ":": ",",
+                          "(": ",", ")": ",", "\u00b2": "2", "\u00b3": "3",
+                          "\u00b7": ",", "\u00d7": "x"})
 
 # hydra's grammar, not the shell's: an unquoted comma turns `input_text=a, b` into
 # a sweep of two values, which fails as "Ambiguous value for argument". Single
@@ -233,7 +240,11 @@ class SwiftTailorEngine:
     def safe_text(text: str) -> str:
         # a stripped character leaves a space behind: "180 g/m²" became
         # "180 g/m  fabric" in every log line that quoted the prompt
-        return " ".join(SAFE_TEXT.sub(" ", text).split())
+        text = str(text).translate(SAFE_MAP)
+        text = re.sub(r"\s+", " ", SAFE_TEXT.sub(" ", text))
+        text = re.sub(r"\s*,\s*", ", ", text)
+        text = re.sub(r"(?:,\s+){2,}", ", ", text)      # ")), " left ", , ,"
+        return text.strip(" ,")
 
     @staticmethod
     def hydra_value(value: str) -> str:

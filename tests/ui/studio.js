@@ -232,6 +232,24 @@ function check(name, cond, extra) {
   check("new run returns to the first question", $$("#stage .tile").length === 4 &&
     !$("#stage .result") && pressed() === 0);
 
+  /* innerwear: the vocabulary has no cup, band or gusset class, so those tiles
+     are marked before you pick one */
+  $$("#stage .tile").find((t) => /women/i.test(t.dataset.label)).click();
+  await sleep(60);
+  $("#goBtn").click();
+  await sleep(120);
+  $$("#stage .tile").find((t) => /innerwear/i.test(t.dataset.label)).click();
+  await sleep(60);
+  $("#goBtn").click();
+  await sleep(300);
+  const blocked = $$("#stage .grid .tile[data-blocked=true]");
+  check("garments the model cannot draft are marked", blocked.length > 0,
+    blocked.length + " of " + $$("#stage .grid .tile").length);
+  check("…with a cross, and the plaque says why",
+    !!blocked[0].querySelector(".blocked-badge svg") &&
+      /not in the model's vocabulary/.test(blocked[0].dataset.label),
+    blocked[0].dataset.label);
+
   check("no script errors", errors.length === 0, errors.slice(0, 2).join(" | "));
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILURES`);
   process.exit(failures === 0 ? 0 : 1);

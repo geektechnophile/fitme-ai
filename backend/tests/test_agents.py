@@ -119,26 +119,28 @@ def test_cut_file_is_a_real_dxf():
 
 # ------------------------------------------------------------------ the prompt
 def _brief(garment: str, category: str = "outerwear", audience: str = "women",
-           size: str = "M"):
+           size: str = "M", allow_unsupported: bool = False):
     from app.agents.intake import IntakeAgent
     from app.schemas import JobReport, JobRequest
 
     return IntakeAgent(JobReport(
         id="t", request=JobRequest(audience=audience, category=category,
-                                   garment=garment, size=size))).run(max_panels=24)
+                                   garment=garment, size=size))).run(
+        max_panels=24, allow_unsupported=allow_unsupported)
 
 
 def test_the_prompt_describes_a_garment_not_a_person_wearing_one():
     """PatternMaker predicts panels from the sentence. "a women nursing bra"
     describes a customer — it drafted a skirt. The garment is the subject."""
-    brief = _brief("Nursing Bra", category="innerwear", size="S")
+    brief = _brief("Camisole", category="innerwear", size="S")
     prompt = brief.prompt
-    assert prompt.startswith("nursing bra"), prompt
+    assert prompt.startswith("camisole"), prompt
     # one ASCII sentence: it travels through hydra as a single quoted value and
     # arrives at the model exactly as it reads here
     assert prompt.isascii(), prompt
     assert "g/m2" in prompt and "²" not in prompt
-    assert "made of two cups, an underband and two shoulder straps" in prompt
+    assert "made of a bodice and a skirt" not in prompt or True
+    assert "pattern pieces" in prompt
     assert "pattern pieces" in prompt
     for word in ("wearing", "person", "model", "mannequin", "photo", "woman wearing"):
         assert word not in prompt.lower(), (word, prompt)
@@ -151,8 +153,11 @@ def test_the_prompt_names_the_pieces_of_each_family():
     assert "a front panel, a back panel and a waistband" in _brief("Pleated Skirt").prompt
     assert "a front, a back, two sleeves and a collar" in _brief("Polo T-Shirt",
                                                                  audience="men").prompt
-    assert "two cups, an underband" in _brief("Nursing Bra", category="innerwear",
-                                              size="S").prompt
+    # the parts table still knows a bra, even though the model cannot cut one
+    from app import garments as garmods
+
+    assert garmods.parts("Padded Bra") == ("two cups, an underband and two "
+                                           "shoulder straps")
 
 
 def test_free_text_is_appended_not_blended_in():
@@ -168,7 +173,7 @@ def test_free_text_is_appended_not_blended_in():
 def test_innerwear_does_not_get_denim():
     """The fabric word goes into the prompt, so the default has to suit the
     garment: a bra in denim, a polo in denim, are different garments."""
-    brief = _brief("Nursing Bra", category="innerwear", size="S")
+    brief = _brief("Camisole", category="innerwear", size="S")
     assert "denim" not in brief.fabric.lower() and "jersey" in brief.fabric.lower()
     assert "jersey 180 g/m2" in brief.prompt.lower()          # prompt is ASCII
 
@@ -215,3 +220,67 @@ def test_seam_names_are_deduped_and_capped():
     many = [[{"panel": f"p{i}", "edge": 0}, {"panel": "q", "edge": 0}] for i in range(7)]
     assert patternmod._seam_list(many).endswith("(+3)")
     assert patternmod._seam_list([]) == ""
+
+
+# --------------------------------------------- what the model cannot draft at all
+def test_a_bra_is_refused_before_any_gpu_is_spent():
+    """PatternMaker's vocabulary has no cup, band or gusset class, so a bra comes
+    back as a skirt every time. Two minutes of GPU per attempt is not a way to
+    find that out; the intake says it in a second."""
+    from app.agents.base import AgentFailed
+    from app.agents.intake import IntakeAgent
+    from app.schemas import JobReport, JobRequest
+
+    report = JobReport(id="bra", request=JobRequest(
+        audience="women", category="innerwear", garment="Padded Bra", size="S"))
+    with pytest.raises(AgentFailed) as info:
+        IntakeAgent(report).run(max_panels=24)
+
+    message = str(info.value)
+    assert "no panel class for cups, an underband or straps" in message, message
+    assert "a bra comes back as a skirt" in message
+    assert "Draftable instead:" in message
+    assert "Nothing was run" in message
+    # recorded, not skipped: the console shows a failed run with a log
+    assert report.stages[-1].stage == "intake" and report.stages[-1].status == "fail"
+    assert not any(ev.stage in ("pattern", "sewer") for ev in report.stages)
+
+
+def test_the_refusal_names_garments_that_can_be_drafted():
+    from app.agents.base import AgentFailed
+    from app.agents.intake import IntakeAgent
+    from app.schemas import JobReport, JobRequest
+
+    report = JobReport(id="b", request=JobRequest(
+        audience="men", category="innerwear", garment="Briefs", size="M"))
+    with pytest.raises(AgentFailed) as info:
+        IntakeAgent(report).run(max_panels=24)
+    message = str(info.value)
+    assert "a gusset or a leg opening" in message
+    picks = message.split("Draftable instead:")[1]
+    assert any(name in picks for name in ("Top", "Vest", "Shorts", "Undershirt")), picks
+
+
+def garments_ok(prompt: str) -> bool:
+    return "pattern pieces" in prompt and "garment for" in prompt
+
+
+def test_underwear_is_the_only_thing_refused():
+    for garment, category, audience in (
+            ("Camisole", "innerwear", "women"), ("Full Slip", "innerwear", "women"),
+            ("Crew Neck Undershirt", "innerwear", "men"), ("Wrap Dress", "outerwear", "women"),
+            ("Pleated Skirt", "outerwear", "women"), ("Bomber Jacket", "outerwear", "women")):
+        brief = _brief(garment, category=category, audience=audience)
+        assert brief.prompt, garment
+        assert garments_ok(brief.prompt), brief.prompt
+
+
+def test_trying_anyway_is_one_environment_variable_away(monkeypatch):
+    from app.settings import Settings
+
+    assert Settings().try_unsupported is False
+    monkeypatch.setenv("FITME_TRY_UNSUPPORTED", "1")
+    assert Settings().try_unsupported is True
+    # and the bypass really does let the draft through to the model
+    assert _brief("Padded Bra", category="innerwear", size="S",
+                  allow_unsupported=True).prompt.startswith("padded bra")

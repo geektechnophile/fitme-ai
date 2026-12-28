@@ -91,6 +91,32 @@ SMALL_MAX_SIDE_CM = 60.0
 SMALL_MAX_AREA_CM2 = 3000.0
 
 
+# PatternMaker's vocabulary comes from GarmentCodeData: a fixed list of 77 classes
+# — torso, sleeve, collar, hood, skirt, waistband and trouser panels. There is no
+# cup, no underband and no gusset, so a garment built from those cannot be drafted
+# at all: the model rounds the request to the nearest class it does have. Four
+# attempts at a bra produced skirt_front, skirt_back, wb_front and wb_back, with
+# and without a hint. Saying so in one second is better than saying it in two
+# minutes of GPU.
+NO_CLASS_RULES: list[tuple[str, str]] = [
+    (r"\bbra\b|brassi|bralette|bandeau|bustier|corset|bralet|torsolette|binder",
+     "cups, an underband or straps"),
+    (r"\bbriefs?\b|thong|panties|panty|knicker|hipster|boyshort|gusset|jockstrap",
+     "a gusset or a leg opening"),
+]
+
+VOCABULARY = ("torso, sleeve, collar, hood, skirt, waistband and trouser panels")
+
+
+def no_class_for(garment: str) -> str | None:
+    """What the vocabulary is missing for this garment, or None if it has it."""
+    name = str(garment or "").lower()
+    for pattern, missing in NO_CLASS_RULES:
+        if re.search(pattern, name):
+            return missing
+    return None
+
+
 def family_of(panel_name: str) -> str | None:
     """The garment family a panel class belongs to, or None if unrecognised."""
     name = str(panel_name).strip().lower()

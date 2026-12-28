@@ -158,6 +158,13 @@
     b.setAttribute("aria-pressed", pressed ? "true" : "false");
     if (opts.key) { b.dataset.key = opts.key; }
 
+    if (opts.blocked) {
+      b.dataset.blocked = "true";
+      var badge = node("span", "blocked-badge");
+      badge.innerHTML = I.svg("cross", 14, null);
+      b.appendChild(badge);
+    }
+
     var src = icon === null ? null : I.plate(icon);
     if (src) {
       var img = node("img", "plate");
@@ -392,7 +399,18 @@
     stage.appendChild(wrap);
   }
 
+  /* the model's vocabulary has no cup, band or gusset, so these come back as a
+     skirt no matter what the prompt says; the tile says so before you spend a
+     click, and the intake says why if you choose one anyway */
+  function undraftable() {
+    var list = (S.catalog && S.catalog.undraftable) || [];
+    var set = {};
+    list.forEach(function (name) { set[name] = true; });
+    return set;
+  }
+
   function garmentStep() {
+    var blocked = undraftable();
     var list = garments();
     var q = S.query.trim().toLowerCase();
     if (q) {
@@ -406,10 +424,11 @@
 
     var grid = node("div", "grid");
     slice.forEach(function (g) {
-      grid.appendChild(tile(garmentIcon(g), g, S.garment === g, function () {
-        S.garment = g;
-        render();
-      }, { key: "g:" + g }));
+      grid.appendChild(tile(garmentIcon(g), blocked[g] ? g + " — not in the model's vocabulary" : g,
+        S.garment === g, function () {
+          S.garment = g;
+          render();
+        }, { key: "g:" + g, blocked: !!blocked[g] }));
     });
     if (!slice.length) {
       grid.appendChild(node("div", "hint", I.svg("search", 28, null)));

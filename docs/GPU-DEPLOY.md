@@ -302,6 +302,8 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | `source: .env.gpu: No such file` | the file was never created | `cp .env.example .env` — no `source` needed, it is read at import |
 | OOM on an 8 GB card | vision tiles + desktop VRAM | `SWIFTTAILOR_EXTRA_ARGS=data_wrapper.dataset.max_num_patches=8`, close Windows GPU apps, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` |
 | `… panels is past the 24-panel ceiling` | the draft is noise, not a garment | it retries with that hint; if the garment really is that complex raise `FITME_MAX_PANELS` (upstream's own patterns run 6–12) |
+| `PatternMaker has no panel class for cups …` | a bra or briefs: the vocabulary has no cup, band or gusset class | pick a garment the model can cut (the message lists four), or set `FITME_TRY_UNSUPPORTED=1` to send it anyway |
+| `the draft is a skirt …, not a Padded Bra` | the model drafted the wrong garment — its class is not the one asked for | one hinted redraft happens automatically; if it persists the request is outside what this checkpoint does |
 | a failed run | — | the job dir keeps `run.log`, `debug.txt`, `debug.json`, `stage1.log` and the refused `pattern_specification.json`; copy log in the console gives you the same text |
 | engine reverts to `mock` after a good `check` | the server was started before the exports | restart `make run` in the same shell |
 | Hydra: `Could not override 'input_text'` | a prompt with `:` or brackets | the adapter flattens prompts; report it if you still see it |

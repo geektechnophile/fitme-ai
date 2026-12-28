@@ -96,6 +96,11 @@ class Settings:
     # more pieces than a human would. Below this the run continues and the critic
     # comments; above it the spec is refused as noise.
     max_panels: int = field(default_factory=lambda: _env_int("FITME_MAX_PANELS", 24))
+    # a bra has no class in the model's vocabulary, so the studio refuses it before
+    # spending a minute of GPU. Set this to try the model anyway.
+    try_unsupported: bool = field(default_factory=lambda:
+                                  _env("FITME_TRY_UNSUPPORTED", "").lower()
+                                  not in ("", "0", "false", "no"))
     pattern_retries: int = field(default_factory=lambda: _env_int("FITME_PATTERN_RETRIES", 2))
     sewer_retries: int = field(default_factory=lambda: _env_int("FITME_SEWER_RETRIES", 1))
     turntable_frames: int = field(default_factory=lambda: _env_int("FITME_FRAMES", 12))

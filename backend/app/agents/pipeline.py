@@ -74,7 +74,10 @@ class Pipeline:
 
         brief = spec = pattern_metrics = mesh_metrics = None
         try:
-            brief = IntakeAgent(report, self._push).run(max_panels=max_panels)
+            brief = IntakeAgent(report, self._push).run(
+                max_panels=max_panels,
+                allow_unsupported=self.settings.try_unsupported,
+            )
             report.debug["max_panels"] = max_panels
 
             spec, pattern_metrics, _ = PatternAgent(

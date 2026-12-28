@@ -125,3 +125,33 @@ def test_finished_jobs_carry_their_diagnostics_and_running_ones_do_not(client, f
     # the console polls the live view every 800 ms — it must stay small
     trimmed = client.get(f"/api/jobs/{finished_job['id']}?debug=1").json()
     assert trimmed["debug"] == job["debug"]
+
+
+def test_underwear_is_refused_in_seconds_not_in_gpu_minutes(client):
+    """A bra has no class in PatternMaker's vocabulary. The job must fail fast,
+    with a reason, and still leave a log to read."""
+    import time
+
+    started = time.time()
+    response = client.post("/api/jobs", json={
+        "audience": "women", "category": "innerwear", "garment": "Padded Bra", "size": "S",
+    })
+    assert response.status_code == 202, response.text
+    job = response.json()
+    for _ in range(200):
+        polled = client.get(f"/api/jobs/{job['id']}").json()
+        if polled["status"] in ("done", "failed"):
+            break
+        time.sleep(0.05)
+    assert polled["status"] == "failed", polled
+    assert "no panel class for cups" in polled["error"]
+    assert "Draftable instead:" in polled["error"]
+    assert time.time() - started < 5
+    # the failure path still publishes its evidence
+    names = {artifact["name"] for artifact in polled["artifacts"]}
+    assert {"run.log", "debug.txt"} <= names, names
+    # and the intake event says the same thing the lamp says, before any engine
+    # event exists
+    intake = [ev for ev in polled["stages"] if ev["stage"] == "intake"]
+    assert intake and intake[-1]["status"] == "fail", polled["stages"]
+    assert not [ev for ev in polled["stages"] if ev["stage"] in ("pattern", "sewer")]

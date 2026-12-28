@@ -351,6 +351,19 @@ body {
 
 .hint { color: var(--ink-soft); }
 
+/* a garment the model cannot draft: still pickable, visibly marked */
+.tile[data-blocked="true"] { position: relative; opacity: 0.72; }
+.tile .blocked-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  padding: 2px;
+  background: var(--paper);
+  border: 2px solid var(--red);
+  color: var(--red);
+}
+
 /* ----------------------------------------------------------- busy state -- */
 .busy {
   display: flex;

@@ -180,6 +180,33 @@ No possessives, no em dashes and no superscripts: the sentence goes out as one
 quoted hydra `input_text=` value, is flattened to ASCII on the way, and it should
 reach the model exactly as it reads in the report.
 
+## What the model cannot draft at all
+
+PatternMaker's vocabulary is a fixed list of 77 classes from GarmentCodeData:
+torso, sleeve, collar, hood, skirt, waistband and trouser panels. There is no cup,
+no underband and no gusset — so a bra or a pair of briefs cannot be drafted from
+text, and the model rounds the request to the nearest class it does have. Four
+attempts at a bra produced `skirt_front`, `skirt_back`, `wb_front` and `wb_back`,
+with and without a hint.
+
+The intake now says so **before the first stage runs** (0.0 s instead of 112 s),
+names what is missing, and suggests garments in the same audience and category
+that the vocabulary can cut:
+
+```
+intake fail  PatternMaker has no panel class for cups, an underband or straps,
+             and a Padded Bra is built from them. Its vocabulary is torso, sleeve,
+             collar, hood, skirt, waistband and trouser panels, so the model rounds
+             the request to the nearest class it has — a bra comes back as a skirt.
+             Nothing was run. Draftable instead: Full Slip, Half Slip, Camisole, Robe.
+```
+
+`/api/catalog` carries the same list as `undraftable`, so the console marks those
+tiles with a cross and a plaque that says *not in the model's vocabulary* — 200 of
+the 2 293 catalog garments. They stay pickable: `FITME_TRY_UNSUPPORTED=1` lets a
+run go to the model anyway, and the family gate still refuses the result if it is
+the wrong garment.
+
 ## Is the draft the garment that was asked for?
 
 `app/garments.py` maps the model's panel vocabulary back to garment families

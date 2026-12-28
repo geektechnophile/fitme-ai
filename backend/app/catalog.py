@@ -68,6 +68,8 @@ def default_size(audience_id: str) -> str:
 
 def menu() -> dict[str, Any]:
     """The shape `/api/catalog` hands to the viewer."""
+    from . import garments
+
     cat = catalog()
     return {
         "audiences": [
@@ -80,6 +82,11 @@ def menu() -> dict[str, Any]:
         "default_size": {a["id"]: default_size(a["id"]) for a in cat["audiences"]},
         "fabrics": list(cat["fabrics"]),
         "total": sum(len(c["garments"]) for a in cat["audiences"] for c in a["categories"]),
+        # the console marks these before you choose them: the model has no panel
+        # class for cups or a gusset, so a bra cannot be drafted from text at all
+        "undraftable": sorted({name
+                               for a in cat["audiences"] for c in a["categories"]
+                               for name in c["garments"] if garments.no_class_for(name)}),
     }
 
 

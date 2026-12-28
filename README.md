@@ -73,6 +73,12 @@ who → which group → which garment → which size, then ▶.
   model made them
 * the finished sheet is stamped with its own duration, engine and panel count
   (`0:38 · swifttailor · 8 panels`)
+* **a bra is refused before it costs a GPU minute.** The model's vocabulary is
+  torso, sleeve, collar, hood, skirt, waistband and trouser panels — no cups, no
+  band, no gusset — so a bra always comes back as a skirt, however the prompt is
+  worded. Those garments are marked with a cross on the grid (*not in the model's
+  vocabulary*, 200 of 2 293) and the run stops in intake with the reason and four
+  things it *can* draft. `FITME_TRY_UNSUPPORTED=1` overrides.
 * **the draft has to be the garment you asked for.** PatternMaker predicts a
   panel class from a fixed vocabulary, and it does not always listen: asked for
   a nursing bra it returned `skirt_front` and `skirt_back`, 64 × 58 cm, which used
