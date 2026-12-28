@@ -38,11 +38,6 @@ class Body:
         return 0.145 * self.bust + 38.0
 
     @property
-    def armhole_depth(self) -> float:
-        """Side-neck level down to the underarm line."""
-        return 0.23 * self.bust + 5.0
-
-    @property
     def nape_waist(self) -> float:
         return 0.25 * self.height - 20.0
 
@@ -53,7 +48,13 @@ class Body:
 
     @property
     def waist_hip(self) -> float:
-        return 0.13 * self.height
+        """Natural waist down to the widest seat/hip line (~10 % of height).
+
+        This used to be 0.13 * height, which put the hip line *at or below* the
+        crotch: no real body has its widest hip at the crotch, and a skirt drafted
+        from it flares in the wrong place.
+        """
+        return 0.10 * self.height
 
     @property
     def neck_width(self) -> float:
@@ -70,12 +71,22 @@ class Body:
 
     @property
     def rise(self) -> float:
-        """Waist to crotch depth."""
+        """Waist to crotch depth (natural waist, not the waistband top)."""
         return 0.27 * self.hip - 10.0
 
     @property
+    def armhole_depth(self) -> float:
+        """Armscye: shoulder point down to the underarm line.
+
+        Measured on the *body* this is roughly 0.42 of nape-to-waist (~175 mm for a
+        175 cm male). The old 0.23 * bust + 5 put the underarm at the waist.
+        """
+        return 0.42 * self.nape_waist
+
+    @property
     def bicep(self) -> float:
-        return 0.34 * self.bust + 45.0
+        """Upper-arm girth; a sleeve's flat width is half of it, never all of it."""
+        return 0.30 * self.bust + 30.0
 
     @property
     def wrist(self) -> float:
@@ -83,15 +94,25 @@ class Body:
 
     @property
     def thigh(self) -> float:
-        return 0.30 * self.hip + 15.0
+        return 0.52 * self.hip + 40.0
 
     @property
     def knee(self) -> float:
         return 0.62 * self.thigh + 30.0
 
     @property
+    def knee_height(self) -> float:
+        """Waist down to the knee — where a trouser leg stops tapering."""
+        return 0.335 * self.height
+
+    @property
     def ankle(self) -> float:
         return 0.55 * self.knee
+
+    @property
+    def chest_height(self) -> float:
+        """Natural waist up to the underarm/chest line (~half of nape-to-waist)."""
+        return 0.50 * self.nape_waist
 
     @property
     def sleeve_underarm(self) -> float:

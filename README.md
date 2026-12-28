@@ -33,6 +33,7 @@ $ fitme assets --out assets                  # avatars.json, garments.json, 100 
 | 3 | `stitch_pairs.json` does not exist upstream; seam pairing was to be discovered after the fact | The seam contract is declared up front (`SeamPair`), and every pair is matched **by construction** |
 | 4 | 2 mm seam QA corrupted by SVG curve flattening | Seam lengths are integrated analytically (Gauss-Legendre) *and* re-measured on the flattened export; the report shows the gap (measured: ≤ 0.004 mm) |
 | 5 | AAMA DXF conventions (sew line vs cut line, R12 limits) undocumented | Both lines are exported on documented layers; R12-safe entities only; a round-trip test re-reads the file and re-measures every piece |
+| 6b | Nothing in the plan says what a block is *shaped* like, and a triangle passes seam QA | `tests/test_proportions.py` asserts shoulder breadth, armscye depth, seat line, rise, crotch extension, knee, hem width and square hem corners on all 100 drafts |
 | 6 | 1:1 PDF tiling is hand-waved | Exact mm→pt transform, A4 tiles with 6 mm overlap, a 100 mm calibration square **on every page**, verified by parsing the PDF content stream |
 | 7 | Notches/grainlines are conventions nobody defined | Notches are placed at 50 % of *arc length* on both sides of every paired seam, so they meet when the seam closes |
 
@@ -62,7 +63,30 @@ Where the two sides share geometry (shoulder, side seam, hem, waist, waistband),
 are given **identical coordinates**, so equality is structural, not numerical. There is
 no "scale the panel to fit" step anywhere: that is what silently distorts cut shapes.
 
-## 3. Cut lines are derived, never drawn twice
+## 3. The blocks are shaped like clothes, not like triangles
+
+A seam can match perfectly and still be wrong: two equal triangles pass every seam
+check ever written. So the block geometry is pinned to drafting conventions and then
+*tested* as ranges over all 100 garments (`tests/test_proportions.py`, 800 assertions).
+
+| landmark | was | now | why it mattered |
+|---|---|---|---|
+| shoulder tip | `neck_w + 0.55·sh_len` → **258 mm** on a 225 mm shoulder | lands **on** the body's shoulder breadth (225 mm) | the garment was 7 cm too wide across the shoulders and the armhole was squeezed into a sliver |
+| armscye depth | `0.23·bust + 5` → **235 mm** | `0.42·nape_waist` → **175 mm** | the underarm sat at the waist: every tee had a dropped, gaping armhole |
+| hip (seat) line | `0.13·height` → **227 mm**, i.e. at the crotch | `0.10·height` → **175 mm** | skirts flared from the crotch instead of the hip |
+| bicep / thigh girth | **385 / 315 mm** | **330 / 560 mm** | thigh was 30 cm on a 100 cm hip - legs drafted as narrow cones |
+| body crotch depth | `0.27·hip − 10` → 260 mm | same, but validated as the CF edge | the solver could drift it |
+| sleeve cap | solved with one bulge, wide and flat | height solved first (`h ≈ 0.85·w`), width opened to fit the armhole | caps looked like trapezoids and the sleeve flared past the shoulder |
+| trouser leg | one diagonal from crotch to hem | CF → crotch hook → knee → hem, leg centred on its own axis | legs were triangular; the outseam splayed outward below the seat |
+| back crotch extension | *solved* (came out **smaller** than the front) | fixed at `0.078·hip`, and the crotch *drop* is solved instead | an anatomically backwards seat seam, and a hook so tight the 10 mm allowance folded through itself |
+| side seam / outseam | free to meet the hem at any angle | **arrives vertical**, so the hem corner is 90° | oblique corners produced 40 mm mitre spikes |
+| notches | mid-*parameter* of the first curve of a seam | mid-**arc length of the whole seam** | notches on a two-curve inseam did not meet when the seam closed |
+
+Cut-shape consequences, all now asserted per garment: the cut polygon is valid (no
+self-intersection), it contains its stitch line, every cut vertex sits within a sane
+multiple of its allowance, no hem corner is oblique, and grainlines are vertical.
+
+## 4. Cut lines are derived, never drawn twice
 
 The cut line is a mitred offset of the stitch boundary with a **per-edge allowance**, so
 one panel can carry 10 mm seams, 30 mm hems, a 6 mm neckline and a 0 mm fold edge:
@@ -82,7 +106,7 @@ Details that cost real bugs to get right, all covered by tests:
   stitch line, with the allowance width re-measured from the geometry (max error
   0.008 mm across all 100 garments).
 
-## 4. Artifacts per job
+## 5. Artifacts per job
 
 ```
 out/<job>/
@@ -112,7 +136,7 @@ Vendor AAMA profiles disagree about individual layer numbers, so treat the table
 integration point rather than a truth claim. Both the sew line *and* the cut line are in
 the file so a receiving CAD system never adds a second allowance.
 
-## 5. Blocks and the catalog
+## 6. Blocks and the catalog
 
 | block | panels | matched by |
 |---|---|---|
@@ -130,7 +154,7 @@ Body profiles (`pattern/measure.py`) are EN 13402-aligned S/M/L for both genders
 every derived measure written as a documented proportional rule, so a measured table can
 be substituted without touching the blocks.
 
-## 6. Static assets — thumbnails that cannot lie
+## 7. Static assets — thumbnails that cannot lie
 
 The requirement document asks for `avatars.json` and `garments.json` with a thumbnail
 per garment. Generated assets usually rot, so the thumbnails here are **renders of the
@@ -149,7 +173,7 @@ test asserts red pixels survive), and the palette is fixed to the sheet's own in
 colours so 16-colour quantisation cannot drop the cut line either. The studio serves
 them from `GET /thumbs/{id}.png`, so the catalog list shows the shapes you are picking.
 
-## 7. The studio (watch every operation)
+## 8. The studio (watch every operation)
 
 `fitme serve` runs one FastAPI process that serves a zero-build vanilla-JS studio and
 streams the drafting pipeline over NDJSON, so **every operation is visible while it
@@ -164,17 +188,17 @@ Pick an avatar (6 profiles: M/F × S/M/L) and a garment from the searchable cata
 the Operations tab fills in live:
 
 ```
-validate spec            0.07 ms   f-021 A-Line Dress | Female M | ease 8.0 cm
-draft blocks             3.81 ms   6 panels, 8 seam pairs, 29 edges
-seam + shape QA        190.81 ms   seam QA PASS: 8 pass / 0 warn / 0 fail of 8 seams, 6/6 panels ok
-write spec.json          0.35 ms   selector fields + design block
-export SVG              64.14 ms   13 KB
-export PNG preview     160.29 ms   raster of the sheet
-export AAMA DXF        104.01 ms   R12, 6 blocks, mm
-export 1:1 PDF        1487.53 ms   28 A4 tiles plus calibration square
-measurement chart       16.70 ms   6 panels measured
-write QA + seam contract 1.14 ms   8 seams, 6 panels
-finalise job             0.37 ms   10 operations in 2029 ms
+validate spec            0.02 ms   f-021 A-Line Dress | Female M | ease 8.0 cm
+draft blocks            10.42 ms   6 panels, 8 seam pairs, 31 edges
+seam + shape QA        140.91 ms   seam QA PASS: 8 pass / 0 warn / 0 fail of 8 seams, 6/6 panels ok
+write spec.json          0.30 ms   selector fields + design block
+export SVG              52.83 ms   16 KB
+export PNG preview     182.87 ms   raster of the sheet
+export AAMA DXF        114.54 ms   R12, 6 blocks, mm
+export 1:1 PDF        1371.96 ms   28 A4 tiles plus calibration square
+measurement chart       13.55 ms   6 panels measured
+write QA + seam contract 1.05 ms   8 seams, 6 panels
+finalise job             0.37 ms   10 operations in 1889 ms
 ```
 
 The five tabs:
@@ -202,11 +226,11 @@ by one process instead of five.
 Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
 *view* over the same artifacts the CLI writes, never a second source of truth.
 
-## 8. Tests
+## 9. Tests
 
 ```console
 $ pytest -q
-114 passed
+915 passed
 ```
 
 The suite is aimed at the failure modes that matter:
@@ -221,20 +245,24 @@ The suite is aimed at the failure modes that matter:
 * PDF: A4 page size, tile count, **100 mm calibration square** parsed out of the content
   stream, and the true-scale matrix;
 * the whole 100-garment catalog, drafted and QA'd, in one test;
+* **800 proportional assertions** over the catalog: shoulder tip on the body shoulder,
+  armscye depth, sleeve cap height/width and cap-to-armhole length, rise, crotch drop and
+  extension, knee/hem width, square hem corners, valid cut polygons, vertical grainlines;
 * the API surface: catalog filters, job round-trip through files only, artifact
   downloads, refused paths, the NDJSON stream's ordering and completeness, and the log
   endpoints (per-source replay, refused job ids, zip bundle contents);
 * the static assets: 6 x 9 measurements, 100 garments with the exact selector fields,
   and a thumbnail test that fails if the red cut line has been quantised away.
 
-## 9. Limits (read before trusting it)
+## 10. Limits (read before trusting it)
 
 * **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
 * **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
   panels agree with each other; it does not prove the block fits a real body. Before
   production, sew a sample in the target size.
 * **Proportional blocks.** Measurements are derived from primary girths by documented
-  rules; professional blocks are drafted from measured tables. Swap in your own.
+  rules; professional blocks are drafted from measured tables. Swap in your own: the
+  landmark formulas live in `pattern/measure.py` and `pattern/blocks.py:landmarks`.
 * **Simplified details.** No fly front, no pleats, no pockets, no lapels, no separate
   collars/cuffs; darts are internal markings rather than boundary cuts. A "blazer" is
   therefore not on offer — the catalog names what it actually drafts.
@@ -244,7 +272,7 @@ The suite is aimed at the failure modes that matter:
   next to a wrong cut line, so the drafting core got built and proved first. The studio
   ships because it is a pure view over artifacts that already exist.
 
-## 10. Layout
+## 11. Layout
 
 ```
 pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
@@ -262,7 +290,7 @@ pattern/catalog.py    100 garments
 pattern/assets.py     avatars.json + garments.json + real-sheet thumbnails
 pattern/cli.py        fitme draft | check | catalog | list | show
 scripts/contact_sheet.py   render several garments into one sheet
-tests/                114 tests
+tests/                915 tests
 ```
 
 assets/avatars.json   6 profiles, 9 measurements each

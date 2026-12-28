@@ -20,6 +20,7 @@ from shapely.geometry import LineString, Polygon
 
 from .geom import (
     AnyEdge,
+    Cubic,
     Line,
     Pt,
     add,
@@ -36,6 +37,39 @@ from .geom import (
 
 class EdgeContinuityError(ValueError):
     """Raised when a panel boundary is not a closed, connected loop."""
+
+
+def _point_at_arc(edge: AnyEdge, frac: float) -> tuple[Pt, float]:
+    """Point at a fraction of one edge's arc length.
+
+    ``point_at_fraction`` maps to the Bezier *parameter*, which is not proportional
+    to arc length on an asymmetric curve. Notches have to be placed by distance
+    along the seam, so this inverts the arc length properly: a coarse cumulative
+    table, then bisection inside the interval (exact for lines).
+    """
+    frac = min(max(frac, 0.0), 1.0)
+    if isinstance(edge, Line):
+        return edge.point_at_fraction(frac)
+    if not isinstance(edge, Cubic):
+        return edge.point_at_fraction(frac)
+    steps = 8
+    cum = [0.0]
+    for i in range(1, steps + 1):
+        cum.append(edge.split(i / steps)[0].length())
+    target = cum[-1] * frac
+    lo, hi = 0.0, 1.0
+    for i in range(1, steps + 1):
+        if cum[i] >= target or i == steps:
+            lo, hi = (i - 1) / steps, i / steps
+            break
+    for _ in range(24):
+        mid = 0.5 * (lo + hi)
+        if edge.split(mid)[0].length() < target:
+            lo = mid
+        else:
+            hi = mid
+    t = 0.5 * (lo + hi)
+    return edge.point(t), t
 
 
 @dataclass
@@ -165,15 +199,54 @@ class Panel:
     # ------------------------------------------------------------------ #
     # markings
     # ------------------------------------------------------------------ #
-    def outward_normal(self, tag: str, t: float) -> Pt:
-        e = self._edge(tag)
+    def tag_edges(self, tag: str) -> list[AnyEdge]:
+        """Every edge carrying ``tag`` - a seam is often more than one curve."""
+        return [e for e, t in zip(self.edges, self.tags, strict=True) if t == tag]
+
+    def outward_normal(self, tag: str, t: float, edge: AnyEdge | None = None) -> Pt:
+        e = edge if edge is not None else self.tag_edges(tag)[0]
         tan = unit(e.tangent(t))
         return perp_right(tan) if self.ccw() else perp_left(tan)
 
     def point_at_arc_fraction(self, tag: str, frac: float) -> tuple[Pt, float]:
-        """Point at a fraction of arc length, so matched seams notch symmetrically."""
-        e = self._edge(tag)
-        return e.point_at_fraction(frac)
+        """Point at a fraction of the *whole* seam's arc length.
+
+        Walking every edge with the tag matters: a seam split into a crotch-to-knee
+        and a knee-to-hem curve must put its half-way notch at half of the seam, not
+        half of the first curve, or the two sides of a seam get notches at different
+        places and the notch guarantee is a lie.
+        """
+        segs = self.tag_edges(tag)
+        if not segs:
+            raise KeyError(f"{self.name}: no edge tagged {tag!r}")
+        frac = min(max(frac, 0.0), 1.0)
+        lengths = [e.length() for e in segs]
+        total = sum(lengths)
+        target = total * frac
+        acc = 0.0
+        for e, length in zip(segs, lengths, strict=True):
+            if acc + length >= target - 1e-9 or e is segs[-1]:
+                local = 0.0 if length <= 0 else (target - acc) / length
+                return _point_at_arc(e, local)
+            acc += length
+        return _point_at_arc(segs[-1], 1.0)
+
+    def point_and_normal(self, tag: str, frac: float) -> tuple[Pt, Pt]:
+        """Point and outward normal at a fraction of the whole seam's arc length."""
+        segs = self.tag_edges(tag)
+        lengths = [e.length() for e in segs]
+        total = sum(lengths) or 1.0
+        target = total * min(max(frac, 0.0), 1.0)
+        acc = 0.0
+        for e, length in zip(segs, lengths, strict=True):
+            if acc + length >= target - 1e-9 or e is segs[-1]:
+                local = 0.0 if length <= 0 else (target - acc) / length
+                point, t = _point_at_arc(e, min(max(local, 0.0), 1.0))
+                return point, self.outward_normal(tag, t, e)
+            acc += length
+        e = segs[-1]
+        point, t = _point_at_arc(e, 1.0)
+        return point, self.outward_normal(tag, t, e)
 
     def notch_lines(self) -> list[tuple[Pt, Pt]]:
         """Short slits starting on the cut line and running into the allowance."""
@@ -181,8 +254,7 @@ class Panel:
         for tag, frac in self.notch_specs:
             if not self.has_tag(tag):
                 continue
-            p, t = self.point_at_arc_fraction(tag, frac)
-            nrm = self.outward_normal(tag, t)
+            p, nrm = self.point_and_normal(tag, frac)
             sa = self.sa_of(tag)
             depth = max(4.0, min(sa, 8.0) + 2.0) if sa > 0 else 4.0
             start = add(p, mul(nrm, sa))

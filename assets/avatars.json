@@ -60,9 +60,9 @@
       "derived_mm": {
         "across_back": 182.6,
         "across_chest": 171.4,
-        "armhole_depth": 216.6,
+        "armhole_depth": 168.0,
         "rise": 243.8,
-        "waist_hip": 218.4
+        "waist_hip": 168.0
       }
     },
     {
@@ -111,9 +111,9 @@
       "derived_mm": {
         "across_back": 195.0,
         "across_chest": 183.0,
-        "armhole_depth": 235.0,
+        "armhole_depth": 175.3,
         "rise": 260.0,
-        "waist_hip": 227.5
+        "waist_hip": 175.0
       }
     },
     {
@@ -162,9 +162,9 @@
       "derived_mm": {
         "across_back": 207.4,
         "across_chest": 194.6,
-        "armhole_depth": 253.4,
+        "armhole_depth": 182.7,
         "rise": 278.9,
-        "waist_hip": 236.6
+        "waist_hip": 182.0
       }
     },
     {
@@ -213,9 +213,9 @@
       "derived_mm": {
         "across_back": 170.2,
         "across_chest": 159.8,
-        "armhole_depth": 198.2,
+        "armhole_depth": 159.6,
         "rise": 233.0,
-        "waist_hip": 208.0
+        "waist_hip": 160.0
       }
     },
     {
@@ -264,9 +264,9 @@
       "derived_mm": {
         "across_back": 179.5,
         "across_chest": 168.5,
-        "armhole_depth": 212.0,
+        "armhole_depth": 165.9,
         "rise": 249.2,
-        "waist_hip": 215.8
+        "waist_hip": 166.0
       }
     },
     {
@@ -315,9 +315,9 @@
       "derived_mm": {
         "across_back": 191.9,
         "across_chest": 180.1,
-        "armhole_depth": 230.4,
+        "armhole_depth": 172.2,
         "rise": 270.8,
-        "waist_hip": 223.6
+        "waist_hip": 172.0
       }
     }
   ]

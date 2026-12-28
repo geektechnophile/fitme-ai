@@ -35,18 +35,37 @@ def test_cut_line_contains_stitch_line():
 
 
 def test_sa_width_measured_per_edge():
+    # One tag per seam: a tag is *one* seam, even when that seam is several curves.
     panel = Panel.from_points(
         "test",
         [(0, 0), (100, 0), (100, 60), (0, 60)],
-        ["seam", "hem", "seam", "hem"],
-        sa={"seam": 10.0, "hem": 30.0},
+        ["bottom", "right", "top", "left"],
+        sa={"bottom": 30.0, "right": 10.0, "top": 20.0, "left": 12.0},
         default_sa=10.0,
     )
     cut = panel.cut_polygon().exterior
-    p, _ = panel.point_at_arc_fraction("hem", 0.5)
-    assert cut.distance(Point(p)) == pytest.approx(30.0, abs=1e-6)
-    q, _ = panel.point_at_arc_fraction("seam", 0.5)
-    assert cut.distance(Point(q)) == pytest.approx(10.0, abs=1e-6)
+    for tag, width in (("bottom", 30.0), ("right", 10.0), ("top", 20.0), ("left", 12.0)):
+        q, _ = panel.point_at_arc_fraction(tag, 0.5)
+        assert cut.distance(Point(q)) == pytest.approx(width, abs=1e-6), tag
+
+
+def test_arc_fraction_spans_every_curve_of_a_seam():
+    """A seam made of two curves must notch at half of the *seam*, not half of the first."""
+    edge_a = Line((0, 0), (0, -100))
+    edge_b = Cubic((0, -100), (0, -120), (50, -140), (100, -140))
+    panel = Panel(
+        "split",
+        [edge_a, edge_b, Line((100, -140), (100, 0)), Line((100, 0), (0, 0))],
+        ["seam", "seam", "other", "other"],
+        sa={},
+        default_sa=10.0,
+    )
+    total = edge_a.length() + edge_b.length()
+    p, t = panel.point_at_arc_fraction("seam", 0.5)
+    assert t > 0.0  # the notch is inside the second curve, not on the first
+    travelled = edge_a.length() + edge_b.split(t)[0].length()
+    assert travelled == pytest.approx(total / 2.0, rel=1e-6)
+    assert p[1] < -100.0  # past the first curve, i.e. inside the second one
 
 
 def test_zero_allowance_edge_sits_on_the_cut_line():
