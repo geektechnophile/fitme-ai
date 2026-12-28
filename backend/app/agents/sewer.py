@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..engines.base import EngineError
+from ..engines.base import EngineConfigError, EngineError
 from ..render import mesh as meshmod
 from .base import Agent, AgentFailed
 
@@ -41,6 +41,9 @@ class SewerAgent(Agent):
             try:
                 result = self.engine.sewer(spec_path=self.spec_path,
                                            out_dir=self.out_dir, hint=hint)
+            except EngineConfigError as exc:
+                self.fail(f"stage 2 failed · {exc}", attempt=attempt)
+                raise AgentFailed(f"GarmentSewer could not run · {exc}") from exc
             except EngineError as exc:
                 last_problem = str(exc)
                 self.fail(f"stage 2 failed · {last_problem}", attempt=attempt)

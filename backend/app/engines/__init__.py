@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from .base import Engine, EngineError, MeshOutput, PatternOutput, TimedStage
+from .base import (Engine, EngineConfigError, EngineError, MeshOutput,
+                   PatternOutput, TimedStage)
 from .mock import MockEngine
 from .swifttailor import SwiftTailorEngine
 
-__all__ = ["Engine", "EngineError", "MockEngine", "PatternOutput", "MeshOutput",
+__all__ = ["Engine", "EngineConfigError", "EngineError", "MockEngine", "PatternOutput", "MeshOutput",
            "SwiftTailorEngine", "TimedStage", "build"]
 
 

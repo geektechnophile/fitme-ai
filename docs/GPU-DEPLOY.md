@@ -294,6 +294,8 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | `has no torch · ModuleNotFoundError` | interpreter is the studio venv | set `SWIFTTAILOR_ENV=swifttailor`, reopen the shell |
 | `torch … has no CUDA` | CPU-only wheels installed | reinstall the `+cu124` wheels (step 2) |
 | `weights are not downloaded` | release not fetched | `bash scripts/download_weights.sh` in `garment-gen` |
+| `Ambiguous value for argument 'input_text=…'` | hydra read a comma in the override as a sweep | fixed in the adapter (values are quoted); if it reappears, check `SWIFTTAILOR_EXTRA_ARGS` for an unquoted comma |
+| `OverrideParseException` | an override does not parse (`:`, brackets, stray quote) | the adapter quotes and flattens prompts; look at the override in the stage log |
 | `No module named 'pygarment'` | `pip install -e GarmentCode` never creates that package name (see step 3) | `export PYTHONPATH=$PWD/src:$PWD/GarmentCode`, or `export SWIFTTAILOR_GC_ROOT=/abs/path/GarmentCode` and let the studio wire it |
 | `CUDA out of memory` | 2B VLM + DPT at once on a small card | `SWIFTTAILOR_PRECISION=fp16`, or free the GPU; the adapter adds this hint to the error itself |
 | stage times out at 1800 s | first run + cold cache on a slow disk | raise `FITME_STAGE_TIMEOUT` |

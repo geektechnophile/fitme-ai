@@ -112,6 +112,13 @@ Two things that matter on a real box:
   So the interpreter is a separate decision: `SWIFTTAILOR_PYTHON` (path or full command)
   or `SWIFTTAILOR_ENV=<conda env>`. It defaults to this process, which is correct when
   the studio itself was installed into the conda env.
+* **Overrides are quoted, because hydra's grammar is not the shell's.** Stage 1 is
+  invoked hydra-style (`input_text=… precision=…`), and hydra reads an unquoted comma
+  as a *sweep*: a prompt like `a men oxford shirt, size S` fails with
+  `Ambiguous value for argument`. The adapter wraps every value in single quotes
+  (escaping any quote inside), which hydra strips again — verified against
+  hydra-core 1.x's own parser. Wrong-call failures raise `EngineConfigError` and are
+  **not retried**, since the same argv fails identically.
 * **The probe asks that interpreter**, not this one — `ready()` runs a torch snippet in
   the model environment, so "ready on cuda:0" describes the env that will actually run
   the model. It also checks that `pygarment` resolves, because `pip install -e

@@ -19,6 +19,14 @@ class EngineError(RuntimeError):
     """A stage failed in a way the agent should be able to retry or report."""
 
 
+class EngineConfigError(EngineError):
+    """The stage was called wrongly (bad override, missing flag).
+
+    Deterministic: the same argv fails the same way, so retrying it three times
+    only triples the noise in the run log.
+    """
+
+
 @dataclass
 class StageResult:
     path: Path

@@ -37,7 +37,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .base import EngineError, MeshOutput, PatternOutput, TimedStage
+from .base import (EngineConfigError, EngineError, MeshOutput, PatternOutput,
+                   TimedStage)
 
 REQUIRED_PATHS = ("src/swifttailor", "scripts/run_patternmaker_generate.py",
                   "scripts/run_garmentsewer.py")
@@ -46,6 +47,11 @@ WEIGHT_HINTS = ("patternmaker", "garmentsewer", "dpt")
 # a nested structure and the override is rejected. Prompts are prose, so the text
 # is flattened before it goes on the command line.
 SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,'%/+-]")
+
+# hydra's grammar, not the shell's: an unquoted comma turns `input_text=a, b` into
+# a sweep of two values, which fails as "Ambiguous value for argument". Single
+# quoting makes the value one string; a literal quote inside it is escaped.
+HYDRA_ESCAPE = str.maketrans({"'": r"\'"})
 
 PROBE = ("import torch;"
          "print('torch', torch.__version__);"
@@ -227,14 +233,19 @@ class SwiftTailorEngine:
     def safe_text(text: str) -> str:
         return SAFE_TEXT.sub(" ", text).strip()
 
+    @staticmethod
+    def hydra_value(value: str) -> str:
+        """Quote a hydra override value, so commas stay text and not a sweep."""
+        return "'" + str(value).translate(HYDRA_ESCAPE) + "'"
+
     def stage1_command(self, *, text: str, out_dir: Path) -> list[str]:
         out_dir = Path(out_dir)
         command = self.interpreter() + [
             "scripts/run_patternmaker_generate.py",
-            f"input_text={self.safe_text(text)}",
+            f"input_text={self.hydra_value(self.safe_text(text))}",
             f"precision={self.precision}",
-            f"output_dir={out_dir}",
-            f"hydra.run.dir={out_dir}",
+            f"output_dir={self.hydra_value(out_dir)}",
+            f"hydra.run.dir={self.hydra_value(out_dir)}",
             "hydra.job.chdir=False",
         ]
         # hydra overrides, e.g. data_wrapper.dataset.max_num_patches=8 on a
@@ -279,6 +290,15 @@ class SwiftTailorEngine:
             tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-8:]
             hint = ""
             joined = " ".join(tail)
+            if "Ambiguous value for argument" in joined or "OverrideParseException" in joined:
+                raise EngineConfigError(
+                    (joined[:400] or f"exit {proc.returncode}")
+                    + " — hydra read a comma in the override as a sweep; the adapter "
+                      "quotes its values, so this means SWIFTTAILOR_EXTRA_ARGS has an "
+                      "unquoted comma")
+            if "ConfigCompositionException" in joined:
+                raise EngineConfigError((joined[:400] or f"exit {proc.returncode}")
+                                        + " — the override does not match this checkout's config")
             if "CUDA out of memory" in joined:
                 hint = " — lower the input resolution or close other GPU work"
             elif "No module named 'pygarment'" in joined:

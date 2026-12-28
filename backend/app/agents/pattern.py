@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from ..engines.base import EngineError
+from ..engines.base import EngineConfigError, EngineError
 from ..schemas import Brief
 from .base import Agent, AgentFailed
 
@@ -107,6 +107,10 @@ class PatternAgent(Agent):
                     out_dir=self.out_dir, hint=hint,
                     garment=brief.garment, size=brief.size,
                 )
+            except EngineConfigError as exc:
+                # same argv, same failure: retrying only triples the log
+                self.fail(f"stage 1 failed · {exc}", attempt=attempt)
+                raise AgentFailed(f"PatternMaker could not run · {exc}") from exc
             except EngineError as exc:
                 last_problem = str(exc)
                 self.fail(f"stage 1 failed · {last_problem}", attempt=attempt)

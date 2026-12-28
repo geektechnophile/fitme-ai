@@ -29,7 +29,15 @@ from app.settings import settings
 STAGE1 = '''#!/usr/bin/env python3
 import json, pathlib, sys
 
-args = dict(part.split("=", 1) for part in sys.argv[1:] if "=" in part)
+def unquote(value):
+    """mirror hydra: a quoted override value arrives unquoted"""
+    quotes = chr(39) + chr(34)
+    if len(value) > 1 and value[0] == value[-1] and value[0] in quotes:
+        return value[1:-1]
+    return value
+
+args = {key: unquote(value) for key, value in
+        (part.split("=", 1) for part in sys.argv[1:] if "=" in part)}
 out = pathlib.Path(args["output_dir"])
 out.mkdir(parents=True, exist_ok=True)
 (out / "argv.txt").write_text("\\n".join(sys.argv))
@@ -167,7 +175,13 @@ def test_stage1_was_called_the_way_upstream_documents(run):
     work = run.settings.job_dir("stubtest") / "work" / "pattern"
     args = (work / "argv.txt").read_text()
     assert "scripts/run_patternmaker_generate.py" in args
-    assert "input_text=a women wrap dress" in args
+    # the prompt is natural text with commas; hydra would read those as a sweep
+    # unless the value is quoted, which is exactly what stage 1 must emit
+    text_override = next(line for line in args.splitlines() if line.startswith("input_text="))
+    value = text_override.split("=", 1)[1]
+    assert value.startswith("'") and value.endswith("'")
+    assert ", " in value                       # still one value, commas and all
+    assert value.strip("'").endswith("standard wrap dress drafting")
     assert "precision=fp16" in args
     assert "hydra.job.chdir=False" in args
     assert "output_dir=" in args and "hydra.run.dir=" in args
