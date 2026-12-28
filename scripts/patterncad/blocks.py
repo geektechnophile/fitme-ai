@@ -15,6 +15,11 @@ RIB = "RIB 2×2"
 # --------------------------------------------------------------------------
 # small helpers
 # --------------------------------------------------------------------------
+def _pn(prefix, base):
+    """'JACKET' + 'BACK' -> 'JACKET BACK' (and plain 'BACK' with no prefix)."""
+    return (str(prefix or "").strip() + " " + base).strip()
+
+
 def _p(name, spec, mat, sa=10.0):
     return Piece(name, spec, mat, sa=sa)
 
@@ -109,7 +114,7 @@ def build_top(o, M, mat, prefix="", tag=""):
     if style == "halter":
         nw *= 0.72
 
-    front = _p(f"{prefix}FRONT".strip(), "CUT 1 ON FOLD", mat)
+    front = _p(_pn(prefix, "FRONT"), "CUT 1 ON FOLD", mat)
     neck_edge, sy = _neck(style, nw, nd)
     hem_edge = (cubic("hem", (hemF, L), (hemF * 0.62, L + 24),
                       (hemF * 0.24, L + 24), (0, L))
@@ -127,7 +132,7 @@ def build_top(o, M, mat, prefix="", tag=""):
         line("cf", (0, L), (0, nd) if style != "v" else (0, nd * 1.25)),
     )
 
-    back = _p(f"{prefix}BACK".strip(), "CUT 1 ON FOLD", mat)
+    back = _p(_pn(prefix, "BACK"), "CUT 1 ON FOLD", mat)
     b_nd = 30 if style not in ("boat", "offshoulder") else 40
     back.outline(
         cubic("neck", (0, b_nd), (0, b_nd * 0.4), (nw * 0.5, 4), (nw, 4)),
@@ -152,7 +157,7 @@ def build_top(o, M, mat, prefix="", tag=""):
         capw = F * 0.74
         caph = ah * 0.63
         cuffw = capw * (0.86 if sleeve_style in ("short", "cap") else 0.60)
-        sl = _p(f"{prefix}SLEEVE".strip(), "CUT 2 (MIRROR)", mat)
+        sl = _p(_pn(prefix, "SLEEVE"), "CUT 2 (MIRROR)", mat)
         sl.outline(
             cubic("cap_f", (0, 0), (-capw * 0.36, 6), (-capw * 0.9, caph * 0.38),
                   (-capw, caph)),
@@ -172,7 +177,7 @@ def build_top(o, M, mat, prefix="", tag=""):
     if collar in ("shirt", "mandarin", "polo"):
         clen = M["neck"] / 2.0 + 34
         ch = 38 if collar in ("mandarin", "polo") else 92
-        col = _p(f"{prefix}COLLAR".strip(), "CUT 2 + FUSE", mat)
+        col = _p(_pn(prefix, "COLLAR"), "CUT 2 + FUSE", mat)
         col.outline(
             line("neck_edge", (0, 0), (clen, 0)),
             cubic("end", (clen, 0), (clen + 8, ch * 0.45), (clen + 2, ch * 0.8),
@@ -186,12 +191,12 @@ def build_top(o, M, mat, prefix="", tag=""):
         pieces.append(col)
     elif collar == "band":
         blen = M["neck"] * 0.9
-        band = _strip(f"{prefix}NECK BAND".strip(), blen, 34,
+        band = _strip(_pn(prefix, "NECK BAND"), blen, 34,
                       "CUT 1 ON FOLD", RIB)
         pieces.append(band)
     elif collar in ("lapel", "shawl"):
         flen = L * 0.82
-        facing = _p(f"{prefix}FACING".strip(), "CUT 2 + FUSE", mat)
+        facing = _p(_pn(prefix, "FACING"), "CUT 2 + FUSE", mat)
         fw = 96
         facing.outline(
             line("cf", (0, 0), (0, flen)),
@@ -206,7 +211,7 @@ def build_top(o, M, mat, prefix="", tag=""):
     # --------------------------------------------------------------- hood --
     if o.get("hood"):
         k = M["neck"] / 398.0
-        hside = _p(f"{prefix}HOOD SIDE".strip(), "CUT 2 (MIRROR)", mat)
+        hside = _p(_pn(prefix, "HOOD SIDE"), "CUT 2 (MIRROR)", mat)
         hside.outline(
             cubic("face", (0, 0), (-6 * k, 70 * k), (0, 150 * k), (10 * k, 215 * k)),
             cubic("neck", (10 * k, 215 * k), (55 * k, 236 * k), (110 * k, 245 * k),
@@ -216,7 +221,7 @@ def build_top(o, M, mat, prefix="", tag=""):
             cubic("crown", (205 * k, 70 * k), (160 * k, -14 * k), (58 * k, -26 * k),
                   (0, 0)),
         )
-        hcen = _p(f"{prefix}HOOD CENTRE".strip(), "CUT 1 ON FOLD", mat)
+        hcen = _p(_pn(prefix, "HOOD CENTRE"), "CUT 1 ON FOLD", mat)
         hcen.outline(
             cubic("top", (0, 0), (22 * k, -4 * k), (44 * k, -4 * k), (66 * k, 0)),
             cubic("right", (66 * k, 0), (62 * k, 62 * k), (58 * k, 122 * k),
@@ -230,17 +235,17 @@ def build_top(o, M, mat, prefix="", tag=""):
     # --------------------------------------------------------------- trims --
     hem = o.get("hem", "plain")
     if hem == "band":
-        pieces.append(_strip(f"{prefix}HEM BAND".strip(), hemF * 2 + 6, 86,
+        pieces.append(_strip(_pn(prefix, "HEM BAND"), hemF * 2 + 6, 86,
                              "CUT 1 ON FOLD", RIB))
-    if sleeve_style != "none":
+    if sleeve_style != "none" and (hem == "band" or o.get("cuffs")):
         cuffw = F * 0.74 * (0.86 if sleeve_style in ("short", "cap") else 0.60)
-        pieces.append(_strip(f"{prefix}CUFF".strip(), cuffw * 2, 78,
+        pieces.append(_strip(_pn(prefix, "CUFF"), cuffw * 2, 78,
                              "CUT 2", RIB))
 
     # ------------------------------------------------------------- pockets --
     pocket = o.get("pocket", "none")
     if pocket == "kangaroo":
-        pk = _p(f"{prefix}KANGAROO POCKET".strip(), "CUT 1", mat)
+        pk = _p(_pn(prefix, "KANGAROO POCKET"), "CUT 1", mat)
         pw, ph = 380, 190
         pk.outline(
             line("ang_l", (0, 44), (34, 0)), line("top", (34, 0), (pw - 34, 0)),
@@ -250,7 +255,7 @@ def build_top(o, M, mat, prefix="", tag=""):
         )
         pieces.append(pk)
     elif pocket == "patch":
-        pk = _strip(f"{prefix}POCKET".strip(), 130, 140, "CUT 2", mat)
+        pk = _strip(_pn(prefix, "POCKET"), 130, 140, "CUT 2", mat)
         pieces.append(pk)
 
     # ------------------------------------------------------------ annotate --
@@ -313,7 +318,7 @@ def build_pant(o, M, mat, prefix=""):
     wq, hq = waist / 4.0, hip / 4.0
     wide = o.get("leg_style") == "wide"
 
-    front = _p(f"{prefix}FRONT LEG".strip(), "CUT 2 (MIRROR)", mat)
+    front = _p(_pn(prefix, "FRONT LEG"), "CUT 2 (MIRROR)", mat)
     front.outline(
         line("waist", (0, 0), (wq, 0)),
         line("fly", (wq, 0), (wq, rise * 0.58)),
@@ -328,7 +333,7 @@ def build_pant(o, M, mat, prefix=""):
               (0, 0)),
     )
 
-    back = _p(f"{prefix}BACK LEG".strip(), "CUT 2 (MIRROR)", mat)
+    back = _p(_pn(prefix, "BACK LEG"), "CUT 2 (MIRROR)", mat)
     back.outline(
         line("waist", (0, 0), (wq + 34, 0)),
         line("cb", (wq + 34, 0), (wq + 34, rise * 0.5)),
@@ -347,12 +352,12 @@ def build_pant(o, M, mat, prefix=""):
 
     wb_style = o.get("waistband", "band")
     wb_h = {"band": 46, "elastic": 38, "drawcord": 44}[wb_style]
-    wb = _strip(f"{prefix}WAISTBAND".strip(), waist / 2 + 16, wb_h,
+    wb = _strip(_pn(prefix, "WAISTBAND"), waist / 2 + 16, wb_h,
                 "CUT 1 ON FOLD", RIB if wb_style != "band" else mat)
     pieces.append(wb)
 
     if o.get("pockets"):
-        pk = _p(f"{prefix}POCKET BAG".strip(), "CUT 4", "POCKETING")
+        pk = _p(_pn(prefix, "POCKET BAG"), "CUT 4", "POCKETING")
         pw, ph = 150, 240
         pk.outline(
             cubic("top", (0, 0), (pw * 0.35, -14), (pw * 0.7, -14), (pw, 0)),
@@ -364,7 +369,7 @@ def build_pant(o, M, mat, prefix=""):
         )
         pieces.append(pk)
     if o.get("cuffs"):
-        pieces.append(_strip(f"{prefix}CUFF".strip(), leg_open * 1.35, 76,
+        pieces.append(_strip(_pn(prefix, "CUFF"), leg_open * 1.35, 76,
                              "CUT 2", RIB))
     if o.get("pleats"):
         for i in range(int(o["pleats"])):
@@ -399,7 +404,7 @@ def build_skirt(o, M, mat, prefix=""):
     wq, hq = waist / 4.0, hip / 4.0
     hemw = hq * sweep
 
-    front = _p(f"{prefix}FRONT".strip(), "CUT 1 ON FOLD", mat)
+    front = _p(_pn(prefix, "FRONT"), "CUT 1 ON FOLD", mat)
     front.outline(
         line("waist", (0, 0), (wq, 0)),
         cubic("side", (wq, 0), (hq * 1.02, hip * 0.0 + L * 0.22),
@@ -408,7 +413,7 @@ def build_skirt(o, M, mat, prefix=""):
               (0, L)),
         line("cf", (0, L), (0, 0)),
     )
-    back = _p(f"{prefix}BACK".strip(), "CUT 1 ON FOLD", mat)
+    back = _p(_pn(prefix, "BACK"), "CUT 1 ON FOLD", mat)
     back.outline(
         line("waist", (0, 0), (wq, 0)),
         cubic("side", (wq, 0), (hq * 1.02, L * 0.22), (hemw * 0.98, L * 0.86),
@@ -425,7 +430,7 @@ def build_skirt(o, M, mat, prefix=""):
                 pc.rule(wq + (hemw - wq) * f, 8, wq + (hemw - wq) * f, L - 6,
                         w=0.7, dash="12 4 2 4")
     if style == "tiered":
-        tier = _p(f"{prefix}TIER 2".strip(), "CUT 2", mat)
+        tier = _p(_pn(prefix, "TIER 2"), "CUT 2", mat)
         tw, th = hemw * 1.9, L * 0.46
         tier.outline(
             line("top", (0, 0), (tw, 0)),
@@ -437,7 +442,7 @@ def build_skirt(o, M, mat, prefix=""):
         )
         pieces.append(tier)
 
-    wb = _strip(f"{prefix}WAISTBAND".strip(), waist / 2 + 14, 40,
+    wb = _strip(_pn(prefix, "WAISTBAND"), waist / 2 + 14, 40,
                 "CUT 1 ON FOLD", mat)
     pieces.append(wb)
 
@@ -480,7 +485,7 @@ def build_dress(o, M, mat, prefix=""):
     pieces += skirt
 
     if o.get("straps"):
-        strap = _strip(f"{prefix}STRAP".strip(), 26, 340, "CUT 2", mat)
+        strap = _strip(_pn(prefix, "STRAP"), 26, 340, "CUT 2", mat)
         pieces.append(strap)
     if style in ("wrap", "sheath", "bodycon"):
         for pc in pieces:
@@ -514,7 +519,7 @@ def build_inner_bottom(o, M, mat, prefix=""):
     crotch_b = rise * (0.5 if style == "thong" else 0.94)
     legx = hq * (0.55 if leg_len else 0.46)
 
-    front = _p(f"{prefix}FRONT".strip(), "CUT 1 ON FOLD", mat)
+    front = _p(_pn(prefix, "FRONT"), "CUT 1 ON FOLD", mat)
     front.outline(
         line("waist", (0, 0), (wq, 0)),
         cubic("side", (wq, 0), (hq * 0.92, rise * 0.28),
@@ -524,7 +529,7 @@ def build_inner_bottom(o, M, mat, prefix=""):
               (legx * 0.5, crotch_f * 1.06), (0, crotch_f)),
         line("cf", (0, crotch_f), (0, 0)),
     )
-    back = _p(f"{prefix}BACK".strip(), "CUT 1 ON FOLD", mat)
+    back = _p(_pn(prefix, "BACK"), "CUT 1 ON FOLD", mat)
     back.outline(
         line("waist", (0, 0), (wq * 1.06, 0)),
         cubic("side", (wq * 1.06, 0), (hq * 0.95, rise * 0.3),
@@ -537,7 +542,7 @@ def build_inner_bottom(o, M, mat, prefix=""):
     pieces = [front, back]
 
     if style != "thong":
-        gus = _p(f"{prefix}GUSSET".strip(), "CUT 2", "COTTON JERSEY LINING")
+        gus = _p(_pn(prefix, "GUSSET"), "CUT 2", "COTTON JERSEY LINING")
         gw, gh = 92, 150
         gus.outline(
             cubic("top", (0, 0), (gw * 0.3, -8), (gw * 0.7, -8), (gw, 0)),
@@ -547,7 +552,7 @@ def build_inner_bottom(o, M, mat, prefix=""):
         )
         pieces.append(gus)
 
-    wb = _strip(f"{prefix}WAIST ELASTIC".strip(), waist / 2 + 8, 26,
+    wb = _strip(_pn(prefix, "WAIST ELASTIC"), waist / 2 + 8, 26,
                 "CUT 1 ON FOLD", RIB)
     pieces.append(wb)
 
@@ -577,7 +582,7 @@ def build_inner_top(o, M, mat, prefix=""):
     }
     pieces = build_top(o2, M, mat, prefix=prefix)
     if o.get("straps"):
-        pieces.append(_strip(f"{prefix}STRAP".strip(), 22, 300, "CUT 2", mat))
+        pieces.append(_strip(_pn(prefix, "STRAP"), 22, 300, "CUT 2", mat))
     return pieces
 
 
@@ -596,7 +601,7 @@ def build_bra(o, M, mat, prefix=""):
               "hem_scale": 1.0, "slit": False}
         pieces = build_top(o2, M, mat, prefix=prefix)
     else:
-        cup = _p(f"{prefix}CUP".strip(), "CUT 2 (MIRROR) + FUSE", mat)
+        cup = _p(_pn(prefix, "CUP"), "CUT 2 (MIRROR) + FUSE", mat)
         cw, ch = M["chest"] * 0.17, M["chest"] * 0.19
         cup.outline(
             cubic("under", (0, ch), (cw * 0.3, ch + 16), (cw * 0.78, ch + 6),
@@ -609,18 +614,18 @@ def build_bra(o, M, mat, prefix=""):
         )
         pieces.append(cup)
         if style == "strapless":
-            band = _strip(f"{prefix}BAND".strip(), under / 2 + 10, 60,
+            band = _strip(_pn(prefix, "BAND"), under / 2 + 10, 60,
                           "CUT 1 ON FOLD", mat)
             pieces.append(band)
         else:
-            band = _strip(f"{prefix}UNDERBAND".strip(), under / 2 + 10, 32,
+            band = _strip(_pn(prefix, "UNDERBAND"), under / 2 + 10, 32,
                           "CUT 1 ON FOLD", "ELASTIC 3.0")
-            strap = _strip(f"{prefix}STRAP".strip(), 20, 360, "CUT 2", "ELASTIC 12 MM")
+            strap = _strip(_pn(prefix, "STRAP"), 20, 360, "CUT 2", "ELASTIC 12 MM")
             pieces += [band, strap]
 
     # wings for bralette / tshirt bra
     if style in ("bralette", "tshirt", "training", "crop"):
-        wing = _p(f"{prefix}WING".strip(), "CUT 2 (MIRROR)", mat)
+        wing = _p(_pn(prefix, "WING"), "CUT 2 (MIRROR)", mat)
         ww, wh = M["chest"] * 0.14, M["chest"] * 0.13
         wing.outline(
             line("top", (0, 0), (ww, 16)),
@@ -648,7 +653,7 @@ def build_slip(o, M, mat, prefix=""):
                               "waistband": "elastic"}, M, mat, prefix=prefix)
         for pc in pieces:
             if pc.name.endswith("WAISTBAND"):
-                pc.name = f"{prefix}ELASTIC WAIST".strip()
+                pc.name = _pn(prefix, "ELASTIC WAIST")
         return pieces
     o2 = {"ease": 20, "length": M["back"] * 0.52, "sleeve": "none",
           "neck": "v", "collar": "none", "closure": "none", "hem": "plain",
@@ -658,7 +663,7 @@ def build_slip(o, M, mat, prefix=""):
                            "sweep": 1.35 if style == "full" else 1.5,
                            "style": "aline", "waistband": "band"}, M, mat,
                           prefix=f"{prefix}SKIRT " if prefix else "SKIRT ")
-    pieces.append(_strip(f"{prefix}STRAP".strip(), 20, 320, "CUT 2",
+    pieces.append(_strip(_pn(prefix, "STRAP"), 20, 320, "CUT 2",
                          "SATIN RIBBON"))
     return pieces
 
@@ -692,7 +697,7 @@ def build_overalls(o, M, mat, prefix=""):
     pieces = build_pant(o, M, mat, prefix=prefix)
     bib_w = M["chest"] / 4 + 20
     bib_h = M["back"] * 0.42
-    bib = _p(f"{prefix}BIB".strip(), "CUT 1", mat)
+    bib = _p(_pn(prefix, "BIB"), "CUT 1", mat)
     bib.outline(
         line("top", (0, 0), (bib_w, 0)),
         cubic("side_r", (bib_w, 0), (bib_w * 1.02, bib_h * 0.5),
@@ -700,8 +705,8 @@ def build_overalls(o, M, mat, prefix=""):
         line("bottom", (bib_w, bib_h), (0, bib_h)),
         line("side_l", (0, bib_h), (0, 0)),
     )
-    strap = _strip(f"{prefix}STRAP".strip(), 42, M["back"] * 0.62, "CUT 2", mat)
-    buckle = _strip(f"{prefix}STRAP TAB".strip(), 46, 70, "CUT 2 + FUSE", mat)
+    strap = _strip(_pn(prefix, "STRAP"), 42, M["back"] * 0.62, "CUT 2", mat)
+    buckle = _strip(_pn(prefix, "STRAP TAB"), 46, 70, "CUT 2 + FUSE", mat)
     pieces += [bib, strap, buckle]
     _finish(bib, notches=[("top", 0.5, "H")])
     _finish(strap, grain=False)
@@ -717,7 +722,7 @@ def build_poncho(o, M, mat, prefix=""):
     F = (M["chest"] + ease) / 4.0 * o.get("sweep", 1.55)
     L = o.get("length", M["back"] + 320)
     nw = M["neck"] / 6 + 34
-    p = _p(f"{prefix}PONCHO".strip(), "CUT 1 ON FOLD", mat)
+    p = _p(_pn(prefix, "PONCHO"), "CUT 1 ON FOLD", mat)
     p.outline(
         cubic("neck", (0, 74), (0, 34), (nw * 0.5, 0), (nw, 0)),
         cubic("shoulder", (nw, 0), (nw + (F - nw) * 0.5, 10),

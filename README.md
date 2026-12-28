@@ -106,15 +106,16 @@ Delete then explain the CLI command instead of running.
 
 ## Catalog generator — any garment, any size
 
-`scripts/patterncad/catalog.json` holds the full garment menu — **400 garments**
-across `men`, `women`, `girl`, `boy` × `outerwear`, `innerwear` (dresses, shirts,
-knits, coats, trousers, shorts, skirts, saree/lehenga/kurta, bras, briefs,
-thermals, base layers …).
+`scripts/patterncad/catalog.json` holds the full garment menu — **1 923 garments**
+(≈480 per audience) across `men`, `women`, `girl`, `boy` × `outerwear`,
+`innerwear`. It spans western tailoring and streetwear, Indian and world
+traditional dress, technical/outdoor shells, swim, workwear, martial-arts
+uniforms, corsetry, shapewear and every underwear/base-layer variant.
 
 ```bash
 python3 scripts/build_catalog.py --audience women --category outerwear \
     --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
-python3 scripts/build_catalog.py --check     # draft all 400 garments, report failures
+python3 scripts/build_catalog.py --check     # draft all 1 923 garments, report failures
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
@@ -127,8 +128,17 @@ style options (sleeve, neckline, collar, closure, hem, pleats, leg opening …)
 driven by keywords in the garment name, and real body measurements per size.
 
 Composite garments are drafted as multiple blocks on one sheet: saree =
-blouse + petticoat, lehenga = choli + skirt, salwar kameez = kurta + salwar,
-thermal set / tracksuit = top + bottom, overalls = bib + straps + trousers.
+blouse + petticoat, lehenga = choli + skirt, anarkali = kurta + churidar,
+sharara/gharara = kurta + wide pant, salwar kameez = kurta + salwar,
+suit = jacket + trousers, track/sweat/co-ord sets = jacket + trouser,
+ski suit = shell + ski pant, wetsuit = suit top + suit leg, school uniform =
+shirt + trouser, thermal set = top + bottom, overalls = bib + straps + trousers.
+
+Traditional dress maps to its own shapes rather than a generic top: kilt /
+sarong / dhoti / lungi / pareo → wrap skirt, hakama → pleated wide pant,
+kaftan / agbada / thobe / jellabiya / robe → long wrap robe, kimono / yukata /
+haori → wrap kimono, gi / dobok → wrap gi top, bandhgala / sherwani / achkan →
+long mandarin jacket, bundi / sadri / koti / gilet → vest.
 
 Each generated sheet is a full CAD sheet: cut line + seam allowance, grain
 arrows, notches, fold lines, dimensions, seam schedule, measurement summary,

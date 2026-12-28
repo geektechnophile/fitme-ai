@@ -54,8 +54,17 @@ FABRIC_HINTS = [
     (r"leather|suede", "Lambskin 0.8 mm"),
     (r"puffer|quilted|parka", "Quilted shell + 80 g/m² wadding"),
     (r"trench|raincoat|windbreaker", "Bonded technical shell 2.5L"),
-    (r"wool|overcoat|peacoat|topcoat|duffle|blazer|suit jacket|sport coat",
-     "Wool flannel 320 g/m²"),
+    (r"wool|overcoat|peacoat|topcoat|duffle|blazer|suit jacket|sport coat|"
+     r"\bsuit\b|bandhgala|achkan|tuxedo|pinstripe|herringbone|houndstooth|"
+     r"tweed|morning coat|tailcoat|dinner jacket|chestefield|chesterfield",
+     "Wool worsted 280 g/m²"),
+    (r"seersucker", "Seersucker cotton"),
+    (r"linen suit|linen blazer", "Linen 260 g/m²"),
+    (r"kaftan|agbada|boubou|thobe|jubba|kandura|dishdasha|dashiki|kimono|"
+     r"yukata|hakama|gi\b|dobok", "Cotton drill / linen 220 g/m²"),
+    (r"wetsuit|drysuit|rash guard|swim", "Neoprene / swim knit"),
+    (r"leotard|unitard|catsuit|swimsuit|gymnastics", "Elastane knit 220 g/m²"),
+    (r"kilts?|sarong|pareo|dhoti|lungi|mundu|veshti", "Wool tartan / cotton wrap"),
     (r"hoodie|sweatshirt|joggers|sweatpants|tracksuit|coord set",
      "Brushed fleece 320 g/m²"),
     (r"sweater|cardigan|pullover|turtleneck|crewneck|v-neck sweater|knit",
@@ -72,7 +81,9 @@ FABRIC_HINTS = [
     (r"bra|bikini|lacy|lace", "Power mesh + microfibre"),
     (r"brief|boxer|trunk|thong|pant|panty|boyshort|thermal|base layer|"
      r"compression|undie", "Cotton-modal jersey 200 g/m²"),
-    (r"lehenga|sherwani|kurta|kurti|saree|salwar|patiala", "Silk / brocade"),
+    (r"lehenga|sherwani|kurta|kurti|saree|sari|salwar|patiala|anarkali|"
+     r"sharara|gharara|choli|kameez|achkan|bandhgala|jodhpuri|angarkha|"
+     r"pathani|nehru", "Silk / brocade"),
     (r"chino|trouser|trousers|pleated|cargo", "Cotton twill 260 g/m²"),
     (r"corduroy", "Cotton corduroy 8 wale"),
     (r"dress|frock|gown|maxi|midi", "Drape crepe 160 g/m²"),
@@ -395,278 +406,444 @@ def resolve(garment, audience, category, size=None):
 
 
 def _resolve_parts(g, gl, M, aud, cat):
-    # ---------------------------------------------------------- innerwear --
     if cat == "innerwear":
-        if "bra" in gl or "bralette" in gl:
-            style = ("sports" if "sports" in gl else
-                     "training" if "training" in gl or "teen" in gl else
-                     "crop" if "crop" in gl else
-                     "strapless" if "strapless" in gl or "adhesive" in gl else
-                     "tshirt" if "t-shirt bra" in gl or "minimizer" in gl else
-                     "bralette")
-            return [{"family": "bra", "opts": {"style": style}, "prefix": ""}]
-        if re.search(r"slip|chemise", gl) and "shoe" not in gl:
-            style = ("half" if "half" in gl else
-                     "chemise" if "chemise" in gl else "full")
-            return [{"family": "slip", "opts": {
-                "style": style,
-                "length": M["back"] * (1.1 if style == "half" else 1.45)},
-                "prefix": ""}]
-        if re.search(r"bodysuit|bodyshaper|shapewear|shaping|cinch", gl):
-            return [
-                {"family": "inner_bottom", "prefix": "SHAPER",
-                 "opts": {"style": "shaping", "rise": M["rise"] * 1.15,
-                          "leg_open": M["hip"] * 0.170}},
-                {"family": "inner_top", "prefix": "SHAPER",
-                 "opts": {"style": "compression", "sleeve": "none",
-                          "straps": True, "crop": True}},
-            ]
-        if re.search(r"thermal|base layer|long john|union suit", gl):
-            if re.search(r"top|shirt", gl) and not re.search(r"bottom|set|john|union", gl):
-                return [{"family": "inner_top", "prefix": "",
-                         "opts": {"style": "compression", "sleeve": "long",
-                                  "straps": False, "crop": False}}]
-            if re.search(r"bottom|legging|tight", gl) and "set" not in gl:
-                return [{"family": "inner_bottom", "prefix": "",
-                         "opts": {"style": "compression",
-                                  "rise": M["rise"] * 1.1,
-                                  "leg_open": M["hip"] * 0.150,
-                                  "leg_length": M["inseam"] * 0.94}}]
-            return [{"family": "inner_top", "prefix": "THERMAL",
-                     "opts": {"style": "compression", "sleeve": "long",
-                              "straps": False, "crop": False}},
-                    {"family": "inner_bottom", "prefix": "THERMAL",
-                     "opts": {"style": "compression", "rise": M["rise"] * 1.1,
-                              "leg_open": M["hip"] * 0.150,
-                              "leg_length": M["inseam"] * 0.94}}]
-        if re.search(r"compression|cycl|swim brief liner", gl):
-            if re.search(r"shirt|top", gl):
-                return [{"family": "inner_top", "prefix": "",
-                         "opts": {"style": "compression", "sleeve": "long",
-                                  "straps": False, "crop": False}}]
-            return [{"family": "inner_bottom", "prefix": "",
-                     "opts": {"style": "compression",
-                              "rise": M["rise"] * 1.08,
-                              "leg_open": M["hip"] * 0.155,
-                              "leg_length": M["inseam"] * (0.35 if "short" in gl else 0.9)}}]
-        if re.search(r"undershirt|vest \(banyan\)|singlet|tank undershirt|"
-                     r"muscle tee|mesh undershirt|moisture|ribbed tank|"
-                     r"camisole|crew neck under|v-neck under|half-sleeve under|"
-                     r"full-sleeve under|sleeveless vest|racerback tank", gl):
-            sleeve = ("none" if re.search(r"vest|tank|singlet|muscle|camisole|"
-                                          r"sleeveless|racerback", gl)
-                      else "half" if "half" in gl else
-                      "long" if "full" in gl or "long" in gl else "short")
-            return [{"family": "inner_top", "prefix": "",
-                     "opts": {"style": "vest" if sleeve == "none" else "tee",
-                              "sleeve": sleeve,
-                              "straps": sleeve == "none", "crop": False}}]
-        # everything else: underwear bottoms
-        style = _inner_bottom_style(gl)
-        leg_length = 0
-        if style == "boxer":
-            leg_length = M["inseam"] * 0.30
-        elif style in ("trunk", "compression"):
-            leg_length = M["inseam"] * 0.16
-        elif style == "boyshort":
-            leg_length = M["inseam"] * 0.12
-        leg_open = M["hip"] * (0.20 if style in ("boxer", "compression") else 0.17)
-        return [{"family": "inner_bottom", "prefix": "",
-                 "opts": {"style": style, "rise": M["rise"] * 1.02,
-                          "leg_open": leg_open, "leg_length": leg_length}}]
+        return _innerwear_parts(gl, M)
+    return _outerwear_parts(gl, M)
 
-    # ------------------------------------------------------------ saree etc --
-    if "saree" in gl:
-        return [{"family": "top", "prefix": "BLOUSE",
-                 "opts": {"length": M["back"] * 0.52, "sleeve": "cap",
-                          "neck": "scoop", "collar": "none", "closure": "none",
-                          "hem": "plain", "ease": 40, "hem_scale": 1.0,
-                          "hood": False, "pocket": "none", "slit": False}},
-                {"family": "skirt", "prefix": "PETTICOAT",
-                 "opts": {"length": M["back"] * 1.75, "sweep": 1.35,
-                          "panels": 2, "style": "aline", "waistband": "drawcord"}}]
+
+# --------------------------------------------------------------------------
+# helpers shared by the rule sets
+# --------------------------------------------------------------------------
+def _top(**kw):
+    opts = {"length": kw.pop("length"), "sleeve": "long", "neck": "crew",
+            "collar": "none", "closure": "none", "hem": "plain", "hood": False,
+            "pocket": "none", "ease": 80, "hem_scale": 1.0, "slit": False}
+    opts.update(kw)
+    return {"family": "top", "prefix": opts.pop("prefix", "") if "prefix" in opts else "",
+            "opts": opts}
+
+
+def _part(family, prefix="", **opts):
+    return {"family": family, "prefix": prefix, "opts": opts}
+
+
+def _is(gl, words):
+    return bool(re.search(words, gl))
+
+
+# --------------------------------------------------------------------------
+# INNERWEAR
+# --------------------------------------------------------------------------
+def _innerwear_parts(gl, M):
+    # --- liners / shaping shorts first (names often contain "slip"/"short") -
+    if _is(gl, r"liner|slip short|anti-chafe|biker liner|skort liner|cartwheel|"
+               r"under-skirt|scooter|modesty|thigh slimmer|thigh|slimmer|"
+               r"tummy|cincher|control|shaping|shapewear|waist trainer|sauna|"
+               r"belly band|postpartum belt|garter|suspender"):
+        if _is(gl, r"bodysuit|shaper|high-waist shaper|strapless shaper|"
+                   r"open-bust|mid-thigh shaper|torsolette|basque|merry widow"):
+            return [_part("inner_bottom", "SHAPER", style="shaping",
+                          rise=M["rise"] * 1.18, leg_open=M["hip"] * 0.165),
+                    _part("inner_top", "SHAPER", style="compression",
+                          sleeve="none", straps=True, crop=True)]
+        return [_part("inner_bottom",
+                      style="shaping" if _is(gl, r"shaping|shaper|control|"
+                                                  r"tummy|cincher|slimmer") else "compression",
+                      rise=M["rise"] * 1.1, leg_open=M["hip"] * 0.165,
+                      leg_length=M["inseam"] * (0.12 if "brief" in gl else 0.22))]
+    # --- camisoles ---------------------------------------------------------
+    if _is(gl, r"cami\b|camisole"):
+        return [_part("inner_top", style="cami", sleeve="none", straps=True,
+                      crop=False)]
+    # --- slips / robes -----------------------------------------------------
+    if _is(gl, r"chemise|babydoll|negligee|peignoir|teddy|bodystocking|"
+               r"full slip|half slip|\bslip\b|petticoat|crinoline|tutu liner|"
+               r"under-gown|waist slip|\brobe\b"):
+        if _is(gl, r"petticoat|crinoline|half slip|waist slip|tutu liner|"
+                   r"under-gown|half-petticoat|\bwool slip\b"):
+            return [_part("skirt", **_skirt_opts("half slip", M))]
+        if _is(gl, r"robe|peignoir"):
+            return [_part("top", length=M["back"] + 420, sleeve="long", neck="v",
+                          collar="none", closure="wrap", hem="plain", ease=160,
+                          hem_scale=1.15, pocket="patch", slit=True)]
+        return [_part("slip", style=("half" if "half" in gl else "full"),
+                      length=M["back"] * 1.35)]
+    if _is(gl, r"\bbra\b|bralette|bustier|basque|torsolette|merry widow|"
+               r"pasty|pasties|covers|nipple|breast tape|fashion tape|bra extender|"
+               r"bustier bra|corset bra|bandeau bra|tube"):
+        style = ("sports" if _is(gl, r"sports|impact|crossback|racerback|encapsulation|"
+                                       r"high-neck|zip-front|longline sports") else
+                 "strapless" if _is(gl, r"strapless|stick-on|adhesive|backless") else
+                 "tshirt" if _is(gl, r"t-shirt bra|tshirt bra|molded|full-coverage|"
+                                      r"minimizer|demi") else
+                 "crop" if _is(gl, r"crop|bandeau|tube") else "bralette")
+        return [_part("bra", style=style)]
+    if _is(gl, r"sports|impact|encapsulation|racerback|crossback|zip-front sports"):
+        return [_part("bra", style="sports")]
+    if _is(gl, r"shaping|shapewear|slimmer|tummy|cincher|control|waist trainer|"
+               r"sauna|belly band|postpartum belt|high-waist control|thigh|"
+               r"biker liner|slip short|anti-chafe|skort liner|scooter|"
+               r"cartwheel|under-skirt|modesty"):
+        if _is(gl, r"bodysuit|shaper|high-waist shaper|strapless shaper|"
+                   r"backless shaper|open-bust|mid-thigh shaper|torsolette"):
+            return [_part("inner_bottom", "SHAPER", style="shaping",
+                          rise=M["rise"] * 1.18, leg_open=M["hip"] * 0.165),
+                    _part("inner_top", "SHAPER", style="compression",
+                          sleeve="none", straps=True, crop=True)]
+        return [_part("inner_bottom", style="shaping", rise=M["rise"] * 1.1,
+                      leg_open=M["hip"] * 0.165,
+                      leg_length=M["inseam"] * (0.12 if "brief" in gl else 0.2))]
+    if _is(gl, r"thermal|base layer|base-layer|long john|union suit|onesie|"
+               r"heat-tech|grid-fleece|merino base|silk base|waffle|"
+               r"fleece-lined|footed"):
+        if _is(gl, r"bottom|legging|tight|trunk|boxer|pant") and "set" not in gl:
+            return [_part("inner_bottom", style="compression",
+                          rise=M["rise"] * 1.1, leg_open=M["hip"] * 0.15,
+                          leg_length=M["inseam"] * (0.92 if "tight" in gl or
+                                                    "legging" in gl else 0.3))]
+        if _is(gl, r"top|shirt|crew|v-neck|mockneck|turtleneck|thermal crew|"
+                   r"waffle top|base top|undershirt"):
+            return [_part("inner_top", style="compression",
+                          sleeve=("long" if _is(gl, r"long|heavyweight|"
+                                                        r"turtleneck|footed") else
+                                  "short" if "short" in gl else "long"),
+                          straps=False, crop=False)]
+        return [_part("inner_top", "THERMAL", style="compression", sleeve="long",
+                      straps=False, crop=False),
+                _part("inner_bottom", "THERMAL", style="compression",
+                      rise=M["rise"] * 1.1, leg_open=M["hip"] * 0.15,
+                      leg_length=M["inseam"] * 0.92)]
+    if _is(gl, r"tight|legging|recovery|half-tight|liner|compression"):
+        return [_part("inner_bottom", style="compression",
+                      rise=M["rise"] * 1.06, leg_open=M["hip"] * 0.15,
+                      leg_length=M["inseam"] * (0.15 if "short" in gl or
+                                                "liner" in gl else 0.92))]
+    if _is(gl, r"undershirt|vest|banyan|singlet|muscle tee|stringer|"
+               r"airism|a-shirt|tank|scoop|boatneck|mockneck|turtleneck|"
+               r"deep-v|silk undershirt|linen undershirt|posture|back-support"):
+        sleeve = ("none" if _is(gl, r"vest|tank|singlet|stringer|a-shirt|"
+                                     r"sleeveless|airism tank") else
+                  "long" if _is(gl, r"long-sleeve|long sleeve|turtleneck base|"
+                                     r"mockneck|compression long") else "half")
+        return [_part("inner_top", style=("compression" if "compression" in gl
+                                          else "vest" if sleeve == "none" else "tee"),
+                      sleeve=sleeve, straps=sleeve == "none", crop=False)]
+    # ------------------------------------------------------- underwear -----
+    style = _inner_bottom_style(gl)
+    leg_length = 0
+    if style == "boxer":
+        leg_length = M["inseam"] * (0.34 if "long" in gl else 0.28)
+    elif style in ("trunk", "compression"):
+        leg_length = M["inseam"] * 0.16
+    elif style == "boyshort":
+        leg_length = M["inseam"] * 0.12
+    leg_open = M["hip"] * (0.20 if style in ("boxer", "compression") else 0.17)
+    return [_part("inner_bottom", style=style, rise=M["rise"] * 1.02,
+                  leg_open=leg_open, leg_length=leg_length)]
+
+
+# --------------------------------------------------------------------------
+# OUTERWEAR
+# --------------------------------------------------------------------------
+def _outerwear_parts(gl, M):
+    # ------------------------------------------------------ swim / tech ----
+    if _is(gl, r"wetsuit|drysuit|surf suit|dive"):
+        return [_part("top", "SUIT", length=M["back"] + 120, sleeve="long",
+                      neck="crew", collar="band", closure="zip", hem="plain",
+                      ease=-10, hem_scale=1.0, pocket="none", slit=False),
+                _part("pant", "SUIT", inseam=M["inseam"] * 0.95,
+                      leg_open=M["hip"] * 0.14, waistband="band", pockets=False,
+                      pleats=0, cuffs=False, leg_style="taper")]
+    if _is(gl, r"rash guard|sun shirt|swim shirt"):
+        return [_part("top", length=M["back"] + 30, sleeve="long", neck="crew",
+                      collar="none", closure="none", hem="plain", ease=-10,
+                      hem_scale=1.0, pocket="none", slit=False)]
+    if _is(gl, r"swim vest|life vest|float suit|swim trunks|jammer|"
+               r"board ?shorts|swim shorts|surf shorts|swim set"):
+        if _is(gl, r"trunks|jammer|shorts"):
+            return [_part("pant", **_pant_opts("swim shorts", M))]
+        return [_part("top", length=M["back"] + 20, sleeve="none", neck="crew",
+                      collar="none", closure="zip", hem="plain", ease=60,
+                      hem_scale=1.0, pocket="none", slit=False)]
+
+    # ------------------------------------------------- traditional wear ----
+    if "saree" in gl or "sari" in gl:
+        return [_part("top", "BLOUSE", length=M["back"] * 0.52, sleeve="cap",
+                      neck="scoop", collar="none", closure="none", hem="plain",
+                      ease=40, hem_scale=1.0, pocket="none", slit=False),
+                _part("skirt", "PETTICOAT", length=M["back"] * 1.75, sweep=1.35,
+                      panels=2, style="aline", waistband="drawcord")]
     if "lehenga" in gl:
-        return [{"family": "top", "prefix": "CHOLI",
-                 "opts": {"length": M["back"] * 0.48, "sleeve": "short",
-                          "neck": "sweetheart", "collar": "none",
-                          "closure": "none", "hem": "plain", "ease": 30,
-                          "hem_scale": 1.0, "hood": False, "pocket": "none",
-                          "slit": False}},
-                {"family": "skirt", "prefix": "LEHENGA",
-                 "opts": {"length": M["back"] * 1.85, "sweep": 2.1,
-                          "panels": 6, "style": "circle", "waistband": "band"}}]
-    if re.search(r"salwar|patiala", gl):
-        return [{"family": "top", "prefix": "KURTA",
-                 "opts": {"length": M["back"] + 320, "sleeve": "long",
-                          "neck": "crew", "collar": "mandarin", "closure": "button",
-                          "hem": "tail", "ease": 120, "hem_scale": 1.12,
-                          "hood": False, "pocket": "none", "slit": True}},
-                {"family": "pant", "prefix": "SALWAR",
-                 "opts": {"inseam": M["inseam"] * 0.94,
-                          "leg_open": M["hip"] * 0.30, "waistband": "drawcord",
-                          "pockets": False, "pleats": 3, "cuffs": True,
-                          "leg_style": "wide"}}]
-    if re.search(r"kurta|kurti|pathani|dhoti", gl):
-        if "dhoti" in gl:
-            return [{"family": "top", "prefix": "KURTA",
-                     "opts": {"length": M["back"] + 300, "sleeve": "long",
-                              "neck": "crew", "collar": "mandarin",
-                              "closure": "button", "hem": "tail", "ease": 110,
-                              "hem_scale": 1.1, "hood": False, "pocket": "none",
-                              "slit": True}},
-                    {"family": "pant", "prefix": "DHOTI",
-                     "opts": {"inseam": M["inseam"] * 0.78,
-                              "leg_open": M["hip"] * 0.34,
-                              "waistband": "drawcord", "pockets": False,
-                              "pleats": 4, "cuffs": False,
-                              "leg_style": "wide"}}]
-        return [{"family": "top", "prefix": "KURTA",
-                 "opts": {"length": M["back"] + (300 if "kurti" in gl else 340),
-                          "sleeve": "long" if "sleeveless" not in gl else "none",
-                          "neck": "scoop", "collar": "mandarin",
-                          "closure": "button", "hem": "tail", "ease": 100,
-                          "hem_scale": 1.1, "hood": False, "pocket": "none",
-                          "slit": True}}]
-    if "sherwani" in gl:
-        return [{"family": "top", "prefix": "",
-                 "opts": {"length": M["back"] + 380, "sleeve": "long",
-                          "neck": "crew", "collar": "mandarin",
-                          "closure": "button", "hem": "plain", "ease": 90,
-                          "hem_scale": 1.06, "hood": False, "pocket": "welt",
-                          "slit": True}}]
+        return [_part("top", "CHOLI", length=M["back"] * 0.48, sleeve="short",
+                      neck="sweetheart", collar="none", closure="none",
+                      hem="plain", ease=30, hem_scale=1.0, pocket="none",
+                      slit=False),
+                _part("skirt", "LEHENGA", length=M["back"] * 1.85, sweep=2.1,
+                      panels=6, style="circle", waistband="band")]
+    if "anarkali" in gl:
+        return [_part("top", "KURTA", length=M["back"] + 380, sleeve="long",
+                      neck="scoop", collar="mandarin", closure="none",
+                      hem="tail", ease=110, hem_scale=1.35, pocket="none",
+                      slit=False),
+                _part("pant", "CHURIDAR", inseam=M["inseam"] * 0.9,
+                      leg_open=M["hip"] * 0.145, waistband="elastic",
+                      pockets=False, pleats=0, cuffs=True, leg_style="taper")]
+    if _is(gl, r"sharara|gharara"):
+        return [_part("top", "KURTA", length=M["back"] + 300, sleeve="long",
+                      neck="scoop", collar="mandarin", closure="none",
+                      hem="tail", ease=110, hem_scale=1.2, pocket="none",
+                      slit=True),
+                _part("pant", "SHARARA", inseam=M["inseam"] * 0.9,
+                      leg_open=M["hip"] * 0.42, waistband="elastic",
+                      pockets=False, pleats=0, cuffs=True, leg_style="wide")]
+    if re.fullmatch(r"(salwar|patiala|churidar|pajama|pyjama|harem pants|"
+                    r"aladdin pants|dhoti pants)\s*(pants?|pyjama)?", gl):
+        return [_part("pant", **_pant_opts(gl, M))]
+    if _is(gl, r"salwar|patiala"):
+        return [_part("top", "KURTA", length=M["back"] + 320, sleeve="long",
+                      neck="crew", collar="mandarin", closure="button",
+                      hem="tail", ease=120, hem_scale=1.12, pocket="none",
+                      slit=True),
+                _part("pant", "SALWAR", inseam=M["inseam"] * 0.94,
+                      leg_open=M["hip"] * 0.30, waistband="drawcord",
+                      pockets=False, pleats=3, cuffs=True, leg_style="wide")]
+    if _is(gl, r"churidar suit|kurta set|kameez"):
+        return [_part("top", "KURTA", length=M["back"] + 320, sleeve="long",
+                      neck="crew", collar="mandarin", closure="button",
+                      hem="tail", ease=110, hem_scale=1.1, pocket="none",
+                      slit=True),
+                _part("pant", "CHURIDAR", inseam=M["inseam"] * 0.9,
+                      leg_open=M["hip"] * 0.145, waistband="elastic",
+                      pockets=False, pleats=0, cuffs=True, leg_style="taper")]
+    if _is(gl, r"sherwani|bandhgala|jodhpuri|achkan|angarkha"):
+        return [_part("top", length=M["back"] + (380 if "sherwani" in gl else 330),
+                      sleeve="long", neck="crew", collar="mandarin",
+                      closure="button", hem="plain", ease=90, hem_scale=1.06,
+                      hood=False, pocket="welt", slit=True)]
+    if _is(gl, r"dhoti|lungi|mundu|veshti|kilt|sarong|pareo|wrap skirt"):
+        if _is(gl, r"pants"):
+            return [_part("pant", **_pant_opts("wide leg pants", M))]
+        return [_part("skirt", length=M["back"] * (1.15 if "skirt" in gl else 0.95),
+                      sweep=1.15, panels=2, style="wrap", waistband="band")]
+    if _is(gl, r"hakama"):
+        return [_part("pant", inseam=M["inseam"] * 0.95, leg_open=M["hip"] * 0.34,
+                      waistband="band", pockets=False, pleats=6, cuffs=False,
+                      leg_style="wide")]
+    if _is(gl, r"agbada|boubou|kaftan|caftan|thobe|jellabiya|djellaba|burnous|"
+               r"bisht|jubba|kandura|dishdasha|dashiki|chapan|chapan|"
+               r"bathrobe|robe|dressing gown|housecoat|peignoir|kaftan cover"):
+        return [_part("top", length=M["back"] + 420, sleeve="long", neck="v",
+                      collar="none", closure="wrap", hem="plain", ease=160,
+                      hem_scale=1.18, pocket="patch" if "kaftan" in gl else "none",
+                      slit=True)]
+    if _is(gl, r"kimono|yukata|haori|happi|noragi|samue|jinbei"):
+        return [_part("top", length=M["back"] + 240, sleeve="long", neck="v",
+                      collar="band", closure="wrap", hem="plain", ease=140,
+                      hem_scale=1.05, pocket="none", slit=False)]
+    if _is(gl, r"martial-arts gi|karate gi|judo gi|taekwondo|dobok|\bgi\b"):
+        return [_part("top", length=M["back"] + 160, sleeve="three_quarter",
+                      neck="v", collar="band", closure="wrap", hem="plain",
+                      ease=120, hem_scale=1.05, pocket="none", slit=True)]
 
-    if re.search(r"tracksuit|coord set", gl):
-        return [{"family": "top", "prefix": "JACKET",
-                 "opts": {"length": _length_mm("hoodie", M), "sleeve": "long",
-                          "neck": "crew", "collar": "band", "closure": "zip",
-                          "hem": "band", "hood": False, "pocket": "welt",
-                          "ease": 140, "hem_scale": 1.0, "slit": False}},
-                {"family": "pant", "prefix": "TROUSER",
-                 "opts": dict(_pant_opts("track pants", M))}]
-    if re.search(r"overalls|dungarees", gl):
-        return [{"family": "overalls", "prefix": "",
-                 "opts": dict(_pant_opts("jeans", M))}]
-    if re.search(r"jumpsuit|romper|playsuit", gl):
-        shorts = bool(re.search(r"romper|playsuit", gl))
-        return [{"family": "jumpsuit", "prefix": "", "opts": {
-            "length": M["back"] * (0.95 if shorts else 1.35),
-            "inseam": M["inseam"] * (0.28 if shorts else 0.92),
-            "sleeve": _top_sleeve(gl), "neck": _top_neck(gl),
-            "leg_style": "wide" if "wide" in gl else "straight",
-            "ease": _fit_ease(gl)}}]
+    # --------------------------------------------------------- suits/sets ---
+    if _is(gl, r"\bsuit\b|two-piece|two piece|co-?ord|\bset\b|\bkit\b"):
+        if _is(gl, r"swim|bathing"):
+            return [_part("pant", **_pant_opts("swim shorts", M))]
+        if _is(gl, r"ski|snow"):
+            return [_part("top", "JACKET", length=M["back"] + 220, sleeve="long",
+                          neck="crew", collar="band", closure="zip", hem="band",
+                          ease=140, hem_scale=1.0, pocket="welt", slit=False),
+                    _part("pant", "TROUSER", **_pant_opts("ski pants", M))]
+        if _is(gl, r"pajama|pyjama|footie|onesie|union"):
+            return [_part("top", length=M["back"] + 120, sleeve="long",
+                          neck="crew", collar="band", closure="button",
+                          hem="plain", ease=100, hem_scale=1.0, pocket="none",
+                          slit=False),
+                    _part("pant", "TROUSER", inseam=M["inseam"] * 0.98,
+                          leg_open=M["hip"] * 0.21, waistband="elastic",
+                          pockets=False, pleats=0, cuffs=True,
+                          leg_style="straight")]
+        if _is(gl, r"track|sweat|velour|lounge"):
+            return [_part("top", "JACKET", length=_length_mm("hoodie", M),
+                          sleeve="long", neck="crew", collar="band",
+                          closure="zip", hem="band", ease=140, hem_scale=1.0,
+                          pocket="welt", slit=False),
+                    _part("pant", "TROUSER", **_pant_opts("track pants", M))]
+        return [_part("top", "JACKET", length=M["back"] + 150, sleeve="long",
+                      neck="v", collar="lapel", closure="button", hem="plain",
+                      ease=90, hem_scale=1.0, pocket="welt", slit=False),
+                _part("pant", "TROUSER", inseam=M["inseam"], leg_open=M["hip"] * 0.19,
+                      waistband="band", pockets=True, pleats=1, cuffs=False,
+                      leg_style="straight")]
 
-    # ---------------------------------------------------------------- skirts --
-    if re.search(r"skirt|skort", gl):
-        return [{"family": "skirt", "prefix": "",
-                 "opts": dict(_skirt_opts(gl, M))}]
+    if _is(gl, r"leotard|unitard|catsuit|bodysuit"):
+        return [_part("jumpsuit", length=M["back"] * 0.95,
+                      inseam=M["inseam"] * 0.12, sleeve="long" if "long" in gl else "none",
+                      neck="scoop", leg_style="taper", ease=-10)]
 
-    # ---------------------------------------------------------------- dresses --
-    if re.search(r"dress|frock|gown", gl):
+    if _is(gl, r"ski bib|\boverall\b|overalls\b"):
+        return [_part("overalls", **_pant_opts("jeans", M))]
+    if re.fullmatch(r"one-piece|one piece", gl):
+        return [_part("jumpsuit", length=M["back"] * 0.95,
+                      inseam=M["inseam"] * 0.12, sleeve="none",
+                      neck="scoop", leg_style="taper", ease=-10)]
+    if _is(gl, r"uniform|school uniform|scout uniform"):
+        return [_part("top", length=M["back"] + 60, sleeve="long", neck="v",
+                      collar="shirt", closure="button", hem="tail", ease=90,
+                      hem_scale=1.0, pocket="patch", slit=False),
+                _part("pant", "TROUSER", inseam=M["inseam"], leg_open=M["hip"] * 0.19,
+                      waistband="band", pockets=True, pleats=0, cuffs=False,
+                      leg_style="straight")]
+    if _is(gl, r"ski bib|\boverall\b"):
+        return [_part("overalls", **_pant_opts("jeans", M))]
+    if re.fullmatch(r"one-piece|one piece", gl):
+        return [_part("jumpsuit", length=M["back"] * 0.95,
+                      inseam=M["inseam"] * 0.12, sleeve="none",
+                      neck="scoop", leg_style="taper", ease=-10)]
+    if _is(gl, r"uniform|school uniform|scout uniform"):
+        return [_part("top", length=M["back"] + 60, sleeve="long", neck="v",
+                      collar="shirt", closure="button", hem="tail", ease=90,
+                      hem_scale=1.0, pocket="patch", slit=False),
+                _part("pant", "TROUSER", inseam=M["inseam"],
+                      leg_open=M["hip"] * 0.19, waistband="band", pockets=True,
+                      pleats=0, cuffs=False, leg_style="straight")]
+    if _is(gl, r"overalls|dungarees|coveralls|boilersuit|shortalls|skortall|"
+               r"bib overalls|waders|chaps|salopettes|flight suit|jump suit|"
+               r"jumpsuit|romper|playsuit|shortall"):
+        if _is(gl, r"overalls|dungarees|coveralls|boilersuit|shortalls|"
+                   r"skortall|waders|chaps|salopettes"):
+            return [_part("overalls", **_pant_opts("jeans", M))]
+        shorts = _is(gl, r"romper|playsuit|shortall|flight suit")
+        return [_part("jumpsuit", length=M["back"] * (0.95 if shorts else 1.35),
+                      inseam=M["inseam"] * (0.28 if shorts else 0.92),
+                      sleeve=_top_sleeve(gl), neck=_top_neck(gl),
+                      leg_style="wide" if "wide" in gl else "straight",
+                      ease=_fit_ease(gl))]
+
+    # --------------------------------------------------------- bottoms ------
+    if _is(gl, r"skirt|skort|kilt|tutu|maxi tiered|midi pleated|mini micro"):
+        return [_part("skirt", **_skirt_opts(gl, M))]
+    if _is(gl, r"pinafore|apron dress|babydoll|cheongsam|qipao|hanbok|ao dai|"
+               r"dirndl|cover-?up|\bslip\b|\bmaxi\b|\bmidi\b") and \
+            not _is(gl, r"skirt|coat|cardigan|sweater\b.*cardigan"):
+        opts = _dress_opts(gl, M)
+        if _is(gl, r"\bmaxi\b|\bmidi\b") and "dress" not in gl:
+            opts.update({"length": M["back"] * (2.0 if "maxi" in gl else 1.55),
+                         "style": "tiered" if "tiered" in gl else "aline"})
+        return [_part("dress", **opts)]
+    if _is(gl, r"dress|gown") and "frock coat" not in gl:
         opts = _dress_opts(gl, M)
         if "sweater dress" in gl:
             opts.update({"sleeve": "long", "ease": 60})
-        return [{"family": "dress", "prefix": "", "opts": opts}]
+        return [_part("dress", **opts)]
+    if _is(gl, r"frock") and "coat" not in gl:
+        return [_part("dress", **_dress_opts(gl, M))]
+    if _is(gl, r"jeans|jean\b|chinos|trouser|cargo|joggers|sweatpants|"
+               r"track pants|leggings|jeggings|jegging|palazzo|culottes|"
+               r"cigarette|capris|shorts|bermuda|corduroy|linen pants|"
+               r"pleated|slim-fit|wide-leg|breeches|jodhpurs|harem|hareem|"
+               r"genie pants|dhoti pants|patiala pants|churidar|salwar\b|"
+               r"pajama pants|pyjama pants|wind pants|tights|parachute|"
+               r"balloon pants|paperbag|peg pants|hot pants|daisy dukes|"
+               r"booty short|thigh boxer|legging|dickies|raw denim|"
+               r"bell-bottoms|\bpants\b|\btrousers\b"):
+        return [_part("pant", **_pant_opts(gl, M))]
 
-    # ----------------------------------------------------------------- pants --
-    if re.search(r"jeans|jean\b|chinos|trouser|cargo|joggers|sweatpants|"
-                 r"track pants|leggings|jeggings|palazzo|culottes|cigarette|"
-                 r"capris|shorts|bermuda|corduroy|linen pants|pleated|"
-                 r"slim-fit|wide-leg", gl):
-        return [{"family": "pant", "prefix": "",
-                 "opts": dict(_pant_opts(gl, M))}]
+    # ------------------------------------------------------ vests ----------
+    if _is(gl, r"waistcoat|quilted vest|sweater vest|gilet|bodywarmer|"
+               r"down vest|sherpa vest|puffer vest|faux-fur vest|utility vest|"
+               r"knit vest|argyle vest|fishing vest|photo vest|safari vest|"
+               r"tactical vest|\bvest\b|bundi|sadri|koti|nehru coat"):
+        return [_part("top", length=M["back"] + 60, sleeve="none",
+                      neck="v", collar="lapel" if _is(gl, r"waistcoat|blazer|nehru|bundi|sadri|koti") else "band",
+                      closure="button", hem="band", ease=40, hem_scale=1.0,
+                      pocket="welt", slit=False)]
 
-    # ------------------------------------------------------------------ vests --
-    if re.search(r"waistcoat|quilted vest|sweater vest|gilet", gl):
-        return [{"family": "top", "prefix": "",
-                 "opts": {"length": M["back"] + 60, "sleeve": "none",
-                          "neck": "v" if "vest" in gl else "crew",
-                          "collar": "lapel" if "waistcoat" in gl else "band",
-                          "closure": "button", "hem": "band",
-                          "hood": False, "pocket": "welt", "ease": 40,
-                          "hem_scale": 1.0, "slit": False}}]
+    # --------------------------------------------- poncho / shawl / wrap ---
+    if _is(gl, r"poncho|capelet|cape\b|cloak|shawl|stole|muff|pashmina|"
+               r"blanket scarf|serape|ruana|shrug|bolero|^wrap$|wrap coat"):
+        return [_part("poncho", length=M["back"] + (60 if _is(gl, r"bolero|shrug")
+                                                    else 320),
+                      sweep=1.55, sleeve="none", neck="crew", collar="none",
+                      closure="none", hem="plain", hood=False, pocket="none",
+                      ease=140, hem_scale=1.4, slit=False)]
 
-    # ---------------------------------------------------------- poncho / cape --
-    if re.search(r"poncho|cape|shrug|bolero", gl):
-        return [{"family": "poncho", "prefix": "",
-                 "opts": {"length": M["back"] + (60 if "bolero" in gl else 320),
-                          "sweep": 1.55, "sleeve": "none",
-                          "neck": "crew", "collar": "none",
-                          "closure": "none", "hem": "plain", "hood": False,
-                          "pocket": "none", "ease": 140, "hem_scale": 1.4,
-                          "slit": False}}]
+    # ------------------------------------------------------------ knits ----
+    if "hoodie" in gl:
+        return [_part("top", length=_length_mm(gl, M), sleeve="long",
+                      neck="crew", collar="none",
+                      closure="zip" if "zip" in gl else "none", hem="band",
+                      hood=True, pocket="kangaroo", ease=120, hem_scale=1.0,
+                      slit=False)]
+    if _is(gl, r"sweatshirt|sweater|pullover|cardigan|crewneck|turtleneck|"
+               r"rollneck|mockneck|cable-knit|fisherman|fair isle|mohair|"
+               r"cashmere|alpaca|argyle|twinset|half-zip|quarter-zip|"
+               r"fleece pullover|zip fleece|pullover fleece|knit polo"):
+        collar = "band"
+        return [_part("top", length=_length_mm(gl, M), sleeve="long",
+                      neck=("turtle" if "turtleneck" in gl else
+                            "v" if "v-neck" in gl else "crew"),
+                      collar=collar,
+                      closure="wrap" if "cardigan" in gl else "none",
+                      hem="band", hood=False, pocket="none", ease=100,
+                      hem_scale=1.0, slit=False)]
 
-    # -------------------------------------------------------------- knit tops --
-    if re.search(r"hoodie", gl):
+    # ------------------------------------------------------------- tops ----
+    if _is(gl, r"polo|henley"):
+        return [_part("top", length=_length_mm(gl, M), sleeve=_top_sleeve(gl),
+                      neck="henley" if "henley" in gl else "crew",
+                      collar="polo" if "polo" in gl else "none",
+                      closure="button", hem="plain", hood=False, pocket="none",
+                      ease=70, hem_scale=1.0, slit=False)]
+    if _is(gl, r"shirt|button-down|oxford|flannel|linen|chambray|hawaiian|"
+               r"guayabera|barong|aloha|camp shirt|bowling|grandad|"
+               r"band collar|band-collar|western|pearl-snap|utility shirt|"
+               r"safari shirt|fabric shirt|poet|ruffle shirt|pirate|peasant|"
+               r"tunic shirt|crochet shirt|lắc|mesh shirt"):
+        return [_part("top", length=_length_mm(gl, M), sleeve=_top_sleeve(gl),
+                      neck="crew", collar=_top_collar(gl, "long"),
+                      closure="button", hem="tail", hood=False, pocket="patch",
+                      ease=_fit_ease(gl), hem_scale=1.0, slit=False)]
+    if _is(gl, r"blazer|suit jacket|tuxedo jacket|sport coat|jacket|shacket|"
+               r"coat|parka|trench|overcoat|peacoat|topcoat|duffle|puffer|"
+               r"bomber|varsity|windbreaker|raincoat|field|trucker|fleece|"
+               r"anorak|cagoule|smock|mac\b|mackintosh|slicker|shell|"
+               r"softshell|hardshell|windshirt|puffa|liner|gilet|down|"
+               r"chesterfield|inverness|ulster|greatcoat|tailcoat|blouson|"
+               r"baracuta|harrington|sukajan|letterman|chore|work jacket|"
+               r"engineer|shop coat|lab coat|chef coat|skajan|teddy|sherpa|"
+               r"borg|quilted|insulated|stadium|bench|bench coat|coach|"
+               r"biker|moto|cafe racer|racing|suede|shearling|wool|tweed|"
+               r"boucle|sequin|plaid|houndstooth|pinstripe|herringbone|chore"):
+        if _is(gl, r"dress|gown"):
+            return [_part("dress", **_dress_opts(gl, M))]
+        return [_part("top", length=_length_mm(gl, M), sleeve="long",
+                      neck="v", collar=_top_collar(gl, "long"),
+                      closure=("zip" if _is(gl, r"zip|bomber|parka|puffer|"
+                                                    r"windbreaker|raincoat|field|"
+                                                    r"shell|anorak|softshell|"
+                                                    r"hardshell") else "button"),
+                      hem="plain", hood=_is(gl, r"parka|field jacket|anorak"),
+                      pocket="welt", ease=_fit_ease(gl), hem_scale=1.02,
+                      slit=_is(gl, r"coat|trench"))]
+    if _is(gl, r"tank|sleeveless|muscle|racerback|stringer|tube|bandeau|halter"):
         return [{"family": "top", "prefix": "", "opts": {
-            "length": _length_mm(gl, M), "sleeve": "long", "neck": "crew",
-            "collar": "none", "closure": "zip" if "zip" in gl else "none",
-            "hem": "band", "hood": True, "pocket": "kangaroo", "ease": 120,
-            "hem_scale": 1.0, "slit": False}}]
-    if re.search(r"sweatshirt|sweater|pullover|cardigan|crewneck|turtleneck|"
-                 r"v-neck sweater", gl):
-        return [{"family": "top", "prefix": "", "opts": {
-            "length": _length_mm(gl, M), "sleeve": "long",
-            "neck": "turtle" if "turtleneck" in gl else
-                    ("v" if "v-neck" in gl else "crew"),
-            "collar": "band", "closure": "wrap" if "cardigan" in gl else "none",
-            "hem": "band", "hood": False, "pocket": "none",
-            "ease": 100, "hem_scale": 1.0, "slit": False}}]
-
-    # ------------------------------------------------------------------ shirts --
-    if re.search(r"polo|henley", gl):
-        return [{"family": "top", "prefix": "", "opts": {
-            "length": _length_mm(gl, M), "sleeve": _top_sleeve(gl),
-            "neck": "henley" if "henley" in gl else "crew",
-            "collar": "polo" if "polo" in gl else "none",
-            "closure": "button", "hem": "plain", "hood": False,
-            "pocket": "none", "ease": 70, "hem_scale": 1.0, "slit": False}}]
-
-    if re.search(r"shirt|button-down|oxford|flannel|linen|chambray|hawaiian|"
-                 r"tuxedo shirt|checkered|striped", gl):
-        return [{"family": "top", "prefix": "", "opts": {
-            "length": _length_mm(gl, M), "sleeve": _top_sleeve(gl),
-            "neck": "crew", "collar": _top_collar(gl, "long"),
-            "closure": "button", "hem": "tail", "hood": False,
-            "pocket": "patch", "ease": _fit_ease(gl), "hem_scale": 1.0,
+            "length": _length_mm(gl, M), "sleeve": "none", "neck": _top_neck(gl),
+            "collar": "none", "closure": "none", "hem": "plain", "hood": False,
+            "pocket": "none", "ease": _fit_ease(gl), "hem_scale": 1.0,
             "slit": False}}]
-
-    # --------------------------------------------------------------- jackets --
-    if re.search(r"blazer|suit jacket|tuxedo jacket|sport coat|nehru jacket|"
-                 r"jacket|shacket|coat|parka|trench|overcoat|peacoat|topcoat|"
-                 r"duffle|puffer|bomber|varsity|windbreaker|raincoat|field|"
-                 r"trucker|fleece", gl):
-        sleeve = "long"
-        return [{"family": "top", "prefix": "", "opts": {
-            "length": _length_mm(gl, M), "sleeve": sleeve, "neck": "v",
-            "collar": _top_collar(gl, sleeve),
-            "closure": "zip" if re.search(r"zip|bomber|parka|puffer|windbreaker|"
-                                          r"raincoat|field", gl) else "button",
-            "hem": "plain", "hood": bool(re.search(r"parka|field jacket", gl)),
-            "pocket": "welt", "ease": _fit_ease(gl), "hem_scale": 1.02,
-            "slit": bool(re.search(r"coat|trench", gl))}}]
-
-    # ------------------------------------------------------------ tanks / tees --
-    if re.search(r"tank|sleeveless|muscle|racerback|tube", gl):
-        return [_parts_top(gl, M, sleeve="none")[0]]
-
-    # ------------------------------------------------------------- blouses ----
-    if re.search(r"blouse|peplum|wrap top|off-shoulder|cold-shoulder|halter|"
-                 r"tunic|ruffle|smocked|crop top|camisole|top\b", gl):
+    if _is(gl, r"blouse|top\b|tunic|tabard|jerkin|doublet|pourpoint|surcoat|"
+               r"gambeson|babydoll|corset|bustier|bandeau"):
         sleeve = _top_sleeve(gl)
-        opts = {
+        return [{"family": "top", "prefix": "", "opts": {
             "length": M["back"] * (0.62 if "crop" in gl else
                                    1.25 if "tunic" in gl else 0.92),
             "sleeve": sleeve if sleeve != "none" else "cap",
-            "neck": _top_neck(gl),
-            "collar": "none", "closure": "none",
-            "hem": "peplum" if "peplum" in gl else "plain",
-            "hood": False, "pocket": "none", "ease": 50,
-            "hem_scale": 1.25 if re.search(r"peplum|tunic|ruffle", gl) else 1.05,
-            "slit": False,
-        }
-        return [{"family": "top", "prefix": "", "opts": opts}]
-
-    # ---------------------------------------------------------------- default --
+            "neck": _top_neck(gl), "collar": "none", "closure": "none",
+            "hem": "peplum" if "peplum" in gl else "plain", "hood": False,
+            "pocket": "none", "ease": 50,
+            "hem_scale": 1.25 if _is(gl, r"peplum|tunic|ruffle") else 1.05,
+            "slit": False}}]
     return _parts_top(gl, M)
 
 
