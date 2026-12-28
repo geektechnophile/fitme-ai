@@ -107,6 +107,27 @@ function check(name, cond, extra) {
         line.textContent === "queued",          /* no event yet is a valid state */
       dots.map((d) => d.dataset.stage + ":" + d.dataset.state).join(" "));
 
+    const term = $("#stage .term");
+    check("a prompt sits under the bar while it works", !!term && $$("#stage .term .ln").length > 0,
+      term ? $$("#stage .term .ln").length + " lines" : "no prompt");
+    if (term) {
+      const lines = $$("#stage .term .ln");
+      check("the prompt opens with the command", /fitme make/.test(lines[0].textContent),
+        lines[0].textContent);
+      check("it carries the request that started the run",
+        /POST \/api\/jobs/.test((lines[1] || {}).textContent || ""), (lines[1] || {}).textContent);
+      const streamed = lines.filter((l) => /^\[[a-z]+:(start|ok|info|fail|retry)\]/.test(l.textContent));
+      /* the mock is sub-second: "queued" is a valid thing for a prompt to say */
+      check("the agents' lines stream into it",
+        streamed.length > 0 || lines.some((l) => /queued/.test(l.textContent)),
+        streamed.length ? streamed[0].textContent : "queued — the engine was too fast");
+      clip.calls = 0; clip.text = "";
+      $("#copyLive").click();
+      for (let i = 0; i < 30 && clip.calls === 0; i++) await sleep(100);
+      check("the prompt has a copy button", clip.calls === 1 && /\$ fitme make/.test(clip.text),
+        clip.calls + " calls · " + clip.text.split("\n")[0]);
+    }
+
     const before = clock.textContent;
     await sleep(1500);
     const after = $("#stage .busy .elapsed");
@@ -146,6 +167,31 @@ function check(name, cond, extra) {
     imgs.filter((s) => /frame-\d+\.svg$/.test(s)).length === 2 &&
       imgs.filter((s) => /frame-\d+\.svg$/.test(s))[0] !== imgs.filter((s) => /frame-\d+\.svg$/.test(s))[1],
     imgs.filter((s) => /frame-\d+/.test(s)).join(" | "));
+
+  /* the popup: three panes the size of postage stamps open to the window */
+  const sheetFrame = $("#stage .pane.sheet .frame");
+  const sheetSrc = $("#stage .pane.sheet img").getAttribute("src");
+  check("a pane is a button", !!sheetFrame && sheetFrame.classList.contains("openable") &&
+    sheetFrame.getAttribute("role") === "button", sheetFrame && sheetFrame.getAttribute("aria-label"));
+  check("…with an expand glyph in its tag",
+    !!$("#stage .pane.sheet .tag .btn[aria-label='See it full size']"));
+  sheetFrame.click();
+  await sleep(150);
+  check("tapping it opens the popup", !$("#viewer").hidden);
+  check("the popup shows that same sheet",
+    $("#viewerImg").getAttribute("src") === sheetSrc, $("#viewerImg").getAttribute("src"));
+  check("the popup names what you are looking at", /sewing pattern/i.test($("#viewerLabel").textContent),
+    $("#viewerLabel").textContent);
+  const fit = $("#viewerImg").style.transform;
+  $("#viewerIn").click();
+  await sleep(80);
+  check("the popup zooms past the pane's scale", $("#viewerImg").style.transform !== fit,
+    fit + " → " + $("#viewerImg").style.transform);
+  check("the popup can save what it shows", !$("#viewerSave").disabled);
+  doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(120);
+  check("escape closes the popup without ending the run",
+    $("#viewer").hidden && !!$("#stage .result"));
 
   const cells = $$("#stage .turn .cell");
   check("the turntable has a dozen views", cells.length >= 11, cells.length + " cells");

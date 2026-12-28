@@ -295,6 +295,10 @@ body {
   background: var(--paper);
 }
 .pane.missing { opacity: 0.45; }
+.pane .frame.openable { cursor: zoom-in; }
+.pane .frame.openable:hover { background: var(--panel-2); }
+.pane .frame.openable:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.pane .tag .btn { margin-left: auto; width: 32px; height: 32px; border: 2px solid var(--ink); }
 
 /* ----------------------------------------------------------- turntable --
    Twelve views of the garment, scrubbed left to right. One cell per frame;
@@ -403,6 +407,149 @@ body {
 .busy .rail i[data-state="done"] { background: var(--green); }
 .busy .rail i[data-state="fail"] { background: var(--red); }
 
+/* ------------------------------------------------------- the live log ------
+   A command prompt under the bar, because a spinner tells you nothing about
+   which command the engine is stuck on. Text is allowed here for the same
+   reason it is allowed in the readout: the run is opaque without it. The copy
+   button hands the same lines to the clipboard. */
+.term {
+  width: min(660px, 92vw);
+  border: 3px solid var(--ink);
+  background: #14110c;
+  box-shadow: 4px 4px 0 var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.term-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 3px 3px 8px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+.term-glyph { display: flex; opacity: 0.75; }
+.term-head .gap { flex: 1; }
+.term-head .btn.small { width: 32px; height: 32px; border: 2px solid var(--ink); }
+.term-body {
+  margin: 0;
+  padding: 8px 10px 10px;
+  height: clamp(118px, 20vh, 190px);
+  overflow: auto;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #cdbf9f;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.term-body .ln { padding-left: 0; }
+.term-body .ln.cmd { color: var(--amber-2); }
+.term-body .ln.cmd::before { content: "$ "; opacity: 0.8; }
+.term-body .ln.req { color: #9a8f76; }
+.term-body .ln.start, .term-body .ln.retry { color: #cbb27c; }
+.term-body .ln.ok { color: #86b894; }
+.term-body .ln.fail { color: #e08573; }
+.term-body .ln.info { color: #a49a86; }
+.term-body .ln.cur::after {
+  content: "▌";
+  margin-left: 1px;
+  animation: blink 900ms steps(2, end) infinite;
+}
+
+/* ------------------------------------------------------------- the popup --
+   The 2D sheet at 20 cm is a thumbnail: the piece names, the grainlines and
+   the notches are all in there and none of them are readable. So a pane is a
+   button. It opens here, full screen, with the sheet at whatever scale you
+   wheel it to and the pieces listed underneath when there is no sheet at all
+   (a run that was refused before the renderer ever ran). */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: rgba(20, 17, 12, 0.94);
+}
+.viewer[hidden] { display: none; }
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--paper);
+  border-bottom: 3px solid var(--ink);
+  color: var(--ink);
+}
+.viewer-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.viewer-bar .gap { flex: 1; }
+.viewer-bar .tools { display: flex; gap: 8px; }
+.viewer-bar .btn.small { width: 36px; height: 36px; border: 2px solid var(--ink); }
+.viewer-bar .btn.small:disabled { opacity: 0.35; }
+.viewer-pad {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 18px;
+  cursor: grab;
+  scrollbar-width: thin;
+}
+.viewer-pad.grabbing { cursor: grabbing; }
+.viewer-pad img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  background: #fffdf6;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+  transform-origin: center center;
+  transition: transform 90ms steps(2, end);
+}
+.viewer-pad img[hidden] { display: none; }
+.viewer-spec {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: start center;
+  gap: 14px;
+  padding: 18px;
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
+  scrollbar-width: thin;
+}
+.viewer-spec[hidden] { display: none; }
+.viewer-spec .pieces {
+  width: min(980px, 100%);
+  height: auto;
+  background: #fffdf6;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.viewer-spec .cap {
+  width: min(980px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.viewer-spec .cap b { color: var(--ink); font-weight: 600; }
+
 /* the finished run's own duration, set like a stamp on the sheet */
 .stamp {
   display: flex;
@@ -471,6 +618,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .term-body { height: 96px; }
   .busy .reel, .busy .scan i, .lamp[data-on="run"],
   .busy .rail i[data-state="run"] { animation: none; }
   .toast { transition: none; }

@@ -27,6 +27,7 @@
     result: null,
     error: null,
     zoom: 1,
+    view: null,              /* the popup: {label, url, save, zoom, spec} */
     frame: 0,                /* which turntable view is the "front" */
     jobId: null,
     pending: null,           /* the report as it fills in, while the agents run */
@@ -38,6 +39,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var stage, lamp, pips, live, backBtn, goBtn, searchBtn, toastEl, toastTimer;
   var clockEl, lineEl, railEl, clockTimer;   /* the live readout while working */
+  var termEl, logPinned = true;             /* the terminal under the bar */
+  var lastFocus = null;                     /* what had focus before the popup */
+  var viewerEl, viewerPad, viewerImg, viewerSpecEl, viewerLabel, viewerSaveBtn;
 
   /* ------------------------------------------------------------ pictograms */
   var AUDIENCE_ICON = { men: "man", women: "woman", boy: "boy", girl: "girl" };
@@ -484,8 +488,68 @@
     });
     box.appendChild(railEl);
 
+    /* the log, in a prompt, right under the bar: the run is opaque otherwise
+       and "which command is it stuck on" is the only question worth asking */
+    var term = node("div", "term");
+    var head = node("div", "term-head");
+    head.appendChild(node("span", "term-glyph", I.svg("term", 16, null)));
+    head.appendChild(button("copyLive", "copy", "Copy the live log", copyLive, "small ghost"));
+    head.appendChild(node("span", "gap"));
+    term.appendChild(head);
+    termEl = node("pre", "term-body");
+    logPinned = true;
+    termEl.addEventListener("scroll", function () {
+      logPinned = termEl.scrollTop + termEl.clientHeight >= termEl.scrollHeight - 24;
+    });
+    term.appendChild(termEl);
+    box.appendChild(term);
+    paintTerm(S.pending);
+
     stage.appendChild(box);
     paintClock();
+  }
+
+  /* --------------------------------------------------------- the live log --
+     Same shape as the log the run publishes — "$ command", then one line per
+     stage event — built from the report as it fills in. The copy button hands
+     over exactly these lines, so a screenshot is never the only evidence. */
+  function liveLogLines(job) {
+    var req = (job && job.request) || {};
+    var rows = [];
+    var args = [];
+    if (req.audience) { args.push("--for " + req.audience); }
+    if (req.category) { args.push("--category " + req.category); }
+    if (req.garment) { args.push('"' + req.garment + '"'); }
+    if (req.size) { args.push("--size " + req.size); }
+    rows.push({ cls: "cmd", text: "fitme make " + args.join(" ") });
+    rows.push({ cls: "req", text: "POST /api/jobs · " + (job && job.id ? job.id : "waiting for a worker") });
+    var events = (job && job.stages) || [];
+    if (!events.length) {
+      rows.push({ cls: "info", text: "queued · waiting for the first agent" });
+    }
+    events.forEach(function (ev) {
+      rows.push({ cls: ev.status, text: "[" + ev.stage + ":" + ev.status + "] " + ev.message });
+    });
+    return rows;
+  }
+
+  function paintTerm(job) {
+    if (!termEl) { return; }
+    var rows = liveLogLines(job);
+    termEl.textContent = "";
+    rows.forEach(function (row, i) {
+      var line = node("div", "ln " + row.cls + (i === rows.length - 1 && S.busy ? " cur" : ""));
+      line.textContent = row.text;
+      termEl.appendChild(line);
+    });
+    if (logPinned) { termEl.scrollTop = termEl.scrollHeight; }
+  }
+
+  function copyLive() {
+    var rows = liveLogLines(S.pending || S.result || {});
+    copyText(rows.map(function (row) { return (row.cls === "cmd" ? "$ " : "") + row.text; }).join("\n"))
+      .then(function () { toast("check"); announce("live log copied"); })
+      .catch(function () { toast("cross", "fail"); announce("copy failed"); });
   }
 
   /* --------------------------------------------------------------- result
@@ -506,15 +570,31 @@
     return list.filter(function (a) { return a.kind === kind; });
   }
 
-  function paneShell(cls, has, icon, label, state, alt) {
+  /* A pane is small on purpose — three of them have to fit — so every pane
+     that has something in it is a button: tap the sheet, or the expand glyph in
+     its tag, and it opens in the popup where the piece names are legible. */
+  function paneShell(cls, art, icon, label, state) {
+    var has = !!art;
     var pane = node("div", "pane " + cls + (has ? "" : " missing"));
     var frame = node("div", "frame");
+    var open = function () {
+      openViewer({ label: label, url: art.url, save: art.url });
+    };
     if (has) {
       var img = node("img");
-      img.src = alt;
+      img.src = art.url;
       img.alt = label;
       img.style.transform = "scale(" + S.zoom + ")";
       frame.appendChild(img);
+      frame.classList.add("openable");
+      frame.setAttribute("role", "button");
+      frame.setAttribute("tabindex", "0");
+      frame.setAttribute("aria-label", label + " — open it full size");
+      frame.dataset.key = "open:" + cls;
+      frame.addEventListener("click", open);
+      frame.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+      });
     } else {
       frame.innerHTML = I.svg("cross", 44, null);
     }
@@ -522,6 +602,9 @@
     var tag = node("div", "tag");
     tag.appendChild(lampEl(state, label));
     tag.appendChild(node("span", "", I.svg(icon, 18, null)));
+    if (has) {
+      tag.appendChild(button("view:" + (cls || "flat"), "expand", "See it full size", open, "small ghost"));
+    }
     pane.appendChild(tag);
     return pane;
   }
@@ -543,6 +626,10 @@
         "Save the diagnostics (debug.txt)"));
       retry.appendChild(fileBtn("download", artifact("pattern_specification.json") ||
         artifact("pattern.json"), "Save the specification it was refused for"));
+      if (specPanels(r).length || artifact("pattern_specification.json") || artifact("pattern.json")) {
+        retry.appendChild(button("viewSpec", "expand",
+          "See the pieces it produced, full size", function () { openSpec(r); }, ""));
+      }
       retry.appendChild(button("newRun", "again", "New garment, new parameters",
         reset, ""));
       stage.appendChild(retry);
@@ -566,16 +653,16 @@
     var wrap = node("div", "result");
 
     /* the sewing pattern: panels, seam allowance, grainline, notches */
-    wrap.appendChild(paneShell("sheet", !!sheet, "sheet",
+    wrap.appendChild(paneShell("sheet", sheet, "sheet",
       "STEP 2 · sewing pattern · " + panelCount(r) + " panels",
-      r.verdict === "pass" ? "pass" : "run", sheet && sheet.url));
+      r.verdict === "pass" ? "pass" : "run"));
 
     /* front and back, projected from the mesh the sewer actually produced */
     var flats = node("div", "flats");
-    flats.appendChild(paneShell("", !!front, "flat",
-      "STEP 3 · front view", r.verdict === "pass" ? "pass" : "run", front && front.url));
-    flats.appendChild(paneShell("", !!back, "flat",
-      "STEP 3 · back view", r.verdict === "pass" ? "pass" : "run", back && back.url));
+    flats.appendChild(paneShell("", front, "flat",
+      "STEP 3 · front view", r.verdict === "pass" ? "pass" : "run"));
+    flats.appendChild(paneShell("", back, "flat",
+      "STEP 3 · back view", r.verdict === "pass" ? "pass" : "run"));
     wrap.appendChild(flats);
 
     /* the turntable: every view the critic rendered, plus the geometry image */
@@ -687,6 +774,198 @@
     return strip;
   }
 
+  /* ------------------------------------------------------------- the popup --
+     Three sizes of the same problem: the sheet is drawn at 1120 px and shown
+     in a 260 px pane, so the piece names, the grainline and the notches are all
+     there and none of them are readable. A refused run is worse — the renderer
+     never ran, so there is no sheet at all and all you have is the spec.
+
+     So: panes open here. A pane hands over an artifact; a refused run hands
+     over its own spec and the pieces are drawn from the vertices, client side,
+     because that is the only picture of that garment that exists. */
+  function openViewer(view) {
+    lastFocus = document.activeElement || null;
+    S.view = { label: view.label || "", url: view.url || "", save: view.save || view.url || "",
+      spec: view.spec || "", cap: view.cap || "", zoom: 1 };
+    paintViewer();
+    var closer = $("viewerClose");
+    if (closer && closer.focus) { closer.focus(); }
+  }
+
+  function closeViewer() {
+    if (!S.view) { return; }
+    var label = S.view.label;
+    S.view = null;
+    paintViewer();
+    if (lastFocus && lastFocus.focus) { lastFocus.focus(); }
+    lastFocus = null;
+    announce("closed " + label);
+  }
+
+  function zoomView(dir) {
+    if (!S.view || S.view.spec) { return; }
+    var factor = dir > 0 ? 1.25 : 0.8;
+    S.view.zoom = Math.min(6, Math.max(0.5, S.view.zoom * factor));
+    paintViewer();
+  }
+
+  function paintViewer() {
+    if (!viewerEl) { return; }
+    var v = S.view;
+    if (!v) {
+      viewerEl.hidden = true;
+      document.body.classList.remove("viewing");
+      return;
+    }
+    viewerEl.hidden = false;
+    document.body.classList.add("viewing");
+    viewerLabel.textContent = v.label;
+    if (v.spec) {
+      viewerImg.hidden = true;
+      viewerPad.hidden = true;
+      viewerSpecEl.hidden = false;
+      viewerSpecEl.innerHTML = v.spec + (v.cap ? '<div class="cap">' + v.cap + "</div>" : "");
+    } else {
+      viewerSpecEl.hidden = true;
+      viewerPad.hidden = false;
+      viewerImg.hidden = false;
+      viewerImg.src = v.url;
+      viewerImg.alt = v.label;
+      viewerImg.style.transform = "scale(" + v.zoom + ")";
+    }
+    if (viewerSaveBtn) { viewerSaveBtn.disabled = !v.save; }
+  }
+
+  /* ---------------------------------------------- a refused run's pieces --
+     The spec the model produced, drawn from its own vertices. Grounding
+     rectangles are not recomputed — the pieces are shown where the model put
+     them, so "front", "band", "back" can be told apart and counted. */
+  function specPanels(r) {
+    var spec = (r && r.spec) || r || {};
+    var panels = (spec.pattern && spec.pattern.panels) || spec.panels || null;
+    if (!panels || !Object.keys(panels).length) { return []; }
+    var out = [];
+    Object.keys(panels).forEach(function (name) {
+      var panel = panels[name] || {};
+      var pts = [];
+      (panel.vertices || []).forEach(function (v) {
+        if (!v || v.length < 2) { return; }
+        var x = Number(v[0]);
+        var y = Number(v[1]);
+        if (!isFinite(x) || !isFinite(y)) { return; }
+        pts.push([x, y]);
+      });
+      if (pts.length < 3) { return; }
+      var xs = pts.map(function (q) { return q[0]; });
+      var ys = pts.map(function (q) { return q[1]; });
+      var minX = Math.min.apply(null, xs);
+      var minY = Math.min.apply(null, ys);
+      out.push({
+        name: name,
+        label: String(panel.label || name).replace(/[_-]+/g, " "),
+        points: pts.map(function (q) { return [q[0] - minX, q[1] - minY]; }),
+        w: Math.max.apply(null, xs) - minX,
+        h: Math.max.apply(null, ys) - minY,
+        edges: (panel.edges || []).length
+      });
+    });
+    return out;
+  }
+
+  function esc(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /* the caption under a piece: what it is, and how big it is in centimetres */
+  function pieceLabel(item) {
+    var name = item.label.toUpperCase();
+    if (name.length > 42) { name = name.slice(0, 41) + "…"; }
+    return name + " · " + Math.round(item.w) + "×" + Math.round(item.h) + " cm";
+  }
+
+  /* Shelf-pack at the largest scale that still fits the popup. The slot is the
+     wider of the piece and its caption: a 6 cm scrap is narrower than the words
+     "SCRAP · 6×9 cm", and two captions that overlap are worse than a gap. */
+  function packPieces(items, scale, limit, gap) {
+    var placed = [];
+    var x = 0, y = 0, rowH = 0;
+    items.forEach(function (item) {
+      var w = Math.max(1, item.w * scale);
+      var h = Math.max(1, item.h * scale);
+      var label = pieceLabel(item);
+      var slot = Math.max(w, label.length * 6.6 + 4);
+      if (x > 0 && x + slot > limit) { x = 0; y += rowH + gap + 15; rowH = 0; }
+      placed.push({ label: label, points: item.points, w: item.w, h: item.h,
+        x: x, y: y, slot: slot });
+      x += slot + gap;
+      rowH = Math.max(rowH, h);
+    });
+    return { placed: placed, h: y + rowH };
+  }
+
+  function piecesSvg(pieces) {
+    var GAP = 12, PAD = 14, MAXW = 980, MAXH = 760;
+    var order = pieces.slice().sort(function (a, b) { return b.h - a.h; });
+    var scales = [9, 7, 5.5, 4, 3, 2, 1.4, 1, 0.7, 0.45];
+    var pack = null, scale = scales[scales.length - 1];
+    for (var i = 0; i < scales.length; i++) {
+      var trial = packPieces(order, scales[i], MAXW - 2 * PAD, GAP);
+      if (trial.h <= MAXH - 2 * PAD) { pack = trial; scale = scales[i]; break; }
+    }
+    if (!pack) { pack = packPieces(order, scale, MAXW - 2 * PAD, GAP); }
+
+    var body = pack.placed.map(function (item) {
+      var d = item.points.map(function (q, k) {
+        return (k ? "L" : "M") + (PAD + item.x + q[0] * scale).toFixed(1) + " " +
+          (PAD + item.y + q[1] * scale).toFixed(1);
+      }).join("") + "Z";
+      var labelY = PAD + item.y + item.h * scale + 13;
+      var labelX = Math.min(PAD + item.x, MAXW - PAD - (item.label.length * 6.6 + 6));
+      return '<g><path d="' + d + '" fill="#f7f1e1" stroke="#1b1712" stroke-width="1.6"/>' +
+        '<text x="' + labelX.toFixed(1) + '" y="' + labelY.toFixed(1) + '" ' +
+        'font-family="ui-monospace,Menlo,monospace" font-size="11" fill="#6a6053">' +
+        esc(item.label) + "</text></g>";
+    }).join("");
+
+    return '<svg class="pieces" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + MAXW + " " +
+      Math.max(160, Math.round(PAD * 2 + pack.h)) + '" role="img" aria-label="the pieces of the ' +
+      'refused spec">' + body + "</svg>";
+  }
+
+  /* the popup of last resort: a run that was refused still produced panels */
+  function openSpec(r) {
+    var pieces = specPanels(r);
+    if (pieces.length) { showSpec(r, pieces); return; }
+    /* the report may not carry the spec, but the failed run publishes it */
+    var art = artifact("pattern_specification.json") || artifact("pattern.json");
+    if (!art) {
+      toast("cross", "fail");
+      announce("this run left no panels behind");
+      return;
+    }
+    fetch(art.url)
+      .then(function (res) { return res.json(); })
+      .then(function (spec) {
+        var parsed = specPanels({ spec: spec });
+        if (!parsed.length) { throw new Error("no panels in the spec"); }
+        showSpec(r, parsed);
+      })
+      .catch(function () { toast("cross", "fail"); announce("the spec has no panels"); });
+  }
+
+  function showSpec(r, pieces) {
+    var cap = pieces.map(function (piece) {
+      return "<span><b>" + esc(piece.label) + "</b> · " + Math.round(piece.w) + "×" +
+        Math.round(piece.h) + " cm · " + piece.edges + " edges</span>";
+    }).join("");
+    openViewer({
+      label: pieces.length + " pieces · " + (r.error || "the spec that was refused"),
+      spec: piecesSvg(pieces),
+      cap: cap,
+      save: (artifact("pattern_specification.json") || artifact("pattern.json") || {}).url || ""
+    });
+  }
+
   /* ------------------------------------------------------------------ data */
   function audience() {
     var auds = audsOf();
@@ -783,6 +1062,7 @@
   function paintLive(job) {
     if (lineEl) { lineEl.textContent = liveLine(job); }
     paintRail(job);
+    paintTerm(job);
     paintClock();
   }
 
@@ -808,6 +1088,7 @@
     S.audience = null; S.category = null; S.garment = null; S.size = null;
     S.page = 0; S.query = ""; S.finding = false;
     S.result = null; S.error = null; S.busy = false; S.zoom = 1;
+    S.view = null; paintViewer();
     S.frame = 0; S.jobId = null; S.pending = null;
     S.finishedIn = null;
     stopClock();
@@ -826,6 +1107,8 @@
     S.pending = null;
     S.frame = 0;
     S.step = 4;
+    S.view = null;
+    paintViewer();
     S.finishedIn = null;
     setLamp("run", "the agents are working");
     startClock();
@@ -1067,15 +1350,67 @@
 
     goBtn.addEventListener("click", next);
 
+    viewerEl = $("viewer");
+    viewerPad = $("viewerPad");
+    viewerImg = $("viewerImg");
+    viewerSpecEl = $("viewerSpec");
+    viewerLabel = $("viewerLabel");
+    var tools = $("viewerTools");
+    viewerSaveBtn = button("viewerSave", "download", "Save this view", function () {
+      if (S.view && S.view.save) { save(S.view.save); }
+    }, "small ghost");
+    [button("viewerOut", "minus", "Zoom out", function () { zoomView(-1); }, "small ghost"),
+      button("viewerIn", "plus", "Zoom in", function () { zoomView(1); }, "small ghost"),
+      viewerSaveBtn,
+      button("viewerClose", "close", "Close the view", closeViewer, "small ghost")
+    ].forEach(function (b) { tools.appendChild(b); });
+    viewerEl.addEventListener("click", function (ev) {
+      /* the backdrop, not the sheet: clicking the paper should not dismiss it */
+      if (ev.target === viewerEl || ev.target === viewerPad || ev.target === viewerSpecEl) { closeViewer(); }
+    });
+    viewerPad.addEventListener("dblclick", function () {
+      if (!S.view || S.view.spec) { return; }
+      S.view.zoom = S.view.zoom > 1.1 ? 1 : 2.5;
+      paintViewer();
+    });
+    viewerPad.addEventListener("wheel", function (ev) {
+      if (!S.view || S.view.spec) { return; }
+      if (!(ev.ctrlKey || ev.metaKey)) { return; }
+      ev.preventDefault();
+      zoomView(ev.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
+    /* drag to pan: the sheet at 3× is wider than the window */
+    var pan = null;
+    viewerPad.addEventListener("mousedown", function (ev) {
+      if (!S.view || S.view.spec || ev.button !== 0) { return; }
+      pan = { x: ev.clientX, y: ev.clientY, left: viewerPad.scrollLeft, top: viewerPad.scrollTop };
+      viewerPad.classList.add("grabbing");
+      ev.preventDefault();
+    });
+    document.addEventListener("mousemove", function (ev) {
+      if (!pan) { return; }
+      viewerPad.scrollLeft = pan.left - (ev.clientX - pan.x);
+      viewerPad.scrollTop = pan.top - (ev.clientY - pan.y);
+    });
+    document.addEventListener("mouseup", function () {
+      pan = null;
+      if (viewerPad) { viewerPad.classList.remove("grabbing"); }
+    });
+
     document.addEventListener("keydown", function (ev) {
       var tag = (ev.target && ev.target.tagName) || "";
       var typing = tag === "INPUT" || tag === "TEXTAREA";
       if (ev.key === "Escape") {
+        if (S.view) { closeViewer(); return; }
         if (S.finding) { S.finding = false; S.query = ""; render(); return; }
         if (S.step === 4 && !S.busy) { reset(); }
         return;
       }
       if (typing) { return; }
+      if (S.view && (ev.key === "+" || ev.key === "=")) { ev.preventDefault(); zoomView(1); return; }
+      if (S.view && ev.key === "-") { ev.preventDefault(); zoomView(-1); return; }
+      if (S.view) { return; }
       if (ev.key === "Enter") { ev.preventDefault(); next(); return; }
       if (ev.key === "ArrowLeft") { back(); return; }
       if (ev.key === "ArrowRight") { next(); return; }

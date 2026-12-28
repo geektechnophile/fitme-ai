@@ -36,6 +36,17 @@
   <div class="sr" id="live" role="status" aria-live="polite"></div>
 </main>
 
+<!-- the popup: a pane, a view, or the pieces of a refused spec, full screen -->
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Full size view">
+  <div class="viewer-bar">
+    <span class="viewer-label" id="viewerLabel"></span>
+    <span class="gap"></span>
+    <span class="tools" id="viewerTools"></span>
+  </div>
+  <div class="viewer-pad" id="viewerPad"><img id="viewerImg" alt=""></div>
+  <div class="viewer-spec" id="viewerSpec" hidden></div>
+</div>
+
 <div class="toast" id="toast" role="presentation"></div>
 <div class="tip" id="tip" role="tooltip"></div>
 

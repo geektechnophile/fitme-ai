@@ -57,9 +57,20 @@ who → which group → which garment → which size, then ▶.
   `sewer · sewing the panels`, …) and a **five-lamp rail** lights intake →
   pattern → sewer → critic → publish as each one finishes. The report is polled
   sub-second and the readout updates in place, so the spin never restarts.
+  Under the bar, a **command prompt** streams the same stage events as the log
+  (`$ fitme make … `, then `[pattern:start] …`), auto-follows the tail and has
+  its own copy button — a screenshot is never the only evidence.
   Then the **sewing pattern**, the **front and back views**, and a
   **turntable strip** you can scrub — tap any view to make it the front, the
   back follows at half a turn, the geometry image closes the strip
+* **any pane is a button**: tap the sheet, the front or the back (or the ⤢ in
+  its tag) and it opens full screen — wheel or `+`/`−` to zoom, drag to pan,
+  double-click for 2.5×, `esc` to close, ⤓ to keep it. At 20 cm the piece names
+  and grainlines are not readable; this is where they are
+* a **refused run has no sheet** (the renderer never ran), so it offers ⤢ **see
+  the pieces it produced**: the panels drawn straight from the spec's vertices,
+  each captioned with its name and size — front, band, back, in the order the
+  model made them
 * the finished sheet is stamped with its own duration, engine and panel count
   (`0:38 · swifttailor · 8 panels`)
 * **copy log** is the whole bug report: the stage story, then a diagnostics section
