@@ -36,7 +36,10 @@ def test_run_produces_every_output(finished_job):
                      "garment.glb", "garment.gim.png", "run.log", "garment-studio.zip"):
         assert expected in names, expected
 
-    assert finished_job["brief"]["prompt"].startswith("a women wrap dress")
+    # the prompt describes the garment, not a customer: it opens with the noun
+    assert finished_job["brief"]["prompt"].startswith("wrap dress")
+    assert "made of a bodice and a skirt" in finished_job["brief"]["prompt"]
+    assert "pattern pieces" in finished_job["brief"]["prompt"]
     assert finished_job["spec"]["pattern"]["panels"]
     stages = [event["stage"] for event in finished_job["stages"]]
     assert stages[0] == "intake" and "publish" in stages

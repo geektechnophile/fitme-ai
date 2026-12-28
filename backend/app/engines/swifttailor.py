@@ -390,7 +390,7 @@ class SwiftTailorEngine:
         started = time.time()
 
         # a retry carries the rejection, but as prose: hydra parses the value
-        text = prompt if not hint else f"{prompt} - rejected before, {hint}"
+        text = prompt if not hint else f"{prompt} Rejected before, {hint}"
         log_path, meta = self._run(self.stage1_command(text=text, out_dir=out_dir),
                                    log_name="stage1.log", job_dir=out_dir.parent)
 

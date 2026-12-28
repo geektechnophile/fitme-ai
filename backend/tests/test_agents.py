@@ -117,22 +117,67 @@ def test_cut_file_is_a_real_dxf():
     assert "WRAP DRESS" in body
 
 
-# ------------------------------------------------------------- intake defaults
-def test_innerwear_does_not_get_denim():
-    """The fabric word goes into the prompt, so the default cannot be absurd:
-    asking for a nursing bra in denim is a different garment."""
+# ------------------------------------------------------------------ the prompt
+def _brief(garment: str, category: str = "outerwear", audience: str = "women",
+           size: str = "M"):
     from app.agents.intake import IntakeAgent
     from app.schemas import JobReport, JobRequest
 
-    report = JobReport(id="a", request=JobRequest(audience="women", category="innerwear",
-                                                  garment="Nursing Bra", size="S"))
-    brief = IntakeAgent(report).run(max_panels=24)
-    assert "denim" not in brief.fabric.lower()
-    assert brief.fabric in brief.prompt
+    return IntakeAgent(JobReport(
+        id="t", request=JobRequest(audience=audience, category=category,
+                                   garment=garment, size=size))).run(max_panels=24)
 
-    heavy = JobReport(id="b", request=JobRequest(audience="women", category="outerwear",
-                                                 garment="Wrap Dress", size="M"))
-    assert "denim" in IntakeAgent(heavy).run(max_panels=24).fabric.lower()
+
+def test_the_prompt_describes_a_garment_not_a_person_wearing_one():
+    """PatternMaker predicts panels from the sentence. "a women nursing bra"
+    describes a customer — it drafted a skirt. The garment is the subject."""
+    brief = _brief("Nursing Bra", category="innerwear", size="S")
+    prompt = brief.prompt
+    assert prompt.startswith("nursing bra"), prompt
+    # one ASCII sentence: it travels through hydra as a single quoted value and
+    # arrives at the model exactly as it reads here
+    assert prompt.isascii(), prompt
+    assert "g/m2" in prompt and "²" not in prompt
+    assert "made of two cups, an underband and two shoulder straps" in prompt
+    assert "pattern pieces" in prompt
+    for word in ("wearing", "person", "model", "mannequin", "photo", "woman wearing"):
+        assert word not in prompt.lower(), (word, prompt)
+    # the cloth is named, and it is not denim for underwear
+    assert "jersey" in prompt.lower()
+
+
+def test_the_prompt_names_the_pieces_of_each_family():
+    assert "a bodice and a skirt" in _brief("Wrap Dress").prompt
+    assert "a front panel, a back panel and a waistband" in _brief("Pleated Skirt").prompt
+    assert "a front, a back, two sleeves and a collar" in _brief("Polo T-Shirt",
+                                                                 audience="men").prompt
+    assert "two cups, an underband" in _brief("Nursing Bra", category="innerwear",
+                                              size="S").prompt
+
+
+def test_free_text_is_appended_not_blended_in():
+    from app.agents.intake import IntakeAgent
+    from app.schemas import JobReport, JobRequest
+
+    brief = IntakeAgent(JobReport(id="n", request=JobRequest(
+        audience="women", category="outerwear", garment="Wrap Dress", size="M",
+        notes="long sleeves, wrap tie"))).run(max_panels=24)
+    assert brief.prompt.endswith("Flat 2D pattern pieces for sewing. long sleeves, wrap tie.")
+
+
+def test_innerwear_does_not_get_denim():
+    """The fabric word goes into the prompt, so the default has to suit the
+    garment: a bra in denim, a polo in denim, are different garments."""
+    brief = _brief("Nursing Bra", category="innerwear", size="S")
+    assert "denim" not in brief.fabric.lower() and "jersey" in brief.fabric.lower()
+    assert "jersey 180 g/m2" in brief.prompt.lower()          # prompt is ASCII
+
+    polo = _brief("Polo T-Shirt", audience="men")
+    assert "denim" not in polo.fabric.lower(), polo.fabric
+
+    # and the heavy cloth is still there where it belongs
+    assert "denim" in _brief("Pleated Skirt").fabric.lower()
+    assert "wool" in _brief("Trench Coat").fabric.lower()
 
 
 # ------------------------------------------------------------ the sheet layout

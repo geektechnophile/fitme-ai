@@ -31,7 +31,7 @@ is one origin, no build step, and no second server to forget about.
 
 | agent | stage | what it is allowed to refuse |
 | --- | --- | --- |
-| **intake** | `intake` | a garment that is not in the catalog; it also normalises size and fabric and writes the prompt |
+| **intake** | `intake` | a garment that is not in the catalog; it also normalises size and fabric and writes the prompt: garment first, the pieces it is cut from next, then the cloth — see **The prompt** below |
 | **pattern** | `pattern` | a spec with open edge loops, out-of-range endpoints, dangling stitches, more panels than the ceiling or an implausible area — then retries with the rejection as a hint |
 | **sewer** | `sewer` | a collapsed mesh (under 15 cm), a garment three times the body, or panels that never sewed (boundary edges) — then retries |
 | **critic** | `critic` | grades 0–100 from the spec, the mesh and the renders it just drew; `pass` ≥ 85, `review` ≥ 60, else `fail` |
@@ -154,6 +154,31 @@ presented as a model result.
 the header lamp's plaque (`swifttailor · build 576eaa8 · ready`). Uvicorn without
 `--reload` keeps serving the code it imported at start-up, so "I pulled but the old
 error is still there" is answerable in one line instead of a process listing.
+
+## The prompt
+
+PatternMaker is asked to draw a garment, so the sentence handed to it describes a
+garment. The old one described a customer — `a women nursing bra, innerwear
+garment, size S, Denim 12 oz fabric, flat pattern pieces, natural, standard
+nursing bra drafting` — and the model, which predicts a panel class from that
+text, drafted a skirt. Now:
+
+```
+nursing bra, innerwear garment for women, size S, made of two cups, an underband
+and two shoulder straps. Cut from jersey 180 g/m2, natural colour.
+Flat 2D pattern pieces for sewing.
+```
+
+| part | where it comes from |
+| --- | --- |
+| garment noun | first, because it is the class the model predicts |
+| the pieces | `garments.parts()` — one row per family (bra: cups, underband, straps; skirt: front, back, waistband; shirt: front, back, sleeves, collar) |
+| the cloth | the request's fabric, or a per-garment default (bra → jersey, skirt → denim, coat → wool) |
+| the notes | the user's own words, appended last, never blended in |
+
+No possessives, no em dashes and no superscripts: the sentence goes out as one
+quoted hydra `input_text=` value, is flattened to ASCII on the way, and it should
+reach the model exactly as it reads in the report.
 
 ## Is the draft the garment that was asked for?
 

@@ -107,6 +107,11 @@ budget, and `scripts/icon_agent.py` is the loop that draws a missing one.
 The model is good, not infallible. Each agent is allowed to refuse:
 
 * **intake** normalises the request and writes the prompt the model actually sees
+  — a sentence about the garment, not about someone wearing it: the garment noun
+  first (it is the class the model predicts), then the pieces it is cut from
+  ("made of two cups, an underband and two shoulder straps"), then the cloth.
+  Nothing in it is about a body, a photograph or a mannequin; there is no human
+  in this pipeline to morph
 * **pattern** checks the spec the model returned — closed edge loops, endpoints
   in range, stitches that point at real panels, a panel count under the ceiling and area —
   and re-asks with the rejection as a hint

@@ -47,22 +47,42 @@ FAMILY_WORD = {
 # what a request can legitimately come back as.  Anything not listed here is not
 # judged at all — the catalog has 2 293 names and none of them should be refused
 # because this table had no row for it.
-EXPECT_RULES: list[tuple[str, frozenset[str]]] = [
+# (pattern, families it may be made of, the pieces it is sewn from)
+#
+# The third column is what goes into the prompt. A pattern model that is handed
+# "a women nursing bra, innerwear garment" is being told who wears it; handed
+# "made of two cups, an underband and two shoulder straps" it is being told what
+# to draw. The garment is the subject here — there is no person in this pipeline.
+GARMENT_RULES: list[tuple[str, frozenset[str], str]] = [
     # innerwear tops: cups, band, straps — a bodice or a sleeve, never a skirt
     (r"bra|bralette|bandeau|bustier|corset|corslet|binder|triangle|bralet|"
-     r"bustier|torsolette|slip|chemise|teddy|babydoll|cami", frozenset({"torso", "sleeve"})),
+     r"torsolette|slip|chemise|teddy|babydoll|cami", frozenset({"torso", "sleeve"}),
+     "two cups, an underband and two shoulder straps"),
     # bottoms
-    (r"skirt|kilt|sarong|petticoat|tutu", frozenset({"skirt"})),
+    (r"skirt|kilt|sarong|petticoat|tutu", frozenset({"skirt"}),
+     "a front panel, a back panel and a waistband"),
+    (r"brief|thong|panties|panty|knicker|hipster|boyshort",
+     frozenset({"torso", "skirt", "pant"}),
+     "a front panel, a back gusset and an elastic waistband"),
     (r"trouser|jeans|pant|short|legging|jogger|capri|culotte|chino|dungaree|"
-     r"overall|jumpsuit|romper|playsuit", frozenset({"pant"})),
+     r"overall|jumpsuit|romper|playsuit", frozenset({"pant"}),
+     "a front leg, a back leg and a waistband"),
     # whole-body garments can be any of the parcels
     (r"dress|gown|robe|kimono|hanbok|sari|saree|caftan|kaftan|abaya|djellaba|"
-     r"thobe|tunic|dashiki|overall", frozenset({"torso", "skirt", "sleeve"})),
+     r"thobe|tunic|dashiki", frozenset({"torso", "skirt", "sleeve"}),
+     "a bodice and a skirt, joined at the waist"),
     # tops and outer layers
-    (r"shirt|t-?shirt|tee|polo|top|blouse|hoodie|sweater|jumper|cardigan|jacket|"
-     r"coat|blazer|vest|waistcoat|poncho|sweatshirt", frozenset({"torso", "sleeve", "collar", "hood"})),
-    (r"swim|bikini|maillot|bather|tankini|monokini", frozenset({"torso", "pant", "skirt"})),
+    (r"hoodie|sweatshirt|sweater|jumper|cardigan", frozenset({"torso", "sleeve", "collar", "hood"}),
+     "a front, a back, two sleeves and a hood"),
+    (r"shirt|t-?shirt|tee|polo|top|blouse", frozenset({"torso", "sleeve", "collar", "hood"}),
+     "a front, a back, two sleeves and a collar"),
+    (r"jacket|coat|blazer|vest|waistcoat|poncho", frozenset({"torso", "sleeve", "collar", "hood"}),
+     "a front, a back, two sleeves and a collar"),
+    (r"swim|bikini|maillot|bather|tankini|monokini", frozenset({"torso", "pant", "skirt"}),
+     "a front, a back and straps"),
 ]
+
+DEFAULT_PARTS = "a front panel and a back panel"
 
 # small innerwear has a size as well as a shape
 SMALL_RULES = (r"bra|bralette|bandeau|brief|pant|thong|bikini|underwear|"
@@ -80,13 +100,30 @@ def family_of(panel_name: str) -> str | None:
     return None
 
 
+def _row(garment: str) -> tuple[frozenset[str], str] | None:
+    name = str(garment or "").strip().lower()
+    for pattern, families, parts in GARMENT_RULES:
+        if re.search(pattern, name):
+            return families, parts
+    return None
+
+
 def expected_families(garment: str) -> frozenset[str] | None:
     """The families a draft of `garment` may be made of. None = do not judge."""
-    name = str(garment or "").strip().lower()
-    for pattern, families in EXPECT_RULES:
-        if re.search(pattern, name):
-            return families
-    return None
+    row = _row(garment)
+    return row[0] if row else None
+
+
+def parts(garment: str) -> str:
+    """The pieces a `garment` is sewn from — the subject of the prompt.
+
+    PatternMaker reads a description of a garment and predicts panels; naming
+    the panels it is supposed to draw is the closest thing to an instruction this
+    model accepts. Unknown garments get the plain two-panel answer rather than a
+    guess.
+    """
+    row = _row(garment)
+    return row[1] if row else DEFAULT_PARTS
 
 
 def is_small(garment: str) -> bool:

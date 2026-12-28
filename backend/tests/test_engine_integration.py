@@ -181,7 +181,9 @@ def test_stage1_was_called_the_way_upstream_documents(run):
     value = text_override.split("=", 1)[1]
     assert value.startswith("'") and value.endswith("'")
     assert ", " in value                       # still one value, commas and all
-    assert value.strip("'").endswith("standard wrap dress drafting")
+    # the prompt now describes the garment; it still has to survive hydra whole
+    assert value.strip("'").startswith("wrap dress, outerwear garment for women")
+    assert value.strip("'").endswith("Flat 2D pattern pieces for sewing.")
     assert "precision=fp16" in args
     assert "hydra.job.chdir=False" in args
     assert "output_dir=" in args and "hydra.run.dir=" in args
