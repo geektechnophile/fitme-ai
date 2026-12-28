@@ -86,6 +86,10 @@ class Handler(SimpleHTTPRequestHandler):
         if route == "/api/health":
             self._json({"ok": True, "root": ROOT})
             return
+        if route == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -116,7 +120,17 @@ def main():
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--host", default="0.0.0.0")
     args = ap.parse_args()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    try:
+        srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError as err:
+        if err.errno in (48, 98):        # EADDRINUSE (mac / linux)
+            print(f"port {args.port} is already in use — the viewer is "
+                  f"probably already running.\n"
+                  f"  open   http://localhost:{args.port}/\n"
+                  f"  or pick another port:  python3 scripts/serve.py --port "
+                  f"{args.port + 1}")
+            return
+        raise
     print(f"Pattern CAD viewer  ->  http://localhost:{args.port}/")
     print(f"  serving {ROOT}")
     print(f"  POST /api/build regenerates every sheet")

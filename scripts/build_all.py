@@ -23,7 +23,7 @@ for f in sorted(glob.glob(os.path.join(OUT, "*.meta.json"))):
 records.sort(key=lambda r: r["stem"])
 
 manifest = {
-    "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    "generated": time.strftime("%Y-%m-%d", time.gmtime()),
     "sheet_count": len(records),
     "piece_count": sum(len(r["pieces"]) for r in records),
     "sheets": records,

@@ -124,7 +124,7 @@ def emit(sheet, out_dir, stem, title, pieces, meta=None):
         "dxf": stem + ".dxf",
         "width_mm": round(sheet.w, 1),
         "height_mm": round(sheet.h, 1),
-        "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "generated": time.strftime("%Y-%m-%d", time.gmtime()),
         "pieces": [{
             "name": pc.name,
             "spec": pc.spec,
