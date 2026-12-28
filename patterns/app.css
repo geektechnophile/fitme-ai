@@ -166,6 +166,72 @@ button.btn.ghost:hover{border-color:var(--ink);color:var(--ink);background:#fff}
   padding:11px 16px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:60}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
+/* create menu ----------------------------------------------------------- */
+.menu-wrap{position:relative}
+.btn .plus{font-weight:700;margin-right:5px}
+.btn .caret{font-size:8px;margin-left:6px;opacity:.75}
+.btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+.btn.danger:hover{background:#8f1e17;border-color:#8f1e17}
+.btn:disabled{opacity:.6;cursor:progress}
+.spin{display:inline-block;width:9px;height:9px;margin-right:6px;vertical-align:-1px;
+  border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;
+  animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.menu{position:absolute;right:0;top:calc(100% + 8px);min-width:236px;z-index:70;
+  background:#fff;border:1px solid var(--line);box-shadow:0 18px 44px rgba(16,20,24,.16);
+  padding:7px;animation:menuIn .13s ease-out}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.menu[hidden]{display:none}
+.menu-h{font:700 8.5px/1 var(--mono);letter-spacing:1.8px;color:var(--muted);
+  padding:8px 10px 7px}
+.menu-sep{height:1px;background:var(--line2);margin:6px 2px}
+.mi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:none;border:0;padding:9px 10px;font:12px/1.2 inherit;color:var(--ink);
+  cursor:pointer;border-radius:2px}
+.mi:hover{background:#f2f5fa}
+.mi .mi-name{flex:1}
+.mi kbd{font:9px/1 var(--mono);color:var(--muted);border:1px solid var(--line2);
+  border-bottom-width:2px;padding:3px 5px;border-radius:2px}
+.mi.danger{color:#b3261e}
+.mi.danger:hover{background:#fdf2f1}
+.mi:disabled{opacity:.45;cursor:not-allowed}
+
+/* rail: delete affordance ----------------------------------------------- */
+.sheet{position:relative;cursor:pointer}
+.sheet .del{position:absolute;top:8px;right:8px;width:22px;height:22px;padding:0;
+  display:grid;place-items:center;background:rgba(255,255,255,.94);color:var(--muted);
+  border:1px solid var(--line);border-radius:50%;font-size:10px;line-height:1;
+  opacity:0;transition:opacity .12s,color .12s,border-color .12s,background .12s;cursor:pointer}
+.sheet:hover .del,.sheet:focus-within .del{opacity:1}
+.sheet .del:hover{color:#b3261e;border-color:#e6b4b0;background:#fff5f4}
+.rail-empty{padding:22px 6px;font:10px/1.9 var(--mono);color:var(--muted);letter-spacing:.6px}
+.rail-empty span{color:#9aa3ae;font-size:9px}
+
+/* stage empty state ----------------------------------------------------- */
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:8px;text-align:center;padding:30px;
+  font:11px/1.7 var(--mono);color:var(--muted);letter-spacing:.4px}
+.empty b{font-size:12px;color:var(--ink);letter-spacing:1.4px;text-transform:uppercase}
+.empty code{background:#fff;border:1px solid var(--line);padding:1px 5px}
+
+/* panel delete ---------------------------------------------------------- */
+.panel-del{margin-top:10px;width:100%;padding:8px 0;background:none;cursor:pointer;
+  border:1px solid var(--line);color:var(--muted);font:9.5px/1 var(--mono);
+  letter-spacing:1.4px;text-transform:uppercase;transition:.12s}
+.panel-del:hover:not(:disabled){color:#b3261e;border-color:#e6b4b0;background:#fff5f4}
+.panel-del:disabled{opacity:.4;cursor:not-allowed}
+
+/* confirm dialog -------------------------------------------------------- */
+.modal{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;
+  background:rgba(16,20,24,.42);backdrop-filter:blur(1.5px);padding:24px}
+.modal.open{display:flex}
+.dialog{background:#fff;max-width:400px;width:100%;padding:22px 22px 18px;
+  box-shadow:0 26px 70px rgba(16,20,24,.3);animation:menuIn .14s ease-out}
+.dialog h3{margin:0 0 10px;font:700 11px/1 var(--mono);letter-spacing:2px;color:#b3261e}
+.dialog p{margin:0;font:12px/1.75 var(--sans);color:#4a5461}
+.dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+
 /* responsive ------------------------------------------------------------ */
 @media (max-width:1180px){
   .app{grid-template-columns:236px minmax(0,1fr)}
@@ -183,7 +249,7 @@ button.btn.ghost:hover{border-color:var(--ink);color:var(--ink);background:#fff}
 /* print ----------------------------------------------------------------- */
 @media print{
   @page{size:A3 landscape;margin:8mm}
-  header,.rail,.panel,.toolbar,.hud,.hint,.log,.toast{display:none!important}
+  header,.rail,.panel,.toolbar,.hud,.hint,.log,.toast,.modal{display:none!important}
   .app{display:block;height:auto}
   .stage{position:static;overflow:visible;background:#fff}
   .stage::before{display:none}

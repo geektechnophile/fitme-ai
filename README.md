@@ -64,7 +64,7 @@ patterns/
 ## Viewer UI
 
 A browser front-end for the generated sheets lives in `patterns/` and is served
-by a tiny stdlib dev server (static files + two JSON endpoints).
+by a tiny stdlib dev server (static files + a few JSON endpoints).
 
 ```bash
 python3 scripts/serve.py                 # → http://localhost:8000/
@@ -73,14 +73,20 @@ python3 scripts/serve.py --port 9000     # custom port
 
 What the page does:
 
-* left rail — every sheet with thumbnail, piece count and size
+* left rail — every sheet with thumbnail, piece count and size; hover a card for
+  a **✕ delete** button
 * stage — the real SVG inlined, so line conventions can be **toggled live**:
   cut · seam allowance · grain · fold · notch · stitch · dims · grid · text
 * zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
 * right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
   allowance, bounding box); **click a piece to zoom to it**
-* **Generate all** — POSTs `/api/build`, runs `scripts/build_all.py` on the
-  server, streams the build log and reloads the fresh SVGs
+* **+ Create** menu — `All sheets` (or `B`), or rebuild a single garment
+  (shirt / jeans / hoodie); runs the builders on the server, shows the build log
+  and reloads the fresh SVGs
+* **Delete** — from the rail ✕, the `Create → Delete sheet…` item or the panel
+  button; a confirm dialog names the exact files, then the SVG, DXF and metadata
+  are removed and `manifest.json` is rewritten. Deleting everything is fine: the
+  stage shows an empty state and `Create → All sheets` brings the sheets back
 * Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
 
 Endpoints (only available through `serve.py`):
@@ -89,10 +95,12 @@ Endpoints (only available through `serve.py`):
 |---|---|
 | `GET /api/health` | server alive |
 | `GET /api/sheets` | `patterns/manifest.json` (sheets, pieces, bboxes) |
-| `POST /api/build` | runs the builders, returns `{ok, log, seconds, sheets}` |
+| `GET /api/targets` | what `/api/build` can create |
+| `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
+| `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
 
-Served by any plain static server the page still works read-only — the Build
-button then explains the CLI command instead.
+Served by any plain static server the page still works read-only — Create and
+Delete then explain the CLI command instead of running.
 
 ## Regenerate
 

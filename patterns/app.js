@@ -1,6 +1,6 @@
 /* fitme-ai · pattern sheet viewer ---------------------------------------
    Loads patterns/manifest.json, inlines each SVG (so line conventions can be
-   toggled with CSS), and offers zoom / pan / print / regenerate. */
+   toggled with CSS), and offers zoom / pan / print / create / delete. */
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -33,9 +33,17 @@ const LAYERS = [
   { id: "text",   label: "Text",   color: "#6d7682" }
 ];
 
+/* target id -> what it builds; ids match scripts/build_all.py --target */
+const TARGETS = {
+  all:    "All sheets",
+  shirt:  "Men's Oxford Shirt",
+  jeans:  "Men's 5-Pocket Jeans",
+  hoodie: "Men's Pullover Hoodie"
+};
+
 const state = {
   sheets: [], index: 0, scale: 1, x: 0, y: 0,
-  w: 1900, h: 1350, api: false, dragging: false, loaded: false
+  w: 1900, h: 1350, api: false, loaded: false, busy: false
 };
 
 /* ---------------------------------------------------------------- data -- */
@@ -44,49 +52,78 @@ async function loadManifest() {
     const res = await fetch("manifest.json?ts=" + Date.now(), { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
     const data = await res.json();
-    if (!data.sheets || !data.sheets.length) throw new Error("empty");
-    state.sheets = data.sheets;
-    const pieces = data.piece_count ||
-      data.sheets.reduce((n, s) => n + (s.pieces ? s.pieces.length : 0), 0);
-    $("#headSub").textContent =
-      `${data.sheets.length} SHEETS · ${pieces} PIECES · 1:1 VECTOR · SVG + DXF`;
+    state.sheets = Array.isArray(data.sheets) ? data.sheets : [];
+    state.meta = data;
+    paintHead();
+    return true;
   } catch (e) {
-    state.sheets = FALLBACK.sheets;
-    $("#headSub").textContent = "3 SHEETS · 29 PIECES · 1:1 VECTOR (STATIC)";
+    if (!state.sheets.length) {
+      state.sheets = FALLBACK.sheets;
+      paintHead(true);
+    }
+    return false;
   }
-  renderRail();
+}
+
+function paintHead(offline) {
+  const sheets = state.sheets.length;
+  const pieces = state.sheets.reduce((n, s) => n + (s.pieces ? s.pieces.length : 0), 0);
+  $("#headSub").textContent = sheets
+    ? `${sheets} SHEET${sheets === 1 ? "" : "S"} · ${pieces} PIECES · 1:1 VECTOR · SVG + DXF`
+    : "NO SHEETS · USE THE + CREATE MENU";
+  if (offline) $("#headSub").textContent += " (STATIC)";
 }
 
 function renderRail() {
   const box = $("#sheetList");
   box.innerHTML = "";
+  if (!state.sheets.length) {
+    box.innerHTML =
+      `<div class="rail-empty">no sheets<br><span>create one from the <b>+ Create</b> menu</span></div>`;
+    return;
+  }
   state.sheets.forEach((s, i) => {
-    const b = document.createElement("button");
-    b.className = "sheet";
-    b.setAttribute("aria-current", i === state.index ? "true" : "false");
-    b.innerHTML =
+    const row = document.createElement("div");
+    row.className = "sheet";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-current", i === state.index ? "true" : "false");
+    row.innerHTML =
       `<div class="thumb"><img src="${s.file}" alt="" loading="lazy"></div>` +
       `<div class="txt"><span class="no">SHEET ${s.sheet_no || String(i + 1).padStart(2, "0")}</span>` +
-      `<span class="nm">${s.title.replace(/ — .*$/, "")}</span>` +
-      `<span class="mt">${(s.pieces || []).length} PIECES · ${s.size || ""}</span></div>`;
-    b.addEventListener("click", () => selectSheet(i));
-    box.appendChild(b);
+      `<span class="nm">${title(s)}</span>` +
+      `<span class="mt">${(s.pieces || []).length} PIECES · ${s.size || ""}</span></div>` +
+      `<button class="del" title="Delete this sheet" aria-label="Delete ${title(s)}">✕</button>`;
+    row.addEventListener("click", () => selectSheet(i));
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectSheet(i); }
+    });
+    row.querySelector(".del").addEventListener("click", (e) => {
+      e.stopPropagation();
+      askDelete(i);
+    });
+    box.appendChild(row);
   });
 }
 
+const title = (s) => String(s.title || s.stem || "sheet").replace(/ — .*$/, "");
+
 /* --------------------------------------------------------------- sheet -- */
 async function selectSheet(i) {
-  state.index = i;
-  const s = state.sheets[i];
+  if (!state.sheets.length) return showEmpty();
+  state.index = Math.max(0, Math.min(i, state.sheets.length - 1));
+  const s = state.sheets[state.index];
   renderRail();
-  $("#pTitle").textContent = s.title.replace(/ — .*$/, "");
+  $("#pTitle").textContent = title(s);
   $("#pSub").textContent = `SHEET ${s.sheet_no || ""} · ${s.size || ""} · ` +
     `${(s.pieces || []).length} PIECES`;
   $("#dlSvg").href = s.file;
   $("#dlDxf").href = s.dxf;
+  $("#panelDelete").disabled = false;
 
   try {
     const res = await fetch(s.file + "?ts=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
     const text = (await res.text()).replace(/<\?xml[^>]*\?>/, "");
     const canvas = $("#canvas");
     canvas.innerHTML = text;
@@ -108,15 +145,30 @@ async function selectSheet(i) {
     state.loaded = true;
     fit();
   } catch (err) {
-    canvasFail(err);
+    state.loaded = false;
+    $("#canvas").innerHTML =
+      `<div class="empty"><b>could not load this sheet</b>
+        <span>${String((err && err.message) || err)}</span>
+        <span>rebuild it from the <b>+ Create</b> menu</span></div>`;
   }
 }
 
-function canvasFail(err) {
+function showEmpty() {
+  state.loaded = false;
   $("#canvas").innerHTML =
-    `<div style="padding:40px;font:11px/1.8 'DejaVu Sans Mono',monospace;color:#6d7682">
-       could not load the sheet<br>${String(err && err.message || err)}<br><br>
-       build it first: <b>python3 scripts/build_all.py</b></div>`;
+    `<div class="empty"><b>no pattern sheets</b>
+      <span>everything in <code>patterns/</code> was deleted</span>
+      <span>use <b>+ Create → All sheets</b> to build them again</span></div>`;
+  $("#pTitle").textContent = "—";
+  $("#pSub").textContent = "—";
+  $("#kv").innerHTML = "";
+  $("#pieces").innerHTML = "";
+  $("#dlSvg").removeAttribute("href");
+  $("#dlDxf").removeAttribute("href");
+  $("#panelDelete").disabled = true;
+  $("#hudDim").textContent = "—";
+  $("#hudPieces").textContent = "0 PIECES";
+  renderRail();
 }
 
 function renderSpec(s) {
@@ -126,7 +178,7 @@ function renderSpec(s) {
     ["SHEET", `${s.width_mm || state.w} × ${s.height_mm || state.h} MM`],
     ["SCALE", "1:1 TRUE SIZE"],
     ["PIECES", String((s.pieces || []).length)],
-    ["GENERATED", (s.generated || "").replace("T", " ").replace("Z", " UTC")]
+    ["GENERATED", s.generated || "—"]
   ];
   $("#kv").innerHTML = rows.map(
     ([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
@@ -136,7 +188,7 @@ function renderPieces(s) {
   const list = s.pieces || [];
   if (!list.length) {
     $("#pieces").innerHTML =
-      `<tr><td colspan="2" style="color:#6d7682">run the build to list pieces</td></tr>`;
+      `<tr><td style="color:#6d7682">run a build to list pieces</td></tr>`;
     return;
   }
   const head = `<tr><th>PIECE</th><th style="text-align:right">CUT / MATERIAL</th></tr>`;
@@ -173,6 +225,17 @@ function fit() {
   apply();
 }
 
+function zoomToRect(b) {
+  const [bx, by, bw, bh] = b;
+  if (!bw || !bh) return;
+  const vp = viewport().getBoundingClientRect();
+  const k = Math.min((vp.width * 0.82) / bw, (vp.height * 0.82) / bh);
+  state.scale = Math.max(0.06, Math.min(8, k));
+  state.x = vp.width / 2 - (bx + bw / 2) * state.scale;
+  state.y = vp.height / 2 - (by + bh / 2) * state.scale;
+  apply();
+}
+
 function zoomAt(factor, cx, cy) {
   const rect = viewport().getBoundingClientRect();
   const px = (cx === undefined ? rect.width / 2 : cx - rect.left);
@@ -182,17 +245,6 @@ function zoomAt(factor, cx, cy) {
   state.x = px - (px - state.x) * k;
   state.y = py - (py - state.y) * k;
   state.scale = next;
-  apply();
-}
-
-function zoomToRect(b) {
-  const [bx, by, bw, bh] = b;
-  if (!bw || !bh) return;
-  const vp = viewport().getBoundingClientRect();
-  const k = Math.min((vp.width * 0.82) / bw, (vp.height * 0.82) / bh);
-  state.scale = Math.max(0.06, Math.min(8, k));
-  state.x = vp.width / 2 - (bx + bw / 2) * state.scale;
-  state.y = vp.height / 2 - (by + bh / 2) * state.scale;
   apply();
 }
 
@@ -208,7 +260,6 @@ function wireViewport() {
   vp.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     last = { x: e.clientX, y: e.clientY };
-    state.dragging = true;
     vp.classList.add("dragging");
     vp.setPointerCapture(e.pointerId);
   });
@@ -221,7 +272,6 @@ function wireViewport() {
   });
   const end = (e) => {
     last = null;
-    state.dragging = false;
     vp.classList.remove("dragging");
     if (e.pointerId !== undefined && vp.hasPointerCapture(e.pointerId))
       vp.releasePointerCapture(e.pointerId);
@@ -237,11 +287,16 @@ function wireViewport() {
 
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($("#confirm").classList.contains("open")) {
+      if (e.key === "Escape") $("#confirmNo").click();
+      return;
+    }
     const k = e.key;
     if (k === "0" || k === "f" || k === "F") { fit(); }
     else if (k === "+" || k === "=") { zoomAt(1.25); }
     else if (k === "-" || k === "_") { zoomAt(1 / 1.25); }
-    else if (k === "b" || k === "B") { build(); }
+    else if (k === "b" || k === "B") { runBuild("all"); }
+    else if (k === "Escape") { closeMenu(); }
     else if (k === "ArrowLeft") { state.x += 60; apply(); }
     else if (k === "ArrowRight") { state.x -= 60; apply(); }
     else if (k === "ArrowUp") { state.y += 60; apply(); }
@@ -273,6 +328,48 @@ function buildChips() {
   });
 }
 
+/* ---------------------------------------------------------------- menu -- */
+function openMenu() {
+  $("#createMenu").hidden = false;
+  $("#createBtn").setAttribute("aria-expanded", "true");
+  document.addEventListener("click", outsideMenu, true);
+}
+
+function closeMenu() {
+  $("#createMenu").hidden = true;
+  $("#createBtn").setAttribute("aria-expanded", "false");
+  document.removeEventListener("click", outsideMenu, true);
+}
+
+function outsideMenu(e) {
+  if (!$(".menu-wrap").contains(e.target)) closeMenu();
+}
+
+function wireMenu() {
+  const btn = $("#createBtn");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("#createMenu").hidden ? openMenu() : closeMenu();
+  });
+  document.querySelectorAll("#createMenu .mi[data-target]").forEach((mi) => {
+    mi.addEventListener("click", () => {
+      closeMenu();
+      runBuild(mi.dataset.target);
+    });
+  });
+  $("#menuDelete").addEventListener("click", () => { closeMenu(); askDelete(); });
+  $("#panelDelete").addEventListener("click", () => askDelete());
+}
+
+function setBusy(on, label) {
+  state.busy = on;
+  const btn = $("#createBtn");
+  btn.disabled = on;
+  btn.innerHTML = on
+    ? `<span class="spin"></span> Building ${label ? "· " + label : ""}`
+    : `<span class="plus">+</span> Create <span class="caret">▾</span>`;
+}
+
 /* --------------------------------------------------------------- build -- */
 function openLog(stateText, body, time) {
   $("#logState").textContent = stateText;
@@ -288,40 +385,105 @@ function toast(msg) {
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toast._id);
-  toast._id = setTimeout(() => t.classList.remove("show"), 2600);
+  toast._id = setTimeout(() => t.classList.remove("show"), 2800);
 }
 
-async function build() {
-  const btn = $("#buildBtn");
-  btn.disabled = true;
-  btn.textContent = "Generating…";
-  openLog("BUILDING…", "running scripts/build_all.py …", "");
+const STATIC_HELP = "This page is being served without the API.\n\n" +
+  "Restart it with the dev server to create / delete sheets from the browser:\n\n" +
+  "    python3 scripts/serve.py\n\n" +
+  "…or from a terminal:\n\n" +
+  "    python3 scripts/build_all.py\n";
+
+async function runBuild(target) {
+  if (state.busy) return;
+  target = target || "all";
+  const label = TARGETS[target] || target;
+  setBusy(true, label);
+  openLog("BUILDING…", `building ${label.toLowerCase()} …`, "");
   try {
-    const res = await fetch("/api/build", { method: "POST" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
+    const res = await fetch("/api/build", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target })
+    });
+    if (!res.ok && res.status !== 400) throw new Error("HTTP " + res.status);
     const data = await res.json();
     const body = (data.log || "").trim() || "(no output)";
     if (data.ok) {
       openLog("BUILD OK", body, data.seconds + " S");
       await loadManifest();
-      const cur = Math.min(state.index, state.sheets.length - 1);
-      await selectSheet(cur);
-      toast(`${state.sheets.length} SHEETS · ${data.sheets.reduce((n, s) => n + s.pieces.length, 0)} PIECES REBUILT`);
+      const want = (target === "all") ? state.index : state.sheets.findIndex((s) =>
+        String(s.stem || "").toLowerCase().includes(target));
+      await selectSheet(want >= 0 ? want : 0);
+      toast(`${data.sheet_count} SHEETS · ${data.piece_count} PIECES READY`);
     } else {
       openLog("BUILD FAILED", body, data.seconds + " S");
       toast("BUILD FAILED — SEE LOG");
     }
   } catch (err) {
-    openLog("STATIC MODE", "This page is being served without the API.\n\n" +
-      "Restart it with the dev server to build from the browser:\n\n" +
-      "    python3 scripts/serve.py\n\n" +
-      "…or build from a terminal:\n\n" +
-      "    python3 scripts/build_all.py\n\n" +
-      "(" + (err && err.message ? err.message : err) + ")", "");
+    openLog("STATIC MODE", STATIC_HELP +
+      "\n(" + ((err && err.message) || err) + ")", "");
     toast("STATIC MODE — RUN python3 scripts/serve.py");
   } finally {
-    btn.disabled = false;
-    btn.textContent = "Generate all";
+    setBusy(false);
+  }
+}
+
+/* -------------------------------------------------------------- delete -- */
+function confirmDialog(text) {
+  return new Promise((resolve) => {
+    const modal = $("#confirm");
+    $("#confirmText").textContent = text;
+    modal.classList.add("open");
+    const finish = (value) => {
+      modal.classList.remove("open");
+      $("#confirmYes").removeEventListener("click", yes);
+      $("#confirmNo").removeEventListener("click", no);
+      modal.removeEventListener("click", backdrop);
+      resolve(value);
+    };
+    const yes = () => finish(true);
+    const no = () => finish(false);
+    const backdrop = (e) => { if (e.target === modal) finish(false); };
+    $("#confirmYes").addEventListener("click", yes);
+    $("#confirmNo").addEventListener("click", no);
+    modal.addEventListener("click", backdrop);
+    $("#confirmYes").focus();
+  });
+}
+
+function askDelete(index) {
+  const i = (index === undefined) ? state.index : index;
+  const s = state.sheets[i];
+  if (!s) { toast("NO SHEET SELECTED"); return; }
+  confirmDialog(`“${title(s)}” will be removed from patterns/ — ${s.file}, ` +
+    `${s.dxf} and its metadata. It can be rebuilt at any time from the Create menu.`)
+    .then((yes) => { if (yes) deleteSheet(i); });
+}
+
+async function deleteSheet(i) {
+  const s = state.sheets[i];
+  if (!s) return;
+  try {
+    const res = await fetch("/api/sheets/" + encodeURIComponent(s.stem), { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    await loadManifest();
+    if (state.sheets.length) {
+      await selectSheet(Math.min(i, state.sheets.length - 1));
+    } else {
+      showEmpty();
+    }
+    toast(`DELETED ${s.stem}`);
+    if ((data.sheet_count || 0) === 0) {
+      openLog("ALL SHEETS DELETED",
+        "patterns/ is empty.\n\nRebuild everything from the + Create menu:\n" +
+        "    + Create → All sheets\n\nor from a terminal:\n" +
+        "    python3 scripts/build_all.py", "");
+    }
+  } catch (err) {
+    openLog("DELETE FAILED", STATIC_HELP + "\n(" + ((err && err.message) || err) + ")", "");
+    toast("DELETE NEEDS THE DEV SERVER — python3 scripts/serve.py");
   }
 }
 
@@ -329,7 +491,7 @@ async function build() {
 async function boot() {
   buildChips();
   wireViewport();
-  $("#buildBtn").addEventListener("click", build);
+  wireMenu();
   $("#printBtn").addEventListener("click", () => window.print());
   $("#logClose").addEventListener("click", () => $("#log").classList.remove("open"));
 
@@ -339,11 +501,13 @@ async function boot() {
   } catch (e) {
     state.api = false;
   }
-  if (!state.api) $("#buildBtn").title =
-    "Static mode — build with: python3 scripts/build_all.py";
+  if (!state.api) {
+    $("#createBtn").title = "Static mode — build with: python3 scripts/build_all.py";
+  }
 
   await loadManifest();
-  await selectSheet(0);
+  if (state.sheets.length) await selectSheet(0);
+  else showEmpty();
   apply();
 }
 

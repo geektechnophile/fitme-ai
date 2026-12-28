@@ -17,7 +17,32 @@
   </div>
   <div class="head-actions">
     <button class="btn ghost" id="printBtn" title="Print / export PDF">Print</button>
-    <button class="btn primary" id="buildBtn" title="Re-run scripts/build_all.py">Generate all</button>
+
+    <div class="menu-wrap">
+      <button class="btn primary" id="createBtn" aria-haspopup="menu" aria-expanded="false">
+        <span class="plus">+</span> Create <span class="caret">▾</span>
+      </button>
+      <div class="menu" id="createMenu" role="menu" hidden>
+        <div class="menu-h">GENERATE</div>
+        <button class="mi" role="menuitem" data-target="all">
+          <span class="mi-name">All sheets</span><kbd>B</kbd>
+        </button>
+        <button class="mi" role="menuitem" data-target="shirt">
+          <span class="mi-name">Men's Oxford Shirt</span>
+        </button>
+        <button class="mi" role="menuitem" data-target="jeans">
+          <span class="mi-name">Men's 5-Pocket Jeans</span>
+        </button>
+        <button class="mi" role="menuitem" data-target="hoodie">
+          <span class="mi-name">Men's Pullover Hoodie</span>
+        </button>
+        <div class="menu-sep"></div>
+        <div class="menu-h">CURRENT SHEET</div>
+        <button class="mi danger" role="menuitem" id="menuDelete">
+          <span class="mi-name">Delete sheet…</span>
+        </button>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -44,7 +69,7 @@
       <span>SCALE 1:1</span>
       <span id="hudPieces">—</span>
     </div>
-    <div class="hint">DRAG TO PAN · SCROLL TO ZOOM<br>0 FIT · +/- ZOOM · B BUILD</div>
+    <div class="hint">DRAG TO PAN · SCROLL TO ZOOM<br>0 FIT · +/- ZOOM · B BUILD ALL</div>
   </main>
 
   <aside class="panel">
@@ -61,6 +86,7 @@
       <a id="dlSvg" href="#" download>DOWNLOAD SVG</a>
       <a id="dlDxf" href="#" download>DOWNLOAD DXF</a>
     </div>
+    <button class="panel-del" id="panelDelete" title="Delete this sheet">Delete this sheet</button>
   </aside>
 </div>
 
@@ -71,6 +97,17 @@
     <button id="logClose">CLOSE</button>
   </div>
   <pre id="logBody"></pre>
+</div>
+
+<div class="modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="dialog">
+    <h3 id="confirmTitle">DELETE SHEET?</h3>
+    <p id="confirmText"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" id="confirmNo">Cancel</button>
+      <button class="btn danger" id="confirmYes">Delete</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>

@@ -7,8 +7,10 @@ Dev server for the pattern-sheet viewer.
 Serves the repository statically (so patterns/*.svg, *.dxf and the UI work)
 and adds two tiny JSON endpoints used by the page:
 
-    GET  /api/sheets   -> patterns/manifest.json (sheet + piece metadata)
-    POST /api/build    -> runs scripts/build_all.py, returns the build log
+    GET    /api/sheets        -> patterns/manifest.json (sheet + piece metadata)
+    GET    /api/targets       -> what /api/build can create
+    POST   /api/build         -> runs the builders (body: {"target": "shirt"})
+    DELETE /api/sheets/<stem> -> removes one sheet (svg + dxf + metadata)
 
 Standard library only.
 """
@@ -24,6 +26,11 @@ from urllib.parse import unquote, urlparse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATTERNS = os.path.join(ROOT, "patterns")
 MANIFEST = os.path.join(PATTERNS, "manifest.json")
+
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from patterncad import manifest as manifest_mod  # noqa: E402
+
+BUILD_TARGETS = ("all", "shirt", "jeans", "hoodie")
 
 MIME_EXTRA = {
     ".svg": "image/svg+xml",
@@ -51,6 +58,40 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def _body_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return {}
+        if not length:
+            return {}
+        try:
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            return payload if isinstance(payload, dict) else {}
+        except ValueError:
+            return {}
+
+    def _run_build(self, target):
+        started = time.time()
+        proc = subprocess.run(
+            [sys.executable, os.path.join(ROOT, "scripts", "build_all.py"),
+             "--target", target],
+            cwd=ROOT, capture_output=True, text=True)
+        ok = proc.returncode == 0
+        log = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        data = {"sheets": [], "sheet_count": 0, "piece_count": 0}
+        if os.path.exists(MANIFEST):
+            try:
+                with open(MANIFEST) as fh:
+                    data = json.load(fh)
+            except ValueError:
+                pass
+        return {"ok": ok, "target": target, "log": log,
+                "seconds": round(time.time() - started, 2),
+                "sheet_count": data.get("sheet_count", 0),
+                "piece_count": data.get("piece_count", 0),
+                "sheets": data.get("sheets", [])}
 
     def guess_type(self, path):
         ext = os.path.splitext(str(path))[1].lower()
@@ -86,6 +127,14 @@ class Handler(SimpleHTTPRequestHandler):
         if route == "/api/health":
             self._json({"ok": True, "root": ROOT})
             return
+        if route == "/api/targets":
+            self._json({"targets": [
+                {"id": "all", "label": "All sheets"},
+                {"id": "shirt", "label": "Men's Oxford Shirt"},
+                {"id": "jeans", "label": "Men's 5-Pocket Jeans"},
+                {"id": "hoodie", "label": "Men's Pullover Hoodie"},
+            ]})
+            return
         if route == "/favicon.ico":
             self.send_response(204)
             self.end_headers()
@@ -94,25 +143,36 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         route = unquote(urlparse(self.path).path)
-        if route != "/api/build":
+        if route not in ("/api/build", "/api/create"):
             self._json({"ok": False, "error": "unknown endpoint"}, 404)
             return
-        length = int(self.headers.get("Content-Length") or 0)
-        if length:
-            self.rfile.read(length)
-        started = time.time()
-        proc = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "scripts", "build_all.py")],
-            cwd=ROOT, capture_output=True, text=True)
-        ok = proc.returncode == 0
-        log = (proc.stdout or "") + (proc.stderr or "")
-        sheets = []
-        if ok and os.path.exists(MANIFEST):
-            with open(MANIFEST) as fh:
-                sheets = json.load(fh).get("sheets", [])
-        self._json({"ok": ok, "log": log.strip(),
-                    "seconds": round(time.time() - started, 2),
-                    "sheets": sheets})
+        payload = self._body_json()
+        target = str(payload.get("target") or "all").strip().lower()
+        if target not in BUILD_TARGETS:
+            self._json({"ok": False, "error": f"unknown target {target!r}",
+                        "targets": list(BUILD_TARGETS)}, 400)
+            return
+        self._json(self._run_build(target))
+
+    def do_DELETE(self):
+        route = unquote(urlparse(self.path).path)
+        if not route.startswith("/api/sheets/"):
+            self._json({"ok": False, "error": "unknown endpoint"}, 404)
+            return
+        stem = route[len("/api/sheets/"):].strip("/")
+        try:
+            removed = manifest_mod.delete_sheet(PATTERNS, stem)
+        except ValueError as err:
+            self._json({"ok": False, "error": str(err)}, 400)
+            return
+        if not removed:
+            self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
+            return
+        _, data = manifest_mod.write(PATTERNS)
+        self._json({"ok": True, "deleted": removed, "stem": stem,
+                    "sheet_count": data["sheet_count"],
+                    "piece_count": data["piece_count"],
+                    "sheets": data["sheets"]})
 
 
 def main():
@@ -133,7 +193,8 @@ def main():
         raise
     print(f"Pattern CAD viewer  ->  http://localhost:{args.port}/")
     print(f"  serving {ROOT}")
-    print(f"  POST /api/build regenerates every sheet")
+    print("  POST /api/build {\"target\": \"all|shirt|jeans|hoodie\"}"
+          " · DELETE /api/sheets/<stem>")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
