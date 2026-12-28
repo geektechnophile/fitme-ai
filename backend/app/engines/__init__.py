@@ -40,4 +40,8 @@ def build(settings: Any) -> tuple[Engine, str]:
         return real, reason
     if ready:
         return real, reason
-    return MockEngine(), f"SwiftTailor unavailable · {reason}"
+    mock = MockEngine()
+    # keep the refused engine so diagnostics can still report the interpreter,
+    # the device and the GarmentCode state instead of "(not configured)"
+    mock.fallback_from = real
+    return mock, f"SwiftTailor unavailable · {reason}"

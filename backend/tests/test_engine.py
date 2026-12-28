@@ -248,3 +248,32 @@ def test_missing_env_file_is_not_an_error(tmp_path):
     from app.settings import load_env_file
 
     assert load_env_file(tmp_path / "nope") == []
+
+
+# ------------------------------------------------------------ what blocks it
+def test_blocker_names_the_first_missing_piece(tmp_path):
+    weights_engine = make(checkout(tmp_path, weights=False),
+                          python=sys.executable, device="cpu")
+    assert weights_engine.ready()[0] is False
+    assert weights_engine.blocker == "weights"
+
+    absent = make(tmp_path / "nope")
+    absent.ready()
+    assert absent.blocker == "checkout"
+
+
+def test_blocker_is_garmentcode_when_only_that_is_missing(tmp_path):
+    root = checkout(tmp_path)
+    (root / "scripts" / "run_patternmaker_generate.py").write_text("")
+    engine = make(root, python=sys.executable, device="cpu")
+    assert engine.ready()[0] is False
+    assert engine.blocker == "garmentcode"
+
+
+def test_ready_clears_the_blocker(tmp_path):
+    root = checkout(tmp_path)
+    (root / "GarmentCode" / "pygarment").mkdir(parents=True)
+    (root / "GarmentCode" / "pygarment" / "__init__.py").write_text("")
+    engine = make(root, python=sys.executable, device="cpu")
+    assert engine.ready()[0] is True
+    assert engine.blocker is None

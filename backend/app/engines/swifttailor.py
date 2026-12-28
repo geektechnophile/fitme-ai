@@ -73,6 +73,7 @@ class SwiftTailorEngine:
         self.resolution = resolution.strip()
         self.gs_checkpoint = gs_checkpoint.strip()
         self._probe_cache: tuple[bool, str] | None = None
+        self.blocker: str | None = None
         self.probe_details: dict[str, str] = {}
 
     # ------------------------------------------------------------ interpreter
@@ -176,24 +177,36 @@ class SwiftTailorEngine:
         return "cuda:0" if ready and "cuda" in reason else "cpu"
 
     def ready(self) -> tuple[bool, str]:
+        """Ready means the *next* stage would not fail on a missing piece.
+
+        `blocker` names the first thing standing in the way ("checkout", "files",
+        "weights", "garmentcode", "torch"), so the CLI can print the one remedy
+        that matters instead of a generic checklist.
+        """
         if self._probe_cache is not None:
             return self._probe_cache
         if not self.root.exists():
+            self.blocker = "checkout"
             self._probe_cache = (False, f"SwiftTailor checkout not found at {self.root}")
             return self._probe_cache
         missing = [p for p in REQUIRED_PATHS if not (self.root / p).exists()]
         if missing:
+            self.blocker = "files"
             self._probe_cache = (False, f"checkout is incomplete: missing {', '.join(missing)}")
             return self._probe_cache
         if not self._weights_present():
+            self.blocker = "weights"
             self._probe_cache = (False, "model weights are not downloaded — run "
                                         "`bash scripts/download_weights.sh` in the checkout")
             return self._probe_cache
 
         ready, reason = self.probe()
         if ready and self.probe_details.get("garmentcode") == "missing":
+            self.blocker = "garmentcode"
             self._probe_cache = (False, self.garmentcode_hint())
             return self._probe_cache
+        if not ready:
+            self.blocker = "torch"
         return self.probe()
 
     # ----------------------------------------------------------------- utils

@@ -144,3 +144,39 @@ def test_init_does_not_clobber_an_existing_file(env_guard, monkeypatch, tmp_path
 
     cli._init(["--force"])
     assert calls == [path]
+
+
+# ------------------------------------------------------- diagnosis, not vibes
+def test_weights_blocker_prints_the_download_command():
+    lines = cli._remedy({
+        "root": "/models/garment-gen", "blocker": "weights",
+        "garmentcode": None, "reason": "model weights are not downloaded",
+    })
+    text = "\n".join(lines)
+    assert "bash scripts/download_weights.sh" in text
+    assert "cd /models/garment-gen" in text
+    assert "~17 GB" in text          # peak disk, while the parts are still there
+
+
+def test_missing_checkout_points_at_the_clone():
+    text = "\n".join(cli._remedy({
+        "root": "/models/garment-gen", "blocker": "checkout",
+        "garmentcode": None, "reason": "not found",
+    }))
+    assert "git clone https://github.com/Qualcomm-AI-research/garment-gen.git" in text
+
+
+def test_fallback_still_reports_the_interpreter_it_tried(monkeypatch, tmp_path):
+    """The mock must not hide *which* python was refused — that is the whole point."""
+    checkout = fake_checkout(tmp_path / "ai-space" / "garment-gen")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("SWIFTTAILOR_ROOT", str(checkout))
+    monkeypatch.setenv("SWIFTTAILOR_PYTHON", sys.executable)
+    monkeypatch.setenv("SWIFTTAILOR_DEVICE", "cpu")
+    monkeypatch.delenv("FITME_ENGINE", raising=False)
+
+    engine, note = __import__("app.engines", fromlist=["build"]).build(settings_module.reload())
+    assert engine.name == "mock"
+    assert engine.fallback_from.name == "swifttailor"
+    assert engine.fallback_from.interpreter_label()
+    assert "SwiftTailor unavailable" in note

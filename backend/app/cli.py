@@ -39,6 +39,7 @@ def _probe() -> dict[str, object]:
             "device": settings.device, "precision": settings.precision,
             "forced_mock": False, "forced_real": True,
         }
+    attempt = engine if engine.name == "swifttailor" else getattr(engine, "fallback_from", None)
     real_ready, real_reason = engine.ready()
     forced_mock = settings.engine.lower() == "mock"
     return {
@@ -48,9 +49,9 @@ def _probe() -> dict[str, object]:
         "reason": note if engine.name != "swifttailor" else real_reason,
         "root": str(settings.swifttailor_root),
         "root_exists": Path(settings.swifttailor_root).exists(),
-        "interpreter": getattr(engine, "interpreter_label", lambda: "")() or None,
-        "garmentcode": getattr(engine, "probe_details", {}).get("garmentcode")
-        if engine.name == "swifttailor" else None,
+        "interpreter": getattr(attempt, "interpreter_label", lambda: "")() or None,
+        "garmentcode": getattr(attempt, "probe_details", {}).get("garmentcode"),
+        "blocker": getattr(attempt, "blocker", None),
         "device": getattr(engine, "device_in_use", lambda: settings.device)(),
         "precision": settings.precision,
         "forced_mock": forced_mock,
@@ -99,10 +100,49 @@ def _lines(state: dict[str, object]) -> list[str]:
         lines.append(f"env file        {settings.env_file}   (no usable keys)")
     if ready:
         lines += ["", "Run it:  make run    (or uvicorn app.main:app --host 0.0.0.0 --port 8000)"]
-    elif state["garmentcode"] == "missing":
-        root = Path(str(state["root"])) / "GarmentCode"
-        lines += [
+        return lines
+    lines += ["", *_remedy(state)]
+    return lines
+
+
+def _remedy(state: dict[str, object]) -> list[str]:
+    """One blocker, one fix — the checklist grows arms only when it has to."""
+    root = str(state["root"])
+    blocker = state.get("blocker")
+    if blocker == "checkout":
+        return [
+            "No checkout. Clone garment-gen, then follow its INSTALL.md:",
+            "  git clone https://github.com/Qualcomm-AI-research/garment-gen.git "
+            f"{root}",
+            "  cd " + root + " && bash scripts/download_weights.sh",
             "",
+            "Then:  python -m app.cli init && make check",
+        ]
+    if blocker == "files":
+        return [
+            f"{root} does not look like a complete checkout — {state['reason']}.",
+            "A fresh clone fixes it; do not mix scripts/ from one version with src/ from another.",
+        ]
+    if blocker == "weights":
+        return [
+            "Everything is installed; the model files are not there yet (~8.6 GB).",
+            "Run this in the checkout, with the conda env active:",
+            "",
+            f"  cd {root}",
+            "  conda activate swifttailor",
+            "  bash scripts/download_weights.sh",
+            "",
+            "It pulls release v1.0.0 in five curl-resumable parts into weights/, plus the",
+            "InternVL3-2B tokenizer into cache/InternVL3-2B-Instruct via huggingface_hub.",
+            "Needs curl, tar and huggingface_hub in that env; peak disk ~17 GB (the parts",
+            "are still there while the tar is extracted, then deleted) — check df -h ~.",
+            "Re-running is safe: it skips whatever is already complete.",
+            "",
+            "Then:  make check",
+        ]
+    if state["garmentcode"] == "missing":
+        root = Path(str(state["root"])) / "GarmentCode"
+        return [
             "GarmentCode is the missing piece — stage 2 imports `pygarment.*`, and",
             "`pip install -e GarmentCode` alone does not provide that name: its",
             "setup.cfg puts the package root inside pygarment/, so the install gives",
@@ -115,21 +155,16 @@ def _lines(state: dict[str, object]) -> list[str]:
             "manual upstream runs need it too:",
             f"  export PYTHONPATH=$PWD/src:{root}",
         ]
-    else:
-        lines += [
-            "",
-            "To put the real engine behind the studio:",
-            "  1. git clone https://github.com/Qualcomm-AI-research/garment-gen",
-            "  2. follow its INSTALL.md (conda env swifttailor, torch 2.6+cu124, GarmentCode)",
-            "  3. bash scripts/download_weights.sh          # ~8.6 GB, release v1.0.0",
-            "  4. export SWIFTTAILOR_ROOT=/abs/path/garment-gen",
-            "     export SWIFTTAILOR_ENV=swifttailor        # or SWIFTTAILOR_PYTHON=<conda>/bin/python",
-            "     unset FITME_ENGINE                        # auto picks the real engine when ready",
-            "  5. python -m app.cli check && make run",
-            "",
-            "docs/GPU-DEPLOY.md walks through it, including WSL2.",
+    if blocker == "torch":
+        return [
+            f"The interpreter is there but torch does not answer: {state['reason']}",
+            "Fix it in the model env (not the studio venv):",
+            "  /abs/path/to/envs/swifttailor/bin/pip install torch==2.6.0 --index-url "
+            "https://download.pytorch.org/whl/cu124",
         ]
-    return lines
+    return [
+        "Checks: python -m app.cli check --json   ·   docs/GPU-DEPLOY.md",
+    ]
 
 
 CHECKOUT_MARKER = Path("scripts") / "run_patternmaker_generate.py"
