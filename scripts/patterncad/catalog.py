@@ -22,8 +22,16 @@ _CATEGORY_LABEL = {
     "innerwear": "Innerwear",
 }
 
+_COLL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "collections.json")
+
 with open(_PATH) as _fh:
     DATA = json.load(_fh)
+try:
+    with open(_COLL_PATH) as _fh:
+        COLLECTIONS = json.load(_fh)
+except OSError:                                  # optional sidecar
+    COLLECTIONS = {}
 
 
 def audiences():
@@ -52,6 +60,15 @@ def find(garment):
     return hits
 
 
+def collection_of(garment):
+    """'Hanbok' -> 'Korean', 'Furisode' -> 'Japanese', else None."""
+    return COLLECTIONS.get(garment)
+
+
+def collection_names():
+    return sorted(set(COLLECTIONS.values()))
+
+
 def total():
     return sum(len(names) for cats in DATA.values() for names in cats.values())
 
@@ -60,6 +77,8 @@ def menu():
     """Compact payload for the UI."""
     return {
         "total": total(),
+        "collections": COLLECTIONS,
+        "collection_names": collection_names(),
         "audiences": [
             {"id": aud,
              "label": _AUDIENCE_LABEL.get(aud, aud.title()),

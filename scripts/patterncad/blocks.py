@@ -739,6 +739,20 @@ def build_poncho(o, M, mat, prefix=""):
 
 
 # --------------------------------------------------------------------------
+# SASH / OBI / BELT
+# --------------------------------------------------------------------------
+def build_sash(o, M, mat, prefix=""):
+    w = o.get("width") or M["waist"] * 0.98
+    h = o.get("height") or 320
+    p = _strip(_pn(prefix, "OBI SASH"), w, h, "CUT 1", mat)
+    p.text(w * 0.5, h * 0.5, "SASH / OBI", 9.0, anchor="middle", family=MONO,
+           weight=700, spacing=2.0)
+    _finish(p, grain=False,
+            stitches=[("top", 8), ("bottom", 8)])
+    return [p]
+
+
+# --------------------------------------------------------------------------
 # dispatch
 # --------------------------------------------------------------------------
 BUILDERS = {
@@ -753,6 +767,7 @@ BUILDERS = {
     "jumpsuit": build_jumpsuit,
     "overalls": build_overalls,
     "poncho": build_poncho,
+    "sash": build_sash,
 }
 
 

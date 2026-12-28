@@ -80,14 +80,21 @@ What the page does:
 * zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
 * right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
   allowance, bounding box); **click a piece to zoom to it**
-* **+ Create** menu — `All sheets` (or `B`), rebuild a single preset garment
-  (shirt / jeans / hoodie), or **`Any garment…`** (`C`) to open the catalog
-  picker: audience → category → search → garment → size, then *Generate sheet*
-* **Delete** — from the rail ✕, the `Create → Delete sheet…` item or the panel
-  button; a confirm dialog names the exact files, then the SVG, DXF and metadata
-  are removed and `manifest.json` is rewritten. Deleting everything is fine: the
-  stage shows an empty state and `Create → All sheets` brings the sheets back
+* **+ Create** — opens **CREATE FROM CATALOG straight away** (no drop-down
+  menu): audience → category → *origin* chip (all / Korean / Japanese) →
+  search → garment → size, then *Generate sheet*. A **Quick** row at the top of
+  the dialog still rebuilds the presets (Oxford Shirt, 5-Pocket Jeans, Pullover
+  Hoodie, All sheets) and **Rebuild all** (`B`) lives in the header
+* **Delete** — from the rail ✕ or the panel button; a confirm dialog names the
+  exact files, then the SVG, DXF and metadata are removed and `manifest.json` is
+  rewritten. Deleting everything is fine: the stage shows an empty state and
+  **Rebuild all** brings the sheets back
 * Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
+
+UI type is iPadOS-flavoured: the `-apple-system / SF Pro Text · SF Pro Display`
+stack, tight headline tracking, translucent blurred chrome, segmented controls,
+10–12 px corner radii, and 44 pt touch targets on coarse-pointer devices (iPad).
+The sheet SVGs use the same font stack, so on-device text matches the viewer.
 
 Endpoints (only available through `serve.py`):
 
@@ -106,8 +113,8 @@ Delete then explain the CLI command instead of running.
 
 ## Catalog generator — any garment, any size
 
-`scripts/patterncad/catalog.json` holds the full garment menu — **1 923 garments**
-(≈480 per audience) across `men`, `women`, `girl`, `boy` × `outerwear`,
+`scripts/patterncad/catalog.json` holds the full garment menu — **2 293 garments**
+(≈520–600 per audience) across `men`, `women`, `girl`, `boy` × `outerwear`,
 `innerwear`. It spans western tailoring and streetwear, Indian and world
 traditional dress, technical/outdoor shells, swim, workwear, martial-arts
 uniforms, corsetry, shapewear and every underwear/base-layer variant.
@@ -115,7 +122,7 @@ uniforms, corsetry, shapewear and every underwear/base-layer variant.
 ```bash
 python3 scripts/build_catalog.py --audience women --category outerwear \
     --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
-python3 scripts/build_catalog.py --check     # draft all 1 923 garments, report failures
+python3 scripts/build_catalog.py --check     # draft all 2 293 garments, report failures
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
@@ -139,6 +146,33 @@ sarong / dhoti / lungi / pareo → wrap skirt, hakama → pleated wide pant,
 kaftan / agbada / thobe / jellabiya / robe → long wrap robe, kimono / yukata /
 haori → wrap kimono, gi / dobok → wrap gi top, bandhgala / sherwani / achkan →
 long mandarin jacket, bundi / sadri / koti / gilet → vest.
+
+### Korean (hanbok) and Japanese (wa) dress
+
+`scripts/patterncad/collections.json` tags every non-western name with its
+origin (`Korean` / `Japanese`), which is what the *origin* chips in the Create
+dialog filter on. Each family drafts as real pieces, not a renamed shirt:
+
+| name family | sheet |
+|---|---|
+| `Hanbok`, `Chima-Jeogori`, `Saekdong-Chima` | **JEOGORI** (short wrap top, band collar + hem) **+ CHIMA** (circle skirt, 2 panels, band waist) |
+| `Jeogori*`, `Sok-Jeogori`, `Hoegok` | JEOGORI top: cropped body, wrap closure, neck band, long sleeve |
+| `Chima`, `Sseugae/Geodeul/Heori/Kkeori/Majeok-Jikryeong-Chima` | CHIMA skirt: `*1.35` length, 1.9 sweep, 2 panels, band waist |
+| `Baji`, `Neoreun-Baji`, `Dari-Baji` | BAJI — wide-leg gathered trouser, drawcord waist, cuff |
+| `Mompe` | MOMPE — gathered wide culotte, elastic waist, cuff |
+| `Durumagi`, `Dopo`, `Cheollik`, `Jungchimak`, `Jikryeong`, `Dallyeong`, `Wonsam`, `Hwarot`, `Dangui` | ROBE — back + 33 cm, wrap front, neck band, **+ WAIST sash** |
+| `Baeja`, `Jeonbok`, `Gwaeja`, `Mune-Ate` | BAEJA — sleeveless wrap vest |
+| `Magoja`, `Dapja`, `Sang` | MAGOJA — short wrap jacket |
+| `Furisode`, `Tomesode`, `Homongi`, `Komon`, `Yukata*`, `Kosode`, `Awase` | KIMONO — long wrap body (back + 33 cm), kimono sleeve, **+ OBI** |
+| `Uchikake`, `Shiromuku`, `Hikizuri`, `Junihitoe`, `Mofuku` | ROBE + OBI (formal outer gown) |
+| `Haori`, `Hanten`, `Happi`, `Dotera`, `Michiyuki`, `Kappogi` | MAGOJA / jacket |
+| `Hakama`, `Tatsuke-Bakama` | pleated wide pant |
+| `Jinbei`, `Samue` | top + wide pant set |
+| `Juban`, `Nagajuban`, `Hanjuban`, `Hadajuban`, `Susoyoke`, `Koshita` | JUBAN slip (innerwear) |
+| `Fundoshi` | brief; `Susoyoke`/`Suteteko`/`Momohiki` → compression bottom |
+| `Sokgot`, `Sogeot`, `Sok-Baji`, `Bae-Sok` | inner brief / long drawers |
+| `Jeoksam`, `Sok-Jeogori` | inner cami-top with long sleeve |
+| `Obi`, `Datejime`, `Koshihimo`, `Sarashi`, `Korin-Belt`, `Kyahan`, `Tekko` | SASH / OBI strip block |
 
 Each generated sheet is a full CAD sheet: cut line + seam allowance, grain
 arrows, notches, fold lines, dimensions, seam schedule, measurement summary,

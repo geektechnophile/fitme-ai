@@ -17,37 +17,11 @@
   </div>
   <div class="head-actions">
     <button class="btn ghost" id="printBtn" title="Print / export PDF">Print</button>
-
-    <div class="menu-wrap">
-      <button class="btn primary" id="createBtn" aria-haspopup="menu" aria-expanded="false">
-        <span class="plus">+</span> Create <span class="caret">▾</span>
-      </button>
-      <div class="menu" id="createMenu" role="menu" hidden>
-        <div class="menu-h">GENERATE</div>
-        <button class="mi" role="menuitem" data-target="all">
-          <span class="mi-name">All sheets</span><kbd>B</kbd>
-        </button>
-        <button class="mi" role="menuitem" data-target="shirt">
-          <span class="mi-name">Men's Oxford Shirt</span>
-        </button>
-        <button class="mi" role="menuitem" data-target="jeans">
-          <span class="mi-name">Men's 5-Pocket Jeans</span>
-        </button>
-        <button class="mi" role="menuitem" data-target="hoodie">
-          <span class="mi-name">Men's Pullover Hoodie</span>
-        </button>
-        <div class="menu-sep"></div>
-        <div class="menu-h">FROM THE CATALOG</div>
-        <button class="mi" role="menuitem" id="menuCatalog">
-          <span class="mi-name">Any garment…</span><kbd>C</kbd>
-        </button>
-        <div class="menu-sep"></div>
-        <div class="menu-h">CURRENT SHEET</div>
-        <button class="mi danger" role="menuitem" id="menuDelete">
-          <span class="mi-name">Delete sheet…</span>
-        </button>
-      </div>
-    </div>
+    <button class="btn ghost" id="buildAllBtn" title="Rebuild every sheet (B)">Rebuild all</button>
+    <button class="btn primary" id="createBtn" aria-haspopup="dialog"
+            title="Create a sheet from the catalog (C)">
+      <span class="plus">+</span> Create
+    </button>
   </div>
 </header>
 
@@ -121,12 +95,20 @@
       <h3 id="catTitle">CREATE FROM CATALOG</h3>
       <button class="pk-x" id="catClose" aria-label="Close">✕</button>
     </div>
+    <div class="pk-quick" id="catQuick">
+      <span class="pk-q-h">Quick</span>
+      <button class="pk-q" data-target="shirt">Men's Oxford Shirt</button>
+      <button class="pk-q" data-target="jeans">Men's 5-Pocket Jeans</button>
+      <button class="pk-q" data-target="hoodie">Men's Pullover Hoodie</button>
+      <button class="pk-q" data-target="all">All sheets</button>
+    </div>
     <div class="seg" id="catAudience"></div>
     <div class="pk-row">
       <div class="seg small" id="catCategory"></div>
       <input id="catSearch" class="pk-search" type="search"
              placeholder="Search garments…" autocomplete="off">
     </div>
+    <div class="seg small" id="catColl"></div>
     <div class="pk-list" id="catList"></div>
     <div class="pk-foot">
       <label class="pk-size">SIZE<select id="catSize"></select></label>

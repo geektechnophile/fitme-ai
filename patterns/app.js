@@ -48,7 +48,7 @@ const state = {
 
 /* catalog picker state (filled from /api/catalog) */
 const picker = { data: null, audience: "men", category: "outerwear",
-                 garment: null, size: null };
+                 garment: null, size: null, coll: "" };
 
 /* ---------------------------------------------------------------- data -- */
 async function loadManifest() {
@@ -305,7 +305,7 @@ function wireViewport() {
     else if (k === "-" || k === "_") { zoomAt(1 / 1.25); }
     else if (k === "b" || k === "B") { runBuild("all"); }
     else if (k === "c" || k === "C") { openCatalog(); }
-    else if (k === "Escape") { closeMenu(); }
+    else if (k === "Escape") { closeCatalog(); }
     else if (k === "ArrowLeft") { state.x += 60; apply(); }
     else if (k === "ArrowRight") { state.x -= 60; apply(); }
     else if (k === "ArrowUp") { state.y += 60; apply(); }
@@ -337,36 +337,17 @@ function buildChips() {
   });
 }
 
-/* ---------------------------------------------------------------- menu -- */
-function openMenu() {
-  $("#createMenu").hidden = false;
-  $("#createBtn").setAttribute("aria-expanded", "true");
-  document.addEventListener("click", outsideMenu, true);
-}
-
-function closeMenu() {
-  $("#createMenu").hidden = true;
-  $("#createBtn").setAttribute("aria-expanded", "false");
-  document.removeEventListener("click", outsideMenu, true);
-}
-
-function outsideMenu(e) {
-  if (!$(".menu-wrap").contains(e.target)) closeMenu();
-}
-
-function wireMenu() {
-  const btn = $("#createBtn");
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    $("#createMenu").hidden ? openMenu() : closeMenu();
+/* -------------------------------------------------------------- chrome -- */
+function wireChrome() {
+  const create = $("#createBtn");
+  create.addEventListener("click", () => {
+    if (!state.api) {
+      toast("CATALOG NEEDS THE DEV SERVER — python3 scripts/serve.py");
+      return;
+    }
+    openCatalog();
   });
-  document.querySelectorAll("#createMenu .mi[data-target]").forEach((mi) => {
-    mi.addEventListener("click", () => {
-      closeMenu();
-      runBuild(mi.dataset.target);
-    });
-  });
-  $("#menuDelete").addEventListener("click", () => { closeMenu(); askDelete(); });
+  $("#buildAllBtn").addEventListener("click", () => runBuild("all"));
   $("#panelDelete").addEventListener("click", () => askDelete());
 }
 
@@ -376,7 +357,7 @@ function setBusy(on, label) {
   btn.disabled = on;
   btn.innerHTML = on
     ? `<span class="spin"></span> Building ${label ? "· " + label : ""}`
-    : `<span class="plus">+</span> Create <span class="caret">▾</span>`;
+    : `<span class="plus">+</span> Create`;
 }
 
 /* --------------------------------------------------------------- build -- */
@@ -469,10 +450,12 @@ const catOf = () => (audOf().categories || []).find((c) => c.id === picker.categ
   { id: "", label: "", garments: [] };
 
 function openCatalog() {
-  closeMenu();
   if (!picker.data) { toast("CATALOG NEEDS THE DEV SERVER"); return; }
   $("#catalog").classList.add("open");
+  $("#catSearch").value = "";
+  picker.coll = "";
   renderPicker();
+  $("#catSearch").focus();
 }
 
 function closeCatalog() { $("#catalog").classList.remove("open"); }
@@ -502,6 +485,18 @@ function renderPicker() {
       renderPicker();
     }));
 
+  const colls = d.collection_names || [];
+  const collBox = $("#catColl");
+  collBox.hidden = !colls.length;
+  collBox.innerHTML = [""].concat(colls).map((c) =>
+    `<button class="seg-btn${c === picker.coll ? " on" : ""}" data-coll="${c}">${c || "All origins"}</button>`
+  ).join("");
+  collBox.querySelectorAll("[data-coll]").forEach((b) =>
+    b.addEventListener("click", () => {
+      picker.coll = b.dataset.coll;
+      renderPicker();
+    }));
+
   const sizes = (d.sizes || {})[picker.audience] || [];
   if (sizes.indexOf(picker.size) < 0) picker.size = sizes[0] || null;
   $("#catSize").innerHTML = sizes.map((sz) =>
@@ -513,7 +508,10 @@ function renderPicker() {
 function renderGarments() {
   const q = ($("#catSearch").value || "").trim().toLowerCase();
   const cat = catOf();
-  const items = (cat.garments || []).filter((g) => !q || g.toLowerCase().includes(q));
+  const tags = (picker.data && picker.data.collections) || {};
+  const scope = (g) => !picker.coll || q || tags[g] === picker.coll;
+  const items = (cat.garments || []).filter((g) => scope(g) &&
+    (!q || g.toLowerCase().includes(q)));
   const box = $("#catList");
   box.innerHTML = items.length
     ? items.map((g) =>
@@ -528,8 +526,9 @@ function renderGarments() {
       $("#catGenerate").disabled = false;
     }));
   $("#catMeta").textContent =
-    `${items.length} / ${(cat.garments || []).length} ${audOf().label.toUpperCase()} ` +
-    `${cat.label.toUpperCase()} · ${picker.size || "—"}`;
+    `${items.length} / ${(cat.garments || []).length} ` +
+    `${audOf().label} ${cat.label}` +
+    `${picker.coll && !q ? " · " + picker.coll : ""} · ${picker.size || "—"}`;
   $("#catGenerate").disabled = !picker.garment;
 }
 
@@ -556,7 +555,11 @@ function wireCatalog() {
     renderGarments();
   });
   $("#catGenerate").addEventListener("click", generateFromCatalog);
-  $("#menuCatalog").addEventListener("click", openCatalog);
+  document.querySelectorAll("#catQuick .pk-q").forEach((b) =>
+    b.addEventListener("click", () => {
+      closeCatalog();
+      runBuild(b.dataset.target);
+    }));
 }
 
 /* -------------------------------------------------------------- delete -- */
@@ -621,7 +624,7 @@ async function deleteSheet(i) {
 async function boot() {
   buildChips();
   wireViewport();
-  wireMenu();
+  wireChrome();
   wireCatalog();
   $("#printBtn").addEventListener("click", () => window.print());
   $("#logClose").addEventListener("click", () => $("#log").classList.remove("open"));

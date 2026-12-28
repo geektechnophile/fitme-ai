@@ -38,6 +38,8 @@ FAMILY_META = {
                     "Bib + straps, side seam pockets, bar-tacked stress points."),
     "poncho":      ("wool / blanket knit", 120,
                     "Single-piece drape, neckline finished with facing."),
+    "sash":        ("silk / cotton sash", 0,
+                    "Sash pressed flat, ends back-stitched and edge-finished."),
 }
 
 FABRIC_HINTS = [
@@ -61,7 +63,7 @@ FABRIC_HINTS = [
     (r"seersucker", "Seersucker cotton"),
     (r"linen suit|linen blazer", "Linen 260 g/m²"),
     (r"kaftan|agbada|boubou|thobe|jubba|kandura|dishdasha|dashiki|kimono|"
-     r"yukata|hakama|gi\b|dobok", "Cotton drill / linen 220 g/m²"),
+     r"yukata|hakama|bakama|\bgi\b|dobok", "Cotton drill / linen 220 g/m²"),
     (r"wetsuit|drysuit|rash guard|swim", "Neoprene / swim knit"),
     (r"leotard|unitard|catsuit|swimsuit|gymnastics", "Elastane knit 220 g/m²"),
     (r"kilts?|sarong|pareo|dhoti|lungi|mundu|veshti", "Wool tartan / cotton wrap"),
@@ -81,6 +83,14 @@ FABRIC_HINTS = [
     (r"bra|bikini|lacy|lace", "Power mesh + microfibre"),
     (r"brief|boxer|trunk|thong|pant|panty|boyshort|thermal|base layer|"
      r"compression|undie", "Cotton-modal jersey 200 g/m²"),
+    (r"hanbok|jeogori|chima|dangui|wonsam|hwarot|baji|dopo|durumagi|"
+     r"cheollik|jungchimak|magoja|baeja|jeonbok|sok-|sogeot|sokgot|mompe|"
+     r"magoja|saekdong|nubi|saenghwal", "Silk / ramie (mosi)"),
+    (r"kimono|yukata|furisode|tomesode|homongi|tsukesage|komon|iromuji|"
+     r"tsumugi|haori|hanten|happi|dotera|tanzen|michiyuki|juban|obi(?:\b|-)|"
+     r"montsuki|kamishimo|hakama|bakama|jinbei|samue|kappogi|susohiki|hikizuri|"
+     r"uchikake|shiromuku|junihitoe|fundoshi|sarashi|koshimaki|datejime",
+     "Silk crepe (chirimen) / cotton"),
     (r"lehenga|sherwani|kurta|kurti|saree|sari|salwar|patiala|anarkali|"
      r"sharara|gharara|choli|kameez|achkan|bandhgala|jodhpuri|angarkha|"
      r"pathani|nehru", "Silk / brocade"),
@@ -208,6 +218,15 @@ def _length_mm(g, M, family="top"):
         return back * 0.42
     if re.search(r"peplum", g):
         return back * 0.95
+    if re.search(r"kimono|yukata|furisode|tomesode|homongi|tsukesage|komon|"
+                 r"iromuji|tsumugi|susohiki|hikizuri|uchikake|shiromuku|"
+                 r"junihitoe|dallyeong|danryeong|jikryeong|wonsam|hwarot|"
+                 r"durumagi|dopo|cheollik|jungchimak|changu|jangui|"
+                 r"montsuki|kamishimo|hitatare|kariginu|sokutai|suo|bakama|"
+                 r"gwanbok|myeonbok|jobok|yebok|seungbok|jangot|kesagake", g):
+        return back + 330
+    if re.search(r"hanbok|chima|jeogori", g):
+        return back + 120
     if re.search(r"tunic|kurta|kurti|pathani|dhoti", g):
         return back + 330
     if re.search(r"sherwani", g):
@@ -407,8 +426,146 @@ def resolve(garment, audience, category, size=None):
 
 def _resolve_parts(g, gl, M, aud, cat):
     if cat == "innerwear":
-        return _innerwear_parts(gl, M)
-    return _outerwear_parts(gl, M)
+        return _oriental_inner(gl, M) or _innerwear_parts(gl, M)
+    return _oriental_outer(gl, M, aud) or _outerwear_parts(gl, M)
+
+
+# --------------------------------------------------------------------------
+# Korean (hanbok) / Japanese (wa) rule set
+# --------------------------------------------------------------------------
+_KO_ROBE = (r"seonbi|chungdan|boksam|namsam|noeui|gasa|dopo|durumagi|cheollik|jungchimak|jikryeong|dallyeong|danryeong|"
+            r"changu|jangui|jangot|wonsam|hwarot|soeui|dangui|hwalot|yebok|"
+            r"jobok|myeonbok|chiljangbok|jangsam|kasa|seungbok|nubiduru|"
+            r"dongdari|suryeongbok|gunsang|mubok|simui|hyeongyeong|gokryeong|"
+            r"hakchangui|sogeui|changgwanbok|aekjureum|yoseoncheollik|"
+            r"gwanbok|seojangbok|po\b|changu|hanbok\b")
+_JP_ROBE = (r"\bho\b|hoeki|ketteki|montsuki|kamishimo|suo\b|hitatare|kariginu|sokutai|shozoku|"
+            r"uchikake|shiromuku|junihitoe|uchigi|karaginu|hikizuri|susohiki|"
+            r"mofuku|kake-shita|kesagake|noshibukuro|hifu|uchikake")
+_JP_KIMONO = (r"kimono|yukata|furisode|tomesode|homongi|tsukesage|komon|"
+              r"iromuji|tsumugi|kosode|katabira|hitoe|awase|kappogi|"
+              r"kurotomesode|irotomesode|oiran|maiko|geiko|ro-kimono|"
+              r"sha-kimono|yukata-rob")
+_JP_JACKET = (r"nen-neko|nenneko|chiyo|haori|hanten|happi|dotera|tanzen|michiyuki|chanchanko|"
+              r"happi-coat|haori-jacket|katabira-kodomo|hitoe-kodomo|"
+              r"awase-kodomo|hifu|sode-kuchi")
+_KO_JACKET = (r"magoja|dapja|gwaeja|sang\b|baeja|jeonbok|jangsam|nubi-baeja|"
+              r"saekdong-baeja|som-baeja|mune-ate|gyahan|tekko")
+_SASH = (r"obi|datejime|koshihimo|koshimaki|sarashi|korin-belt|heori-malgi|"
+         r"gaseum-garigae|mune-sarashi|samo|gwandae|bokgeon|zukin|kasa|kyahan|"
+         r"tekko-set|nose|noshi|hyungbae|dae\b|gakdae|sash")
+
+
+def _oriental_outer(gl, M, aud):
+    female = str(aud).lower().startswith(("w", "g"))
+
+    # --- hanbok sets -------------------------------------------------------
+    if re.search(r"hanbok|chima-jeogori|saekdong-chima", gl):
+        return [_part("top", "JEOGORI", length=M["back"] * 0.78, sleeve="long",
+                      neck="v", collar="band", closure="wrap", hem="band",
+                      ease=60, hem_scale=1.05, pocket="none", slit=False),
+                _part("skirt", "CHIMA", length=M["back"] * 1.35, sweep=1.95,
+                      panels=2, style="circle", waistband="band")]
+    # --- korean bottoms / skirt -------------------------------------------
+    if re.search(r"chima\b|chimah|sseugae-chima|geodeul-chima|heori-chima|"
+                 r"kkeori-chima|majeok-chima|dodeul-chima|suran-chima|"
+                 r"seuran-chima|yebok-chima|jikryeong-chima|sok-chima|sang\b|"
+                 r"gun\b", gl):
+        if "sok-chima" in gl:
+            return [_part("skirt", "SOK CHIMA", length=M["back"] * 1.1, sweep=1.25,
+                          panels=2, style="aline", waistband="elastic")]
+        return [_part("skirt", "CHIMA", length=M["back"] * 1.35, sweep=1.9,
+                      panels=2, style="circle", waistband="band")]
+    if re.search(r"baji\b|neoreun-baji|dari-baji|baebaji", gl):
+        return [_part("pant", "BAJI", inseam=M["inseam"] * 0.95,
+                      leg_open=M["hip"] * 0.30, waistband="drawcord",
+                      pockets=False, pleats=0, cuffs=True, leg_style="wide")]
+    if re.search(r"mompe", gl):
+        return [_part("pant", "MOMPE", inseam=M["inseam"] * 0.55,
+                      leg_open=M["hip"] * 0.34, waistband="elastic",
+                      pockets=False, pleats=0, cuffs=True, leg_style="wide")]
+    if re.search(r"momohiki", gl):
+        return [_part("inner_bottom", "MOMOHIKI", style="compression",
+                      rise=M["rise"] * 1.05, leg_open=M["hip"] * 0.16,
+                      leg_length=M["inseam"] * 0.92)]
+    # --- jeogori (short jacket) -------------------------------------------
+    if re.search(r"jeogori|jogori|aengdu|hoegok|min-jeogori|samhoejang|"
+                 r"banhoejang|kkeutdong|modak|som-jeogori", gl):
+        return [_part("top", "JEOGORI", length=M["back"] * 0.78, sleeve="long",
+                      neck="v", collar="band", closure="wrap", hem="band",
+                      ease=55, hem_scale=1.05, pocket="none", slit=False)]
+    # --- jinbei / samue: two-piece everyday set ----------------------------
+    if re.search(r"jinbei|samue", gl):
+        return [_part("top", "JINBEI", length=M["back"] + 90, sleeve="short",
+                      neck="v", collar="band", closure="wrap", hem="plain",
+                      ease=110, hem_scale=1.04, pocket="none", slit=False),
+                _part("pant", "MONPE", inseam=M["inseam"] * 0.85,
+                      leg_open=M["hip"] * 0.26, waistband="drawcord",
+                      pockets=False, pleats=0, cuffs=True, leg_style="wide")]
+    # --- wa kimono ---------------------------------------------------------
+    if re.search(_JP_KIMONO, gl):
+        return [_part("top", "KIMONO", length=M["back"] + 330, sleeve="long",
+                      neck="v", collar="band", closure="wrap", hem="plain",
+                      ease=120, hem_scale=1.02, pocket="none", slit=False),
+                _part("sash", "", width=M["waist"] * 1.3, height=360)]
+    # --- wa jackets / vests ------------------------------------------------
+    if re.search(_JP_JACKET, gl) or re.search(_KO_JACKET, gl):
+        if re.search(r"baeja|jeonbok|mune-ate|nubi-baeja|saekdong-baeja", gl):
+            return [_part("top", "BAEJA", length=M["back"] + 40, sleeve="none",
+                          neck="v", collar="band", closure="wrap", hem="band",
+                          ease=40, hem_scale=1.0, pocket="none", slit=False)]
+        return [_part("top", "MAGOJA", length=M["back"] + 90, sleeve="long",
+                      neck="v", collar="band", closure="wrap", hem="plain",
+                      ease=90, hem_scale=1.0, pocket="none", slit=False)]
+    # --- ceremonial robes --------------------------------------------------
+    if re.search(_KO_ROBE, gl) or re.search(_JP_ROBE, gl):
+        return [_part("top", "ROBE", length=M["back"] + 330, sleeve="long",
+                      neck="v", collar="band", closure="wrap", hem="plain",
+                      ease=150, hem_scale=1.12, pocket="none", slit=True),
+                _part("sash", "WAIST", width=M["waist"] * 1.2, height=300)]
+    # --- hats / belts / accessories ---------------------------------------
+    if re.search(_SASH, gl):
+        return [_part("sash", "", width=M["waist"] * 1.0, height=300)]
+    return None
+
+
+def _oriental_inner(gl, M):
+    if re.search(r"fundoshi", gl):
+        return [_part("inner_bottom", "FUNDOSHI", style="thong",
+                      rise=M["rise"] * 0.95, leg_open=M["hip"] * 0.13)]
+    if re.search(r"juban|hadajuban|nagajuban|hanjuban|susoyoke|koshita|"
+                 r"shitagi|hadagi|yutake|naka-juban|sode-nashi|wata-iri", gl):
+        return [_part("slip", "JUBAN", style="full", length=M["back"] * 1.3)]
+    if re.search(r"sok-chima|sokchima|mujeung-sok|myeongju-sok|sok-sokchima",
+                 gl):
+        return [_part("slip", "SOK CHIMA", style="half", length=M["back"] * 1.15)]
+    if re.search(r"baeja-sok", gl):
+        return [_part("inner_top", "BAEJA LINER", style="vest", sleeve="none",
+                      straps=False, crop=True)]
+    if re.search(r"hansam|dangnae|sok-jeogori-sleeve|naeui-sok", gl):
+        return [_part("inner_top", "HANSAM", style="cami", sleeve="long",
+                      straps=False, crop=True)]
+    if re.search(r"suteteko|sutateko|momohiki|heori-malgi", gl):
+        return [_part("inner_bottom", "SUTETEKO", style="compression",
+                      rise=M["rise"] * 1.08, leg_open=M["hip"] * 0.15,
+                      leg_length=M["inseam"] * 0.92)]
+    if re.search(r"jeoksam|sok-jeogori|sok-sokgot|sogeot|sokgot|sok-jeoksam|"
+                 r"mosi-sokjeogori|myeongju-sokchima|nubi-sokchima|hyeondaesok",
+                 gl):
+        return [_part("inner_top", "SOK JEOGORI", style="cami", sleeve="long",
+                      straps=False, crop=True)]
+    if re.search(r"sok-baji|baji-sokgot|dari-sokgot|neoreun-baji|dan-sokgot|"
+                 r"gaji-sokgot|danjang-sok|mujigi-sok|daenim-sok|gae-sang|"
+                 r"ssal-sokgot|chima-sokgot|bae-sok|baebaji|gwangmok|nubi-sok|"
+                 r"som-sok|mosi-sok|naeui", gl):
+        return [_part("inner_bottom", "SOK BAJI", style="boxer",
+                      rise=M["rise"] * 1.0, leg_open=M["hip"] * 0.18,
+                      leg_length=M["inseam"] * 0.32)]
+    if re.search(r"waso-bra|kimono-bra|mune-sarashi|gaseum", gl):
+        return [_part("bra", "KIMONO BRA", style="bralette")]
+    if re.search(_SASH, gl):
+        return [_part("sash", "", width=M["waist"] * 1.0, height=280)]
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -625,8 +782,9 @@ def _outerwear_parts(gl, M):
             return [_part("pant", **_pant_opts("wide leg pants", M))]
         return [_part("skirt", length=M["back"] * (1.15 if "skirt" in gl else 0.95),
                       sweep=1.15, panels=2, style="wrap", waistband="band")]
-    if _is(gl, r"hakama"):
-        return [_part("pant", inseam=M["inseam"] * 0.95, leg_open=M["hip"] * 0.34,
+    if _is(gl, r"hakama|bakama"):
+        return [_part("pant", "HAKAMA", inseam=M["inseam"] * 0.95,
+                      leg_open=M["hip"] * 0.34,
                       waistband="band", pockets=False, pleats=6, cuffs=False,
                       leg_style="wide")]
     if _is(gl, r"agbada|boubou|kaftan|caftan|thobe|jellabiya|djellaba|burnous|"
@@ -877,5 +1035,7 @@ def _notes(g, family, parts):
                      "SIDE SEAM POCKETS, 2 ROWS 0.6 TOPSTITCH."],
         "poncho": ["NECKLINE FACING 5.0 CM, BAGGED AND EDGE-STITCHED.",
                    "HEM 3.0 CM TURN-BACK, BLIND STITCH OR PICOT."],
+        "sash": ["SASH INTERFACED AT CENTRE, ENDS TAPERED AND BAR-TACKED.",
+                 "STITCH 301, 0.2 CM FROM ALL EDGES."],
     }[family]
     return base + extra

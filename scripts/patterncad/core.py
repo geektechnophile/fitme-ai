@@ -37,8 +37,9 @@ MUTED = "#6d7682"    # secondary type
 LIGHT = "#c9ced6"    # hairlines
 ACCENT = "#1f4ed8"
 
-FONT = "'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif"
-MONO = "'DejaVu Sans Mono', Menlo, Consolas, monospace"
+FONT = ("-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', "
+        "Helvetica, Arial, 'DejaVu Sans', sans-serif")
+MONO = ("ui-monospace, 'SF Mono', Menlo, Monaco, 'DejaVu Sans Mono', monospace")
 
 
 def f(v, d=2):
