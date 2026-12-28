@@ -127,7 +127,10 @@ def run(kind, *, svg, manifest=None, standard=None, spec=None, pieces=None,
     checks = []
 
     def add(family, cid, ok, detail, weight=1.0, blocking=False, fix=None):
-        row = {"id": cid, "family": family, "ok": bool(ok), "detail": detail,
+        # ok=None means "not applicable to this garment" — it is not a pass and
+        # not a failure, and it must not forfeit the family's weight
+        row = {"id": cid, "family": family,
+               "ok": None if ok is None else bool(ok), "detail": detail,
                "weight": weight, "blocking": bool(blocking)}
         if fix:
             row["fix"] = fix
@@ -198,17 +201,24 @@ def run(kind, *, svg, manifest=None, standard=None, spec=None, pieces=None,
             {"shared": [], "missing": []}
         np_ = _notch_pairs(svg, pieces)
         paired_ok = bool(seam_notches["shared"]) and not seam_notches["missing"]
-        add("conventions", "notch_pairs", paired_ok or np_["ok"],
-            (f"{len(seam_notches['shared'])} seam(s) carry a shared match code "
-             f"({', '.join(f'{l}:{c}' for l, c in seam_notches['shared'][:4])})"
-             if paired_ok else
-             f"{len(seam_notches['missing'])} seam(s) without a shared notch code"
-             + (f": {seam_notches['missing'][0]['label']}"
-                f" ({seam_notches['missing'][0]['a']} vs "
-                f"{seam_notches['missing'][0]['b']})"
-                if seam_notches["missing"] else "")),
-            2.0, fix={"kind": "seam_notch",
-                      "a": (seam_notches["missing"][0]["a"]
+        # nothing to notch-matching when this garment declares no seam pairs
+        # (innerwear, ponchos, sashes) — the rule does not apply
+        if not seam_notches["shared"] and not seam_notches["missing"]:
+            add("conventions", "notch_pairs", None,
+                "no seam pair declared for this garment — nothing to match",
+                2.0)
+        else:
+            add("conventions", "notch_pairs", paired_ok or np_["ok"],
+                (f"{len(seam_notches['shared'])} seam(s) carry a shared match code "
+                 f"({', '.join(f'{l}:{c}' for l, c in seam_notches['shared'][:4])})"
+                 if paired_ok else
+                 f"{len(seam_notches['missing'])} seam(s) without a shared notch code"
+                 + (f": {seam_notches['missing'][0]['label']}"
+                    f" ({seam_notches['missing'][0]['a']} vs "
+                    f"{seam_notches['missing'][0]['b']})"
+                    if seam_notches["missing"] else "")),
+                2.0, fix={"kind": "seam_notch",
+                          "a": (seam_notches["missing"][0]["a"]
                             if seam_notches["missing"] else ""),
                       "b": (seam_notches["missing"][0]["b"]
                             if seam_notches["missing"] else ""),

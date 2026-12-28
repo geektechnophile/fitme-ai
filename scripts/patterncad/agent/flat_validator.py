@@ -67,6 +67,14 @@ STRUCTURE_TOKENS = {
     "coat": ("front.silhouette", "back.silhouette", "collar", "sleeve", "hem"),
     "jumpsuit": ("front.silhouette", "back.silhouette", "waist", "hem"),
     "vest": ("front.silhouette", "back.silhouette", "armhole", "hem"),
+    # innerwear is drawn from cups/bands/straps, not a collar-and-hem block
+    "bra": ("front.silhouette", "back.silhouette", "band", "strap"),
+    "slip": ("front.silhouette", "back.silhouette", "strap"),
+    "inner_top": ("front.silhouette", "back.silhouette", "sleeve"),
+    "inner_bottom": ("front.silhouette", "back.silhouette", "waistband"),
+    "poncho": ("front.silhouette", "back.silhouette"),
+    "sash": ("front.silhouette",),
+    "overalls": ("front.silhouette", "back.silhouette", "bib", "strap"),
 }
 
 # what ink proves each schedule item, checked against ids, classes and labels
@@ -160,7 +168,10 @@ def validate(manifest, flat_svg, standard=None, spec=None, sources=None):
     checks = []
 
     def add(family, cid, ok, detail, weight=1.0, fix=None):
-        row = {"id": cid, "family": family, "ok": bool(ok), "detail": detail,
+        # ok=None: the rule has no meaning for this garment — it must neither
+        # pass nor forfeit the family's weight
+        row = {"id": cid, "family": family,
+               "ok": None if ok is None else bool(ok), "detail": detail,
                "weight": weight}
         if fix:
             row["fix"] = fix
@@ -226,7 +237,11 @@ def validate(manifest, flat_svg, standard=None, spec=None, sources=None):
     if "pleat" in gname:
         wanted.append(("pleat", "construction"))
     if not wanted:
-        wanted = [("topstitch", "baseline"), ("hem", "baseline")]
+        # no published stitching schedule for this family (innerwear, hanbok,
+        # ponchos): there is nothing to prove, so there is nothing to fail
+        add("stitching", "schedule_published", None,
+            "no stitching schedule published for this family", 1.0)
+        wanted = []
     for key, val in wanted:
         toks = SCHEDULE_EVIDENCE.get(key) or (key.replace("_", " "),)
         hit = _any(flat_svg, toks)
@@ -265,7 +280,8 @@ def validate(manifest, flat_svg, standard=None, spec=None, sources=None):
     active = [f for f in WEIGHTS if any(c["family"] == f for c in checks)]
     scale = 100.0 / (sum(WEIGHTS[f] for f in active) or 100.0)
     for fam_name, weight in WEIGHTS.items():
-        rows = [c for c in checks if c["family"] == fam_name]
+        rows = [c for c in checks
+                if c["family"] == fam_name and c["ok"] is not None]
         if not rows:                      # nothing this garment needs: skip it
             fams[fam_name] = {"weight": 0.0, "passed": 0.0, "coverage": 1.0,
                               "checks": 0, "failed": 0, "applicable": False}
@@ -281,7 +297,7 @@ def validate(manifest, flat_svg, standard=None, spec=None, sources=None):
                           "applicable": True}
     score = round(min(100.0, max(0.0, score)), 2)
     passed = score >= PASS_MARK
-    defects = [c for c in checks if not c["ok"]]
+    defects = [c for c in checks if c["ok"] is False]
     return {
         "schema": SCHEMA,
         "step": 3,

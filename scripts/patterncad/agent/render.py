@@ -18,6 +18,7 @@ from __future__ import annotations
 
 PAD = 46.0
 CAP = 132.0
+MIN_W = 780.0
 
 STYLE = """
 .sil{fill:#ffffff;stroke:#0d1117;stroke-width:1.45;stroke-linejoin:round}
@@ -95,6 +96,9 @@ def document(views, man, score=None, title=None):
     head = 62.0
     foot = 46.0
     total_w = sum(p["w"] for p in panels) + gap * (len(panels) - 1) + PAD * 2
+    # the header and footer are type-set across the sheet: a narrow garment
+    # (a bra, a sash) must not push its own caption off the page
+    total_w = max(total_w, MIN_W)
     total_h = max(p["h"] for p in panels) + head + foot + PAD * 1.6
     out = [f'<?xml version="1.0" encoding="UTF-8"?>',
            f'<svg xmlns="http://www.w3.org/2000/svg" width="{_f(total_w)}mm" '
@@ -117,12 +121,17 @@ def document(views, man, score=None, title=None):
                    f'<rect class="rule" x="0" y="{_f(p["h"] + 8)}" '
                    f'width="{_f(p["w"])}" height="0"/></g>')
         x += p["w"] + gap
+    # right-anchored and type-fitted, so the footer stays inside the sheet
+    # however narrow the garment is (a bra is ~390 mm wide, a coat ~900 mm)
+    foot_txt = (f'{man.get("garment", "").upper()}  ·  '
+                f'{len(man.get("pieces") or [])} PIECES  ·  '
+                f'{man.get("metadata_line", "")}  ·  '
+                f'FITME AI 2D PATTERN CAD')
+    avail = total_w - 2 * PAD
+    fs = min(5.4, avail / (0.92 * max(1, len(foot_txt))))
     out.append(f'<g transform="translate({_f(PAD)} {_f(total_h - foot + 6)})">'
-               f'<text x="0" y="10" class="sub">'
-               f'{man.get("garment", "").upper()}  ·  '
-               f'{len(man.get("pieces") or [])} PIECES  ·  '
-               f'{man.get("metadata_line", "")}  ·  '
-               f'FITME AI 2D PATTERN CAD</text></g>')
+               f'<text x="{_f(avail)}" y="10" class="sub" text-anchor="end" '
+               f'style="font-size:{fs:.2f}px">{foot_txt}</text></g>')
     out.append("</svg>")
     return "\n".join(out)
 

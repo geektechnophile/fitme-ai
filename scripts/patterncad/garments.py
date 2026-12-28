@@ -111,6 +111,8 @@ CLOSURE_HINTS = [
 
 def fabric_for(garment, family):
     g = garment.lower()
+    if _is_tee(g):
+        return "Cotton jersey 180 g/m²"
     for pat, fab in FABRIC_HINTS:
         if re.search(pat, g):
             return fab
@@ -119,6 +121,8 @@ def fabric_for(garment, family):
 
 def closure_for(garment):
     g = garment.lower()
+    if _is_tee(g):
+        return "none"
     for pat, cl in CLOSURE_HINTS:
         if re.search(pat, g):
             return cl
@@ -128,7 +132,18 @@ def closure_for(garment):
 # --------------------------------------------------------------------------
 # option helpers
 # --------------------------------------------------------------------------
+# a knit tee is not a shirt: no placket, no collar stand, no cuffs, no pocket
+TEE = (r"t-shirt|t shirt|tshirt|\btees?\b|graphic tee|ringer tee|"
+       r"baseball tee|oversized tee|pocket tee|muscle tee|yoke tee")
+
+
+def _is_tee(g):
+    return bool(re.search(TEE, g))
+
+
 def _top_sleeve(g):
+    if _is_tee(g):
+        return "long" if re.search(r"long.sleeve|long sleeve", g) else "short"
     if re.search(r"tank|sleeveless|muscle|racerback|tube|halter|strapless|"
                  r"camisole|cami\b|vest\b|bandeau|poncho|cape", g):
         return "none"
@@ -171,6 +186,8 @@ def _top_neck(g):
 def _top_collar(g, sleeve):
     if re.search(r"polo", g):
         return "polo"
+    if _is_tee(g):
+        return "band"
     if re.search(r"mandarin|band collar", g):
         return "mandarin"
     if re.search(r"shirt|button-down|oxford|flannel|chambray|linen shirt|"
@@ -189,6 +206,8 @@ def _top_collar(g, sleeve):
 
 
 def _hem_for(g, family):
+    if _is_tee(g):
+        return "plain"
     if re.search(r"joggers|sweatpants|track pants|hoodie|sweatshirt|"
                  r"sweater|cardigan|pullover", g):
         return "band"
@@ -198,6 +217,8 @@ def _hem_for(g, family):
 
 
 def _fit_ease(g):
+    if _is_tee(g):
+        return 60
     if re.search(r"oversized|loose|baggy|boyfriend", g):
         return 200
     if re.search(r"slim|fitted|bodycon|skinny|tailored|bespoke", g):
@@ -373,6 +394,8 @@ def _parts_top(g, M, ease=80, **over):
         "hem": _hem_for(g, "top"),
         "hood": "hoodie" in g,
         "pocket": ("kangaroo" if "hoodie" in g else
+                   "patch" if (_is_tee(g) and re.search(r"pocket tee", g))
+                   else "none" if _is_tee(g) else
                    "patch" if re.search(r"shirt|jacket|shacket|flannel|coat", g)
                    else "none"),
         "ease": _fit_ease(g),
@@ -953,7 +976,14 @@ def _outerwear_parts(gl, M):
                       collar="polo" if "polo" in gl else "none",
                       closure="button", hem="plain", hood=False, pocket="none",
                       ease=70, hem_scale=1.0, slit=False)]
-    if _is(gl, r"shirt|button-down|oxford|flannel|linen|chambray|hawaiian|"
+    if _is_tee(gl):
+        # a knit tee: rib neck band, set-in short sleeve, straight hem, pullover
+        return [_part("top", length=_length_mm(gl, M), sleeve=_top_sleeve(gl),
+                      neck=_top_neck(gl), collar="band", closure="none",
+                      hem="plain", hood=False,
+                      pocket="patch" if "pocket tee" in gl else "none",
+                      ease=_fit_ease(gl), hem_scale=1.0, slit=False)]
+    if not _is_tee(gl) and _is(gl, r"shirt|button-down|oxford|flannel|linen|chambray|hawaiian|"
                r"guayabera|barong|aloha|camp shirt|bowling|grandad|"
                r"band collar|band-collar|western|pearl-snap|utility shirt|"
                r"safari shirt|fabric shirt|poet|ruffle shirt|pirate|peasant|"

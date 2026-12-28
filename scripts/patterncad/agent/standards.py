@@ -33,20 +33,48 @@ SCHEMA = "fitme.standards/1"
 BASE_CALLOUTS = ("SEAM ALLOWANCE", "STITCH", "GRAIN", "NOTCH",
                  "CUT LIST", "STITCH ORDER")
 
-# Extra callouts a family's construction implies.
+# Extra callouts a family's construction implies.  Structural ones only: a
+# rivet callout belongs on a jean because the garment has rivets, not because
+# it is a trouser — those come from the hardware/stitching data below.
 FAMILY_CALLOUTS = {
-    "pant": ("TWIN NEEDLE", "BAR TACK", "RIVET", "ZIP", "BH", "WAISTBAND"),
-    "top": ("TOPSTITCH", "BUTTON", "BH", "COLLAR", "SLEEVE"),
-    "dress": ("TOPSTITCH", "WAIST", "ZIP", "HEM"),
-    "skirt": ("ZIP", "WAISTBAND", "HEM"),
-    "jumpsuit": ("ZIP", "BUTTON", "HEM", "SLEEVE"),
-    "jacket": ("ZIP", "BUTTON", "BH", "LINING", "SLEEVE"),
-    "coat": ("BUTTON", "BH", "LINING"),
-    "vest": ("BUTTON", "BH", "HEM"),
-    "cardigan": ("BUTTON", "BH", "HEM"),
-    "nightwear": ("BUTTON", "HEM", "SLEEVE"),
-    "innerwear": ("ELASTIC", "HEM", "STRETCH"),
+    "pant": ("WAISTBAND",),
+    "top": ("SLEEVE",),
+    "dress": ("HEM",),
+    "skirt": ("WAISTBAND", "HEM"),
+    "jumpsuit": ("WAISTBAND",),
+    "jacket": ("SLEEVE",),
+    "coat": ("SLEEVE",),
+    "vest": ("HEM",),
+    "cardigan": ("SLEEVE", "HEM"),
+    "nightwear": ("HEM",),
+    "innerwear": ("ELASTIC",),
+    "bra": ("ELASTIC", "STRETCH"),
+    "inner_bottom": ("ELASTIC", "STRETCH"),
+    "inner_top": ("ELASTIC", "STRETCH"),
+    "slip": ("STRAP", "HEM"),
+    "poncho": ("HEM",),
+    "overalls": ("STRAP", "BUCKLE"),
+    "sash": ("SASH",),
 }
+
+
+def _family_callouts(family, spec, stitching, hardware):
+    """Structural callouts for a family, minus the ones this garment lacks."""
+    fam = str(family or "").lower()
+    o = _opts(spec)
+    out = list(FAMILY_CALLOUTS.get(fam, ()))
+    sleeve = str(o.get("sleeve") or "none").lower()
+    collar = str(o.get("collar") or "none").lower()
+    if sleeve == "none":
+        out = [c for c in out if c not in ("SLEEVE", "CUFF")]
+    if collar not in ("shirt", "polo", "mandarin", "lapel", "shawl"):
+        out = [c for c in out if c != "COLLAR"]
+    if fam not in ("pant", "skirt", "jumpsuit", "overalls", "dress"):
+        out = [c for c in out if c != "WAISTBAND"]
+    if fam in ("bra", "inner_bottom", "inner_top", "slip"):
+        out = [c for c in out if c != "HEM"]
+    return out
+
 
 # Seam pairs that must agree on a pant (front piece, back piece, edge pairs).
 PARITY = {
@@ -94,24 +122,12 @@ PARITY = {
 }
 
 
-# A family baseline is still a standards statement: what any pant / top / skirt
-# must carry even when the garment itself has no authored profile.
-FAMILY_PIECES = {
-    "pant": [("FRONT LEG", 2), ("BACK LEG", 2), ("WAISTBAND", 2),
-             ("POCKET BAG", 2), ("BACK POCKET", 2), ("BELT LOOP", 6),
-             ("FLY PIECE", 1)],
-    "top": [("FRONT", 2), ("BACK", 2), ("SLEEVE", 2), ("COLLAR", 2),
-            ("CUFF", 2)],
-    "dress": [("BODICE FRONT", 2), ("BODICE BACK", 2), ("BODICE SLEEVE", 2),
-              ("SKIRT FRONT", 2), ("SKIRT BACK", 2), ("WAISTBAND", 2)],
-    "skirt": [("SKIRT FRONT", 2), ("SKIRT BACK", 2), ("WAISTBAND", 2)],
-    "jacket": [("FRONT", 2), ("BACK", 2), ("SLEEVE", 2), ("COLLAR", 2),
-               ("FACING", 2)],
-    "coat": [("FRONT", 2), ("BACK", 2), ("SLEEVE", 2), ("COLLAR", 2),
-             ("FACING", 2)],
-    "jumpsuit": [("FRONT", 2), ("BACK", 2), ("SLEEVE", 2), ("WAISTBAND", 2)],
-    "vest": [("FRONT", 2), ("BACK", 2), ("FACING", 2)],
-}
+# a knitted tee and a woven shirt are different standards — never mix them
+_KNIT_TEE = re.compile(r"\bt-?shirt\b|\bt-?shirts\b|\btees?\b", re.I)
+
+
+def _is_knit_tee(text):
+    return bool(_KNIT_TEE.search(str(text or "")))
 
 
 # garments that are cut without sleeves — the baseline must not ask for one
@@ -121,9 +137,203 @@ SLEEVELESS = re.compile(
     re.I)
 
 
-def _family_pieces(family):
-    return [{"name": n, "cut": c, "baseline": True}
-            for n, c in FAMILY_PIECES.get(str(family or "").lower(), ())]
+def _opts(spec):
+    parts = (spec or {}).get("parts") or []
+    return dict((parts[0] or {}).get("opts") or {}) if parts else {}
+
+
+def _baseline_pieces(family, spec=None):
+    """What any garment of this family must carry, read off its construction.
+
+    A family baseline is still a standards statement, but it reads the sheet's
+    *declared* construction (sleeve, collar, closure, pockets, style) so a
+    crew-neck tee is never asked for a collar, a brief is never asked for a
+    fly, and a bralette is asked for the pieces a bralette is made of.  A cut
+    quantity of 0 means "must be cut" without pinning the count.
+    """
+    o = _opts(spec)
+    fam = str(family or "").lower()
+    out = []
+
+    def add(name, cut=0):
+        out.append({"name": name, "cut": cut, "baseline": True})
+
+    sleeve = str(o.get("sleeve") or "none").lower()
+    collar = str(o.get("collar") or "none").lower()
+    pocket = str(o.get("pocket") or "none").lower()
+    hem = str(o.get("hem") or "plain").lower()
+    waistband = str(o.get("waistband") or "band").lower()
+    style = str(o.get("style") or "").lower()
+    gname = str((spec or {}).get("garment") or "").lower()
+
+    if fam in ("top", "nightwear", "cardigan"):
+        add("FRONT", 2)
+        add("BACK", 2)
+        if sleeve != "none":
+            add("SLEEVE", 2)
+        if collar in ("shirt", "mandarin", "polo"):
+            add("COLLAR", 2)
+        elif collar == "band":
+            add("NECK BAND", 2)
+        elif collar in ("lapel", "shawl"):
+            add("FACING", 2)
+        if o.get("hood"):
+            add("HOOD SIDE", 2)
+            add("HOOD CENTRE", 2)
+        if hem == "band":
+            add("HEM BAND", 2)
+        if sleeve != "none" and (hem == "band" or o.get("cuffs")):
+            add("CUFF", 2)
+        if pocket == "kangaroo":
+            add("KANGAROO POCKET", 1)
+        elif pocket not in ("", "none"):
+            add("POCKET", 2)
+        return out
+
+    if fam == "vest":
+        add("FRONT", 2)
+        add("BACK", 2)
+        if collar in ("lapel", "shawl"):
+            add("FACING", 2)
+        if pocket not in ("", "none"):
+            add("POCKET", 2)
+        return out
+
+    if fam == "pant":
+        add("FRONT LEG", 2)
+        add("BACK LEG", 2)
+        add("WAISTBAND", 2)
+        if o.get("pockets"):
+            add("POCKET BAG", 4)
+            if style in ("jeans", "cargo", "chino", "trouser", "five pocket",
+                         "5 pocket", "dress trouser", "work", "utility") \
+                    or any(w in gname for w in ("jeans", "cargo", "chino",
+                                                "trouser", "short", "denim")):
+                add("BACK POCKET", 2)
+            if waistband in ("band", "belt", "waistband"):
+                add("BELT LOOP", 6)
+                add("FLY PIECE", 1)
+        if o.get("cuffs"):
+            add("CUFF", 2)
+        return out
+
+    if fam == "skirt":
+        add("FRONT", 2)
+        add("BACK", 2)
+        add("WAISTBAND", 2)
+        if style in ("tiered", "tier"):
+            add("TIER 2", 2)
+        return out
+
+    if fam == "dress":
+        add("BODICE FRONT", 2)
+        add("BODICE BACK", 2)
+        if sleeve != "none":
+            add("BODICE SLEEVE", 2)
+        add("SKIRT FRONT", 2)
+        add("SKIRT BACK", 2)
+        add("SKIRT WAISTBAND", 2)
+        if style in ("tiered", "tier"):
+            add("SKIRT TIER 2", 2)
+        if o.get("straps"):
+            add("STRAP", 2)
+        return out
+
+    if fam == "jumpsuit":
+        add("BODICE FRONT", 2)
+        add("BODICE BACK", 2)
+        if sleeve != "none":
+            add("BODICE SLEEVE", 2)
+        add("TROUSER FRONT LEG", 2)
+        add("TROUSER BACK LEG", 2)
+        add("TROUSER WAISTBAND", 2)
+        return out
+
+    if fam in ("jacket", "coat"):
+        add("FRONT", 2)
+        add("BACK", 2)
+        if sleeve != "none":
+            add("SLEEVE", 2)
+        if collar in ("shirt", "mandarin", "polo", "lapel", "shawl"):
+            add("COLLAR", 2)
+        elif collar == "band":
+            add("NECK BAND", 2)
+        if collar in ("lapel", "shawl"):
+            add("FACING", 2)
+        if sleeve != "none" and (hem == "band" or o.get("cuffs")):
+            add("CUFF", 2)
+        if o.get("hood"):
+            add("HOOD SIDE", 2)
+            add("HOOD CENTRE", 2)
+        if pocket not in ("", "none"):
+            add("POCKET", 2)
+        return out
+
+    if fam == "overalls":
+        add("FRONT LEG", 2)
+        add("BACK LEG", 2)
+        add("WAISTBAND", 2)
+        add("BIB", 1)
+        add("STRAP", 2)
+        add("STRAP TAB", 2)
+        return out
+
+    if fam == "poncho":
+        add("PONCHO", 1)
+        return out
+
+    if fam == "sash":
+        add("OBI SASH", 1)
+        return out
+
+    if fam == "slip":
+        add("BODICE FRONT", 2)
+        add("BODICE BACK", 2)
+        if style == "half":
+            add("ELASTIC WAIST", 2)
+            return out
+        add("SKIRT FRONT", 2)
+        add("SKIRT BACK", 2)
+        add("SKIRT WAISTBAND", 2)
+        add("STRAP", 2)
+        return out
+
+    if fam == "bra":
+        if style == "sports":                     # a soft bra: a shaped top
+            add("FRONT", 2)
+            add("BACK", 2)
+            return out
+        add("CUP", 2)
+        if style == "strapless":
+            add("BAND", 2)
+        else:
+            add("UNDERBAND", 2)
+            add("STRAP", 2)
+        if style in ("bralette", "tshirt", "training", "crop", ""):
+            add("WING", 2)
+        return out
+
+    if fam == "inner_top":
+        add("FRONT", 2)
+        add("BACK", 2)
+        if sleeve != "none":
+            add("SLEEVE", 2)
+        if o.get("straps"):
+            add("STRAP", 2)
+        if style in ("compression", "thermal", "long john"):
+            add("GUSSET", 2)
+            add("WAIST ELASTIC", 2)
+        return out
+
+    if fam == "inner_bottom":
+        add("FRONT", 2)
+        add("BACK", 2)
+        if style != "thong":
+            add("GUSSET", 2)
+        add("WAIST ELASTIC", 2)
+        return out
+
+    return []
 
 
 def _cite_corpus(corpus, family, garment_key):
@@ -200,12 +410,29 @@ def lookup(spec, garment_key=None, online=None, corpus=None, profiles=None,
 
     prof = None
     name = None
+    best = 0
     for gname, gprof in (profiles.get("garments") or {}).items():
-        aliases = [str(a).lower() for a in gprof.get("aliases") or []]
-        if key and (key == gname.lower() or key in aliases or
-                    any(a in key or key in a for a in aliases)):
-            prof, name = gprof, gname
-            break
+        names = [gname.lower()] + [str(a).lower() for a in gprof.get("aliases") or []]
+        for cand in names:
+            if not cand or not key:
+                continue
+            score = 0
+            if cand == key:
+                score = 1000
+            elif re.search(r"\b%s\b" % re.escape(cand), key):
+                score = len(cand)             # whole words, most specific wins
+            elif cand in key and len(cand) >= 6 and " " in cand:
+                score = len(cand) - 1
+            if not score:
+                continue
+            # a knit tee is not a woven shirt: no placket, collar stand or cuff
+            if _is_knit_tee(key) and _is_knit_tee(cand) is False and \
+                    re.search(r"shirt|oxford|flannel|poplin|chambray", cand):
+                continue
+            if score > best:                  # specificity, not dict order
+                prof, name, best = gprof, gname, score
+    if prof is not None:
+        doc["provider"] = "garment_profile"
     fam_prof = (profiles.get("families") or {}).get(family) or {}
     if prof is None:
         prof = fam_prof
@@ -214,7 +441,7 @@ def lookup(spec, garment_key=None, online=None, corpus=None, profiles=None,
     doc["pieces"] = [dict(p) for p in reorder_pieces(prof.get("pieces") or [])]
     if not doc["pieces"]:
         # no authored list: the family baseline still says what must be there
-        doc["pieces"] = _family_pieces(family)
+        doc["pieces"] = _baseline_pieces(family, spec)
         doc["provider"] = "family_baseline"
         doc["baseline"] = True
     doc["construction"] = dict(prof.get("construction") or {})
@@ -232,20 +459,27 @@ def lookup(spec, garment_key=None, online=None, corpus=None, profiles=None,
               if not (SLEEVELESS.search(key or "") and "sleeve" in p[0].lower())]
     doc["parity"] = parity
 
-    # callouts the stitching/hardware conventions imply
+    # callouts the stitching/hardware conventions imply — and this garment
+    # actually carries.  A rivet callout belongs on a jean, not on any trouser;
+    # a zip callout only when the sheet says the closure is a zip.
     st, hw = doc["stitching"], doc["hardware"]
-    extra = list(FAMILY_CALLOUTS.get(doc["family"], ()))
+    extra = _family_callouts(doc["family"], spec, st, hw)
+    o = _opts(spec)
+    closure = str(o.get("closure") or spec.get("closure") or "").lower()
+    gname = str(spec.get("garment") or "").lower()
+    fabric = str(spec.get("fabric") or "").lower()
+    denim = bool(re.search(r"denim|jean|trucker|dungaree", gname + " " + fabric))
     if str(st.get("hem_style") or "").replace("_", " ").upper().startswith("TWIN"):
         extra.append("TWIN NEEDLE")
     if st.get("bar_tacks"):
         extra.append("BAR TACK")
-    if hw.get("rivets"):
+    if hw.get("rivets") and denim:
         extra.append("RIVET")
-    if hw.get("shank_button") or hw.get("buttons"):
+    if (hw.get("shank_button") or hw.get("buttons")) and closure in ("button", "wrap"):
         extra.append("BUTTON")
-    if hw.get("buttonhole"):
+    if hw.get("buttonhole") and closure in ("button", "wrap"):
         extra.append("BH")
-    if "zip" in str(hw.get("fly") or hw.get("closure") or "").lower():
+    if "zip" in closure:
         extra.append("ZIP")
     doc["callouts"] = sorted({*doc["callouts"], *extra})
 

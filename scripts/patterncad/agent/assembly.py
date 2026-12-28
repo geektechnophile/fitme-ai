@@ -460,10 +460,44 @@ def _sheet_view(pieces, man, view, hints):
 # --------------------------------------------------------------------------
 # catalog draft (no exported sheet geometry)
 # --------------------------------------------------------------------------
+def _family_figure(spec, view):
+    """The procedural elevation of a family — used when no panel can be stacked.
+
+    Bras, slips and innerwear are made of cups/bands/straps rather than a
+    front+back panel, so the piece-stack renderer has nothing to mirror; the
+    family figure still draws the garment at 1:1 from the same body chart.
+    """
+    fam = str(spec.get("family") or "top")
+    builder = flat._FAMILY.get(fam) or flat._top
+    try:
+        fig, _M = builder(spec, back=(view == "back"))
+    except Exception:                                   # noqa: BLE001
+        return [], None
+    order = {"behind": 0, "sleeve": 1, "o": 2, "cf": 3, "t": 3, "st": 4, "btn": 5}
+    # the figure's short classes are the sheet's vocabulary under other names
+    alias = {"st": "stitch", "lbl": "tag", "o": "o", "t": "t"}
+    items = []
+    for cls, d, _closed in sorted(fig.shapes, key=lambda sh: order.get(sh[0], 3)):
+        items.append('<path d="%s" class="%s"/>' % (d, alias.get(cls, cls)))
+    for x, y, txt, size, cls, anchor in fig.texts:      # part labels are ink too
+        if str(txt).strip().upper() in ("FRONT", "BACK"):
+            continue                 # the document captions the elevation
+        items.append('<text x="%s" y="%s" class="%s" text-anchor="%s" '
+                     'style="font-size:%spx">%s</text>'
+                     % (flat.f(x), flat.f(y), alias.get(cls, cls), anchor,
+                        flat.f(size), txt))
+    x0, y0, x1, y1 = fig.bbox()
+    return items, [(x0, y0), (x1, y1)]
+
+
 def _catalog_view(spec, pieces, view, man=None):
     built = flat.assemble(spec, pieces, view)
     if not built:
-        return None
+        items, extent = _family_figure(spec, view)
+        if not items:
+            return None
+        # the figure knows its own extent; never guess it from the markup
+        built = (items, extent or [(0.0, 0.0), (1.0, 1.0)])
     items, ext = built
     buckets = {"silhouette": [], "sleeves": [], "seams": [], "details": [],
                "hardware": []}

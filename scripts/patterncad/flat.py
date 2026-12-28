@@ -719,24 +719,44 @@ def _inner_bottom(spec, back=False):
 
 
 def _bra(spec, back=False):
+    """Bra elevation: cups (or wings) above an underband at the ribcage.
+
+    The figure's y grows downward (the sheet's convention), so the band is
+    drawn at the bottom of the elevation and the straps reach to the top.
+    """
     fig = Fig()
     M = spec["body"]
-    w = (M["chest"] + 20) / 4.0
-    h = M["back"] * 0.42
-    segs = [C((-w * 0.5, h), (-w * 0.62, h * 0.5), (-w * 0.34, 20), (-w * 0.14, 6)),
-            C((-w * 0.14, 6), (-w * 0.05, 0), (w * 0.05, 0), (w * 0.14, 6)),
-            C((w * 0.14, 6), (w * 0.34, 20), (w * 0.62, h * 0.5), (w * 0.5, h)),
-            C((w * 0.5, h), (w * 0.2, h * 1.18), (-w * 0.2, h * 1.18),
-              (-w * 0.5, h))]
-    fig.add(segs, "o", close=True)
-    fig.line((-w * 0.5, h * 0.5), (w * 0.5, h * 0.5), "t")
-    fig.line((0, 0), (0, h), "t")
+    B = (M["chest"] + 20) / 2.0          # half the band, CF to side seam
+    BH = 32.0                            # underband depth
+    H = M["back"] * 0.30                 # cup / wing height
+    strap = 44.0                         # strap run above the cup
+    y_top = 0.0
+    y_cup = strap
+    y_band = strap + H
+    y_bot = y_band + BH
+    # underband wraps the ribcage — always at the bottom of the elevation
+    fig.rect(-B, y_band, B, y_bot, "o")
+    for dy in (9, BH - 9):
+        fig.line((-B + 6, y_band + dy), (B - 6, y_band + dy), "st")
+    fig.text(0, y_bot + 12, "UNDERBAND", 7)
     if not back:
+        for sd in (-1, 1):               # one cup each side of CF
+            fig.add([C((0, y_band), (sd * B * 0.30, y_cup + H * 0.38),
+                       (sd * B * 0.92, y_cup + H * 0.14), (sd * B, y_band)),
+                     L((sd * B, y_band), (0, y_band))], "o", close=True)
+            fig.line((sd * B * 0.86, y_band - H * 0.10),        # strap
+                     (sd * B * 0.62, y_top), "t")
+        fig.text(-B * 0.52, y_cup + H * 0.66, "CUP", 9)
+        fig.text(B * 0.52, y_cup + H * 0.66, "CUP", 9)
+        fig.text(B * 0.72, y_top + 12, "STRAP", 6)
+    else:
+        fig.rect(-B, y_band - H * 0.72, B, y_band, "o")         # wing panels
         for sd in (-1, 1):
-            fig.add([C((sd * w * 0.06, h * 0.9), (sd * w * 0.2, h * 1.1),
-                       (sd * w * 0.4, h * 0.9), (sd * w * 0.44, h * 0.5))],
-                    "t", close=False)
-    fig.text(0, h * 1.3 + PAD * 0.6, "FRONT" if not back else "BACK")
+            fig.line((sd * B * 0.62, y_band - H * 0.72),
+                     (sd * B * 0.62, y_top), "t")               # strap
+        fig.line((0, y_band - H * 0.72 + 6), (0, y_band - 6), "t")   # hook+eye
+        fig.text(0, y_band - H * 0.34, "WING", 9)
+        fig.text(B * 0.72, y_top + 12, "STRAP", 6)
     return fig, M
 
 
@@ -756,6 +776,10 @@ def _poncho(spec, back=False):
     left = mirror(segs)
     fig.add(segs + left, "o", close=True)
     fig.line((0, 76), (0, L_ - 30), "cf")
+    # hem and neckline topstitching — a ruana is finished, not raw-edged
+    for sd in (-1, 1):
+        fig.line((sd * (nw + 4), 84), (sd * w * 0.96, L_ * 0.42 + 12), "st")
+        fig.line((sd * (w - 14), L_ - 34 - 6), (sd * 14, L_ - 36), "st")
     fig.text(0, L_ + PAD * 0.7, "FRONT" if not back else "BACK")
     return fig, M
 
@@ -773,6 +797,8 @@ def _sash(spec, back=False):
         for i in range(4):
             x = -w / 2 + (i + 0.5) * w / 4
             fig.line((x, 12), (x, h - 12), "t")
+        for yy in (8, h - 8):                # edge topstitching, both long edges
+            fig.line((-w / 2 + 8, yy), (w / 2 - 8, yy), "st")
         fig.text(0, h + PAD * 0.6, "FRONT")
     else:
         fig.add([C((-w / 2, h * 0.4), (-w * 0.3, 0), (w * 0.3, 0), (w / 2, h * 0.4)),
@@ -781,6 +807,8 @@ def _sash(spec, back=False):
                  C((0, h), (-w * 0.2, h), (-w * 0.42, h * 0.9),
                    (-w / 2, h * 0.4))], "o", close=True)
         fig.line((0, 0), (0, h), "t")
+        for yy in (10, h - 10):
+            fig.line((-w * 0.44, yy), (w * 0.44, yy), "st")
         fig.text(0, h + PAD * 0.6, "BACK")
     return fig, M
 
