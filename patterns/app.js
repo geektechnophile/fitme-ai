@@ -1023,7 +1023,15 @@
           .catch(function () { S.caps = null; });
       })
       .then(function () {
-        if (S.caps) { announce(S.caps.engine + " · " + S.caps.engine_reason); }
+        if (S.caps) {
+          announce(S.caps.engine + " · " + S.caps.engine_reason);
+          /* the commit belongs in the plaque, not the page: hover the lamp to
+             answer "am I looking at the build I just pulled?" */
+          if (S.caps.commit) {
+            setLamp("idle", S.caps.engine + " · build " + S.caps.commit +
+              (S.caps.engine_ready ? " · ready" : " · stand-in"));
+          }
+        }
         render();
       })
       .catch(function (e) {

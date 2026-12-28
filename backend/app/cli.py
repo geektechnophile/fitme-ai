@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .engines import EngineError, build
 from . import settings as settings_module
+from . import version
 from .settings import BACKEND_ROOT, REPO_ROOT, load_env_file
 
 
@@ -72,6 +73,7 @@ def _lines(state: dict[str, object]) -> list[str]:
     ready = bool(state["real_ready"])
     lines = [
         "fitme studio · engine check",
+        f"build           {version.COMMIT}",
         "",
         f"engine          {state['engine']}{_engine_note(state)}",
         f"real engine     {'ready' if ready else 'NOT ready'}",

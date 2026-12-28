@@ -104,3 +104,4 @@ class Capabilities(BaseModel):
     frames: int
     outputs: list[str]
     stages: list[str]
+    commit: str = ""          # which build is answering — "did I restart?"

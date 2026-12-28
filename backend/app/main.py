@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import catalog
+from . import catalog, version
 from .agents.pipeline import OUTPUTS, STAGES, Pipeline
 from .engines import build
 from .jobs import JobStore
@@ -64,7 +64,8 @@ def healthz() -> dict[str, object]:
     return {"ok": True, "engine": getattr(engine, "name", "none"),
             "engine_ready": ready, "reason": reason,
             "python": getattr(engine, "interpreter_label", lambda: "")() or None,
-            "device": getattr(engine, "device_in_use", lambda: settings.device)()}
+            "device": getattr(engine, "device_in_use", lambda: settings.device)(),
+            **version.info()}
 
 
 @app.get("/api/catalog")

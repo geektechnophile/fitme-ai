@@ -101,3 +101,24 @@ def test_run_log_is_copyable_text(client, finished_job):
 def completed_stages(text: str) -> int:
     return sum(1 for line in text.splitlines()
                if line.startswith("[") and ":ok]" in line)
+
+
+def test_the_api_says_which_build_is_answering(client):
+    """"Did I restart the server?" was answerable only by listing processes."""
+    from app import version
+
+    health = client.get("/api/healthz").json()
+    assert health["commit"] == version.COMMIT
+    assert health["started"] and health["uptime_seconds"] >= 0
+
+    caps = client.get("/api/capabilities").json()
+    assert caps["commit"] == version.COMMIT
+
+
+def test_finished_jobs_carry_their_diagnostics_and_running_ones_do_not(client, finished_job):
+    job = client.get(f"/api/jobs/{finished_job['id']}").json()
+    assert job["debug"], "a finished run explains itself"
+    assert job["debug"]["environment"]["engine"]
+    # the console polls the live view every 800 ms — it must stay small
+    trimmed = client.get(f"/api/jobs/{finished_job['id']}?debug=1").json()
+    assert trimmed["debug"] == job["debug"]

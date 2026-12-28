@@ -148,6 +148,13 @@ the artifact manifest. The mock writes the same file types in the same schema fr
 body chart, so the renderers, the critic and the UI are exercised for real. It is never
 presented as a model result.
 
+## Which build is running
+
+`make check` prints it first, `/api/healthz` returns it, and the console puts it in
+the header lamp's plaque (`swifttailor · build 576eaa8 · ready`). Uvicorn without
+`--reload` keeps serving the code it imported at start-up, so "I pulled but the old
+error is still there" is answerable in one line instead of a process listing.
+
 ## Diagnostics
 
 A failed run is the one you cannot debug from a screenshot, so every run — good or

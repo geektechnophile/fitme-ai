@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import diagnostics
+from .. import diagnostics, version
 from ..engines.base import Engine, EngineError
 from ..schemas import Capabilities, JobReport, JobRequest
 from .base import AgentFailed
@@ -58,7 +58,7 @@ class Pipeline:
             device=device, precision=self.settings.precision,
             max_panels=self.settings.max_panels,
             frames=self.settings.turntable_frames,
-            outputs=OUTPUTS, stages=STAGES,
+            outputs=OUTPUTS, stages=STAGES, commit=str(version.COMMIT),
         )
 
     # ------------------------------------------------------------------
