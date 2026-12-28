@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 _guard = threading.Lock()
@@ -37,7 +38,14 @@ def state(folder, start=True):
         with _guard:
             existing=_jobs.get(key)
             if existing and existing['source'] == signature:
-                return dict(existing)
+                if existing['status'] == 'GENERATING':
+                    return dict(existing)
+                if existing['status'] == 'FAILED' and (not start or time.monotonic() < existing.get('retry_after', 0)):
+                    return {k: v for k, v in existing.items() if k != 'retry_after'}
+            # READY in memory alone is not evidence: outputs may have been deleted.
+            # Rebuild them when the manifest or any member is missing.
+            if existing and existing['status'] == 'READY':
+                _jobs.pop(key, None)
             if not start: return {'status':'NOT AVAILABLE','detail':'Preview not generated.'}
             info={'source':signature,'status':'GENERATING','detail':'Preparing fitted views and static turntable.'}
             _jobs[key]=info
@@ -71,7 +79,8 @@ def _generate(folder,signature):
             os.replace(temp/'manifest.json',target/'manifest.json')
         result={'source':signature,'status':'READY','detail':'Derived from fitted GLB.'}
     except Exception as exc:
-        result={'source':signature,'status':'FAILED','detail':f'{type(exc).__name__}: {exc}'[:1500]}
+        result={'source':signature,'status':'FAILED','detail':f'{type(exc).__name__}: {exc}'[:1500],
+                'retry_after':time.monotonic()+60}
     finally:
         if temp: shutil.rmtree(temp,ignore_errors=True)
     with _guard:

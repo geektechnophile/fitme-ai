@@ -19,7 +19,8 @@ def _panels(folder):
             return None
         root = ElementTree.fromstring(path.read_bytes())
         panels, current = [], None
-        for elem in root:
+        children = list(root)
+        for index, elem in enumerate(children):
             tag = elem.tag.rsplit('}', 1)[-1]
             if tag == 'text' and elem.get('font-weight') == 'bold':
                 current = ''.join(elem.itertext()).strip()
@@ -49,7 +50,10 @@ def _panels(folder):
             # Sum absolute contour areas; holes are not subtracted, so this is
             # an upper-bound proxy, never a certified cutting or fabric area.
             area = sum(abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(loop,loop[1:]+loop[:1])))/2 for loop in loops)
-            panels.append({'piece': current or 'Unlabelled', 'loops': loops,
+            next_elem = children[index + 1] if index + 1 < len(children) else None
+            panel_name = (''.join(next_elem.itertext()).strip() if next_elem is not None
+                          and next_elem.tag.rsplit('}', 1)[-1] == 'text' else 'Unlabelled')
+            panels.append({'piece': current or 'Unlabelled', 'panel_name': panel_name[:120], 'loops': loops,
                            'area_upper_mm2': area, 'bounds': (lo_x, lo_y, hi_x, hi_y)})
             if len(panels) > 200: return None
         return panels or None
@@ -109,7 +113,7 @@ def yarn_sheet(draft, folder):
         match=matches[0] if len(matches)==1 else None
         gsm=match['draft_gsm'] if match else None
         area=panel['area_upper_mm2']/1_000_000
-        rows.append({'panel_index':i+1,'recorded_label':panel['piece'], 'area_upper_estimate_m2':round(area,5),
+        rows.append({'panel_index':i+1,'recorded_label':panel['piece'], 'panel_name':panel['panel_name'], 'area_upper_estimate_m2':round(area,5),
                      'yarn_type':'not recorded','estimated_fabric_grams_one_outline':round(area*gsm,2) if gsm is not None else None,
                      'estimated_yarn_metres':None,'gsm_source':match['gsm_source'] if match else 'not_recorded'})
     weights=[r['estimated_fabric_grams_one_outline'] for r in rows]
@@ -142,7 +146,15 @@ def review_html(folder):
             if path.is_symlink() or path.stat().st_size>3_000_000: return None
             images.append(base64.b64encode(path.read_bytes()).decode('ascii'))
         except OSError: return None
-    doc={'settling_check':check,'fit_reconciliation':fit,
+    attempts=check.get('attempts') if isinstance(check.get('attempts'), list) else []
+    used=check.get('used')
+    doc={'settling_status': {'selected_attempt_index': used, 'attempt_count': len(attempts),
+                             'faults': check.get('faults', []),
+                             'interpretation': 'A recorded fit result, not a physical test or approval.'},
+         'drape_observations': [{'piece':p.get('piece'), 'stretch':p.get('stretch'),
+                                 'clearance_mm':p.get('clearance_mm'), 'penetration':p.get('penetration')}
+                                for p in fit.get('pieces', []) if isinstance(p,dict)],
+         'settling_check':check,'fit_reconciliation':fit,
          'limitations':['Views are rendered from the fitted GLB; a turntable rotates a static pose, not a cloth motion simulation.',
                         'Recorded checks do not establish physical fit, test results, or production approval.']}
     base=doc_html('Drape and view review',doc)
@@ -151,18 +163,25 @@ def review_html(folder):
 
 
 def cache_files(folder):
+    """Include core evidence even if optional walk frames exceed the package limit."""
     folder=Path(folder); names=[]
-    for name in ('output2.glb','check.json','fit_reconciliation_report.json','initial_placement.json','fit_plan/fit_plan.json','walk_bake/check.json'):
-        p=folder/name
-        if p.is_file() and not p.is_symlink() and folder.resolve() in p.resolve().parents: names.append(name)
-    cache=folder/'walk_bake'/'cache'
-    if cache.is_dir() and not cache.is_symlink() and folder.resolve() in cache.resolve().parents:
-        for p in sorted(cache.iterdir()):
-            if p.is_file() and not p.is_symlink() and re.fullmatch(r'[A-Za-z0-9_.-]+\.(?:json|npz|npy|png)',p.name):
-                names.append('walk_bake/cache/'+p.name)
-    if not {'output2.glb','check.json'} <= set(names) or evidence('simulation-diagnostics', folder) is None: return None
-    if sum((folder/n).stat().st_size for n in names)>128*1024*1024: return None
-    return names
+    try:
+        for name in ('output2.glb','check.json','fit_reconciliation_report.json','initial_placement.json','fit_plan/fit_plan.json','walk_bake/check.json'):
+            p=folder/name
+            if p.is_file() and not p.is_symlink() and folder.resolve() in p.resolve().parents: names.append(name)
+        if not {'output2.glb','check.json'} <= set(names) or evidence('simulation-diagnostics', folder) is None: return None
+        size=sum((folder/n).stat().st_size for n in names)
+        if size > 128*1024*1024: return None
+        cache=folder/'walk_bake'/'cache'
+        if cache.is_dir() and not cache.is_symlink() and folder.resolve() in cache.resolve().parents:
+            candidates=[p for p in sorted(cache.iterdir()) if p.is_file() and not p.is_symlink()
+                        and re.fullmatch(r'[A-Za-z0-9_.-]+\.(?:json|npz|npy|png)',p.name)]
+            # Never silently package a partial walk cache: include it all or omit it.
+            if size + sum(p.stat().st_size for p in candidates) <= 128*1024*1024:
+                names.extend('walk_bake/cache/'+p.name for p in candidates)
+        return names
+    except OSError:
+        return None
 
 
 def cache_zip(folder,draft):
@@ -171,7 +190,9 @@ def cache_zip(folder,draft):
     folder=Path(folder); output=io.BytesIO()
     with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
         manifest={'status':'DRAFT — REVIEW BEFORE REUSE','files':names,
-                  'note':'Static settled solver state is not recorded separately; output2 is a finished mesh. Walk cache is included only if present; inspect completeness before reuse.',
+                  'note':'Static settled solver state is not recorded separately; output2 is a finished mesh. Walk cache is included only if present and within the package limit; inspect the file list and walk metadata before reuse.',
+                  'mesh_reference': {'path':'output2.glb','bytes':(folder/'output2.glb').stat().st_size,
+                                     'description':'Fitted avatar and garment GLB, not a reusable static solver state.'},
                   'solver_presets': [{'piece':p['piece'],'fabric':p['fabric_model'],'current_preset':p['simulation_preset']} for p in (draft or {}).get('pieces',[])]}
         manifest['derived_files'] = ['simulation-diagnostics.json']
         archive.writestr('manifest.json',json.dumps(manifest,indent=2))

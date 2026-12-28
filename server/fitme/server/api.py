@@ -728,7 +728,7 @@ class App:
         if name == 'cache-manifest.json':
             return ok({'status':'DRAFT — REVIEW BEFORE REUSE', 'included_files':files + ['simulation-diagnostics.json'],
                        'limitations':['Finished GLB is not a raw static solver cache.',
-                                      'Any walk cache is included as recorded, including incomplete caches; inspect the walk metadata.'],
+                                      'Walk cache is included only if present and within the package size limit; inspect the included file list and walk metadata.'],
                        'current_solver_presets':[{'piece':p['piece'],'fabric':p['fabric_model'],
                                                   'preset':p['simulation_preset']} for p in (draft or {}).get('pieces',[])]})
         data = cache_zip(folder, draft)
@@ -1208,7 +1208,8 @@ class App:
             folder = Path(row['folder'])
             stage6 = pipeline['stages'][5]
             render = stage6_state(folder, start=(row.get('status') not in ('QUEUED', 'RUNNING') and
-                                                 pipeline.get('workflow') == 'C'))
+                                                 (pipeline.get('workflow') == 'C' or
+                                                  evidence('simulation-diagnostics', folder) is not None)))
             stage6['preview_generation'] = {k: render[k] for k in ('status', 'detail') if k in render}
             pipeline['stage6_generation'] = stage6['preview_generation']
             generated = [
@@ -1306,6 +1307,10 @@ class App:
                 else:
                     return bad(404, f"no artifact {name}")
                 return ok({"deleted": name})
+            if name in ('stage6/front.png', 'stage6/back.png', 'stage6/turntable.gif', 'stage6/drape.glb'):
+                from .stage6_render import state as stage6_state
+                if stage6_state(Path(row['folder']), start=False)['status'] != 'READY':
+                    return bad(404, 'current fitted preview is unavailable')
             return self._file(Path(row["folder"]), name, "job")
         if method == "DELETE":
             try:
