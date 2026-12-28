@@ -52,22 +52,31 @@ def stage_html(job_id, stage, folder, avatar_folder=None):
     activity = {k: stage.get(k) for k in ('status', 'activity_summary', 'input', 'intended_output', 'operations', 'warnings', 'metrics')}
     sections.insert(0, ('Stage activity and limitations', 'job pipeline projection', activity))
     contents = ''.join(block(*entry) for entry in sections)
-    # Embed the actual recorded images, so an HTML download works offline.
+    # Embed the authored blueprint when available, otherwise explicitly legacy imagery.
     image = 'pattern.svg' if number == 2 else 'thumbnail.jpg' if number in (6, 9, 10, 11) else None
     if image:
-        file = folder / image
         try:
-            if file.is_file() and not file.is_symlink() and file.stat().st_size <= 2 * 1024 * 1024:
+            content = None
+            caption = 'Recorded fitted thumbnail, not a separate view or test'
+            if number == 2:
+                from fitme.pattern_first.job import load_blueprint
+                authored = load_blueprint(folder)
+                if authored:
+                    content = authored[1].encode('utf-8')
+                    caption = 'Draft authored pattern blueprint — pending physical sample fit'
+                else:
+                    from .dimensioned_pattern import overview
+                    legacy = overview(folder)
+                    if legacy:
+                        content = legacy.encode('utf-8')
+                        caption = 'LEGACY MESH VISUALIZATION — NOT A PATTERN'
+            else:
+                file = folder / image
+                if file.is_file() and not file.is_symlink() and file.stat().st_size <= 2 * 1024 * 1024:
+                    content = file.read_bytes()
+            if content and len(content) <= 4 * 1024 * 1024:
                 mime = 'image/svg+xml' if image.endswith('.svg') else 'image/jpeg'
-                content = file.read_bytes()
-                if number == 2:
-                    from .dimensioned_pattern import overview as dimensioned_overview
-                    dimensioned = dimensioned_overview(folder)
-                    if dimensioned:
-                        content = dimensioned.encode('utf-8')
                 encoded = base64.b64encode(content).decode('ascii')
-                caption = ('Screen-scaled mesh-derived outline overview, not a validated pattern' if number == 2
-                           else 'Recorded fitted thumbnail, not a separate view or test')
                 contents += ('<section><h2>Recorded preview</h2><p>' + esc(caption) +
                              '</p><img style="max-width:100%;height:auto" alt="' + esc(caption) +
                              '" src="data:' + mime + ';base64,' + encoded + '"></section>')

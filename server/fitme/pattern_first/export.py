@@ -6,9 +6,10 @@ Neither output is approved for physical cutting; source JSON remains canonical.
 from __future__ import annotations
 import html
 import math
+import re
 from shapely.geometry import Polygon
 from . import DRAFT_STATUS
-from .validate import validate, _point
+from .validate import validate, _point, edge_length
 
 
 def _distance_to_line(point,a,b):
@@ -55,25 +56,77 @@ def _layout(doc):
 
 
 def svg(doc):
-    pieces,width,height=_layout(doc); esc=lambda x:html.escape(str(x),quote=True)
-    out=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.2f}mm" height="{height:.2f}mm" viewBox="0 0 {width:.2f} {height:.2f}">',
-      '<title>Draft pattern-first geometry — pending physical sample fit</title><rect width="100%" height="100%" fill="white"/>',
-      f'<text x="10" y="13" font-family="sans-serif" font-size="7" fill="#a22">{DRAFT_STATUS}</text>',
-      '<text x="10" y="23" font-family="sans-serif" font-size="4">Reference only. Cut offsets and curves are approximated; dots mark notch positions, not cut shapes. Validate a physical sample; print at 100%.</text>',
-      '<rect x="10" y="35" width="100" height="100" fill="none" stroke="#222" stroke-width=".3"/><text x="15" y="87" font-family="sans-serif" font-size="5">100 × 100 mm</text>']
-    for p,line,cut,dx,dy in pieces:
-        def path(points): return 'M '+' L '.join(f'{a+dx:.3f} {b+dy:.3f}' for a,b in points)+' Z'
+    """Render authored pattern curves at a common 1:1 scale, never inferred mesh geometry."""
+    pieces, width, height = _layout(doc)
+    width = max(width + 230.0, height + 130.0)
+    height = max(height + 70.0, 390.0)
+    esc = lambda value: html.escape(str(value), quote=True)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.2f}mm" height="{height:.2f}mm" viewBox="0 0 {width:.2f} {height:.2f}" role="img">',
+      '<title>Pattern-first sewing layout — pending physical sample fit</title>',
+      '<defs><marker id="arrow" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#256b96"/></marker></defs>',
+      '<rect width="100%" height="100%" fill="#fff"/>',
+      f'<text x="{width/2:.2f}" y="17" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="bold" fill="#1f2937">{esc(doc["metadata"]["garment_id"])}</text>',
+      f'<text x="{width/2:.2f}" y="27" text-anchor="middle" font-family="sans-serif" font-size="5" fill="#344b5b">SEWING PATTERN LAYOUT PREVIEW</text>',
+      f'<text x="{width/2:.2f}" y="37" text-anchor="middle" font-family="sans-serif" font-size="5.5" font-weight="bold" fill="#a22222">{DRAFT_STATUS} — VERIFY BEFORE CUTTING</text>',
+      '<text x="16" y="55" font-family="sans-serif" font-size="6" font-weight="bold" fill="#1f2937">DRAFTING LEGEND</text>',
+      '<path d="M 18 65 H 55" stroke="#1f2937" stroke-width=".6"/><text x="61" y="67" font-family="sans-serif" font-size="4">CUT OFFSET (APPROX.)</text>',
+      '<path d="M 18 77 H 55" stroke="#256b96" stroke-width=".5" stroke-dasharray="4 3"/><text x="61" y="79" font-family="sans-serif" font-size="4">AUTHORED SEAM LINE</text>',
+      '<path d="M 18 89 H 55" stroke="#256b96" stroke-width=".5" marker-start="url(#arrow)" marker-end="url(#arrow)"/><text x="61" y="91" font-family="sans-serif" font-size="4">GRAINLINE / DIMENSION</text>',
+      '<path d="M 18 101 H 55" stroke="#85427e" stroke-width=".5" stroke-dasharray="2 2"/><text x="61" y="103" font-family="sans-serif" font-size="4">RECORDED INTERNAL LINE</text>',
+      '<path d="M 35 109 V 117" stroke="#a33" stroke-width=".6"/><text x="61" y="115" font-family="sans-serif" font-size="4">NOTCH POSITION</text>',
+      '<rect x="18" y="130" width="100" height="100" fill="none" stroke="#1f2937" stroke-width=".4"/><text x="25" y="182" font-family="sans-serif" font-size="5">100 × 100 mm</text>',
+      '<text x="18" y="240" font-family="sans-serif" font-size="4">PRINT AT 100% — VERIFY SQUARE</text>',
+      f'<rect x="12" y="{height-112:.2f}" width="200" height="99" fill="#f8fafc" stroke="#bccbd4" stroke-width=".3"/>',
+      f'<text x="18" y="{height-102:.2f}" font-family="sans-serif" font-size="5" font-weight="bold">TECHNICAL NOTES</text>',
+      f'<text x="18" y="{height-92:.2f}" font-family="sans-serif" font-size="4">All pieces share one scale; layout is not a nesting marker.</text>',
+      f'<text x="18" y="{height-82:.2f}" font-family="sans-serif" font-size="4">Cut offsets are sampled approximations; verify per fabric.</text>',
+      f'<text x="18" y="{height-72:.2f}" font-family="sans-serif" font-size="4">Grainlines and notch positions are supplied by the source.</text>',
+      f'<text x="18" y="{height-62:.2f}" font-family="sans-serif" font-size="4">Fold flag is a label; fold geometry must be specified.</text>',
+      f'<text x="18" y="{height-52:.2f}" font-family="sans-serif" font-size="4">Confirm notch pairings, sewing and a physical sample.</text>',
+      f'<text x="18" y="{height-42:.2f}" font-family="sans-serif" font-size="4">Only named source edges carry dimensions; fit is unverified.</text>']
+    for piece, line, cut, dx, dy in pieces:
+        dx += 230.0
+        dy += 40.0
+        def path(points):
+            return 'M ' + ' L '.join(f'{a+dx:.3f} {b+dy:.3f}' for a,b in points) + ' Z'
+        def edge_path(edges, close=False):
+            first=edges[0]['start']
+            commands=[f'M {first[0]+dx:.3f} {first[1]+dy:.3f}']
+            for edge in edges:
+                end=edge['end']
+                if edge['kind']=='cubic':
+                    a,b=edge['controls']
+                    commands.append(f'C {a[0]+dx:.3f} {a[1]+dy:.3f} {b[0]+dx:.3f} {b[1]+dy:.3f} {end[0]+dx:.3f} {end[1]+dy:.3f}')
+                else:
+                    commands.append(f'L {end[0]+dx:.3f} {end[1]+dy:.3f}')
+            return ' '.join(commands) + (' Z' if close else '')
         x=min(pt[0] for pt in cut)+dx; y=min(pt[1] for pt in cut)+dy
-        out.append(f'<text x="{x:.3f}" y="{y-18:.3f}" font-family="sans-serif" font-size="5">{esc(p["name"])} · Cut {p["cut_qty"]} · {esc(p["fabric_role"])} · Fold {"yes" if p["fold_flag"] else "no"} · Mirror {"yes" if p["mirror_flag"] else "no"}</text>')
-        out.append(f'<path d="{path(cut)}" fill="none" stroke="#111" stroke-width=".4"/><path d="{path(line)}" fill="none" stroke="#285e89" stroke-dasharray="3 2" stroke-width=".35"/>')
-        a,b=p['grainline'];out.append(f'<line x1="{a[0]+dx:.3f}" y1="{a[1]+dy:.3f}" x2="{b[0]+dx:.3f}" y2="{b[1]+dy:.3f}" stroke="#25814d" stroke-width=".4"/>')
-        for edge in p['internal_lines']:
-            points=_sample(edge)
-            out.append('<polyline points="'+' '.join(f'{a+dx:.3f},{b+dy:.3f}' for a,b in points)+'" fill="none" stroke="#844a8d" stroke-width=".3"/>')
-        edges={edge['id']:edge for edge in p['seamline']}
-        for notch in p['notches']:
-            a,b=_point(edges[notch['edge']],notch['fraction']);out.append(f'<circle cx="{a+dx:.3f}" cy="{b+dy:.3f}" r="1.5" fill="#b33"/>')
-    out.append('</svg>');return ''.join(out)
+        out.append(f'<g><title>{esc(piece["name"])}</title>')
+        out.append(f'<text x="{x:.3f}" y="{y-19:.3f}" font-family="sans-serif" font-size="5" font-weight="bold" fill="#1f2937">{esc(piece["name"].upper())} / CUT {piece["cut_qty"]} / {esc(piece["fabric_role"].upper())}</text>')
+        out.append(f'<text x="{x:.3f}" y="{y-11:.3f}" font-family="sans-serif" font-size="4" fill="#435867">Allowance: {piece["seam_allowance_mm"]:.2f} mm · Fold: {"yes" if piece["fold_flag"] else "no"} · Mirror: {"yes" if piece["mirror_flag"] else "no"}</text>')
+        out.append(f'<path d="{path(cut)}" fill="none" stroke="#1f2937" stroke-width=".5"/><path d="{edge_path(piece["seamline"], True)}" fill="none" stroke="#256b96" stroke-dasharray="4 3" stroke-width=".4"/>')
+        a,b=piece['grainline']
+        out.append(f'<line x1="{a[0]+dx:.3f}" y1="{a[1]+dy:.3f}" x2="{b[0]+dx:.3f}" y2="{b[1]+dy:.3f}" stroke="#256b96" stroke-width=".4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>')
+        for edge in piece['internal_lines']:
+            out.append(f'<path d="{edge_path([edge])}" fill="none" stroke="#85427e" stroke-width=".35" stroke-dasharray="2 2"/>')
+        edges={edge['id']:edge for edge in piece['seamline']}
+        for notch in piece['notches']:
+            edge=edges[notch['edge']]; t=notch['fraction']; a,b=_point(edge,t)
+            lo=_point(edge,max(0.0,t-0.0001)); hi=_point(edge,min(1.0,t+0.0001))
+            length=math.dist(lo,hi)
+            if length <= 1e-12: raise ValueError('notch tangent is undefined')
+            nx,ny=-(hi[1]-lo[1])/length,(hi[0]-lo[0])/length
+            out.append(f'<line x1="{a+dx-2*nx:.3f}" y1="{b+dy-2*ny:.3f}" x2="{a+dx+2*nx:.3f}" y2="{b+dy+2*ny:.3f}" stroke="#a33" stroke-width=".6"/>')
+        # Measurements are only attached to explicitly named source edges.
+        for edge in piece['seamline']:
+            if not re.search(r'(shoulder|armhole|neck|hem|bicep|sleeve|cuff|collar|centre|center)',edge['id'], re.I):
+                continue
+            px,py=_point(edge,.5)
+            label=edge['id'].replace('_',' ').replace('-',' ')[:28]
+            out.append(f'<text x="{px+dx:.3f}" y="{py+dy-3:.3f}" text-anchor="middle" font-family="sans-serif" font-size="3.5" fill="#145783" style="paint-order:stroke;stroke:white;stroke-width:1.2">{esc(label)}: {edge_length(edge):.1f} mm (edge)</text>')
+        out.append('</g>')
+    out.append('</svg>')
+    return ''.join(out)
 
 
 def dxf(doc):

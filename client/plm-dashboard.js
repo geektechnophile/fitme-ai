@@ -293,7 +293,7 @@ export function openFilePreview(url, title, type, model, downloadUrl=url) {
     let viewer;
     if (isImage) {
       viewer=document.createElement('img');viewer.alt=title || 'File preview';
-      if (parsed.pathname.endsWith('/stage2/overview.svg')) {
+      if (parsed.pathname.endsWith('/stage2/overview.svg') || parsed.pathname.endsWith('/stage2/blueprint.svg')) {
         // A long sheet must scroll at readable width rather than shrinking to fit its height.
         body.style.alignItems='flex-start'; body.style.justifyContent='flex-start';
         viewer.style.width='100%'; viewer.style.maxWidth='none'; viewer.style.maxHeight='none'; viewer.style.flex='none';
