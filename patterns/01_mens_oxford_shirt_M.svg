@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900mm" height="1350mm" viewBox="0 0 1900 1350" role="img" aria-label="Men's Classic Oxford Shirt — 2D Pattern Sheet">
+<title>Men's Classic Oxford Shirt — 2D Pattern Sheet</title>
+<style>
+  .cut{fill:#ffffff;stroke:#101418;stroke-width:1.15;stroke-linejoin:round}
+  .cutline{fill:none;stroke:#101418;stroke-width:1.15;stroke-linejoin:round}
+  .sa{fill:none;stroke:#8a929d;stroke-width:0.7;stroke-dasharray:7 4}
+  .stitch{fill:none;stroke:#0b7a5a;stroke-width:0.6;stroke-dasharray:4.5 3}
+  .mark{fill:none;stroke:#101418;stroke-width:0.6}
+  .faint{fill:none;stroke:#c9ced6;stroke-width:0.5}
+  
+</style>
+<rect x="0" y="0" width="1900" height="1350" fill="#ffffff"/>
+<g>
+<line x1="0" y1="0" x2="0" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="100" y1="0" x2="100" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="200" y1="0" x2="200" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="300" y1="0" x2="300" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="400" y1="0" x2="400" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="500" y1="0" x2="500" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="600" y1="0" x2="600" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="700" y1="0" x2="700" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="800" y1="0" x2="800" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="900" y1="0" x2="900" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1000" y1="0" x2="1000" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1100" y1="0" x2="1100" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1200" y1="0" x2="1200" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1300" y1="0" x2="1300" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1400" y1="0" x2="1400" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1500" y1="0" x2="1500" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1600" y1="0" x2="1600" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1700" y1="0" x2="1700" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1800" y1="0" x2="1800" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="1900" y1="0" x2="1900" y2="1350" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="0" x2="1900" y2="0" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="100" x2="1900" y2="100" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="200" x2="1900" y2="200" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="300" x2="1900" y2="300" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="400" x2="1900" y2="400" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="500" x2="1900" y2="500" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="600" x2="1900" y2="600" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="700" x2="1900" y2="700" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="800" x2="1900" y2="800" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="900" x2="1900" y2="900" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="1000" x2="1900" y2="1000" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="1100" x2="1900" y2="1100" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="1200" x2="1900" y2="1200" stroke="#e8ebf0" stroke-width="0.45"/>
+<line x1="0" y1="1300" x2="1900" y2="1300" stroke="#e8ebf0" stroke-width="0.45"/>
+</g>
+<rect x="26" y="26" width="1848" height="1298" rx="0" fill="none" stroke="#101418" stroke-width="1.1"/>
+<rect x="31" y="31" width="1838" height="1288" rx="0" fill="none" stroke="#c9ced6" stroke-width="0.5"/>
+<line x1="17" y1="26" x2="35" y2="26" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="26" y1="17" x2="26" y2="35" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1865" y1="26" x2="1883" y2="26" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1874" y1="17" x2="1874" y2="35" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="17" y1="1324" x2="35" y2="1324" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="26" y1="1315" x2="26" y2="1333" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1865" y1="1324" x2="1883" y2="1324" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1874" y1="1315" x2="1874" y2="1333" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="31" x2="31" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="131" y1="31" x2="131" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="231" y1="31" x2="231" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="331" y1="31" x2="331" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="431" y1="31" x2="431" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="531" y1="31" x2="531" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="631" y1="31" x2="631" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="731" y1="31" x2="731" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="831" y1="31" x2="831" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="931" y1="31" x2="931" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1031" y1="31" x2="1031" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1131" y1="31" x2="1131" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1231" y1="31" x2="1231" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1331" y1="31" x2="1331" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1431" y1="31" x2="1431" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1531" y1="31" x2="1531" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1631" y1="31" x2="1631" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1731" y1="31" x2="1731" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="1831" y1="31" x2="1831" y2="38" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="31" x2="38" y2="31" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="131" x2="38" y2="131" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="231" x2="38" y2="231" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="331" x2="38" y2="331" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="431" x2="38" y2="431" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="531" x2="38" y2="531" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="631" x2="38" y2="631" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="731" x2="38" y2="731" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="831" x2="38" y2="831" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="931" x2="38" y2="931" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="1031" x2="38" y2="1031" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="1131" x2="38" y2="1131" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<line x1="31" y1="1231" x2="38" y2="1231" stroke="#6d7682" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="46" y="58" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="16" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="4.6">FITME AI</text>
+<text x="46" y="80" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="2.2">2D PATTERN CAD  ·  VECTOR DRAFT</text>
+<line x1="212" y1="38" x2="212" y2="96" stroke="#c9ced6" stroke-width="0.7" stroke-linecap="butt"/>
+<text x="232" y="66" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="24" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.4">MEN'S CLASSIC OXFORD SHIRT</text>
+<text x="232" y="90" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">BUTTON-FRONT  ·  LONG SLEEVE  ·  SHAPED HEM  ·  SIZE M / EU 50  ·  TRUE 1:1 BLUEPRINT</text>
+<text x="1854" y="54" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="10" font-weight="700" fill="#101418" text-anchor="end" letter-spacing="1.6">SHEET 01 / 03</text>
+<text x="1854" y="70" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="400" fill="#6d7682" text-anchor="end" letter-spacing="0.8">SCALE 1:1  ·  UNIT MM  ·  REV A  ·  2026-12-28</text>
+<text x="1854" y="84" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="400" fill="#6d7682" text-anchor="end" letter-spacing="0.8">DRAFTED TO CLO 3D CAD STANDARD</text>
+<line x1="26" y1="106" x2="1874" y2="106" stroke="#101418" stroke-width="0.8" stroke-linecap="butt"/>
+<line x1="26" y1="1230" x2="1874" y2="1230" stroke="#101418" stroke-width="0.8" stroke-linecap="butt"/>
+<text x="36" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">GARMENT</text>
+<text x="36" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">MEN'S CLASSIC OXFORD SHIRT</text>
+<line x1="257" y1="1236" x2="257" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="267" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">STYLE</text>
+<text x="267" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">BUTTON-FRONT · 7 BTN</text>
+<line x1="488" y1="1236" x2="488" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="498" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">SIZE</text>
+<text x="498" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">M / EU 50</text>
+<line x1="719" y1="1236" x2="719" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="729" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">FABRIC</text>
+<text x="729" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">OXFORD COTTON 140 G/M²</text>
+<line x1="950" y1="1236" x2="950" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="960" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">SEAM ALLOWANCE</text>
+<text x="960" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">1.0 CM ALL EDGES</text>
+<line x1="1181" y1="1236" x2="1181" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="1191" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">STITCH</text>
+<text x="1191" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">301 LOCK · SPI 12</text>
+<line x1="1412" y1="1236" x2="1412" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="1422" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">SCALE</text>
+<text x="1422" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">1:1</text>
+<line x1="1643" y1="1236" x2="1643" y2="1320" stroke="#c9ced6" stroke-width="0.5" stroke-linecap="butt"/>
+<text x="1653" y="1250" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">SHEET</text>
+<text x="1653" y="1267" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.5">01 / 03</text>
+<text x="36" y="1284" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">PROPRIETARY — FITME AI GENERATED DRAFT · ALL DIMENSIONS IN CM UNLESS NOTED · DO NOT SCALE FROM PRINT · CUT 1 SMALLEST FIRST</text>
+<g transform="translate(80,148)">
+<path class="cut" d="M0,25 C28,15 56,6 80,2 L80,2 L230,35 C268,58 283,122 283,240 C281,400 279,600 280,758 C186,764 74,779 0,780 L0,780 L0,25 Z"/>
+<path class="sa" d="M3.35,34.42 C3.89,34.23 5.5,33.66 6.57,33.28 C7.64,32.9 8.71,32.52 9.77,32.15 C10.84,31.77 11.9,31.4 12.97,31.03 C14.03,30.66 15.1,30.29 16.16,29.93 C17.22,29.56 18.28,29.2 19.34,28.84 C20.4,28.48 21.46,28.12 22.52,27.77 C23.57,27.41 24.63,27.06 25.68,26.71 C26.73,26.36 27.78,26.02 28.83,25.68 C29.88,25.34 30.92,25 31.97,24.66 C33.01,24.33 34.05,24 35.09,23.67 C36.12,23.34 37.16,23.02 38.19,22.7 C39.22,22.38 40.25,22.07 41.27,21.76 C42.3,21.45 43.32,21.14 44.34,20.84 C45.36,20.54 46.37,20.24 47.38,19.95 C48.4,19.65 49.4,19.37 50.41,19.08 C51.41,18.8 52.41,18.52 53.4,18.25 C54.4,17.98 55.39,17.71 56.37,17.45 C57.36,17.19 58.34,16.93 59.31,16.68 C60.29,16.43 61.26,16.19 62.23,15.95 C63.19,15.71 64.15,15.47 65.11,15.25 C66.06,15.02 67.01,14.8 67.96,14.59 C68.9,14.37 69.84,14.16 70.77,13.96 C71.7,13.76 72.63,13.56 73.55,13.37 C74.47,13.19 75.38,13 76.29,12.83 C77.19,12.65 78.4,12.43 78.99,12.33 C79.57,12.22 79.64,12.21 79.77,12.19 C104.15,17.55 201.66,39 226.03,44.37 C226.43,44.63 227.45,45.23 228.42,45.95 C229.4,46.67 230.75,47.7 231.88,48.66 C233.01,49.62 234.11,50.64 235.19,51.72 C236.27,52.79 237.33,53.93 238.37,55.13 C239.41,56.33 240.43,57.59 241.43,58.92 C242.43,60.25 243.4,61.64 244.36,63.11 C245.31,64.57 246.24,66.1 247.16,67.7 C248.07,69.3 248.96,70.97 249.82,72.72 C250.69,74.46 251.53,76.27 252.36,78.16 C253.18,80.05 253.97,82 254.75,84.04 C255.52,86.07 256.27,88.18 257,90.36 C257.72,92.54 258.42,94.79 259.1,97.12 C259.78,99.45 260.43,101.85 261.05,104.33 C261.68,106.81 262.28,109.36 262.86,111.99 C263.44,114.62 263.99,117.33 264.51,120.11 C265.04,122.89 265.54,125.74 266.02,128.68 C266.49,131.61 266.94,134.62 267.37,137.7 C267.8,140.79 268.2,143.95 268.57,147.19 C268.95,150.43 269.3,153.75 269.63,157.14 C269.95,160.54 270.26,164.01 270.54,167.56 C270.81,171.11 271.07,174.74 271.3,178.44 C271.53,182.15 271.73,185.93 271.92,189.8 C272.1,193.66 272.26,197.61 272.39,201.63 C272.53,205.65 272.64,209.75 272.73,213.94 C272.82,218.12 272.89,222.39 272.93,226.73 C272.98,231.06 273.03,234.67 273,239.96 C272.97,245.26 272.85,252.26 272.77,258.51 C272.69,264.76 272.62,271.1 272.54,277.48 C272.46,283.85 272.39,290.27 272.31,296.74 C272.24,303.21 272.16,309.72 272.09,316.27 C272.01,322.83 271.94,329.42 271.87,336.05 C271.8,342.68 271.72,349.35 271.65,356.05 C271.58,362.74 271.51,369.47 271.44,376.23 C271.38,382.98 271.31,389.77 271.24,396.57 C271.18,403.37 271.11,410.2 271.05,417.04 C270.98,423.88 270.92,430.74 270.86,437.61 C270.8,444.49 270.75,451.37 270.69,458.26 C270.63,465.16 270.58,472.06 270.53,478.96 C270.47,485.87 270.42,492.78 270.38,499.68 C270.33,506.58 270.28,513.49 270.24,520.39 C270.19,527.29 270.15,534.18 270.11,541.06 C270.08,547.94 270.04,554.82 270.01,561.67 C269.97,568.52 269.94,575.37 269.92,582.19 C269.89,589 269.86,595.81 269.84,602.58 C269.82,609.36 269.8,616.11 269.79,622.83 C269.77,629.55 269.76,636.24 269.75,642.9 C269.74,649.56 269.74,656.18 269.73,662.77 C269.73,669.35 269.73,675.9 269.74,682.4 C269.75,688.9 269.76,695.37 269.77,701.78 C269.78,708.19 269.8,714.55 269.82,720.86 C269.84,727.17 269.88,735 269.9,739.64 C269.92,744.27 269.94,747.15 269.95,748.65 C269.69,748.67 270.5,748.6 268.38,748.76 C266.27,748.91 260.99,749.28 257.27,749.56 C253.54,749.84 249.79,750.13 246.03,750.43 C242.27,750.73 238.5,751.04 234.71,751.36 C230.92,751.68 227.11,752 223.3,752.33 C219.49,752.67 215.67,753.01 211.84,753.35 C208.01,753.69 204.18,754.04 200.34,754.4 C196.5,754.75 192.66,755.11 188.82,755.47 C184.98,755.83 181.13,756.19 177.29,756.56 C173.45,756.92 169.61,757.29 165.79,757.65 C161.96,758.02 158.13,758.39 154.32,758.75 C150.5,759.12 146.69,759.48 142.9,759.84 C139.11,760.2 135.33,760.56 131.56,760.92 C127.8,761.27 124.05,761.63 120.32,761.97 C116.59,762.32 112.87,762.66 109.18,763 C105.5,763.33 101.83,763.66 98.19,763.98 C94.54,764.3 90.93,764.61 87.34,764.92 C83.75,765.22 80.19,765.52 76.67,765.8 C73.14,766.09 69.64,766.36 66.18,766.63 C62.72,766.89 59.3,767.14 55.91,767.38 C52.53,767.62 49.18,767.84 45.87,768.05 C42.57,768.26 39.3,768.46 36.09,768.64 C32.87,768.83 29.69,768.99 26.57,769.14 C23.45,769.29 20.37,769.42 17.35,769.54 C14.33,769.65 9.67,769.78 8.44,769.83 C7.22,769.87 9.74,769.8 10,769.8 C10,645.66 10,149.13 10,25 C8.89,26.57 4.46,32.85 3.35,34.42 Z"/>
+<path class="cutline" d="M0,25 C28,15 56,6 80,2 L80,2 L230,35 C268,58 283,122 283,240 C281,400 279,600 280,758 C186,764 74,779 0,780 L0,780 L0,25 Z"/>
+<line x1="0" y1="125" x2="275.52" y2="125" stroke="#101418" stroke-width="0.9" stroke-dasharray="22 4 3 4"/>
+<text x="137.76" y="115" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8" font-weight="700" fill="#101418" text-anchor="middle" letter-spacing="1">YOKE SEAM — CUT BACK HERE</text>
+<line x1="7" y1="118" x2="7" y2="132" stroke="#d81f2a" stroke-width="1.2"/>
+<text x="20" y="147" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.5" font-weight="700" fill="#d81f2a" text-anchor="middle">E</text>
+<line x1="30" y1="145" x2="30" y2="430" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<path d="M2,430 L28,430" stroke="#101418" stroke-width="0.7" stroke-dasharray="5 4" fill="none"/>
+<line x1="6.4" y1="470" x2="23.6" y2="470" stroke="#6d7682" stroke-width="0.7"/><path d="M26,470 L22,471.68 L22,468.32 Z" fill="#6d7682"/><path d="M4,470 L8,468.32 L8,471.68 Z" fill="#6d7682"/>
+<text x="15" y="488" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="middle">PLEAT</text>
+<text x="44" y="300" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#6d7682" text-anchor="start" transform="rotate(-90 44 300)">BOX PLEAT 5.0 AT CB</text>
+<line x1="0" y1="60" x2="0" y2="740" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<text x="15" y="640" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2" transform="rotate(-90 15 640)">PLACE ON FOLD</text>
+<line x1="170" y1="203" x2="170" y2="517" stroke="#1f4ed8" stroke-width="0.9"/><path d="M170,520 L167.9,515 L172.1,515 Z" fill="#1f4ed8"/><path d="M170,200 L172.1,205 L167.9,205 Z" fill="#1f4ed8"/>
+<text x="166" y="360" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 166 360)">STRAIGHT GRAIN</text>
+<line x1="230" y1="30" x2="230" y2="40" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="230" y="26" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">C</text>
+<line x1="287.22" y1="196.97" x2="277.23" y2="197.38" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="294.21" y="199.69" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">A</text>
+<line x1="286.13" y1="408.49" x2="276.13" y2="408.39" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="293.13" y="411.55" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">D</text>
+<line x1="284.98" y1="568.26" x2="274.98" y2="568.21" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="291.98" y="571.29" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">D</text>
+<line x1="135.1" y1="775.65" x2="134.15" y2="765.7" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="150" y="640" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">BACK</text>
+<line x1="150" y1="652" x2="300" y2="652" stroke="#101418" stroke-width="0.7"/>
+<text x="150" y="663" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 1 ON FOLD / SELF</text>
+<text x="150" y="675" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">LENGTH 78.0  ·  1/2 CHEST 28.3</text>
+<text x="150" y="685" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">CUT BELOW YOKE AT 12.5</text>
+</g>
+<g transform="translate(520,148)">
+<path class="cut" d="M0,105 L0,105 L0,760 C100,752 210,741 305,738 C306,600 305,420 304,255 C302,140 266,58 228,37 L228,37 L78,2 C58,12 34,52 25,100 L25,100 L0,105 Z"/>
+<path class="sa" d="M10,105 C10,212.36 10,641.8 10,749.16 C10.13,749.15 8.7,749.27 10.77,749.1 C12.84,748.93 18.52,748.46 22.42,748.14 C26.31,747.82 30.22,747.49 34.14,747.16 C38.06,746.83 41.99,746.5 45.93,746.17 C49.87,745.84 53.82,745.5 57.78,745.17 C61.73,744.83 65.7,744.49 69.67,744.15 C73.64,743.82 77.62,743.48 81.61,743.14 C85.59,742.8 89.58,742.46 93.57,742.12 C97.57,741.78 101.57,741.44 105.56,741.11 C109.56,740.77 113.57,740.43 117.57,740.1 C121.57,739.76 125.58,739.43 129.58,739.1 C133.58,738.77 137.59,738.44 141.59,738.12 C145.59,737.8 149.59,737.47 153.58,737.16 C157.58,736.84 161.57,736.52 165.56,736.21 C169.55,735.91 173.53,735.6 177.51,735.3 C181.49,735 185.46,734.7 189.42,734.41 C193.38,734.12 197.34,733.84 201.29,733.56 C205.23,733.28 209.17,733.01 213.1,732.74 C217.03,732.48 220.95,732.22 224.85,731.97 C228.76,731.72 232.66,731.47 236.54,731.24 C240.42,731 244.29,730.77 248.14,730.56 C251.99,730.34 255.83,730.13 259.66,729.93 C263.48,729.73 267.29,729.53 271.08,729.35 C274.87,729.17 278.64,729 282.39,728.84 C286.15,728.68 291.49,728.47 293.6,728.39 C295.71,728.3 294.82,728.35 295.06,728.34 C295.07,727.25 295.08,725.66 295.11,721.83 C295.13,718.01 295.17,710.92 295.2,705.39 C295.22,699.85 295.25,694.25 295.27,688.6 C295.29,682.96 295.31,677.25 295.33,671.5 C295.34,665.76 295.36,659.95 295.37,654.11 C295.38,648.27 295.39,642.37 295.4,636.44 C295.4,630.51 295.41,624.53 295.41,618.51 C295.41,612.5 295.41,606.44 295.41,600.35 C295.41,594.26 295.41,588.13 295.4,581.97 C295.4,575.81 295.39,569.61 295.38,563.39 C295.37,557.17 295.36,550.91 295.35,544.63 C295.33,538.35 295.32,532.04 295.3,525.71 C295.29,519.38 295.27,513.03 295.25,506.66 C295.23,500.28 295.21,493.89 295.19,487.48 C295.17,481.07 295.14,474.64 295.12,468.2 C295.09,461.76 295.07,455.3 295.04,448.84 C295.01,442.38 294.98,435.9 294.96,429.42 C294.93,422.94 294.9,416.45 294.86,409.96 C294.83,403.46 294.8,396.97 294.77,390.47 C294.74,383.97 294.7,377.47 294.67,370.98 C294.63,364.49 294.6,357.99 294.56,351.51 C294.53,345.02 294.49,338.54 294.45,332.07 C294.42,325.6 294.38,319.13 294.34,312.68 C294.31,306.24 294.27,299.8 294.23,293.38 C294.19,286.96 294.15,280.53 294.12,274.16 C294.08,267.79 294.08,260.49 294,255.17 C293.92,249.86 293.8,246.53 293.63,242.28 C293.46,238.04 293.23,233.84 292.97,229.7 C292.7,225.56 292.39,221.47 292.04,217.43 C291.68,213.39 291.28,209.41 290.84,205.48 C290.4,201.56 289.92,197.69 289.39,193.87 C288.87,190.06 288.31,186.3 287.71,182.61 C287.1,178.91 286.46,175.27 285.79,171.7 C285.11,168.12 284.4,164.6 283.65,161.15 C282.91,157.69 282.13,154.3 281.31,150.98 C280.5,147.65 279.65,144.39 278.78,141.19 C277.9,137.99 277,134.86 276.06,131.8 C275.13,128.74 274.16,125.74 273.18,122.82 C272.19,119.89 271.17,117.03 270.13,114.25 C269.09,111.47 268.03,108.75 266.94,106.11 C265.86,103.47 264.75,100.9 263.62,98.41 C262.5,95.92 261.35,93.5 260.18,91.17 C259.02,88.83 257.84,86.56 256.64,84.38 C255.45,82.2 254.24,80.09 253.02,78.07 C251.79,76.04 250.56,74.1 249.32,72.24 C248.08,70.38 246.82,68.6 245.57,66.91 C244.31,65.21 243.04,63.6 241.78,62.08 C240.52,60.56 239.25,59.12 237.98,57.77 C236.72,56.42 235.45,55.15 234.2,53.98 C232.94,52.8 231.69,51.71 230.45,50.72 C229.21,49.72 227.81,48.71 226.76,47.98 C225.71,47.26 224.58,46.64 224.14,46.37 C200.03,40.74 103.59,18.24 79.47,12.61 C79.7,12.49 80.91,11.79 80.85,11.85 C80.78,11.92 79.69,12.58 79.09,13.01 C78.48,13.44 77.85,13.91 77.21,14.43 C76.57,14.94 75.91,15.5 75.24,16.1 C74.57,16.71 73.89,17.35 73.2,18.04 C72.51,18.72 71.81,19.45 71.11,20.22 C70.41,20.98 69.69,21.79 68.98,22.63 C68.27,23.48 67.55,24.36 66.83,25.28 C66.11,26.2 65.38,27.16 64.66,28.15 C63.94,29.14 63.22,30.16 62.5,31.22 C61.78,32.28 61.06,33.38 60.35,34.5 C59.63,35.63 58.92,36.78 58.21,37.97 C57.51,39.16 56.8,40.38 56.11,41.62 C55.41,42.87 54.72,44.15 54.04,45.45 C53.36,46.75 52.68,48.09 52.02,49.44 C51.35,50.8 50.69,52.18 50.05,53.59 C49.4,55 48.76,56.43 48.14,57.89 C47.51,59.35 46.9,60.83 46.3,62.33 C45.7,63.83 45.11,65.35 44.53,66.89 C43.96,68.44 43.39,70 42.85,71.58 C42.3,73.17 41.77,74.77 41.25,76.39 C40.73,78.01 40.23,79.65 39.75,81.3 C39.27,82.95 38.8,84.63 38.35,86.31 C37.9,87.99 37.47,89.7 37.06,91.41 C36.65,93.12 36.48,93.74 35.88,96.59 C35.29,99.44 33.89,106.51 33.49,108.5 C28.24,109.55 7.22,113.75 1.96,114.81 C3.3,113.17 8.66,106.63 10,105 Z"/>
+<path class="cutline" d="M0,105 L0,105 L0,760 C100,752 210,741 305,738 C306,600 305,420 304,255 C302,140 266,58 228,37 L228,37 L78,2 C58,12 34,52 25,100 L25,100 L0,105 Z"/>
+<line x1="25" y1="110" x2="25" y2="756" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<text x="44" y="470" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2" transform="rotate(-90 44 470)">CF FOLD</text>
+<path d="M2.5,105 C2.5,213.71 2.5,648.57 2.5,757.29" class="stitch"/>
+<path d="M22.5,105 C22.5,210.1 22.5,630.51 22.5,735.61" class="stitch"/>
+<path d="M78.88,8.37 C78.87,8.38 79.13,8.2 78.78,8.43 C78.43,8.65 77.46,9.26 76.78,9.74 C76.1,10.22 75.41,10.74 74.7,11.31 C74,11.87 73.29,12.48 72.57,13.13 C71.85,13.78 71.12,14.47 70.38,15.2 C69.65,15.93 68.91,16.7 68.17,17.51 C67.42,18.32 66.67,19.17 65.93,20.05 C65.18,20.93 64.43,21.86 63.68,22.81 C62.93,23.77 62.18,24.76 61.43,25.79 C60.68,26.82 59.93,27.88 59.19,28.97 C58.45,30.07 57.71,31.2 56.97,32.36 C56.23,33.51 55.5,34.7 54.78,35.92 C54.05,37.14 53.33,38.4 52.61,39.67 C51.9,40.95 51.19,42.26 50.5,43.6 C49.8,44.93 49.11,46.29 48.43,47.68 C47.75,49.07 47.07,50.48 46.41,51.92 C45.75,53.36 45.1,54.82 44.46,56.31 C43.83,57.8 43.2,59.31 42.58,60.84 C41.97,62.37 41.37,63.92 40.78,65.5 C40.2,67.07 39.62,68.66 39.06,70.28 C38.51,71.89 37.96,73.52 37.44,75.17 C36.91,76.82 36.4,78.49 35.91,80.18 C35.42,81.86 34.94,83.57 34.48,85.28 C34.03,87 33.59,88.73 33.17,90.48 C32.75,92.22 32.48,93.32 31.97,95.75 C31.46,98.19 30.41,103.54 30.1,105.1" class="stitch"/>
+<rect x="16" y="148.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="243.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="338.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="433.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="528.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="623.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="16" y="718.2" width="18" height="3.6" rx="1.8" fill="none" stroke="#101418" stroke-width="0.8"/>
+<text x="25" y="137" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="middle">BH ×7 @ 9.5</text>
+<circle cx="11" cy="160" r="4.6" fill="none" stroke="#101418" stroke-width="0.7"/>
+<circle cx="11" cy="160" r="1.1" fill="#101418"/>
+<text x="11" y="172.6" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle"></text>
+<circle cx="11" cy="700" r="4.6" fill="none" stroke="#101418" stroke-width="0.7"/>
+<circle cx="11" cy="700" r="1.1" fill="#101418"/>
+<text x="11" y="712.6" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle"></text>
+<text x="11" y="742" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.6" font-weight="400" fill="#6d7682" text-anchor="middle">BTN</text>
+<rect x="70" y="215" width="130" height="140" fill="none" stroke="#101418" stroke-width="0.65" stroke-dasharray="6 4"/>
+<line x1="64" y1="215" x2="76" y2="215" stroke="#d81f2a" stroke-width="1.1"/>
+<line x1="194" y1="215" x2="206" y2="215" stroke="#d81f2a" stroke-width="1.1"/>
+<line x1="64" y1="355" x2="76" y2="355" stroke="#d81f2a" stroke-width="1.1"/>
+<line x1="194" y1="355" x2="206" y2="355" stroke="#d81f2a" stroke-width="1.1"/>
+<text x="135" y="292" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="middle" letter-spacing="0.8">POCKET PLACEMENT</text>
+<line x1="195" y1="433" x2="195" y2="637" stroke="#1f4ed8" stroke-width="0.9"/><path d="M195,640 L192.9,635 L197.1,635 Z" fill="#1f4ed8"/><path d="M195,430 L197.1,435 L192.9,435 Z" fill="#1f4ed8"/>
+<text x="191" y="535" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 191 535)">STRAIGHT GRAIN</text>
+<line x1="78" y1="-3" x2="78" y2="7" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="78" y="-7" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">C</text>
+<line x1="287.07" y1="153.7" x2="296.82" y2="151.46" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<line x1="285.28" y1="145.9" x2="295.02" y2="143.66" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="280.25" y="158.27" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">B</text>
+<line x1="300.4" y1="581.83" x2="310.4" y2="581.82" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="293.4" y="584.84" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">D</text>
+<line x1="299.88" y1="413.77" x2="309.88" y2="413.72" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="292.88" y="416.8" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">D</text>
+<line x1="46.61" y1="49.17" x2="37.58" y2="44.88" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="31.25" y="44.88" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">G</text>
+<text x="150" y="672" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#0b7a5a" text-anchor="middle" letter-spacing="0.5">TOPSTITCH 0.2 — 2 ROWS ON PLACKET</text>
+<text x="150" y="560" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">FRONT</text>
+<line x1="150" y1="572" x2="300" y2="572" stroke="#101418" stroke-width="0.7"/>
+<text x="150" y="583" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 / SELF</text>
+<text x="150" y="595" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">LENGTH 76.0  ·  1/2 CHEST 28.0</text>
+<text x="150" y="605" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">PLACKET 2.5 TURNED</text>
+</g>
+<g transform="translate(1095,150)">
+<path class="cut" d="M0,0 C-78,2 -190,62 -215,170 C-196,320 -150,520 -130,655 C-44,661 44,661 130,655 C150,520 196,320 215,170 C190,62 78,2 0,0 Z"/>
+<path class="sa" d="M0.53,9.99 C-0.95,10.06 -5.39,10.22 -8.35,10.46 C-11.31,10.7 -14.24,11.01 -17.25,11.4 C-20.25,11.8 -23.31,12.28 -26.39,12.84 C-29.48,13.4 -32.6,14.04 -35.74,14.76 C-38.88,15.48 -42.06,16.28 -45.25,17.16 C-48.44,18.04 -51.65,19 -54.87,20.04 C-58.08,21.09 -61.32,22.21 -64.55,23.41 C-67.78,24.61 -71.03,25.89 -74.26,27.25 C-77.49,28.61 -80.73,30.05 -83.94,31.56 C-87.16,33.08 -90.38,34.67 -93.57,36.34 C-96.76,38.01 -99.93,39.76 -103.08,41.58 C-106.23,43.4 -109.36,45.3 -112.45,47.28 C-115.54,49.25 -118.6,51.31 -121.62,53.43 C-124.64,55.55 -127.62,57.75 -130.56,60.03 C-133.49,62.3 -136.39,64.65 -139.22,67.07 C-142.06,69.49 -144.85,71.98 -147.57,74.54 C-150.3,77.1 -152.97,79.74 -155.57,82.45 C-158.17,85.15 -160.71,87.93 -163.17,90.78 C-165.63,93.62 -168.03,96.54 -170.34,99.53 C-172.65,102.51 -174.89,105.57 -177.04,108.69 C-179.18,111.81 -181.25,115.01 -183.23,118.27 C-185.2,121.53 -187.08,124.86 -188.87,128.25 C-190.65,131.65 -192.35,135.11 -193.93,138.64 C-195.51,142.18 -197,145.77 -198.37,149.44 C-199.74,153.11 -201.08,157.11 -202.16,160.64 C-203.23,164.18 -204.38,168.99 -204.83,170.66 C-204.49,173.24 -203.54,180.61 -202.78,186.17 C-202.02,191.73 -201.14,198 -200.26,204.01 C-199.39,210.02 -198.48,216.1 -197.54,222.23 C-196.6,228.36 -195.63,234.55 -194.63,240.78 C-193.63,247.02 -192.61,253.3 -191.55,259.63 C-190.5,265.95 -189.43,272.33 -188.33,278.73 C-187.23,285.13 -186.11,291.58 -184.97,298.05 C-183.83,304.52 -182.67,311.02 -181.49,317.54 C-180.32,324.06 -179.13,330.61 -177.93,337.17 C-176.72,343.73 -175.5,350.31 -174.28,356.89 C-173.05,363.48 -171.81,370.08 -170.57,376.67 C-169.33,383.27 -168.08,389.88 -166.82,396.47 C-165.57,403.07 -164.31,409.67 -163.05,416.25 C-161.79,422.83 -160.53,429.41 -159.28,435.96 C-158.02,442.52 -156.76,449.06 -155.51,455.57 C-154.26,462.09 -153.01,468.59 -151.78,475.05 C-150.54,481.51 -149.31,487.95 -148.09,494.34 C-146.88,500.74 -145.67,507.1 -144.48,513.42 C-143.28,519.73 -142.1,526.01 -140.94,532.24 C-139.78,538.46 -138.64,544.64 -137.51,550.76 C-136.39,556.88 -135.28,562.95 -134.2,568.95 C-133.12,574.95 -132.06,580.9 -131.03,586.77 C-130,592.64 -129,598.45 -128.02,604.17 C-127.05,609.9 -126.1,615.56 -125.18,621.13 C-124.27,626.7 -123.18,633.52 -122.54,637.59 C-121.9,641.67 -121.53,644.23 -121.32,645.56 C-121.01,645.58 -121.39,645.56 -119.43,645.69 C-117.46,645.81 -112.83,646.1 -109.53,646.3 C-106.23,646.49 -102.93,646.67 -99.62,646.85 C-96.32,647.03 -93.01,647.2 -89.7,647.35 C-86.39,647.51 -83.08,647.66 -79.77,647.8 C-76.45,647.95 -73.14,648.08 -69.82,648.2 C-66.5,648.33 -63.18,648.44 -59.86,648.55 C-56.54,648.65 -53.22,648.75 -49.9,648.84 C-46.58,648.93 -43.25,649.01 -39.93,649.08 C-36.6,649.15 -33.28,649.21 -29.95,649.26 C-26.62,649.31 -23.3,649.36 -19.97,649.39 C-16.64,649.43 -13.31,649.46 -9.99,649.47 C-6.66,649.49 -3.33,649.5 0,649.5 C3.33,649.5 6.66,649.49 9.99,649.47 C13.31,649.46 16.64,649.43 19.97,649.39 C23.3,649.36 26.62,649.31 29.95,649.26 C33.28,649.21 36.6,649.15 39.93,649.08 C43.25,649.01 46.58,648.93 49.9,648.84 C53.22,648.75 56.54,648.65 59.86,648.55 C63.18,648.44 66.5,648.33 69.82,648.2 C73.14,648.08 76.45,647.95 79.77,647.8 C83.08,647.66 86.39,647.51 89.7,647.35 C93.01,647.2 96.32,647.03 99.62,646.85 C102.93,646.67 106.23,646.49 109.53,646.3 C112.83,646.1 117.46,645.81 119.43,645.69 C121.39,645.56 121.01,645.58 121.32,645.56 C121.53,644.23 121.9,641.67 122.54,637.59 C123.18,633.52 124.27,626.7 125.18,621.13 C126.1,615.56 127.05,609.9 128.02,604.17 C129,598.45 130,592.64 131.03,586.77 C132.06,580.9 133.12,574.95 134.2,568.95 C135.28,562.95 136.39,556.88 137.51,550.76 C138.64,544.64 139.78,538.46 140.94,532.24 C142.1,526.01 143.28,519.73 144.48,513.42 C145.67,507.1 146.88,500.74 148.09,494.34 C149.31,487.95 150.54,481.51 151.78,475.05 C153.01,468.59 154.26,462.09 155.51,455.57 C156.76,449.06 158.02,442.52 159.28,435.96 C160.53,429.41 161.79,422.83 163.05,416.25 C164.31,409.67 165.57,403.07 166.82,396.47 C168.08,389.88 169.33,383.27 170.57,376.67 C171.81,370.08 173.05,363.48 174.28,356.89 C175.5,350.31 176.72,343.73 177.93,337.17 C179.13,330.61 180.32,324.06 181.49,317.54 C182.67,311.02 183.83,304.52 184.97,298.05 C186.11,291.58 187.23,285.13 188.33,278.73 C189.43,272.33 190.5,265.95 191.55,259.63 C192.61,253.3 193.63,247.02 194.63,240.78 C195.63,234.55 196.6,228.36 197.54,222.23 C198.48,216.1 199.39,210.02 200.26,204.01 C201.14,198 202.02,191.73 202.78,186.17 C203.54,180.61 204.49,173.24 204.83,170.66 C204.38,168.99 203.23,164.18 202.16,160.64 C201.08,157.11 199.74,153.11 198.37,149.44 C197,145.77 195.51,142.18 193.93,138.64 C192.35,135.11 190.65,131.65 188.87,128.25 C187.08,124.86 185.2,121.53 183.23,118.27 C181.25,115.01 179.18,111.81 177.04,108.69 C174.89,105.57 172.65,102.51 170.34,99.53 C168.03,96.54 165.63,93.62 163.17,90.78 C160.71,87.93 158.17,85.15 155.57,82.45 C152.97,79.74 150.3,77.1 147.57,74.54 C144.85,71.98 142.06,69.49 139.22,67.07 C136.39,64.65 133.49,62.3 130.56,60.03 C127.62,57.75 124.64,55.55 121.62,53.43 C118.6,51.31 115.54,49.25 112.45,47.28 C109.36,45.3 106.23,43.4 103.08,41.58 C99.93,39.76 96.76,38.01 93.57,36.34 C90.38,34.67 87.16,33.08 83.94,31.56 C80.73,30.05 77.49,28.61 74.26,27.25 C71.03,25.89 67.78,24.61 64.55,23.41 C61.32,22.21 58.08,21.09 54.87,20.04 C51.65,19 48.44,18.04 45.25,17.16 C42.06,16.28 38.88,15.48 35.74,14.76 C32.6,14.04 29.48,13.4 26.39,12.84 C23.31,12.28 20.25,11.8 17.25,11.4 C14.24,11.01 11.31,10.7 8.35,10.46 C5.39,10.22 0.95,10.06 -0.53,9.99 C-0.35,9.99 0.35,9.99 0.53,9.99 Z"/>
+<path class="cutline" d="M0,0 C-78,2 -190,62 -215,170 C-196,320 -150,520 -130,655 C-44,661 44,661 130,655 C150,520 196,320 215,170 C190,62 78,2 0,0 Z"/>
+<line x1="0" y1="103" x2="0" y2="597" stroke="#1f4ed8" stroke-width="0.9"/><path d="M0,600 L-2.1,595 L2.1,595 Z" fill="#1f4ed8"/><path d="M0,100 L2.1,105 L-2.1,105 Z" fill="#1f4ed8"/>
+<text x="-4" y="350" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 -4 350)">STRAIGHT GRAIN</text>
+<line x1="144.12" y1="64.74" x2="150.79" y2="57.29" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="139.45" y="72.96" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">A</text>
+<line x1="-103.23" y1="35.95" x2="-108.05" y2="27.19" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<line x1="-110.23" y1="39.81" x2="-115.06" y2="31.05" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="-111.43" y="24.06" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">B</text>
+<line x1="174.93" y1="380.52" x2="184.76" y2="382.38" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="168.05" y="382.22" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">I</text>
+<line x1="4.96" y1="654.49" x2="4.99" y2="664.49" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="4.95" y="650.49" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">H</text>
+<text x="-186" y="300" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.8" transform="rotate(-90 -186 300)">EASE 0.6</text>
+<text x="186" y="300" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.8" transform="rotate(-90 186 300)">EASE 0.6</text>
+<path d="M170.19,346.01 C170.44,344.66 171.19,340.63 171.68,337.94 C172.18,335.25 172.67,332.56 173.16,329.87 C173.65,327.17 174.14,324.48 174.62,321.79 C175.11,319.1 175.6,316.41 176.08,313.72 C176.57,311.03 177.04,308.33 177.52,305.64 C178,302.95 178.49,300.26 178.96,297.56 C179.44,294.87 179.9,292.17 180.37,289.48 C180.84,286.79 181.31,284.09 181.77,281.4 C182.24,278.7 182.7,276.01 183.16,273.31 C183.62,270.61 184.07,267.92 184.53,265.22 C184.98,262.52 185.44,259.83 185.88,257.13 C186.33,254.43 186.77,251.73 187.21,249.03 C187.65,246.33 188.1,243.63 188.53,240.93 C188.96,238.23 189.38,235.53 189.81,232.83 C190.23,230.13 190.66,227.42 191.08,224.72 C191.5,222.02 191.91,219.31 192.32,216.61 C192.73,213.91 193.13,211.2 193.53,208.5 C193.93,205.79 198.14,202.34 194.72,200.38 C191.31,198.41 176.85,195.97 173.03,196.71 C169.22,197.46 172.24,202.13 171.84,204.83 C171.44,207.54 171.03,210.24 170.62,212.95 C170.22,215.65 169.8,218.35 169.39,221.06 C168.97,223.76 168.54,226.46 168.11,229.16 C167.69,231.86 167.27,234.57 166.84,237.27 C166.4,239.97 165.95,242.67 165.51,245.36 C165.07,248.06 164.64,250.76 164.19,253.46 C163.74,256.16 163.29,258.86 162.83,261.55 C162.38,264.25 161.92,266.95 161.47,269.64 C161.01,272.34 160.55,275.04 160.08,277.73 C159.62,280.43 159.14,283.12 158.68,285.81 C158.21,288.51 157.74,291.2 157.27,293.9 C156.79,296.59 156.31,299.28 155.83,301.98 C155.35,304.67 154.87,307.36 154.39,310.05 C153.91,312.75 153.42,315.44 152.93,318.13 C152.44,320.82 151.95,323.51 151.46,326.2 C150.97,328.89 150.49,331.58 149.99,334.27 C149.5,336.96 148.75,341 148.5,342.34 Z" fill="none" stroke="#101418" stroke-width="0.7" stroke-dasharray="6 4"/>
+<line x1="170.19" y1="346.01" x2="148.5" y2="342.34" stroke="#d81f2a" stroke-width="1.2"/>
+<text x="48" y="604" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.8">PLACKET</text>
+<text x="48" y="616" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">2.2 × 14.0</text>
+<text x="-170" y="320" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">SLEEVE</text>
+<line x1="-170" y1="332" x2="-20" y2="332" stroke="#101418" stroke-width="0.7"/>
+<text x="-170" y="343" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 / SELF</text>
+<text x="-170" y="355" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">ONE-PIECE · CAP HT 17.0</text>
+<text x="-170" y="365" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">LENGTH 66.0 · BICEP 43.0</text>
+</g>
+<g transform="translate(1135.52,838)">
+<path class="cut" d="M-275.52,125 C-274.52,105 -268,58 -230,35 L-230,35 L-80,2 C-56,6 -28,15 0,25 C28,15 56,6 80,2 L80,2 L230,35 C268,58 274.52,105 275.52,125 C151.54,130 -151.54,130 -275.52,125 Z"/>
+<path class="sa" d="M-265.54,125.58 C-265.52,125.19 -265.46,124.04 -265.41,123.24 C-265.35,122.44 -265.29,121.63 -265.22,120.77 C-265.15,119.91 -265.06,119.02 -264.97,118.1 C-264.88,117.18 -264.77,116.23 -264.65,115.25 C-264.53,114.28 -264.4,113.28 -264.25,112.25 C-264.1,111.23 -263.94,110.17 -263.77,109.11 C-263.59,108.04 -263.4,106.95 -263.18,105.84 C-262.97,104.73 -262.75,103.61 -262.5,102.47 C-262.26,101.33 -261.99,100.17 -261.71,99.01 C-261.42,97.85 -261.12,96.67 -260.8,95.48 C-260.47,94.3 -260.13,93.11 -259.76,91.91 C-259.39,90.71 -259.01,89.51 -258.59,88.3 C-258.18,87.1 -257.75,85.89 -257.29,84.68 C-256.83,83.47 -256.35,82.27 -255.84,81.06 C-255.33,79.86 -254.8,78.66 -254.24,77.47 C-253.68,76.27 -253.09,75.08 -252.48,73.9 C-251.87,72.73 -251.23,71.55 -250.56,70.4 C-249.89,69.24 -249.2,68.09 -248.47,66.96 C-247.75,65.83 -246.99,64.71 -246.21,63.6 C-245.42,62.5 -244.61,61.41 -243.76,60.35 C-242.91,59.28 -242.04,58.23 -241.13,57.2 C-240.22,56.17 -239.27,55.17 -238.3,54.18 C-237.32,53.2 -236.31,52.23 -235.26,51.29 C-234.21,50.36 -233.13,49.44 -232.01,48.55 C-230.89,47.67 -229.53,46.67 -228.54,45.97 C-227.55,45.28 -226.49,44.64 -226.08,44.38 C-201.69,39.01 -104.16,17.55 -79.77,12.19 C-79.64,12.21 -79.57,12.22 -78.99,12.33 C-78.4,12.43 -77.19,12.65 -76.29,12.83 C-75.38,13 -74.47,13.19 -73.55,13.37 C-72.63,13.56 -71.7,13.76 -70.77,13.96 C-69.84,14.16 -68.9,14.37 -67.96,14.59 C-67.01,14.8 -66.06,15.02 -65.11,15.25 C-64.15,15.47 -63.19,15.71 -62.23,15.95 C-61.26,16.19 -60.29,16.43 -59.31,16.68 C-58.34,16.93 -57.36,17.19 -56.37,17.45 C-55.39,17.71 -54.4,17.98 -53.4,18.25 C-52.41,18.52 -51.41,18.8 -50.41,19.08 C-49.4,19.37 -48.4,19.65 -47.38,19.95 C-46.37,20.24 -45.36,20.54 -44.34,20.84 C-43.32,21.14 -42.3,21.45 -41.27,21.76 C-40.25,22.07 -39.22,22.38 -38.19,22.7 C-37.16,23.02 -36.12,23.34 -35.09,23.67 C-34.05,24 -33.01,24.33 -31.97,24.66 C-30.92,25 -29.88,25.34 -28.83,25.68 C-27.78,26.02 -26.73,26.36 -25.68,26.71 C-24.63,27.06 -23.57,27.41 -22.52,27.77 C-21.46,28.12 -20.4,28.48 -19.34,28.84 C-18.28,29.2 -17.22,29.56 -16.16,29.93 C-15.1,30.29 -14.03,30.66 -12.97,31.03 C-11.9,31.4 -10.84,31.77 -9.77,32.15 C-8.71,32.52 -8.2,32.7 -6.57,33.28 C-4.94,33.85 -1.09,35.22 0,35.61 C1.09,35.22 4.94,33.85 6.57,33.28 C8.2,32.7 8.71,32.52 9.77,32.15 C10.84,31.77 11.9,31.4 12.97,31.03 C14.03,30.66 15.1,30.29 16.16,29.93 C17.22,29.56 18.28,29.2 19.34,28.84 C20.4,28.48 21.46,28.12 22.52,27.77 C23.57,27.41 24.63,27.06 25.68,26.71 C26.73,26.36 27.78,26.02 28.83,25.68 C29.88,25.34 30.92,25 31.97,24.66 C33.01,24.33 34.05,24 35.09,23.67 C36.12,23.34 37.16,23.02 38.19,22.7 C39.22,22.38 40.25,22.07 41.27,21.76 C42.3,21.45 43.32,21.14 44.34,20.84 C45.36,20.54 46.37,20.24 47.38,19.95 C48.4,19.65 49.4,19.37 50.41,19.08 C51.41,18.8 52.41,18.52 53.4,18.25 C54.4,17.98 55.39,17.71 56.37,17.45 C57.36,17.19 58.34,16.93 59.31,16.68 C60.29,16.43 61.26,16.19 62.23,15.95 C63.19,15.71 64.15,15.47 65.11,15.25 C66.06,15.02 67.01,14.8 67.96,14.59 C68.9,14.37 69.84,14.16 70.77,13.96 C71.7,13.76 72.63,13.56 73.55,13.37 C74.47,13.19 75.38,13 76.29,12.83 C77.19,12.65 78.4,12.43 78.99,12.33 C79.57,12.22 79.64,12.21 79.77,12.19 C104.16,17.55 201.69,39.01 226.08,44.38 C226.49,44.64 227.55,45.28 228.54,45.97 C229.53,46.67 230.89,47.67 232.01,48.55 C233.13,49.44 234.21,50.36 235.26,51.29 C236.31,52.23 237.32,53.2 238.3,54.18 C239.27,55.17 240.22,56.17 241.13,57.2 C242.04,58.23 242.91,59.28 243.76,60.35 C244.61,61.41 245.42,62.5 246.21,63.6 C246.99,64.71 247.75,65.83 248.47,66.96 C249.2,68.09 249.89,69.24 250.56,70.4 C251.23,71.55 251.87,72.73 252.48,73.9 C253.09,75.08 253.68,76.27 254.24,77.47 C254.8,78.66 255.33,79.86 255.84,81.06 C256.35,82.27 256.83,83.47 257.29,84.68 C257.75,85.89 258.18,87.1 258.59,88.3 C259.01,89.51 259.39,90.71 259.76,91.91 C260.13,93.11 260.47,94.3 260.8,95.48 C261.12,96.67 261.42,97.85 261.71,99.01 C261.99,100.17 262.26,101.33 262.5,102.47 C262.75,103.61 262.97,104.73 263.18,105.84 C263.4,106.95 263.59,108.04 263.77,109.11 C263.94,110.17 264.1,111.23 264.25,112.25 C264.4,113.28 264.53,114.28 264.65,115.25 C264.77,116.23 264.88,117.18 264.97,118.1 C265.06,119.02 265.15,119.91 265.22,120.77 C265.29,121.63 265.45,124.14 265.41,123.24 C265.36,122.34 265.02,116.69 264.95,115.38 C264.14,115.41 263.66,115.45 260.11,115.56 C256.55,115.67 249.34,115.91 243.61,116.07 C237.89,116.23 231.92,116.39 225.76,116.53 C219.61,116.68 213.23,116.82 206.68,116.95 C200.14,117.09 193.39,117.21 186.5,117.33 C179.61,117.45 172.53,117.56 165.33,117.66 C158.14,117.77 150.77,117.86 143.31,117.95 C135.84,118.04 128.24,118.12 120.55,118.2 C112.86,118.27 105.05,118.34 97.17,118.4 C89.3,118.45 81.33,118.51 73.31,118.55 C65.29,118.59 57.2,118.63 49.08,118.66 C40.96,118.69 32.78,118.71 24.6,118.73 C16.42,118.74 8.2,118.75 0,118.75 C-8.2,118.75 -16.42,118.74 -24.6,118.73 C-32.78,118.71 -40.96,118.69 -49.08,118.66 C-57.2,118.63 -65.29,118.59 -73.31,118.55 C-81.33,118.51 -89.3,118.45 -97.17,118.4 C-105.05,118.34 -112.86,118.27 -120.55,118.2 C-128.24,118.12 -135.84,118.04 -143.31,117.95 C-150.77,117.86 -158.14,117.77 -165.33,117.66 C-172.53,117.56 -179.61,117.45 -186.5,117.33 C-193.39,117.21 -200.14,117.09 -206.68,116.95 C-213.23,116.82 -219.61,116.68 -225.76,116.53 C-231.92,116.39 -237.89,116.23 -243.61,116.07 C-249.34,115.91 -254.85,115.74 -260.11,115.56 C-265.36,115.38 -272.65,115.1 -275.16,115.01 C-273.55,116.77 -267.14,123.82 -265.54,125.58 Z"/>
+<path class="cutline" d="M-275.52,125 C-274.52,105 -268,58 -230,35 L-230,35 L-80,2 C-56,6 -28,15 0,25 C28,15 56,6 80,2 L80,2 L230,35 C268,58 274.52,105 275.52,125 C151.54,130 -151.54,130 -275.52,125 Z"/>
+<line x1="-80" y1="-3" x2="-80" y2="7" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="-80" y="-7" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">C</text>
+<line x1="230" y1="30" x2="230" y2="40" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="230" y="26" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">C</text>
+<line x1="-7.55" y1="133.74" x2="-7.54" y2="123.74" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="-7.56" y="143.74" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">E</text>
+<line x1="233.78" y1="131.33" x2="233.52" y2="121.33" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<line x1="-248.89" y1="130.91" x2="-248.58" y2="120.92" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<path d="M260.14,116.56 C257.39,116.64 249.37,116.91 243.64,117.07 C237.92,117.23 231.94,117.39 225.79,117.53 C219.63,117.68 213.25,117.82 206.7,117.95 C200.16,118.09 193.41,118.21 186.52,118.33 C179.62,118.45 172.55,118.56 165.35,118.66 C158.15,118.77 150.79,118.86 143.32,118.95 C135.86,119.04 128.25,119.12 120.56,119.2 C112.87,119.27 105.05,119.34 97.18,119.4 C89.31,119.45 81.33,119.51 73.31,119.55 C65.3,119.59 57.2,119.63 49.08,119.66 C40.96,119.69 32.78,119.71 24.6,119.73 C16.42,119.74 8.2,119.75 0,119.75 C-8.2,119.75 -16.42,119.74 -24.6,119.73 C-32.78,119.71 -40.96,119.69 -49.08,119.66 C-57.2,119.63 -65.3,119.59 -73.31,119.55 C-81.33,119.51 -89.31,119.45 -97.18,119.4 C-105.05,119.34 -112.87,119.27 -120.56,119.2 C-128.25,119.12 -135.86,119.04 -143.32,118.95 C-150.79,118.86 -158.15,118.77 -165.35,118.66 C-172.55,118.56 -179.62,118.45 -186.52,118.33 C-193.41,118.21 -200.16,118.09 -206.7,117.95 C-213.25,117.82 -219.63,117.68 -225.79,117.53 C-231.94,117.39 -237.92,117.23 -243.64,117.07 C-249.37,116.91 -254.88,116.74 -260.14,116.56 C-265.4,116.38 -272.68,116.1 -275.19,116.01" class="stitch"/>
+<line x1="0" y1="63" x2="0" y2="109" stroke="#1f4ed8" stroke-width="0.9"/><path d="M0,112 L-2.1,107 L2.1,107 Z" fill="#1f4ed8"/><path d="M0,60 L2.1,65 L-2.1,65 Z" fill="#1f4ed8"/>
+<text x="-4" y="86" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 -4 86)">STRAIGHT GRAIN</text>
+<text x="-252" y="46" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">YOKE</text>
+<line x1="-252" y1="58" x2="-102" y2="58" stroke="#101418" stroke-width="0.7"/>
+<text x="-252" y="69" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 / SELF</text>
+<text x="-252" y="81" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">WIDTH 56.4 · DEPTH 12.5</text>
+<text x="-252" y="91" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">SEW TO BACK YOKE LINE  E—E</text>
+</g>
+<g transform="translate(860,1030)">
+<path class="cut" d="M0,0 C70,2 150,8 215,16 L215,16 L241,35 C186,70 84,94 0,86 L0,86 L0,0 Z"/>
+<path class="sa" d="M-0.31,10 C1.04,10.04 5.08,10.15 7.79,10.24 C10.5,10.33 13.22,10.43 15.96,10.53 C18.69,10.62 21.43,10.73 24.19,10.84 C26.95,10.95 29.71,11.07 32.49,11.19 C35.26,11.31 38.05,11.44 40.84,11.57 C43.63,11.7 46.44,11.84 49.24,11.99 C52.05,12.13 54.86,12.28 57.68,12.43 C60.5,12.58 63.32,12.74 66.15,12.91 C68.98,13.07 71.81,13.24 74.64,13.41 C77.47,13.59 80.31,13.77 83.14,13.95 C85.97,14.13 88.81,14.32 91.64,14.51 C94.48,14.7 97.31,14.9 100.14,15.1 C102.98,15.31 105.81,15.51 108.63,15.72 C111.46,15.93 114.28,16.15 117.1,16.37 C119.91,16.59 122.72,16.81 125.53,17.04 C128.33,17.27 131.13,17.5 133.92,17.73 C136.71,17.97 139.5,18.21 142.27,18.46 C145.04,18.7 147.8,18.95 150.56,19.2 C153.31,19.45 156.05,19.71 158.78,19.97 C161.51,20.23 164.23,20.49 166.93,20.76 C169.63,21.02 172.32,21.29 174.99,21.57 C177.67,21.84 180.33,22.12 182.97,22.4 C185.61,22.68 188.24,22.97 190.84,23.25 C193.45,23.54 196.04,23.83 198.61,24.13 C201.18,24.42 204.16,24.77 206.26,25.02 C208.36,25.26 210.38,25.51 211.21,25.61 C213.26,27.06 221.46,32.82 223.52,34.26 C224.5,33.61 229.53,30.38 229.41,30.35 C229.28,30.32 225.05,32.84 222.77,34.06 C220.49,35.28 218.15,36.49 215.74,37.68 C213.34,38.87 210.87,40.05 208.35,41.21 C205.82,42.36 203.24,43.5 200.61,44.62 C197.98,45.73 195.29,46.83 192.55,47.91 C189.82,48.98 187.03,50.04 184.2,51.07 C181.37,52.1 178.49,53.11 175.58,54.1 C172.66,55.08 169.7,56.04 166.71,56.97 C163.71,57.91 160.68,58.82 157.62,59.7 C154.55,60.58 151.45,61.43 148.32,62.26 C145.2,63.08 142.04,63.88 138.86,64.65 C135.68,65.41 132.47,66.15 129.24,66.86 C126.01,67.56 122.76,68.24 119.49,68.88 C116.22,69.52 112.93,70.13 109.64,70.71 C106.34,71.29 103.02,71.83 99.7,72.34 C96.38,72.85 93.04,73.32 89.7,73.76 C86.37,74.2 83.02,74.6 79.67,74.97 C76.33,75.33 72.98,75.66 69.63,75.95 C66.28,76.24 62.94,76.49 59.6,76.7 C56.26,76.92 52.92,77.09 49.6,77.22 C46.28,77.35 42.96,77.45 39.66,77.5 C36.36,77.55 33.07,77.56 29.8,77.52 C26.53,77.49 23.28,77.41 20.05,77.29 C16.82,77.17 12.1,76.89 10.42,76.8 C8.75,76.72 10.07,76.77 10,76.77 C10,63.97 10,12.79 10,0 C8.28,1.67 1.41,8.33 -0.31,10 Z"/>
+<path class="cutline" d="M0,0 C70,2 150,8 215,16 L215,16 L241,35 C186,70 84,94 0,86 L0,86 L0,0 Z"/>
+<path d="M233.44,37.26 C232.29,37.9 228.91,39.84 226.56,41.11 C224.2,42.37 221.78,43.62 219.3,44.85 C216.82,46.08 214.27,47.29 211.68,48.48 C209.09,49.67 206.44,50.84 203.74,51.98 C201.04,53.13 198.28,54.25 195.48,55.35 C192.68,56.46 189.83,57.53 186.94,58.59 C184.05,59.64 181.11,60.67 178.14,61.68 C175.16,62.68 172.14,63.66 169.09,64.61 C166.04,65.56 162.95,66.49 159.83,67.39 C156.71,68.28 153.55,69.15 150.37,69.99 C147.18,70.83 143.97,71.64 140.73,72.42 C137.5,73.2 134.23,73.95 130.95,74.67 C127.66,75.39 124.36,76.08 121.03,76.73 C117.71,77.38 114.37,78 111.01,78.59 C107.66,79.18 104.29,79.73 100.91,80.25 C97.53,80.76 94.14,81.25 90.75,81.69 C87.35,82.14 83.94,82.55 80.54,82.92 C77.14,83.29 73.73,83.63 70.32,83.92 C66.91,84.21 63.5,84.47 60.1,84.69 C56.7,84.9 53.3,85.08 49.92,85.22 C46.53,85.35 43.15,85.45 39.78,85.5 C36.41,85.55 33.06,85.56 29.72,85.52 C26.38,85.49 23.05,85.41 19.75,85.29 C16.45,85.17 12.86,84.98 9.9,84.79 C6.94,84.6 3.32,84.26 2,84.15" class="stitch"/>
+<path d="M230.92,32.94 C229.8,33.57 226.5,35.47 224.19,36.7 C221.88,37.94 219.51,39.17 217.08,40.37 C214.64,41.58 212.15,42.76 209.6,43.93 C207.05,45.1 204.44,46.25 201.78,47.38 C199.12,48.51 196.41,49.62 193.65,50.7 C190.89,51.79 188.08,52.85 185.23,53.89 C182.37,54.93 179.47,55.95 176.54,56.94 C173.6,57.93 170.62,58.9 167.6,59.84 C164.59,60.78 161.53,61.69 158.44,62.58 C155.36,63.47 152.24,64.33 149.09,65.16 C145.94,65.99 142.76,66.79 139.56,67.56 C136.36,68.33 133.13,69.08 129.88,69.79 C126.63,70.5 123.36,71.18 120.07,71.82 C116.78,72.47 113.47,73.08 110.15,73.66 C106.83,74.25 103.5,74.79 100.15,75.3 C96.81,75.82 93.45,76.29 90.09,76.73 C86.74,77.18 83.37,77.58 80,77.95 C76.63,78.32 73.26,78.65 69.89,78.94 C66.52,79.23 63.15,79.48 59.79,79.7 C56.43,79.91 53.07,80.09 49.72,80.22 C46.37,80.35 43.03,80.45 39.7,80.5 C36.38,80.55 33.06,80.56 29.77,80.52 C26.47,80.49 23.19,80.41 19.94,80.29 C16.68,80.17 12.38,79.92 10.23,79.8 C8.07,79.67 7.54,79.58 7,79.54" class="stitch"/>
+<path d="M-2.01,31.94 C-0.49,31.98 4.06,32.12 7.09,32.22 C10.12,32.32 13.16,32.43 16.19,32.54 C19.22,32.65 22.26,32.77 25.29,32.9 C28.32,33.03 31.36,33.16 34.39,33.3 C37.42,33.43 40.45,33.58 43.48,33.73 C46.51,33.88 49.55,34.03 52.58,34.19 C55.61,34.35 58.64,34.52 61.67,34.69 C64.7,34.86 67.73,35.04 70.76,35.22 C73.79,35.4 76.82,35.59 79.85,35.78 C82.88,35.98 85.91,36.18 88.93,36.38 C91.96,36.58 94.99,36.79 98.02,37.01 C101.05,37.22 104.07,37.44 107.1,37.67 C110.13,37.89 113.15,38.12 116.18,38.36 C119.21,38.6 122.23,38.84 125.26,39.09 C128.28,39.33 131.31,39.59 134.33,39.84 C137.36,40.1 140.38,40.37 143.4,40.63 C146.43,40.9 149.45,41.18 152.47,41.46 C155.49,41.74 160.03,42.18 161.54,42.32" fill="none" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<text x="26" y="22" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="700" fill="#6d7682" text-anchor="start" transform="rotate(4 26 22)">ROLL LINE — FOLD</text>
+<line x1="150" y1="49" x2="150" y2="71" stroke="#1f4ed8" stroke-width="0.9"/><path d="M150,74 L147.9,69 L152.1,69 Z" fill="#1f4ed8"/><path d="M150,46 L152.1,51 L147.9,51 Z" fill="#1f4ed8"/>
+<text x="146" y="60" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 146 60)">GRAIN</text>
+<line x1="8.8" y1="-4.73" x2="8.45" y2="5.26" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="9.04" y="-8.73" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">F</text>
+<line x1="112.36" y1="0.96" x2="111.6" y2="10.93" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="112.89" y="-3.02" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">F</text>
+<line x1="121.48" y1="83.77" x2="119.66" y2="73.93" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="104" y="130" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">COLLAR</text>
+<line x1="104" y1="142" x2="254" y2="142" stroke="#101418" stroke-width="0.7"/>
+<text x="104" y="153" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 (PAIR) / SELF + FUSE</text>
+<text x="104" y="165" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">HALF PATTERN · CB SEAM</text>
+<text x="104" y="175" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">EDGE STITCH 0.2 / 0.6</text>
+</g>
+<g transform="translate(1120,1030)">
+<path class="cut" d="M0,0 L0,0 L0,32 C70,33 150,31 212,28 L212,28 L212,0 C150,3 70,1 0,0 Z"/>
+<path class="sa" d="M10,0 C10,3.69 10,18.44 10,22.13 C9.7,22.12 7.16,22.09 8.23,22.1 C9.3,22.11 13.66,22.16 16.4,22.18 C19.13,22.2 21.88,22.22 24.63,22.23 C27.39,22.24 30.16,22.25 32.93,22.26 C35.71,22.26 38.49,22.26 41.28,22.26 C44.07,22.26 46.87,22.25 49.68,22.24 C52.48,22.23 55.29,22.21 58.1,22.19 C60.91,22.18 63.73,22.15 66.55,22.13 C69.37,22.1 72.19,22.08 75.01,22.04 C77.83,22.01 80.66,21.98 83.48,21.94 C86.3,21.9 89.12,21.86 91.93,21.81 C94.75,21.77 97.57,21.72 100.38,21.67 C103.19,21.61 105.99,21.56 108.79,21.5 C111.59,21.44 114.39,21.38 117.18,21.32 C119.96,21.26 122.74,21.19 125.51,21.12 C128.28,21.05 131.05,20.98 133.8,20.91 C136.55,20.83 139.29,20.76 142.02,20.68 C144.74,20.6 147.46,20.52 150.16,20.43 C152.86,20.35 155.55,20.26 158.22,20.17 C160.89,20.08 163.55,19.99 166.19,19.9 C168.83,19.81 171.46,19.71 174.06,19.61 C176.66,19.52 179.25,19.42 181.81,19.31 C184.38,19.21 186.92,19.11 189.45,19 C191.97,18.9 194.47,18.79 196.95,18.68 C199.42,18.57 203.47,18.39 204.31,18.35 C205.15,18.32 202.38,18.44 202,18.46 C202,17.13 202,11.79 202,10.46 C202.53,10.43 205.89,10.29 205.18,10.32 C204.47,10.34 200.24,10.51 197.74,10.6 C195.23,10.69 192.7,10.77 190.16,10.84 C187.61,10.92 185.04,10.99 182.45,11.05 C179.86,11.11 177.25,11.17 174.62,11.22 C172,11.27 169.35,11.31 166.69,11.35 C164.03,11.39 161.35,11.42 158.66,11.45 C155.97,11.48 153.26,11.5 150.54,11.52 C147.82,11.54 145.09,11.56 142.34,11.57 C139.6,11.58 136.84,11.58 134.07,11.58 C131.31,11.59 128.53,11.58 125.74,11.58 C122.96,11.57 120.16,11.56 117.36,11.55 C114.56,11.54 111.75,11.52 108.93,11.5 C106.12,11.48 103.3,11.46 100.47,11.43 C97.65,11.41 94.82,11.38 91.99,11.35 C89.16,11.32 86.33,11.29 83.49,11.26 C80.66,11.22 77.83,11.19 74.99,11.15 C72.16,11.11 69.33,11.07 66.5,11.03 C63.67,10.99 60.84,10.95 58.02,10.91 C55.19,10.86 52.37,10.82 49.56,10.78 C46.75,10.73 43.94,10.69 41.14,10.64 C38.33,10.6 35.54,10.55 32.76,10.51 C29.97,10.46 27.19,10.42 24.43,10.38 C21.66,10.33 18.91,10.29 16.16,10.24 C13.42,10.2 10.69,10.16 7.97,10.12 C5.25,10.08 1.21,10.02 -0.15,10 C1.54,8.33 8.31,1.67 10,0 Z"/>
+<path class="cutline" d="M0,0 L0,0 L0,32 C70,33 150,31 212,28 L212,28 L212,0 C150,3 70,1 0,0 Z"/>
+<line x1="100" y1="13" x2="100" y2="21" stroke="#1f4ed8" stroke-width="0.9"/><path d="M100,24 L97.9,19 L102.1,19 Z" fill="#1f4ed8"/><path d="M100,10 L102.1,15 L97.9,15 Z" fill="#1f4ed8"/>
+<text x="96" y="17" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 96 17)">GRAIN</text>
+<line x1="198.82" y1="5.56" x2="198.44" y2="-4.44" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="199.09" y="15.55" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">G</text>
+<line x1="102.35" y1="6.45" x2="102.43" y2="-3.55" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="102.29" y="16.45" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">G</text>
+<line x1="109.98" y1="26.48" x2="110.2" y2="36.48" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="110.35" y="46.47" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">F</text>
+<rect x="194.3" y="6" width="3.4" height="16" rx="1.7" fill="none" stroke="#101418" stroke-width="0.8"/>
+<text x="100" y="84" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">COLLAR STAND</text>
+<line x1="100" y1="96" x2="250" y2="96" stroke="#101418" stroke-width="0.7"/>
+<text x="100" y="107" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 (PAIR) / SELF + FUSE</text>
+<text x="100" y="119" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">HEIGHT 3.2 FINISHED</text>
+<text x="100" y="129" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">CB → SHOULDER: F—F / G—G</text>
+</g>
+<g transform="translate(70,1010)">
+<path class="cut" d="M0,0 L0,0 L240,0 C249,0 256,6 256,14 L256,14 L256,54 C256,62 249,68 240,68 L240,68 L0,68 L0,68 L0,0 Z"/>
+<path class="sa" d="M0,10 C39.98,10 199.79,10 239.87,10 C279.96,10 240.33,10.01 240.51,10.02 C240.7,10.03 240.85,10.04 241.01,10.05 C241.17,10.07 241.32,10.09 241.47,10.12 C241.63,10.14 241.78,10.17 241.92,10.2 C242.06,10.23 242.2,10.26 242.34,10.3 C242.48,10.34 242.61,10.37 242.74,10.42 C242.87,10.46 242.99,10.5 243.11,10.55 C243.23,10.6 243.35,10.65 243.46,10.7 C243.57,10.75 243.67,10.8 243.78,10.85 C243.88,10.91 243.98,10.96 244.07,11.02 C244.17,11.07 244.26,11.13 244.34,11.19 C244.43,11.25 244.51,11.31 244.59,11.37 C244.67,11.43 244.74,11.49 244.81,11.55 C244.88,11.61 244.94,11.67 245.01,11.73 C245.07,11.79 245.12,11.85 245.18,11.91 C245.23,11.97 245.28,12.03 245.33,12.09 C245.38,12.15 245.42,12.21 245.46,12.27 C245.5,12.33 245.54,12.39 245.58,12.45 C245.61,12.5 245.64,12.56 245.67,12.62 C245.7,12.68 245.73,12.74 245.76,12.8 C245.78,12.85 245.81,12.91 245.83,12.97 C245.85,13.03 245.87,13.09 245.88,13.15 C245.9,13.22 245.92,13.28 245.93,13.34 C245.94,13.41 245.95,13.47 245.96,13.54 C245.97,13.61 245.98,13.66 245.99,13.76 C245.99,13.87 246,7.49 246,14.17 C246,20.85 246,47.15 246,53.83 C246,60.51 245.99,54.13 245.99,54.24 C245.98,54.34 245.97,54.39 245.96,54.46 C245.95,54.53 245.94,54.59 245.93,54.66 C245.92,54.72 245.9,54.78 245.88,54.85 C245.87,54.91 245.85,54.97 245.83,55.03 C245.81,55.09 245.78,55.15 245.76,55.2 C245.73,55.26 245.7,55.32 245.67,55.38 C245.64,55.44 245.61,55.5 245.58,55.55 C245.54,55.61 245.5,55.67 245.46,55.73 C245.42,55.79 245.38,55.85 245.33,55.91 C245.28,55.97 245.23,56.03 245.18,56.09 C245.12,56.15 245.07,56.21 245.01,56.27 C244.94,56.33 244.88,56.39 244.81,56.45 C244.74,56.51 244.67,56.57 244.59,56.63 C244.51,56.69 244.43,56.75 244.34,56.81 C244.26,56.87 244.17,56.93 244.07,56.98 C243.98,57.04 243.88,57.09 243.78,57.15 C243.67,57.2 243.57,57.25 243.46,57.3 C243.35,57.35 243.23,57.4 243.11,57.45 C242.99,57.5 242.87,57.54 242.74,57.58 C242.61,57.63 242.48,57.66 242.34,57.7 C242.2,57.74 242.06,57.77 241.92,57.8 C241.78,57.83 241.63,57.86 241.47,57.88 C241.32,57.91 241.17,57.93 241.01,57.95 C240.85,57.96 240.7,57.97 240.51,57.98 C240.33,57.99 278.29,58 239.87,58 C201.45,58 48.31,58 10,58 C10,48.33 10,9.67 10,0 C8.33,1.67 1.67,8.33 0,10 Z"/>
+<path class="cutline" d="M0,0 L0,0 L240,0 C249,0 256,6 256,14 L256,14 L256,54 C256,62 249,68 240,68 L240,68 L0,68 L0,68 L0,0 Z"/>
+<line x1="120" y1="19" x2="120" y2="49" stroke="#1f4ed8" stroke-width="0.9"/><path d="M120,52 L117.9,47 L122.1,47 Z" fill="#1f4ed8"/><path d="M120,16 L122.1,21 L117.9,21 Z" fill="#1f4ed8"/>
+<text x="116" y="34" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#1f4ed8" text-anchor="middle" letter-spacing="1.4" transform="rotate(-90 116 34)">GRAIN</text>
+<rect x="205.5" y="20.3" width="17" height="3.4" rx="1.7" fill="none" stroke="#101418" stroke-width="0.8"/>
+<rect x="205.5" y="44.3" width="17" height="3.4" rx="1.7" fill="none" stroke="#101418" stroke-width="0.8"/>
+<line x1="120" y1="-5" x2="120" y2="5" stroke="#d81f2a" stroke-width="1.15" stroke-linecap="round"/>
+<text x="120" y="-9" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#d81f2a" text-anchor="middle">H</text>
+<text x="126" y="95" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">CUFF</text>
+<line x1="126" y1="107" x2="276" y2="107" stroke="#101418" stroke-width="0.7"/>
+<text x="126" y="118" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 4 (2 PAIRS) / SELF + 2 FUSE</text>
+<text x="126" y="130" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">6.8 FINISHED · 2 × 16L BTN</text>
+</g>
+<g transform="translate(620,1010)">
+<path class="cut" d="M0,14 L0,14 L0,50 L0,14 L24,0 L24,0 L220,0 L220,0 L220,50 L220,50 L0,50 Z"/>
+<path class="sa" d="M10,14 C7.69,22.84 -1.57,58.22 -3.88,67.06 C1.81,57.55 24.6,19.51 30.29,10 C60.24,10 180.05,10 210,10 C210,15 210,35 210,40 C176.67,40 43.33,40 10,40 C10,35.67 10,18.33 10,14 Z"/>
+<path class="cutline" d="M0,14 L0,14 L0,50 L0,14 L24,0 L24,0 L220,0 L220,0 L220,50 L220,50 L0,50 Z"/>
+<line x1="0" y1="14" x2="0" y2="50" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<circle cx="30" cy="25" r="4.4" fill="none" stroke="#101418" stroke-width="0.7"/>
+<circle cx="30" cy="25" r="1.1" fill="#101418"/>
+<text x="30" y="37.4" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle"></text>
+<path d="" class="stitch"/>
+<path d="" class="stitch"/>
+<text x="120" y="32" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.6" font-weight="700" fill="#101418" text-anchor="middle" letter-spacing="1">SLEEVE PLACKET  2.2 × 14.0</text>
+</g>
+<g transform="translate(405,150)">
+<path class="cut" d="M0,0 L0,0 L0,760 L0,0 L70,0 L70,0 L70,760 L70,760 L0,760 Z"/>
+<path class="sa" d="M10,0 C8.2,129.58 1,647.9 -0.8,777.48 C10.86,650.81 57.53,144.15 69.2,17.48 C67.66,139.57 61.53,627.91 60,750 C51.67,750 18.33,750 10,750 C10,625 10,125 10,0 Z"/>
+<path class="cutline" d="M0,0 L0,0 L0,760 L0,0 L70,0 L70,0 L70,760 L70,760 L0,760 Z"/>
+<line x1="25" y1="0" x2="25" y2="760" stroke="#101418" stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>
+<text x="31" y="380" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2" transform="rotate(-90 31 380)">CF FOLD</text>
+<path d="M2.5,0 C2.05,127.4 0.25,636.98 -0.2,764.37" class="stitch"/>
+<path d="" class="stitch"/>
+<text x="24" y="620" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="10.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6" transform="rotate(-90 24 620)">FRONT PLACKET</text>
+<text x="42" y="620" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.6" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1" transform="rotate(-90 42 620)">CUT 2 / SELF + 1 FUSE</text>
+<text x="58" y="520" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.6" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.6" transform="rotate(-90 58 520)">7.0 × 76.0 · CF FOLD</text>
+</g>
+<g transform="translate(400,1005)">
+<path class="cut" d="M0,0 L0,0 L130,0 L130,0 L130,110 L130,110 L65,140 L65,140 L0,110 L0,110 L0,0 Z"/>
+<path class="sa" d="M0,10 C20,10 100,10 120,10 C120,25.6 120,88 120,103.6 C110.83,107.83 74.17,124.76 65,128.99 C55.83,124.76 19.17,107.83 10,103.6 C10,86.33 10,17.27 10,0 C8.33,1.67 1.67,8.33 0,10 Z"/>
+<path class="cutline" d="M0,0 L0,0 L130,0 L130,0 L130,110 L130,110 L65,140 L65,140 L0,110 L0,110 L0,0 Z"/>
+<path d="M0,6 C20.67,6 103.33,6 124,6 M124,6 C124,22.69 124,89.47 124,106.16 M124,106.16 C114.17,110.7 74.83,128.85 65,133.39 M65,133.39 C55.17,128.85 15.83,110.7 6,106.16" class="stitch"/>
+<path d="M0,2 C21.33,2 106.67,2 128,2 M128,2 C128,19.79 128,90.93 128,108.72 M128,108.72 C117.5,113.57 75.5,132.95 65,137.8 M65,137.8 C54.5,132.95 12.5,113.57 2,108.72" class="stitch"/>
+<text x="65" y="58" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="middle" letter-spacing="2">POCKET</text>
+<text x="65" y="72" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="middle">13.0 × 14.0</text>
+<text x="2" y="160" font-family="'Helvetica Neue', Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="13.5" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="2.6">CHEST POCKET</text>
+<line x1="2" y1="172" x2="152" y2="172" stroke="#101418" stroke-width="0.7"/>
+<text x="2" y="183" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.2">CUT 2 / SELF</text>
+<text x="2" y="195" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.2" font-weight="400" fill="#6d7682" text-anchor="start" letter-spacing="0.5">POINTED BASE · 0.6 HEM</text>
+</g>
+<line x1="77" y1="150" x2="57" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="77" y1="930" x2="57" y2="930" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="62" y1="150" x2="62" y2="930" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M62,150 L64.18,155.2 L59.82,155.2 Z" fill="#39404c"/>
+<path d="M62,930 L59.82,924.8 L64.18,924.8 Z" fill="#39404c"/>
+<text x="57" y="540" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 57 540)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">BACK LENGTH 78.0</text>
+<line x1="80.6" y1="146.05" x2="83.91" y2="124.3" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="310.6" y1="181.05" x2="313.91" y2="159.3" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="83.31" y1="128.25" x2="313.31" y2="163.25" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M83.31,128.25 L88.78,126.87 L88.12,131.19 Z" fill="#39404c"/>
+<path d="M313.31,163.25 L307.84,164.63 L308.5,160.31 Z" fill="#39404c"/>
+<text x="198.31" y="141.75" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(8.65 198.31 141.75)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">SHOULDER 23.0  (FULL 46.0)</text>
+<line x1="366" y1="150" x2="387" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="366" y1="390" x2="387" y2="390" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="382" y1="150" x2="382" y2="390" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M382,150 L384.18,155.2 L379.82,155.2 Z" fill="#39404c"/>
+<path d="M382,390 L379.82,384.8 L384.18,384.8 Z" fill="#39404c"/>
+<text x="377" y="270" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 377 270)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">ARMHOLE DEPTH 24.0</text>
+<line x1="80" y1="946" x2="363" y2="946" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M80,946 L85.2,943.82 L85.2,948.18 Z" fill="#39404c"/>
+<path d="M363,946 L357.8,948.18 L357.8,943.82 Z" fill="#39404c"/>
+<text x="221.5" y="941" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">1/2 CHEST 28.3  ·  FLAT 56.6</text>
+<line x1="80" y1="972" x2="360" y2="972" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M80,972 L85.2,969.82 L85.2,974.18 Z" fill="#39404c"/>
+<path d="M360,972 L354.8,974.18 L354.8,969.82 Z" fill="#39404c"/>
+<text x="220" y="967" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">1/2 HEM 28.0  ·  SWEEP 56.0</text>
+<line x1="828" y1="150" x2="857" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="828" y1="910" x2="857" y2="910" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="852" y1="150" x2="852" y2="910" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M852,150 L854.18,155.2 L849.82,155.2 Z" fill="#39404c"/>
+<path d="M852,910 L849.82,904.8 L854.18,904.8 Z" fill="#39404c"/>
+<text x="847" y="530" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 847 530)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">FRONT LENGTH 76.0</text>
+<line x1="517" y1="150" x2="493" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="517" y1="250" x2="493" y2="250" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="498" y1="150" x2="498" y2="250" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M498,150 L500.18,155.2 L495.82,155.2 Z" fill="#39404c"/>
+<path d="M498,250 L495.82,244.8 L500.18,244.8 Z" fill="#39404c"/>
+<text x="493" y="200" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 493 200)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">NECK DROP 10.0</text>
+<line x1="598.91" y1="148.1" x2="603.91" y2="126.68" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="748.91" y1="183.1" x2="753.91" y2="161.68" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="603" y1="130.58" x2="753" y2="165.58" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M603,130.58 L608.56,129.63 L607.57,133.88 Z" fill="#39404c"/>
+<path d="M753,165.58 L747.44,166.52 L748.43,162.27 Z" fill="#39404c"/>
+<text x="678" y="144.08" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(13.13 678 144.08)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">SHOULDER 21.5</text>
+<line x1="520" y1="946" x2="825" y2="946" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M520,946 L525.2,943.82 L525.2,948.18 Z" fill="#39404c"/>
+<path d="M825,946 L819.8,948.18 L819.8,943.82 Z" fill="#39404c"/>
+<text x="672.5" y="941" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">1/2 CHEST 28.0  ·  FLAT 56.0</text>
+<line x1="520" y1="972" x2="825" y2="972" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M520,972 L525.2,969.82 L525.2,974.18 Z" fill="#39404c"/>
+<path d="M825,972 L819.8,974.18 L819.8,969.82 Z" fill="#39404c"/>
+<text x="672.5" y="967" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">1/2 HEM 30.5  ·  SWEEP 61.0</text>
+<line x1="1313" y1="150" x2="1337" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1313" y1="805" x2="1337" y2="805" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1332" y1="150" x2="1332" y2="805" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M1332,150 L1334.18,155.2 L1329.82,155.2 Z" fill="#39404c"/>
+<path d="M1332,805 L1329.82,799.8 L1334.18,799.8 Z" fill="#39404c"/>
+<text x="1327" y="477.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 1327 477.5)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">SLEEVE LENGTH 66.0</text>
+<line x1="877" y1="150" x2="861" y2="150" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="877" y1="320" x2="861" y2="320" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="866" y1="150" x2="866" y2="320" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M866,150 L868.18,155.2 L863.82,155.2 Z" fill="#39404c"/>
+<path d="M866,320 L863.82,314.8 L868.18,314.8 Z" fill="#39404c"/>
+<text x="861" y="235" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(-90 861 235)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">CAP HT 17.0</text>
+<line x1="880" y1="322" x2="1310" y2="322" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M880,322 L885.2,319.82 L885.2,324.18 Z" fill="#39404c"/>
+<path d="M1310,322 L1304.8,324.18 L1304.8,319.82 Z" fill="#39404c"/>
+<text x="1095" y="317" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">BICEP 43.0  ·  1/2 21.5</text>
+<line x1="965" y1="808" x2="965" y2="831" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1225" y1="808" x2="1225" y2="831" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="965" y1="826" x2="1225" y2="826" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M965,826 L970.2,823.82 L970.2,828.18 Z" fill="#39404c"/>
+<path d="M1225,826 L1219.8,828.18 L1219.8,823.82 Z" fill="#39404c"/>
+<text x="1095" y="821" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">CUFF OPENING 26.0</text>
+<line x1="860" y1="968" x2="860" y2="1019" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1424" y1="968" x2="1424" y2="1019" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="860" y1="1014" x2="1424" y2="1014" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M860,1014 L865.2,1011.82 L865.2,1016.18 Z" fill="#39404c"/>
+<path d="M1424,1014 L1418.8,1016.18 L1418.8,1011.82 Z" fill="#39404c"/>
+<text x="1142" y="1009" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">YOKE WIDTH 56.4</text>
+<line x1="860" y1="1121" x2="860" y2="1145" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1083" y1="1121" x2="1083" y2="1145" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="860" y1="1140" x2="1083" y2="1140" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M860,1140 L865.2,1137.82 L865.2,1142.18 Z" fill="#39404c"/>
+<path d="M1083,1140 L1077.8,1142.18 L1077.8,1137.82 Z" fill="#39404c"/>
+<text x="971.5" y="1135" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">COLLAR HALF 22.3  ·  FULL 44.6</text>
+<line x1="1120" y1="1065" x2="1120" y2="1089" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1332" y1="1065" x2="1332" y2="1089" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="1120" y1="1084" x2="1332" y2="1084" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M1120,1084 L1125.2,1081.82 L1125.2,1086.18 Z" fill="#39404c"/>
+<path d="M1332,1084 L1326.8,1086.18 L1326.8,1081.82 Z" fill="#39404c"/>
+<text x="1226" y="1079" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">STAND HALF 21.2  ·  FULL 42.4</text>
+<line x1="70" y1="1075" x2="70" y2="991" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="328" y1="1075" x2="328" y2="991" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="70" y1="996" x2="328" y2="996" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M70,996 L75.2,993.82 L75.2,998.18 Z" fill="#39404c"/>
+<path d="M328,996 L322.8,998.18 L322.8,993.82 Z" fill="#39404c"/>
+<text x="199" y="991" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">CUFF 25.6  +  OVERLAP</text>
+<line x1="331" y1="1010" x2="349" y2="1010" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="331" y1="1078" x2="349" y2="1078" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="344" y1="1010" x2="344" y2="1078" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M344,1010 L346.18,1015.2 L341.82,1015.2 Z" fill="#39404c"/>
+<path d="M344,1078 L341.82,1072.8 L346.18,1072.8 Z" fill="#39404c"/>
+<text x="349" y="1044" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(90 349 1044)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">6.8</text>
+<line x1="400" y1="991" x2="530" y2="991" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M400,991 L405.2,988.82 L405.2,993.18 Z" fill="#39404c"/>
+<path d="M530,991 L524.8,993.18 L524.8,988.82 Z" fill="#39404c"/>
+<text x="465" y="986" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">POCKET 13.0</text>
+<line x1="533" y1="1005" x2="553" y2="1005" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="533" y1="1145" x2="553" y2="1145" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="548" y1="1005" x2="548" y2="1145" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M548,1005 L550.18,1010.2 L545.82,1010.2 Z" fill="#39404c"/>
+<path d="M548,1145 L545.82,1139.8 L550.18,1139.8 Z" fill="#39404c"/>
+<text x="553" y="1075" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" transform="rotate(90 553 1075)" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">14.0</text>
+<line x1="620" y1="1007" x2="620" y2="991" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="840" y1="1007" x2="840" y2="991" stroke="#39404c" stroke-width="0.4" stroke-linecap="butt" stroke-dasharray="3 3"/>
+<line x1="620" y1="996" x2="840" y2="996" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M620,996 L625.2,993.82 L625.2,998.18 Z" fill="#39404c"/>
+<path d="M840,996 L834.8,998.18 L834.8,993.82 Z" fill="#39404c"/>
+<text x="730" y="991" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.4" font-weight="700" fill="#39404c" text-anchor="middle" stroke="#ffffff" stroke-width="2.86" paint-order="stroke" stroke-linejoin="round">PLACKET 22.0</text>
+<rect x="1460" y="124" width="414" height="300" fill="#ffffff" stroke="#c9ced6" stroke-width="0.6"/>
+<rect x="1460" y="124" width="414" height="20" fill="#f2f4f7" stroke="#c9ced6" stroke-width="0.6"/>
+<text x="1468" y="137.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.5">LEGEND  ·  LINE CONVENTIONS</text>
+<line x1="1472" y1="171" x2="1514" y2="171" stroke="#101418" stroke-width="1.2" stroke-linecap="butt"/>
+<text x="1526" y="174" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">CUT LINE — EXACT</text>
+<text x="1862" y="174" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">SOLID 1.15</text>
+<line x1="1472" y1="195" x2="1514" y2="195" stroke="#8a929d" stroke-width="0.9" stroke-linecap="butt" stroke-dasharray="7 4"/>
+<text x="1526" y="198" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">SEAM ALLOWANCE</text>
+<text x="1862" y="198" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">1.0 CM</text>
+<line x1="1474.76" y1="219" x2="1511.24" y2="219" stroke="#1f4ed8" stroke-width="0.9"/><path d="M1514,219 L1509.4,220.93 L1509.4,217.07 Z" fill="#1f4ed8"/><path d="M1472,219 L1476.6,217.07 L1476.6,220.93 Z" fill="#1f4ed8"/>
+<text x="1526" y="222" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">STRAIGHT OF GRAIN</text>
+<text x="1862" y="222" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">WARP</text>
+<line x1="1472" y1="243" x2="1514" y2="243" stroke="#101418" stroke-width="1" stroke-linecap="butt" stroke-dasharray="14 3 2.5 3"/>
+<text x="1526" y="246" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">FOLD / PLACE ON FOLD</text>
+<text x="1862" y="246" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">CUT 1</text>
+<line x1="1486" y1="262" x2="1486" y2="272" stroke="#d81f2a" stroke-width="1.2" stroke-linecap="butt"/>
+<line x1="1494" y1="262" x2="1494" y2="272" stroke="#d81f2a" stroke-width="1.2" stroke-linecap="butt"/>
+<line x1="1476" y1="267" x2="1510" y2="267" stroke="#101418" stroke-width="1" stroke-linecap="butt"/>
+<text x="1526" y="270" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">NOTCH — MATCH PAIRS</text>
+<text x="1862" y="270" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">RED</text>
+<line x1="1472" y1="291" x2="1514" y2="291" stroke="#0b7a5a" stroke-width="0.7" stroke-linecap="butt" stroke-dasharray="5 3"/>
+<text x="1526" y="294" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">STITCH / TOPSTITCH</text>
+<text x="1862" y="294" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">301</text>
+<line x1="1472" y1="315" x2="1514" y2="315" stroke="#101418" stroke-width="1" stroke-linecap="butt"/>
+<line x1="1475" y1="310" x2="1511" y2="310" stroke="#0b7a5a" stroke-width="0.7" stroke-linecap="butt" stroke-dasharray="5 3"/>
+<text x="1526" y="318" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">SEAM + TOPSTITCH</text>
+<text x="1862" y="318" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">0.2 / 0.6</text>
+<circle cx="1482" cy="339" r="4" fill="none" stroke="#101418" stroke-width="0.7"/>
+<circle cx="1482" cy="339" r="1" fill="#101418"/>
+<rect x="1496" y="337.3" width="16" height="3.4" rx="1.7" fill="none" stroke="#101418" stroke-width="0.7"/>
+<text x="1526" y="342" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">BUTTON / BUTTONHOLE</text>
+<text x="1862" y="342" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">18L / 12</text>
+<line x1="1472" y1="363" x2="1514" y2="363" stroke="#39404c" stroke-width="0.5" stroke-linecap="butt"/>
+<path d="M1472,363 L1477,360.9 L1477,365.1 Z" fill="#39404c"/>
+<path d="M1514,363 L1509,365.1 L1509,360.9 Z" fill="#39404c"/>
+<text x="1526" y="366" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="0.6">DIMENSION LINE</text>
+<text x="1862" y="366" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.8" font-weight="400" fill="#6d7682" text-anchor="end">CM</text>
+<rect x="1476" y="390" width="50" height="8" rx="0" fill="#101418" stroke="#101418" stroke-width="0.5"/>
+<rect x="1526" y="390" width="50" height="8" rx="0" fill="#ffffff" stroke="#101418" stroke-width="0.5"/>
+<rect x="1576" y="390" width="50" height="8" rx="0" fill="#101418" stroke="#101418" stroke-width="0.5"/>
+<rect x="1626" y="390" width="50" height="8" rx="0" fill="#ffffff" stroke="#101418" stroke-width="0.5"/>
+<text x="1476" y="409" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle">0</text>
+<text x="1526" y="409" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle">5</text>
+<text x="1576" y="409" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle">10</text>
+<text x="1626" y="409" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle">15</text>
+<text x="1676" y="409" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.5" font-weight="400" fill="#6d7682" text-anchor="middle">20</text>
+<text x="1696" y="396.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="700" fill="#6d7682" text-anchor="start" letter-spacing="1.2">CM  ·  1:1 TRUE SIZE</text>
+<rect x="1460" y="440" width="414" height="300" fill="#ffffff" stroke="#c9ced6" stroke-width="0.6"/>
+<rect x="1460" y="440" width="414" height="20" fill="#f2f4f7" stroke="#c9ced6" stroke-width="0.6"/>
+<text x="1468" y="453.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.5">SEAM SCHEDULE  ·  MATCH &amp; EASE</text>
+<text x="1472" y="502" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">A—A</text>
+<text x="1522" y="502" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">BACK ARMHOLE (BELOW YOKE)</text>
+<text x="1522" y="512" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ SLEEVE CAP BACK</text>
+<text x="1778" y="502" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">1 NOTCH</text>
+<line x1="1461" y1="506" x2="1873" y2="506" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="529" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">B—B</text>
+<text x="1522" y="529" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">FRONT ARMHOLE</text>
+<text x="1522" y="539" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ SLEEVE CAP FRONT</text>
+<text x="1778" y="529" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">2 NOTCH</text>
+<line x1="1461" y1="533" x2="1873" y2="533" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="556" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">C—C</text>
+<text x="1522" y="556" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">FRONT SHOULDER</text>
+<text x="1522" y="566" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ YOKE SHOULDER</text>
+<text x="1778" y="556" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">1 NOTCH</text>
+<line x1="1461" y1="560" x2="1873" y2="560" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="583" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">D—D</text>
+<text x="1522" y="583" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">FRONT SIDE SEAM</text>
+<text x="1522" y="593" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ BACK SIDE SEAM</text>
+<text x="1778" y="583" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">2 NOTCH</text>
+<line x1="1461" y1="587" x2="1873" y2="587" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="610" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">E—E</text>
+<text x="1522" y="610" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">BACK YOKE LINE</text>
+<text x="1522" y="620" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ YOKE BOTTOM EDGE</text>
+<text x="1778" y="610" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">CB NOTCH</text>
+<line x1="1461" y1="614" x2="1873" y2="614" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="637" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">F—F</text>
+<text x="1522" y="637" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">COLLAR NECK EDGE</text>
+<text x="1522" y="647" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ STAND TOP EDGE</text>
+<text x="1778" y="637" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">CB + SHLDR</text>
+<line x1="1461" y1="641" x2="1873" y2="641" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="664" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">G—G</text>
+<text x="1522" y="664" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">STAND BOTTOM EDGE</text>
+<text x="1522" y="674" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ YOKE NECKLINE</text>
+<text x="1778" y="664" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">CB NOTCH</text>
+<line x1="1461" y1="668" x2="1873" y2="668" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="691" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">H—H</text>
+<text x="1522" y="691" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">SLEEVE OPENING</text>
+<text x="1522" y="701" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ CUFF ATTACH EDGE</text>
+<text x="1778" y="691" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">CTR NOTCH</text>
+<line x1="1461" y1="695" x2="1873" y2="695" stroke="#c9ced6" stroke-width="0.4"/>
+<text x="1472" y="718" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" fill="#d81f2a" text-anchor="start">I—I</text>
+<text x="1522" y="718" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#101418" text-anchor="start">SLEEVE UNDERARM</text>
+<text x="1522" y="728" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">→ SELF MATCH</text>
+<text x="1778" y="718" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7" font-weight="400" fill="#6d7682" text-anchor="end">1 NOTCH</text>
+<line x1="1461" y1="722" x2="1873" y2="722" stroke="#c9ced6" stroke-width="0.4"/>
+<rect x="1460" y="756" width="414" height="176" fill="#ffffff" stroke="#c9ced6" stroke-width="0.6"/>
+<rect x="1460" y="756" width="414" height="20" fill="#f2f4f7" stroke="#c9ced6" stroke-width="0.6"/>
+<text x="1468" y="769.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.5">MEASUREMENT SUMMARY  ·  SIZE M</text>
+<text x="1472" y="816" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">CHEST (BODY)</text>
+<text x="1643" y="816" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">108.0</text>
+<text x="1685" y="816" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">WAIST</text>
+<text x="1856" y="816" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">100.0</text>
+<text x="1472" y="837.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">SEAT</text>
+<text x="1643" y="837.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">106.0</text>
+<text x="1685" y="837.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">SHOULDER WIDTH</text>
+<text x="1856" y="837.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">46.0</text>
+<text x="1472" y="858.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">BACK LENGTH</text>
+<text x="1643" y="858.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">78.0</text>
+<text x="1685" y="858.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">FRONT LENGTH</text>
+<text x="1856" y="858.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">76.0</text>
+<text x="1472" y="880" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">SLEEVE LENGTH</text>
+<text x="1643" y="880" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">66.0</text>
+<text x="1685" y="880" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">BICEP</text>
+<text x="1856" y="880" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">43.0</text>
+<text x="1472" y="901.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">CUFF OPENING</text>
+<text x="1643" y="901.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">26.0</text>
+<text x="1685" y="901.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">COLLAR</text>
+<text x="1856" y="901.33" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">42.4</text>
+<text x="1472" y="922.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">ARMHOLE DEPTH</text>
+<text x="1643" y="922.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">24.0</text>
+<text x="1685" y="922.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.4" font-weight="400" fill="#6d7682" text-anchor="start">EASE CHEST</text>
+<text x="1856" y="922.67" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#101418" text-anchor="end">+9.0</text>
+<rect x="1460" y="948" width="414" height="272" fill="#ffffff" stroke="#c9ced6" stroke-width="0.6"/>
+<rect x="1460" y="948" width="414" height="20" fill="#f2f4f7" stroke="#c9ced6" stroke-width="0.6"/>
+<text x="1468" y="961.5" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="8.2" font-weight="700" fill="#101418" text-anchor="start" letter-spacing="1.5">NOTES  ·  CONSTRUCTION</text>
+<text x="1472" y="1000" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">01  SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED;</text>
+<text x="1472" y="1013.4" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     HEM 1.5 CM, COLLAR EDGE 0.8 CM, CUFF 1.0 CM.</text>
+<text x="1472" y="1026.8" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">02  STITCH 301 LOCKSTITCH, SPI 12 (2.1 MM), TKT 120/2.</text>
+<text x="1472" y="1040.2" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">03  TOPSTITCH 0.2 CM FROM EDGE; DOUBLE ROW 0.6 CM</text>
+<text x="1472" y="1053.6" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     ON YOKE, PLACKET, COLLAR AND CUFF.</text>
+<text x="1472" y="1067" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">04  EASE: 0.6 CM PER ARMHOLE SIDE; SLEEVE CAP EASE</text>
+<text x="1472" y="1080.4" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     1.2 CM TOTAL, SPLIT ACROSS NOTCH A—A AND B—B.</text>
+<text x="1472" y="1093.8" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">05  FUSE 1 LAYER WOVEN INTERLINING: COLLAR, STAND,</text>
+<text x="1472" y="1107.2" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     CUFF, FRONT PLACKET, POCKET MOUTH.</text>
+<text x="1472" y="1120.6" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">06  BUTTONS: 7 × 18L ON CF AT 9.5 CM CENTRES, 1 × 18L</text>
+<text x="1472" y="1134" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     ON STAND, 2 × 16L PER CUFF, 1 × 16L PER PLACKET.</text>
+<text x="1472" y="1147.4" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">07  GRAIN: ALL PIECES ON WARP. YOKE MAY RUN ±2°</text>
+<text x="1472" y="1160.8" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#6d7682" text-anchor="start">     CROSS-GRAIN ONLY IF FABRIC IS NON-DIRECTIONAL.</text>
+<text x="1472" y="1174.2" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" font-size="6.9" font-weight="400" fill="#101418" text-anchor="start">08  NOTCH DEPTH 0.5 CM, CUT OUTWARD; MATE A—A TO I—I.</text>
+</svg>
