@@ -40,22 +40,33 @@ is one origin, no build step, and no second server to forget about.
 Everything an agent decides lands in one report (`app/schemas.py`), which is what the
 viewer polls — progress, verdict and the log are all the same payload.
 
-## Run it
+## Build & run
 
 ```bash
 cd backend
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'            # fastapi, uvicorn, pydantic, numpy, pillow, pytest
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-# → http://localhost:8000/          (the console, unchanged)
-# → http://localhost:8000/docs      (the API)
+make install     # .venv + fastapi, uvicorn, pydantic, numpy, pillow, pytest  (~10 s)
+make run         # serve on 0.0.0.0:8000
+#   console   → http://localhost:8000/
+#   API docs  → http://localhost:8000/docs
+#   health    → http://localhost:8000/api/healthz
+make dev         # the same, reloading on every edit
+make test        # 21 tests: agents, renderers, GLB header, DXF, HTTP end to end
+make engine      # prints the steps for the real SwiftTailor engine
+make clean       # drop .venv, job directories, caches
 ```
 
-Tests (mock engine, no GPU, no weights):
+`make` is a convenience over four plain commands; either form works:
 
 ```bash
-pytest            # 20 tests: agents, renderers, GLB header, HTTP end to end
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+pytest
 ```
+
+Useful overrides: `make run PORT=9000`, `make run HOST=127.0.0.1`,
+`make VENV=/tmp/venv install`. On a system Python with PEP 668 protection,
+either use the venv or `pip install --break-system-packages -e '.[dev]'`.
 
 ## The real engine
 

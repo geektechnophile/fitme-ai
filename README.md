@@ -19,10 +19,9 @@ agentic layer, the renderers and the deliverables around the model.
 
 ```bash
 cd backend
-pip install -e '.[dev]'
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-# console  → http://localhost:8000/
-# API docs → http://localhost:8000/docs
+make install     # venv + dependencies (~10 s, no GPU needed)
+make run         # → http://localhost:8000/   (console)  ·  /docs  (API)
+make test        # 21 tests on the deterministic engine
 ```
 
 Full backend documentation — agents, engine adapter, environment variables,
@@ -110,7 +109,7 @@ FITME_ENGINE=swifttailor python -m uvicorn app.main:app --port 8000
 ## Tests
 
 ```bash
-cd backend && pytest     # 20 tests: agents, renderers, GLB, HTTP end to end
+cd backend && make test     # or: pytest   — 21 tests, mock engine, no GPU
 ```
 
 The suite runs on the mock engine: it needs neither GPU nor weights, and it still
