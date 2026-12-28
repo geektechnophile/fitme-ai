@@ -19,6 +19,7 @@ $ fitme draft --item f-021 --out out/dress     # full artifact set for one garme
 $ python scripts/contact_sheet.py --items f-021,m-010,f-045 --out sheet.png
 
 $ pip install -e '.[ui]' && fitme serve     # studio at http://localhost:8000
+$ fitme assets --out assets                  # avatars.json, garments.json, 100 thumbnails
 ```
 
 ---
@@ -129,7 +130,26 @@ Body profiles (`pattern/measure.py`) are EN 13402-aligned S/M/L for both genders
 every derived measure written as a documented proportional rule, so a measured table can
 be substituted without touching the blocks.
 
-## 6. The studio (watch every operation)
+## 6. Static assets — thumbnails that cannot lie
+
+The requirement document asks for `avatars.json` and `garments.json` with a thumbnail
+per garment. Generated assets usually rot, so the thumbnails here are **renders of the
+real drafted sheet** (cut line red, stitch line blue, grainline green, notches, labels):
+
+```console
+$ fitme assets --out assets
+avatars   assets/avatars.json     6 profiles x 9 measurements, mm
+garments  assets/garments.json    100 garments: default_spec + fabric_defaults
+thumbs    100 PNG, 345 KB          the actual cut shapes, ~4 px/mm
+```
+
+Two details that took a second pass: the sheet is rendered *at thumbnail scale* rather
+than shrunk afterwards (a hairline cut line averages into the paper otherwise, so the
+test asserts red pixels survive), and the palette is fixed to the sheet's own ink
+colours so 16-colour quantisation cannot drop the cut line either. The studio serves
+them from `GET /thumbs/{id}.png`, so the catalog list shows the shapes you are picking.
+
+## 7. The studio (watch every operation)
 
 `fitme serve` runs one FastAPI process that serves a zero-build vanilla-JS studio and
 streams the drafting pipeline over NDJSON, so **every operation is visible while it
@@ -182,11 +202,11 @@ by one process instead of five.
 Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
 *view* over the same artifacts the CLI writes, never a second source of truth.
 
-## 7. Tests
+## 8. Tests
 
 ```console
 $ pytest -q
-109 passed
+114 passed
 ```
 
 The suite is aimed at the failure modes that matter:
@@ -203,9 +223,11 @@ The suite is aimed at the failure modes that matter:
 * the whole 100-garment catalog, drafted and QA'd, in one test;
 * the API surface: catalog filters, job round-trip through files only, artifact
   downloads, refused paths, the NDJSON stream's ordering and completeness, and the log
-  endpoints (per-source replay, refused job ids, zip bundle contents).
+  endpoints (per-source replay, refused job ids, zip bundle contents);
+* the static assets: 6 x 9 measurements, 100 garments with the exact selector fields,
+  and a thumbnail test that fails if the red cut line has been quantised away.
 
-## 8. Limits (read before trusting it)
+## 9. Limits (read before trusting it)
 
 * **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
 * **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
@@ -222,7 +244,7 @@ The suite is aimed at the failure modes that matter:
   next to a wrong cut line, so the drafting core got built and proved first. The studio
   ships because it is a pure view over artifacts that already exist.
 
-## 9. Layout
+## 10. Layout
 
 ```
 pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
@@ -237,9 +259,14 @@ pattern/ops.py        operation timeline (timed, injectable, JSON-serialisable)
 pattern/server.py     FastAPI: catalog, avatars, draft, NDJSON stream, jobs, sweep
 pattern/web/          the studio: index.html, styles.css, app.js (no build step)
 pattern/catalog.py    100 garments
+pattern/assets.py     avatars.json + garments.json + real-sheet thumbnails
 pattern/cli.py        fitme draft | check | catalog | list | show
 scripts/contact_sheet.py   render several garments into one sheet
-tests/                109 tests
+tests/                114 tests
 ```
+
+assets/avatars.json   6 profiles, 9 measurements each
+assets/garments.json  100 garments with default_spec + fabric_defaults
+assets/thumbs/        one PNG per garment, rendered from its own draft
 
 MIT licensed.

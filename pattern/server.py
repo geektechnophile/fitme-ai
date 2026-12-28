@@ -14,6 +14,7 @@ Endpoints
     POST /api/sweep            draft all 100 and report QA
     GET  /api/logs/{process}   structured log lines for one source ("api" or a job id)
     GET  /api/logs/bundle      every source as one NDJSON bundle, zipped
+    GET  /thumbs/{item}.png    catalog thumbnail (the real drafted sheet)
     GET  /files/{job}/{name}   artifacts (SVG, DXF, PDF, CSV, JSON)
 """
 
@@ -51,6 +52,7 @@ from .spec import GarmentSpec
 WEB_DIR = Path(__file__).parent / "web"
 ROOT = Path(__file__).resolve().parents[1]
 JOBS_DIR = ROOT / "workspace" / "jobs"  # one directory per job, plain files only
+THUMBS_DIR = ROOT / "assets" / "thumbs"  # `fitme assets` writes one PNG per garment
 ALLOWED_FILES = {
     "panels_raw.svg",
     "pattern_aama.dxf",
@@ -342,6 +344,15 @@ def _log_sources() -> list[str]:
     if JOBS_DIR.is_dir():
         names += sorted(p.name for p in JOBS_DIR.iterdir() if (p / "ops.json").is_file())
     return names
+
+
+@app.get("/thumbs/{item_id}.png")
+def get_thumb(item_id: str) -> FileResponse:
+    """Catalog thumbnail: the real drafted sheet, rendered by `fitme assets`."""
+    path = THUMBS_DIR / f"{Path(item_id).name}.png"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no thumbnail; run `fitme assets`")
+    return FileResponse(path, media_type="image/png")
 
 
 @app.get("/api/logs/bundle")

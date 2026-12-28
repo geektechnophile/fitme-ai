@@ -1,0 +1,324 @@
+{
+  "schema_version": "1.0",
+  "units": "mm",
+  "count": 6,
+  "measure_names": [
+    "height",
+    "bust_chest",
+    "waist",
+    "hip",
+    "neck",
+    "shoulder",
+    "sleeve_len",
+    "inseam",
+    "nape_waist"
+  ],
+  "avatars": [
+    {
+      "key": "male-s",
+      "label": "Male S",
+      "gender": "male",
+      "size": "S",
+      "measurements": {
+        "height": {
+          "value_mm": 1680.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 920.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 780.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 940.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 380.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 430.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 600.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 780.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 400.0,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 182.6,
+        "across_chest": 171.4,
+        "armhole_depth": 216.6,
+        "rise": 243.8,
+        "waist_hip": 218.4
+      }
+    },
+    {
+      "key": "male-m",
+      "label": "Male M",
+      "gender": "male",
+      "size": "M",
+      "measurements": {
+        "height": {
+          "value_mm": 1750.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 1000.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 860.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 1000.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 400.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 450.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 620.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 810.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 417.5,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 195.0,
+        "across_chest": 183.0,
+        "armhole_depth": 235.0,
+        "rise": 260.0,
+        "waist_hip": 227.5
+      }
+    },
+    {
+      "key": "male-l",
+      "label": "Male L",
+      "gender": "male",
+      "size": "L",
+      "measurements": {
+        "height": {
+          "value_mm": 1820.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 1080.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 960.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 1070.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 420.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 470.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 640.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 840.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 435.0,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 207.4,
+        "across_chest": 194.6,
+        "armhole_depth": 253.4,
+        "rise": 278.9,
+        "waist_hip": 236.6
+      }
+    },
+    {
+      "key": "female-s",
+      "label": "Female S",
+      "gender": "female",
+      "size": "S",
+      "measurements": {
+        "height": {
+          "value_mm": 1600.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 840.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 660.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 900.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 330.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 380.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 560.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 740.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 380.0,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 170.2,
+        "across_chest": 159.8,
+        "armhole_depth": 198.2,
+        "rise": 233.0,
+        "waist_hip": 208.0
+      }
+    },
+    {
+      "key": "female-m",
+      "label": "Female M",
+      "gender": "female",
+      "size": "M",
+      "measurements": {
+        "height": {
+          "value_mm": 1660.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 900.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 720.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 960.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 350.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 400.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 580.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 760.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 395.0,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 179.5,
+        "across_chest": 168.5,
+        "armhole_depth": 212.0,
+        "rise": 249.2,
+        "waist_hip": 215.8
+      }
+    },
+    {
+      "key": "female-l",
+      "label": "Female L",
+      "gender": "female",
+      "size": "L",
+      "measurements": {
+        "height": {
+          "value_mm": 1720.0,
+          "label": "Body height"
+        },
+        "bust_chest": {
+          "value_mm": 980.0,
+          "label": "Bust / chest girth"
+        },
+        "waist": {
+          "value_mm": 800.0,
+          "label": "Natural waist girth"
+        },
+        "hip": {
+          "value_mm": 1040.0,
+          "label": "Hip girth"
+        },
+        "neck": {
+          "value_mm": 360.0,
+          "label": "Neck girth"
+        },
+        "shoulder": {
+          "value_mm": 410.0,
+          "label": "Shoulder width"
+        },
+        "sleeve_len": {
+          "value_mm": 590.0,
+          "label": "Sleeve length, shoulder to wrist"
+        },
+        "inseam": {
+          "value_mm": 780.0,
+          "label": "Inside leg"
+        },
+        "nape_waist": {
+          "value_mm": 410.0,
+          "label": "Nape to waist, back"
+        }
+      },
+      "derived_mm": {
+        "across_back": 191.9,
+        "across_chest": 180.1,
+        "armhole_depth": 230.4,
+        "rise": 270.8,
+        "waist_hip": 223.6
+      }
+    }
+  ]
+}

@@ -131,7 +131,9 @@ function renderCatalog() {
   $("#catalog").innerHTML = items
     .map(
       (i) => `<div class="item${state.selected?.id === i.id ? " active" : ""}" data-id="${i.id}">
-        <div>
+        <img class="thumb" src="/thumbs/${i.id}.png" alt="" loading="lazy"
+             onerror="this.classList.add('missing')">
+        <div class="meta">
           <div class="name">${esc(i.name)}</div>
           <div class="id">${i.id} · ${i.silhouette} · ease ${fmt(i.ease_cm, 1)} cm</div>
         </div>

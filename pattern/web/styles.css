@@ -139,7 +139,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .list { overflow: auto; flex: 1; margin: 0 -4px; padding: 0 4px; }
 .item {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 46px 1fr auto;
   gap: 2px 8px;
   align-items: center;
   padding: 7px 9px;
@@ -292,3 +292,11 @@ tbody tr:hover { background: #1a212b; }
 .logline.WARNING .lv, .logline.WARN .lv { color: #d29922; }
 .logline.ERROR .lv, .logline.CRITICAL .lv { color: #f85149; }
 .logline.ERROR .lm { color: #ffb4ae; }
+
+/* catalog thumbnails: the real drafted sheet, not an icon */
+.item .thumb {
+  width: 46px; height: 40px; object-fit: contain; flex: 0 0 auto;
+  background: #fff; border-radius: 4px; padding: 2px;
+}
+.item .thumb.missing { visibility: hidden; }
+.item .meta { min-width: 0; }

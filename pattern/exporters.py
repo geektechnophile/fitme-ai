@@ -179,14 +179,22 @@ def _xml(text: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def write_png(draft: Draft, path: Path, px_per_mm: float = 2.0) -> Path:
+def write_png(
+    draft: Draft,
+    path: Path,
+    px_per_mm: float = 2.0,
+    line_width: int = 2,
+    font_px: int = 13,
+) -> Path:
+    """Raster preview. ``line_width`` is in source pixels, so a thumbnail that will be
+    downscaled needs a fatter pen to keep the cut line visible."""
     place = layout(draft)
     w = int(place.width * px_per_mm) + 1
     h = int(place.height * px_per_mm) + 1
     img = Image.new("RGB", (w, h), "white")
     draw = ImageDraw.Draw(img)
     try:
-        font = ImageFont.truetype("DejaVuSans.ttf", 13)
+        font = ImageFont.truetype("DejaVuSans.ttf", font_px)
     except OSError:  # pragma: no cover - font availability
         font = ImageFont.load_default()
 
@@ -196,14 +204,15 @@ def write_png(draft: Draft, path: Path, px_per_mm: float = 2.0) -> Path:
     for panel in draft.panels:
         dx, dy = place.offsets[panel.name]
         cut = [tx(p, dx, dy) for p in panel.cut_boundary(0.05)]
-        draw.polygon(cut, outline=(192, 32, 32), fill=(252, 246, 246))
+        draw.polygon(cut, fill=(252, 246, 246))
+        draw.line(cut + [cut[0]], fill=(192, 32, 32), width=line_width)
         stitch = [tx(p, dx, dy) for p in panel.boundary(0.05)]
-        draw.line(stitch + [stitch[0]], fill=(31, 95, 191), width=2)
+        draw.line(stitch + [stitch[0]], fill=(31, 95, 191), width=line_width)
         for a, b in panel.notch_lines():
-            draw.line([tx(a, dx, dy), tx(b, dx, dy)], fill=(0, 0, 0), width=2)
+            draw.line([tx(a, dx, dy), tx(b, dx, dy)], fill=(0, 0, 0), width=line_width)
         grain = panel.grain_line()
         if grain:
-            draw.line([tx(grain[0], dx, dy), tx(grain[1], dx, dy)], fill=(26, 127, 55), width=2)
+            draw.line([tx(grain[0], dx, dy), tx(grain[1], dx, dy)], fill=(26, 127, 55), width=line_width)
         for pts, _ in panel.markings:
             draw.line([tx(p, dx, dy) for p in pts], fill=(123, 63, 160), width=1)
         lx, ly = panel.label_point()
@@ -213,7 +222,7 @@ def write_png(draft: Draft, path: Path, px_per_mm: float = 2.0) -> Path:
         draw.text((px - tw / 2, py), text, fill=(17, 17, 17), font=font)
         sub = f"{panel.size} / {panel.cut_note()}"
         sw = draw.textlength(sub, font=font)
-        draw.text((px - sw / 2, py + 15), sub, fill=(68, 68, 68), font=font)
+        draw.text((px - sw / 2, py + font_px + 2), sub, fill=(68, 68, 68), font=font)
     img.save(path)
     return path
 

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import catalog as catalog_mod
+from .assets import write_assets
 from .blocks import draft as draft_blocks
 from .measure import body as load_body
 from .pipeline import run
@@ -88,6 +89,19 @@ def cmd_show(args) -> int:
     return 0
 
 
+def cmd_assets(args) -> int:
+    started = time.time()
+    written = write_assets(Path(args.out), thumbs=not args.no_thumbs)
+    for name, path in written.items():
+        print(f"{name:9s} {path}")
+    if not args.no_thumbs:
+        thumbs = list((Path(args.out) / "thumbs").glob("*.png"))
+        size = sum(p.stat().st_size for p in thumbs)
+        print(f"thumbs    {len(thumbs)} PNG, {size / 1024:.0f} KB")
+    print(f"time      {time.time() - started:.1f}s")
+    return 0
+
+
 def cmd_serve(args) -> int:
     try:
         import uvicorn
@@ -124,6 +138,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("show", help="print one catalog spec")
     p.add_argument("item")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("assets", help="write avatars.json, garments.json and thumbnails")
+    p.add_argument("--out", default="assets")
+    p.add_argument("--no-thumbs", action="store_true")
+    p.set_defaults(func=cmd_assets)
 
     p = sub.add_parser("serve", help="run the studio (FastAPI + the operation timeline)")
     p.add_argument("--host", default="0.0.0.0")
