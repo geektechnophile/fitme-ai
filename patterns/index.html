@@ -16,12 +16,13 @@
     <div class="head-sub" id="headSub">LOADING…</div>
   </div>
   <div class="head-actions">
-    <button class="btn ghost" id="view3dBtn" title="3D view of the current sheet (V)">
+    <button class="btn ghost" id="view2dBtn" title="Front &amp; back flats of the current sheet (V)">
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
            fill="none" stroke="currentColor" stroke-width="1.7"
            stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>
-      </svg>3D view</button>
+        <path d="M9 3l5 2v14l-5-2V3z"/><path d="M9 3L4 4.6v13.8L9 17"/>
+        <path d="M15 5l5 1.6v13.8L15 19"/>
+      </svg>Front / Back</button>
     <button class="btn ghost" id="printBtn" title="Print / export PDF">Print</button>
     <button class="btn ghost" id="buildAllBtn" title="Rebuild every sheet (B)">Rebuild all</button>
     <button class="btn primary" id="createBtn" aria-haspopup="dialog"
@@ -76,8 +77,8 @@
       <a id="dlSvg" href="#" download>DOWNLOAD SVG</a>
       <a id="dlDxf" href="#" download>DOWNLOAD DXF</a>
     </div>
-    <button class="panel-3d" id="panel3d" title="Black &amp; white 3D view">
-      3D VIEW · BLACK &amp; WHITE
+    <button class="panel-3d" id="panel2d" title="Front &amp; back technical flats">
+      FRONT / BACK · 2D FLATS
     </button>
     <button class="panel-del" id="panelDelete" title="Delete this sheet">Delete this sheet</button>
   </aside>
@@ -132,37 +133,43 @@
   </div>
 </div>
 
-<div class="modal" id="modal3d" role="dialog" aria-modal="true"
-     aria-labelledby="v3dTitle">
-  <div class="dialog view3d">
-    <div class="v3d-head">
+<div class="modal" id="modal2d" role="dialog" aria-modal="true"
+     aria-labelledby="f2dTitle">
+  <div class="dialog flat2d">
+    <div class="f2d-head">
       <div>
-        <h3 id="v3dTitle">3D VIEW</h3>
-        <div class="v3d-sub" id="v3dSub">—</div>
+        <h3 id="f2dTitle">FRONT / BACK</h3>
+        <div class="f2d-sub" id="f2dSub">—</div>
       </div>
-      <button class="pk-x" id="v3dClose" aria-label="Close 3D view">✕</button>
+      <button class="pk-x" id="f2dClose" aria-label="Close front / back view">✕</button>
     </div>
-    <div class="v3d-stage">
-      <canvas id="v3dCanvas"></canvas>
-      <div class="v3d-badge">B/W · FLAT SHADED</div>
+    <div class="f2d-stage" id="f2dStage" data-mode="both">
+      <figure class="f2d-pane" data-view="front">
+        <img id="f2dImg-front" data-view="front" alt="flat front view" />
+        <figcaption>FRONT</figcaption>
+      </figure>
+      <figure class="f2d-pane" data-view="back">
+        <img id="f2dImg-back" data-view="back" alt="flat back view" />
+        <figcaption>BACK</figcaption>
+      </figure>
     </div>
-    <div class="v3d-foot">
-      <div class="seg small" id="v3dViews">
-        <button class="seg-btn" data-view="front">Front</button>
-        <button class="seg-btn" data-view="back">Back</button>
-        <button class="seg-btn" data-view="left">Left</button>
-        <button class="seg-btn" data-view="right">Right</button>
-        <button class="seg-btn on" data-view="iso">3/4</button>
+    <div class="f2d-foot">
+      <div class="seg small" id="f2dMode">
+        <button class="seg-btn" data-mode="front">Front</button>
+        <button class="seg-btn on" data-mode="both">Both</button>
+        <button class="seg-btn" data-mode="back">Back</button>
       </div>
-      <button class="btn ghost" id="v3dSpin" aria-pressed="true">Pause spin</button>
-      <button class="btn ghost" id="v3dSave">Save PNG</button>
-      <span class="v3d-meta" id="v3dMeta">—</span>
+      <button class="btn ghost" id="f2dZoomOut">−</button>
+      <span class="f2d-zoom" id="f2dZoomLabel">100%</span>
+      <button class="btn ghost" id="f2dZoomIn">+</button>
+      <button class="btn ghost" id="f2dSave">Save SVG</button>
+      <span class="f2d-meta" id="f2dMeta">—</span>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
-<script src="view3d.js"></script>
+<script src="flat2d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

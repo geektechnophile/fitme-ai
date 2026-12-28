@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-28",
-  "sheet_count": 5,
-  "piece_count": 39,
+  "sheet_count": 6,
+  "piece_count": 45,
   "sheets": [
     {
       "stem": "01_mens_oxford_shirt_M",
@@ -137,6 +137,9 @@
       "sheet_no": "01 / 03",
       "size": "M / EU 50",
       "fabric": "Oxford cotton 140 g/m\u00b2",
+      "garment_key": "Oxford Shirt",
+      "audience": "men",
+      "category": "outerwear",
       "notes": "Button-front, 7 buttons, shaped hem"
     },
     {
@@ -285,6 +288,9 @@
       "sheet_no": "02 / 03",
       "size": "W32 / L32",
       "fabric": "14 oz RHT denim",
+      "garment_key": "5-Pocket Jeans",
+      "audience": "men",
+      "category": "outerwear",
       "notes": "Straight leg, zip fly, yoked back"
     },
     {
@@ -397,6 +403,9 @@
       "sheet_no": "03 / 03",
       "size": "M / EU 50",
       "fabric": "Brushed fleece 320 g/m\u00b2",
+      "garment_key": "Pullover Hoodie",
+      "audience": "men",
+      "category": "outerwear",
       "notes": "Pullover, three-panel hood, rib trims"
     },
     {
@@ -414,7 +423,7 @@
           "material": "Cotton poplin 120 g/m\u00b2",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            550.2,
+            491.9,
             152.0,
             266.4,
             608.0
@@ -426,7 +435,7 @@
           "material": "Cotton poplin 120 g/m\u00b2",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            912.6,
+            854.3,
             152.0,
             266.4,
             602.8
@@ -440,7 +449,7 @@
           "bbox": [
             62.0,
             152.0,
-            392.2,
+            333.9,
             624.5
           ]
         },
@@ -452,7 +461,7 @@
           "bbox": [
             62.0,
             896.5,
-            242.8,
+            238.0,
             98.3
           ]
         },
@@ -462,7 +471,7 @@
           "material": "Cotton poplin 120 g/m\u00b2",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            1275.0,
+            1216.7,
             152.0,
             130,
             140
@@ -562,6 +571,100 @@
       "notes": "SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED.; STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.; NOTCHES: MATCH SAME LETTER \u2014 A/B ARMHOLE, C SHOULDER, D SIDE.",
       "catalog": true,
       "stem_key": "cat_women_outerwear_furisode_M"
+    },
+    {
+      "stem": "cat_women_outerwear_wrap-dress_M",
+      "title": "Wrap Dress \u2014 Women 2D Pattern Sheet",
+      "file": "cat_women_outerwear_wrap-dress_M.svg",
+      "dxf": "cat_women_outerwear_wrap-dress_M.dxf",
+      "width_mm": 2000,
+      "height_mm": 1688,
+      "generated": "2026-12-28",
+      "pieces": [
+        {
+          "name": "BODICE FRONT",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1270.0,
+            152.0,
+            231.2,
+            257.9
+          ]
+        },
+        {
+          "name": "BODICE BACK",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            942.8,
+            152.0,
+            231.2,
+            263.9
+          ]
+        },
+        {
+          "name": "BODICE SLEEVE",
+          "spec": "CUT 2 (MIRROR)",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            62.0,
+            659.1,
+            285.1,
+            219.5
+          ]
+        },
+        {
+          "name": "SKIRT FRONT",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            62.0,
+            152.0,
+            344.4,
+            387.1
+          ]
+        },
+        {
+          "name": "SKIRT BACK",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            502.4,
+            152.0,
+            344.4,
+            387.1
+          ]
+        },
+        {
+          "name": "SKIRT WAISTBAND",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Drape crepe 160 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            443.1,
+            659.1,
+            376.0,
+            40
+          ]
+        }
+      ],
+      "garment": "Wrap Dress",
+      "audience": "women",
+      "category": "outerwear",
+      "family": "dress",
+      "sheet_no": "CATALOG",
+      "size": "M",
+      "fabric": "Drape crepe 160 g/m\u00b2",
+      "closure": "wrap",
+      "notes": "SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED.; STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.; NOTCHES: MATCH SAME LETTER \u2014 A/B ARMHOLE, C SHOULDER, D SIDE.",
+      "catalog": true,
+      "stem_key": "cat_women_outerwear_wrap-dress_M"
     }
   ]
 }

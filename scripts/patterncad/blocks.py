@@ -7,7 +7,7 @@ Geometry is deliberately simple and parametric so any size in any audience can
 be drafted without hand-authoring a new sheet.
 """
 from .core import (Piece, line, cubic, poly, INK, SA, GRAIN, FOLD, NOTCH,
-                   STITCH, DIM, MUTED, LIGHT, MONO)
+                   STITCH, DIM, MUTED, LIGHT, MONO, bez, sub, vlen, f)
 
 RIB = "RIB 2×2"
 
@@ -66,6 +66,34 @@ def _finish(p, extra=None, grain=True, notches=(), stitches=(), fold=None,
         p.label(x0 + 4, y1 + 26, p.name, p.spec, p.material, extra,
                 size=label_size)
     return p
+
+
+def cap_arc(capw, caph, n=24):
+    """Arc length of both sleeve-cap halves.
+
+    The control points are identical to the ones used for ``cap_f`` / ``cap_b``
+    in :func:`build_top`, so this measures the piece that actually ships.
+    """
+    def half():
+        p0, c1 = (0.0, 0.0), (-capw * 0.36, 6.0)
+        c2, p1 = (-capw * 0.9, caph * 0.38), (-capw, caph)
+        pts = [bez(p0, c1, c2, p1, k / float(n)) for k in range(n + 1)]
+        return sum(vlen(sub(pts[i + 1], pts[i])) for i in range(len(pts) - 1))
+    return 2.0 * half()
+
+
+def sleeve_cap(armhole_len, half_width, ease=1.03):
+    """Sleeve-cap height + width that sew to *armhole_len* (CLO-style)."""
+    target = max(120.0, float(armhole_len) * ease)
+    caph = min(max(armhole_len / 3.4, 55.0), 230.0)
+    lo, hi = half_width * 0.34, half_width * 1.05
+    for _ in range(40):                          # cap arc is monotonic in width
+        mid = 0.5 * (lo + hi)
+        if cap_arc(mid, caph) < target:
+            lo = mid
+        else:
+            hi = mid
+    return caph, 0.5 * (lo + hi)
 
 
 def _neck(style, nw, nd):
@@ -149,14 +177,37 @@ def build_top(o, M, mat, prefix="", tag=""):
 
     pieces = [front, back]
 
+    # ------------------------------------------------ fit: darts + yoke seam --
+    ease_now = float(o.get("ease", 80))
+    waist_pinch = M["chest"] - M["waist"]
+    if ease_now < 70 and waist_pinch > 30:
+        for pc in (front, back):
+            for side in ((-1, 1) if False else (1,)):
+                x0 = F * 0.46
+                y_top = ah + 92
+                y_bot = min(L * 0.70, ah + 340)
+                wdt = min(38.0, waist_pinch / 6.0)
+                mid = (y_top + y_bot) * 0.5
+                pc.add(f'<path d="M{f(x0)} {f(y_top)} L{f(x0 + wdt / 2)} {f(mid)} '
+                       f'L{f(x0)} {f(y_bot)} L{f(x0 - wdt / 2)} {f(mid)} Z" '
+                       f'class="mark"/>')
+                pc.text(x0 + wdt * 0.7, mid, "DART", 6.4, fill=MUTED, family=MONO)
+    if o.get("collar") in ("shirt", "lapel", "mandarin"):
+        yk = ah * 0.74
+        back.add(f'<path d="M0 {f(yk)} C{f(F * 0.34)} {f(yk + 22)} '
+                 f'{f(F * 0.68)} {f(yk + 22)} {f(F)} {f(yk)}" class="mark"/>')
+        back.text(14, yk + 34, "YOKE SEAM — CUT BACK HERE", 6.8, fill=MUTED,
+                  family=MONO, spacing=0.5)
+
     # ------------------------------------------------------------- sleeve --
+    armhole_len = (front.edge_length("armhole") + back.edge_length("armhole"))
+    neck_len = front.edge_length("neck") + back.edge_length("neck")
     sleeve_style = o.get("sleeve", "long")
     if sleeve_style != "none":
         slen = {"cap": 130, "short": 215,
                 "three_quarter": M["sleeve"] * 0.74,
                 "long": M["sleeve"]}.get(sleeve_style, M["sleeve"])
-        capw = F * 0.74
-        caph = ah * 0.63
+        caph, capw = sleeve_cap(armhole_len, F * 0.74)
         cuffw = capw * (0.86 if sleeve_style in ("short", "cap") else 0.60)
         sl = _p(_pn(prefix, "SLEEVE"), "CUT 2 (MIRROR)", mat)
         sl.outline(
@@ -176,7 +227,7 @@ def build_top(o, M, mat, prefix="", tag=""):
     # ------------------------------------------------------------- collar --
     collar = o.get("collar", "none")
     if collar in ("shirt", "mandarin", "polo"):
-        clen = M["neck"] / 2.0 + 34
+        clen = max(120.0, neck_len - 6.0)
         ch = 38 if collar in ("mandarin", "polo") else 92
         col = _p(_pn(prefix, "COLLAR"), "CUT 2 + FUSE", mat)
         col.outline(
@@ -191,7 +242,7 @@ def build_top(o, M, mat, prefix="", tag=""):
             col.rule(0, ch * 0.42, clen - 4, ch * 0.42, w=0.6, dash="9 3 2 3")
         pieces.append(col)
     elif collar == "band":
-        blen = M["neck"] * 0.9
+        blen = max(120.0, neck_len * 0.97)
         band = _strip(_pn(prefix, "NECK BAND"), blen, 34,
                       "CUT 1 ON FOLD", RIB)
         pieces.append(band)
@@ -236,11 +287,12 @@ def build_top(o, M, mat, prefix="", tag=""):
     # --------------------------------------------------------------- trims --
     hem = o.get("hem", "plain")
     if hem == "band":
-        pieces.append(_strip(_pn(prefix, "HEM BAND"), hemF * 2 + 6, 86,
+        hem_len = front.edge_length("hem") + back.edge_length("hem")
+        pieces.append(_strip(_pn(prefix, "HEM BAND"), max(200.0, hem_len - 20), 86,
                              "CUT 1 ON FOLD", RIB))
     if sleeve_style != "none" and (hem == "band" or o.get("cuffs")):
-        cuffw = F * 0.74 * (0.86 if sleeve_style in ("short", "cap") else 0.60)
-        pieces.append(_strip(_pn(prefix, "CUFF"), cuffw * 2, 78,
+        cuff_len = sl.edge_length("cuff")
+        pieces.append(_strip(_pn(prefix, "CUFF"), max(120.0, cuff_len - 18), 78,
                              "CUT 2", RIB))
 
     # ------------------------------------------------------------- pockets --

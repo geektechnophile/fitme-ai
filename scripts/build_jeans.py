@@ -412,4 +412,5 @@ kit.emit(sheet, out_dir, "02_mens_5pocket_jeans_W32",
          [front, back, yoke, band, fly, shield, bag, coin, bpack, loop, facing],
          meta={"garment": "Jeans", "sheet_no": "02 / 03", "size": "W32 / L32",
                "fabric": "14 oz RHT denim",
+               "garment_key": "5-Pocket Jeans", "audience": "men", "category": "outerwear",
                "notes": "Straight leg, zip fly, yoked back"})

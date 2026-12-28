@@ -6,9 +6,9 @@ pattern sheets (SVG) plus DXF-ready cut files, drafted to CLO 3D CAD conventions
 Everything is generated from geometry — no tracings, no raster art. Curves are
 true cubic Béziers, piece outlines are closed, seam allowances are computed as
 offset curves, and every measurement arrow is derived from the same draft, so the
-sheet can never disagree with itself. (A glossy 3D render is still not the
-deliverable — the optional **3D view** popup is a monochrome volume sketch
-reconstructed from the very same pieces, documented below.)
+sheet can never disagree with itself. (A glossy product render is still not the
+deliverable — the **Front / Back** popup draws the garment as two 2D technical
+flats from the very same measurements, documented below.)
 
 ```
 scripts/
@@ -100,13 +100,12 @@ What the page does:
   search → garment → size, then *Generate sheet*. A **Quick** row at the top of
   the dialog still rebuilds the presets (Oxford Shirt, 5-Pocket Jeans, Pullover
   Hoodie, All sheets) and **Rebuild all** (`B`) lives in the header
-* **3D view** (`V`, the header button or *3D VIEW · BLACK & WHITE* in the panel) —
-  a popup that reconstructs the drafted garment as a monochrome volume and lets
-  you orbit it: drag to rotate, scroll to zoom, `Front / Back / Left / Right / 3-4`
-  presets, pause-spin, **Save PNG**. The mesh is rebuilt from the sheet's own
-  pieces (names + bboxes), so every catalogue garment gets a 3D view — torso shell
-  from FRONT/BACK, sleeves, trouser legs, skirt cone, waist/collar bands, sash and
-  hood. Headless twin: `GET /api/3d/<stem>.svg`, or *Save PNG* right in the popup
+* **Front / Back** (`V`, the header button or *FRONT / BACK · 2D FLATS* in the
+  panel) — two side-by-side **2D technical flats** of the garment on screen:
+  `Both / Front / Back`, zoom, **Save SVG**. The flats are drawn server-side from
+  the same block options and body chart that draft the pieces, so the silhouette,
+  neckline, sleeves, collar, closure, pockets, darts, waistband and fly always
+  agree with the sheet. Headless twin: `python3 scripts/preview_flats.py`
 * **Delete** — from the rail ✕ or the panel button; a confirm dialog names the
   exact files, then the SVG, DXF and metadata are removed and `manifest.json` is
   rewritten. Deleting everything is fine: the stage shows an empty state and
@@ -131,8 +130,7 @@ Endpoints (only available through `serve.py`):
 | `GET /api/catalog` | the garment catalog (audiences, categories, garments, size runs) |
 | `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
 | `POST /api/build` | body `{"target": "catalog", "audience": "women", "category": "outerwear", "garment": "Wrap Dress", "size": "M"}` → drafts that garment, returns its `stem` |
-| `GET /api/3d/<stem>` | black-and-white 3D mesh of one sheet (positions, indices, parts) |
-| `GET /api/3d/<stem>.svg` | the same mesh rendered headless as a printable SVG |
+| `GET /api/flat/<stem>?view=front\|back` | 2D technical flat (SVG) of one sheet, front or back elevation |
 | `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
 | `DELETE /api/sheets` | removes **every** sheet (returns the deleted file list) |
 
@@ -151,7 +149,7 @@ uniforms, corsetry, shapewear and every underwear/base-layer variant.
 python3 scripts/build_catalog.py --audience women --category outerwear \
     --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
 python3 scripts/build_catalog.py --check     # draft all 2 293 garments, report failures
-python3 scripts/preview3d.py --check         # ... and their 3D volumes (0 failed)
+python3 scripts/preview_flats.py --check     # ... and their front/back flats (0 failed)
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
@@ -212,22 +210,35 @@ Catalog sheets are written as `patterns/cat_<audience>_<category>_<garment>_<siz
 and are git-ignored (generated on demand); `manifest.json` is refreshed after
 every build so the viewer lists them.
 
-## 3D preview — black & white volume from the flat pieces
+## Front / back flats — the 2D twin of the sheet
 
-`scripts/preview3d.py` rebuilds a garment shell from the sheet sidecar alone: each
-piece is classified (front / back / sleeve / leg / skirt / band / collar / hood),
-then measured into rings — the torso loop is `2 × (front + back)` panel width,
-sleeve and leg radii come from their bbox width, skirt flare from the panel hem.
-The result is a ~500–1100 triangle monochrome mesh, flat-shaded and painted
-back-to-front by a painter sort (2D canvas in the popup, SVG headless), which is
-what keeps it reading as a technical sketch next to the flat sheet:
+`scripts/patterncad/flat.py` draws the garment twice — a flat **front** elevation
+and a flat **back** elevation — from the same spec the blocks are drafted with
+(`family`, `parts[].opts`, body chart). Nothing is traced: shoulder slope, chest /
+waist / hip widths, armhole depth, sleeve length and angle, neckline shape,
+collar, closure, pockets, darts, bands, waistband, fly, pleats and hem are all
+computed, so the drawing cannot drift from the cutting sheet.
 
 ```bash
-python3 scripts/preview3d.py --stem cat_women_outerwear_hanbok_M --out /tmp/hanbok.svg
-python3 scripts/preview3d.py --stem 01_mens_oxford_shirt_M --json   # mesh only
-python3 scripts/preview3d.py --yaw 90 --pitch 20 --stem <stem>      # another angle
-python3 scripts/preview3d.py --check        # mesh all 2 293 garments, report failures
+python3 scripts/preview_flats.py --stem 01_mens_oxford_shirt_M --view both --out /tmp/shirt
+python3 scripts/preview_flats.py --garment "Wrap Dress" --audience women --view back
+python3 scripts/preview_flats.py --check      # front + back for all 2 293 garments
 ```
+
+## Fit checks — pieces that agree with each other
+
+`scripts/patterncad/fitcheck.py` measures the emitted geometry the way a sample
+room would:
+
+* **sleeve cap ↔ armhole** — the cap is solved numerically so its arc matches the
+  drafted front + back armhole (target +3 % cap ease; worst case across the
+  catalog is **0.88 %**);
+* **collar / neck band ↔ neckline** — lengths come from the drafted neck edges,
+  not from the body chart;
+* **cuff band ↔ sleeve opening**, plus a guard against pieces too small to cut.
+
+`build_catalog.py --check` prints `0 failed · N fit warnings` and the worst cap
+deviation, so a regression in the blocks shows up immediately.
 
 ## Regenerate
 

@@ -19,6 +19,7 @@ OUT = os.path.join(ROOT, "patterns")
 sys.path.insert(0, HERE)
 
 from patterncad import catalog, garments, blocks, kit            # noqa: E402
+from patterncad import fitcheck
 from patterncad import manifest as manifest_mod                  # noqa: E402
 from patterncad.core import INK, MUTED, LIGHT, MONO             # noqa: E402
 from patterncad.sheet import Sheet                              # noqa: E402
@@ -327,7 +328,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     if args.check:
-        bad, n = [], 0
+        bad, warns, n = [], [], 0
+        worst_cap, worst_name = 0.0, ""
         for aud in catalog.audiences():
             for cat in catalog.categories(aud):
                 for g in catalog.garments(aud, cat):
@@ -340,11 +342,27 @@ def main(argv=None):
                         if not pcs:
                             raise ValueError("no pieces")
                         build_sheet(sp, pcs)
+                        m = fitcheck.measure(pcs, sp["body"])
+                        if m["armhole"] and m["cap"]:
+                            d = abs(m["cap_delta"])
+                            if d > worst_cap:
+                                worst_cap, worst_name = d, f"{aud}/{cat}/{g}"
+                        issues = fitcheck.problems(m)
+                        issues += [f"tiny piece {x}" for x in
+                                   fitcheck.tiny_pieces(pcs)]
+                        if issues:
+                            warns.append((f"{aud}/{cat}/{g}", issues))
                     except Exception as err:            # noqa: BLE001
                         bad.append((aud, cat, g, f"{type(err).__name__}: {err}"))
-        print(f"checked {n} garments · {len(bad)} failed")
+        print(f"checked {n} garments · {len(bad)} failed · "
+              f"{len(warns)} fit warnings")
+        print(f"worst sleeve cap/armhole: {worst_cap:.2f}% ({worst_name})")
         for row in bad:
             print("  FAIL", " / ".join(row))
+        for name, issues in warns[:20]:
+            print("  FIT ", name, "·", "; ".join(issues))
+        if len(warns) > 20:
+            print(f"  … {len(warns) - 20} more")
         return 1 if bad else 0
 
     spec = garments.resolve(args.garment, args.audience, args.category, args.size)

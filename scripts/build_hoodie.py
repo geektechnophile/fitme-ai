@@ -336,4 +336,5 @@ kit.emit(sheet, out_dir, "03_mens_pullover_hoodie_M",
          [front, back, sleeve, hood, hcentre, cuff, band, pocket],
          meta={"garment": "Hoodie", "sheet_no": "03 / 03", "size": "M / EU 50",
                "fabric": "Brushed fleece 320 g/m²",
+               "garment_key": "Pullover Hoodie", "audience": "men", "category": "outerwear",
                "notes": "Pullover, three-panel hood, rib trims"})

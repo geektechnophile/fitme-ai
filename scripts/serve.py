@@ -9,8 +9,7 @@ and adds two tiny JSON endpoints used by the page:
 
     GET    /api/sheets        -> patterns/manifest.json (sheet + piece metadata)
     GET    /api/catalog       -> garment catalog + size runs (for the picker)
-    GET    /api/3d/<stem>     -> black-and-white 3D mesh of one sheet
-    GET    /api/3d/<stem>.svg -> the same mesh rendered headless (SVG)
+    GET    /api/flat/<stem>   -> front / back technical flat (?view=front|back)
     GET    /api/targets       -> what /api/build can create
     POST   /api/build         -> runs the builders (body: {"target": "shirt"})
     DELETE /api/sheets/<stem> -> removes one sheet (svg + dxf + metadata)
@@ -32,8 +31,8 @@ PATTERNS = os.path.join(ROOT, "patterns")
 MANIFEST = os.path.join(PATTERNS, "manifest.json")
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import preview3d                                    # noqa: E402
 from patterncad import catalog as catalog_mod      # noqa: E402
+from patterncad import flat as flat_mod            # noqa: E402
 from patterncad import manifest as manifest_mod    # noqa: E402
 from patterncad import measure                     # noqa: E402
 
@@ -56,37 +55,34 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
-    # -- 3D preview -------------------------------------------------------
-    def _serve_3d(self, stem, query):
+    # -- front / back flats ------------------------------------------------
+    def _serve_flat(self, stem, query):
         stem = os.path.basename(str(stem or "").strip().strip("/"))
         if stem.endswith(".svg"):
             stem = stem[:-len(".svg")]
-            query = {"format": ["svg"]}
         path = os.path.join(PATTERNS, stem + ".meta.json")
         if not stem or not os.path.exists(path):
             self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
             return
-        with open(path) as fh:
-            meta = json.load(fh)
+        view = (query.get("view") or ["front"])[0].lower()
+        if view not in ("front", "back"):
+            view = "front"
         try:
-            mesh = preview3d.mesh_for(meta)
+            with open(path) as fh:
+                meta = json.load(fh)
+            spec = flat_mod.spec_for_meta(meta)
+            svg = flat_mod.svg_for(spec, view)
         except Exception as err:                       # noqa: BLE001
             self._json({"ok": False,
                         "error": f"{type(err).__name__}: {err}"}, 400)
             return
-        if (query.get("format") or [""])[0] == "svg":
-            svg = preview3d.to_svg(mesh, title=mesh.get("garment") or stem)
-            body = svg.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "image/svg+xml")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        payload = dict(mesh)
-        payload["ok"] = True
-        self._json(payload)
+        body = svg.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     # -- helpers ----------------------------------------------------------
     def _json(self, payload, status=200):
@@ -215,9 +211,9 @@ class Handler(SimpleHTTPRequestHandler):
             payload["default_size"] = measure.DEFAULT_SIZE
             self._json(payload)
             return
-        if route.startswith("/api/3d/"):
-            self._serve_3d(route[len("/api/3d/"):],
-                           parse_qs(urlparse(self.path).query))
+        if route.startswith("/api/flat/"):
+            self._serve_flat(route[len("/api/flat/"):],
+                             parse_qs(urlparse(self.path).query))
             return
         if route == "/api/targets":
             self._json({"targets": [

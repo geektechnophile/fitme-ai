@@ -297,7 +297,7 @@ function wireViewport() {
 
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if ($("#modal3d") && $("#modal3d").classList.contains("open")) return;
+    if ($("#modal2d") && $("#modal2d").classList.contains("open")) return;
     if ($("#catalog").classList.contains("open")) {
       if (e.key === "Escape") closeCatalog();
       return;
@@ -312,7 +312,7 @@ function wireViewport() {
     else if (k === "-" || k === "_") { zoomAt(1 / 1.25); }
     else if (k === "b" || k === "B") { runBuild("all"); }
     else if (k === "c" || k === "C") { openCatalog(); }
-    else if (k === "v" || k === "V") { open3d(); }
+    else if (k === "v" || k === "V") { open2d(); }
     else if (k === "Escape") { closeCatalog(); }
     else if (k === "ArrowLeft") { state.x += 60; apply(); }
     else if (k === "ArrowRight") { state.x -= 60; apply(); }
@@ -358,16 +358,16 @@ function wireChrome() {
   $("#buildAllBtn").addEventListener("click", () => runBuild("all"));
   $("#panelDelete").addEventListener("click", () => askDelete());
   $("#deleteAllBtn").addEventListener("click", () => askDeleteAll());
-  $("#view3dBtn").addEventListener("click", open3d);
-  $("#panel3d").addEventListener("click", open3d);
+  $("#view2dBtn").addEventListener("click", open2d);
+  $("#panel2d").addEventListener("click", open2d);
 }
 
-/* black & white 3D preview of the sheet on screen */
-function open3d() {
+/* front & back technical flats of the sheet on screen */
+function open2d() {
   const s = state.sheets[state.index];
   if (!s) { toast("NO SHEET SELECTED"); return; }
-  if (!window.view3d) { toast("3D VIEWER NOT LOADED"); return; }
-  window.view3d.open(s);
+  if (!window.flat2d) { toast("FLAT VIEWER NOT LOADED"); return; }
+  window.flat2d.open(s);
 }
 
 function setBusy(on, label) {
