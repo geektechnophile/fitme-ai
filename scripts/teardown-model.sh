@@ -31,7 +31,8 @@
 
 set -uo pipefail
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; }
+# the header comment is the help text, verbatim — and nothing after it
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -159,18 +160,26 @@ guard() {                             # refuse the paths a bug would regret
 
 declare -A COUNTED_KB=()
 
-note_kb() {                           # note_kb <path> <kb> — no double counting
-  local p="$1" kb="$2" k
-  # a child of something already counted is already in the total
+note_kb() {                            # note_kb <path> <kb> — no double counting
+  local p="$1" add="$2" k
+  # already inside something counted: those bytes are in the total already
   for k in "${!COUNTED_KB[@]}"; do
     case "$p" in "$k"/*) return 0 ;; esac
   done
-  # a parent of something counted replaces it: drop the children's figures
+  # a parent of something counted. Its size *now* only contains the children that
+  # are still on disk — in a dry run that is all of them, in a real run some are
+  # already gone and their bytes must stay counted. Hence: subtract the living,
+  # keep the dead.
   for k in "${!COUNTED_KB[@]}"; do
-    case "$k" in "$p"/*) FREED_KB=$((FREED_KB - COUNTED_KB[$k])); unset 'COUNTED_KB[$k]' ;; esac
+    case "$k" in
+      "$p"/*)
+        if [ -e "$k" ]; then add=$((add - COUNTED_KB[$k])); unset 'COUNTED_KB[$k]'; fi
+        ;;
+    esac
   done
-  COUNTED_KB["$p"]="$kb"
-  FREED_KB=$((FREED_KB + kb))
+  [ "$add" -lt 0 ] && add=0
+  COUNTED_KB["$p"]="$add"
+  FREED_KB=$((FREED_KB + add))
 }
 
 remove() {                            # remove <path> <label>
@@ -434,6 +443,12 @@ if [ "$FREED_KB" -gt 0 ]; then
   else
     say "${B}this would free $(kb_human "$FREED_KB")${OFF}  ${DIM}— rerun with --yes to do it${OFF}"
   fi
+fi
+
+# a hook for scripts/uninstall.sh: the human summary above is not parseable, and
+# the caller has to fold this total into its own
+if [ -n "${FITME_TEARDOWN_TOTAL:-}" ]; then
+  printf '%s\n' "$FREED_KB" > "$FITME_TEARDOWN_TOTAL" 2>/dev/null || true
 fi
 
 say ""

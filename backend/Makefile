@@ -7,6 +7,7 @@
 #   make uitest      drive the console in jsdom (needs node; optional)
 #   make garments    rebuild data/garments.json from the catalog (checked in)
 #   make teardown    remove the model + its conda env (dry run; YES=1 to delete)
+#   make uninstall   remove all of it, this checkout included (dry run; YES=1)
 #   make check       is the real engine usable here? (exit 0 = yes)
 #   make engine      what the real engine needs (reads it, installs nothing)
 #   make clean       drop the venv, the job directories and the caches
@@ -21,12 +22,12 @@ PORT   ?= 8000
 PIP    := $(VENV)/bin/pip
 PY     := $(VENV)/bin/python
 
-.PHONY: all venv install run dev test uitest check engine garments teardown clean help
+.PHONY: all venv install run dev test uitest check engine garments teardown uninstall clean help
 
 all: install
 
 help:
-	@sed -n '3,14p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '3,15p' Makefile | sed 's/^# \{0,1\}//'
 
 venv:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -59,6 +60,11 @@ garments: install
 # is standalone, so it also works with no venv at all.
 teardown:
 	@bash ../scripts/teardown-model.sh $(if $(YES),--yes,)
+
+# everything: the model, the env, and this checkout (which is why it is a separate
+# target). Dry run unless YES=1; FORCE=1 skips the typed confirmation.
+uninstall:
+	@bash ../scripts/uninstall.sh $(if $(YES),--yes,) $(if $(FORCE),--force,)
 
 check: install
 	$(PY) -m app.cli check

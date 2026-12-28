@@ -165,6 +165,7 @@ Removing it again is one command, and the studio keeps working on the mock engin
 ```bash
 bash scripts/teardown-model.sh          # what would go, and how big
 bash scripts/teardown-model.sh --yes    # weights, conda env, GarmentCode, caches
+bash scripts/uninstall.sh               # the same, plus this checkout and its state
 ```
 
 ## Tests

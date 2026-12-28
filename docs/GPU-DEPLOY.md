@@ -354,6 +354,64 @@ If you would rather it never looks for the model at all, `FITME_ENGINE=mock` in
 Getting it back is [step 1](#1--fetch-swifttailor-next-to-this-repo) onwards — the
 download is the slow part, roughly 15 minutes on a fast line.
 
+## 9 · Removing everything, this checkout included
+
+§8 takes the model away and leaves the studio usable. This takes the studio too:
+the checkout, its venv, its rendered output, the model and the environment built
+for it, all of it.
+
+```bash
+cd ~/ai-space/fitme-ai
+bash scripts/uninstall.sh                  # the whole plan, and how much it returns
+bash scripts/uninstall.sh --yes            # do it — it asks you to type DELETE
+bash scripts/uninstall.sh --yes --force    # no prompt (scripts, CI)
+```
+
+| phase | what goes |
+| --- | --- |
+| `server` | a running `uvicorn app.main` **from this checkout** — matched by its working directory, so an unrelated server is left alone. SIGTERM, then SIGKILL after 10 s |
+| `model` | `scripts/teardown-model.sh --all`: weights, InternVL tokenizer, GarmentCode, the `swifttailor` conda env, HF/torch caches **and the garment-gen clone** |
+| `state` | `backend/var` (every pattern you rendered), `backend/.venv`, `.env`, `*.egg-info`, `.pytest_cache`, `node_modules`, `__pycache__` |
+| `rc` | lines mentioning `SWIFTTAILOR`/`garment-gen`/`fitme` in `~/.bashrc`, `~/.profile`, `~/.zshrc`, and any matching systemd unit — **reported with line numbers, never edited** |
+| `repo` | the checkout itself, `.git` and all |
+
+A dry run is the default and prints the same total a real run reports, so the
+number you see is the disk you get back:
+
+```
+server    not running
+model     … weights · 8.6G … env swifttailor · 12G … garment-gen clone
+state     backend/var · 84M   backend/.venv · 151M   node_modules · 8M …
+repo      the checkout · 190M
+this would free 21G — rerun with --yes to do it
+```
+
+Narrow it when you do not mean *everything*:
+
+```bash
+bash scripts/uninstall.sh --model-only     # the GPU side, keep the code and your patterns
+bash scripts/uninstall.sh --project-only   # the checkout, keep the conda env
+bash scripts/uninstall.sh --keep-repo      # model + local state, keep the code
+```
+
+Three deliberate refusals: it will not delete `$HOME`, `/`, or anything that does
+not look like this studio (`backend/app/main.py` missing needs `--force`); it will
+not prompt-and-then-half-delete — if the checkout is in scope and stdin is not a
+terminal, it stops **before** the first byte is removed; and it never edits a shell
+profile, it prints the lines and leaves the decision to you.
+
+**Before you run it**: `git status` should be clean and your branch pushed. The
+script deletes the clone; the remote branch is what you get back.
+
+```bash
+git status --short          # empty
+git push                    # your commits are on the remote, not in .git
+```
+
+To come back afterwards, `git clone <remote> fitme-ai && cd fitme-ai/backend &&
+make install` is a minute; the model is §1–§5, ~15 minutes of download. What does
+not come back is anything you rendered and did not copy out of `backend/var`.
+
 ## What can go wrong
 
 | symptom in `app.cli check` or the run log | cause | fix |
