@@ -16,3 +16,6 @@ node_modules/
 patterns/cat_*.svg
 patterns/cat_*.dxf
 patterns/cat_*.meta.json
+
+# flat preview scratch
+patterns/flat_*.svg
