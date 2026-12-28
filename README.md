@@ -86,50 +86,43 @@ python3 scripts/serve.py                 # → http://localhost:8000/
 python3 scripts/serve.py --port 9000     # custom port
 ```
 
-What the page does:
+What the page does — **one centred console, four pictogram steps, no words**:
 
-* left rail — every sheet with thumbnail, piece count and size; hover a card for
-  a **✕ delete** button
-* stage — the real SVG inlined, so line conventions can be **toggled live**:
-  cut · seam allowance · grain · fold · notch · stitch · dims · grid · text
-* zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
-* right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
-  allowance, bounding box); **click a piece to zoom to it**
-* **nothing is drafted on load** — the stage sits at
-  `IDLE — AWAITING GARMENT SELECTION`; there is no cached sheet, no manifest
-  replay and no default 2D pattern (the header chip tracks the run:
-  `IDLE → GENERATING & VALIDATING → RETRYING → PASSED (>=95%) / FAILED VALIDATION`)
-* **+ Create** — opens **CREATE FROM CATALOG straight away** (no drop-down
-  menu): audience → category → *origin* chip (all / Korean / Japanese) →
-  search → garment → **size** → **fabric**, then *Generate sheet*. The **Quick**
-  row only *selects* a garment (Oxford Shirt / Jeans / Pullover Hoodie) — the
-  run still needs a size + fabric + Generate, and **Rebuild all** (`B`) stays in
-  the header for the checked-in example sheets
-* **Front / Back** (`V`, the header button or *FRONT / BACK · 2D FLATS* in the
-  panel) — two side-by-side **2D technical flats** of the garment on screen:
-  `Both / Front / Back`, zoom, **Save SVG**. The flats are drawn server-side from
-  the same block options and body chart that draft the pieces, so the silhouette,
-  neckline, sleeves, collar, closure, pockets, darts, waistband and fly always
-  agree with the sheet. Headless twin: `python3 scripts/preview_flats.py`
-* **Delete** — from the rail ✕ or the panel button; a confirm dialog names the
-  exact files, then the SVG, DXF and metadata are removed and `manifest.json` is
-  rewritten. Deleting everything is fine: the stage shows an empty state and
-  **Rebuild all** brings the sheets back
-* **Delete all** — the *Delete all (n)* button above the rail clears every sheet
-  (SVG + DXF + metadata, `patterns/` UI assets untouched) after a confirm that
-  states the sheet and file count; the empty state then offers **Rebuild all**
-* **the detailed log** — every run opens the log drawer with the full validation
-  log for that garment creation: both gates, all three engines, the rubric,
-  every attempt with its defects, the blocked pre-check rows, the cited sources
-  and the files that were written. **COPY LOG** in the drawer copies it whole;
-  **COPY DETAILED LOG** in the panel copies the stored log of whichever sheet is
-  on screen (older creations included), backed by `GET /api/log/<stem>`
-* Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
+* **step 1 · who** — four silhouettes (men / women / boy / girl)
+* **step 2 · which group** — outerwear or innerwear
+* **step 3 · which garment** — one glyph per garment, 24 to a page
+  (`◂ ▸` and ↑↓ page it, the magnifier opens a local filter — the only text
+  input on the page), the whole 2 293-garment catalog
+* **step 4 · which size** — a pip ladder (one pip = XS, two = S, …), audience
+  aware; no letters
+* **▶** runs `POST /api/generate` for exactly that one garment, then the console
+  shows the **2D pattern sheet** and, under it, the **front and back 2D flats**
+  (`/api/flat/<stem>?view=front|back`) side by side, each pane carrying the
+  Step-2 / Step-3 gate lamp
+* the icon bar under the drawing: **copy log** · save the sheet SVG · save the
+  front/back flats · save the DXF · zoom − · zoom + · **create again**. The
+  copy button puts the whole validation log (both gates, all three engines,
+  every retry with its defects, the files written) on the clipboard; on a
+  refused run the same button copies the run that failed, which is the one you
+  actually want
+* **create again** (the circular arrow) throws the run away and returns to
+  step 1 — nothing is kept: no sheet rail, no manifest replay, no
+  `localStorage`, no cached drawing. Reload and you start at step 1 again
+* a run that stops at a gate shows a cross instead of a drawing, a red lamp in
+  the header and the log button — never a stale or invented sheet
 
-UI type is iPadOS-flavoured: the `-apple-system / SF Pro Text · SF Pro Display`
-stack, tight headline tracking, translucent blurred chrome, segmented controls,
-10–12 px corner radii, and 44 pt touch targets on coarse-pointer devices (iPad).
-The sheet SVGs use the same font stack, so on-device text matches the viewer.
+The chrome is deliberately retro and **icon only**: hard 3 px ink borders, a
+`10 px 10 px` offset shadow, scanline paper, an inverted tile for the current
+choice, and a lamp that runs `amber → green / red`. Every control carries
+`aria-label` + `title`, and the whole flow is keyboard-walkable (`←` / `→`,
+`Enter`, `Esc`, `↑`/`↓` to page the grid), with an `aria-live` announcer.
+
+UI typeset is a local monospace stack (no webfonts, no CDN), so the page renders
+offline. Everything lives in `patterns/index.html`, `app.css`, `icons.js` (the
+16 × 16 bit-matrix glyph set) and `app.js`.
+
+The JSON endpoints below are what the console talks to; the manifest-driven
+`/api/sheets` feed still exists for scripts, but the UI no longer lists sheets.
 
 Endpoints (only available through `serve.py`):
 

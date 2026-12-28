@@ -289,10 +289,14 @@ Balconette Bra   PASSED (>=95%)  S2=100.0  S3=100.0  pieces: CUP UNDERBAND STRAP
 
 ## 8. See them
 
-* **In the viewer** — `http://localhost:8000/` → pick the sheet → **Front / Back**
-  (or `V`) shows the two elevations with `Both / Front / Back`, zoom and
-  *Save SVG*. The header's **LOG** button copies the whole validation log:
-  `GET /api/log/<stem>`.
+* **In the viewer** — `http://localhost:8000/` is a single icon-only console:
+  gender → category → garment → size, then **▶**. The run comes back on one
+  screen as the **pattern sheet** with the **front and back flats** underneath
+  (both elevations in one pane pair, zoomable), each pane carrying its gate
+  lamp. The **copy** glyph writes the whole validation log to the clipboard
+  (`GET /api/log/<stem>` is still there for scripts, and the generate response
+  already carries the text), and the **circular-arrow** glyph starts a new run
+  with new parameters. Nothing is stored between runs.
 * **The two images on their own**:
 
   ```bash

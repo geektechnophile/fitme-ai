@@ -3,193 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fitme-ai · 2D Pattern CAD — Sheet Viewer</title>
+<title>fitme-ai · 2D</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<header>
-  <div class="brand">FITME AI<small>2D PATTERN CAD</small></div>
-  <div class="divider"></div>
-  <div>
-    <div class="head-title">Pattern Sheet Viewer</div>
-    <div class="head-sub" id="headSub">LOADING…</div>
-    <div class="gen-state" id="genState" data-state="idle"
-         title="Step 2 sheet gate, then Step 3 flat gate — both must reach 95 / 100">
-      IDLE — AWAITING GARMENT SELECTION
-    </div>
-    <div class="gen-detail" id="genDetail"
-         title="deterministic math · pre-check · Technical Designer Brain">pick garment · size · fabric, then Generate</div>
-  </div>
-  <div class="head-actions">
-    <button class="btn ghost" id="view2dBtn" title="Front &amp; back flats of the current sheet (V)">
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-           fill="none" stroke="currentColor" stroke-width="1.7"
-           stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 3l5 2v14l-5-2V3z"/><path d="M9 3L4 4.6v13.8L9 17"/>
-        <path d="M15 5l5 1.6v13.8L15 19"/>
-      </svg>Front / Back</button>
-    <button class="btn ghost" id="printBtn" title="Print / export PDF">Print</button>
-    <button class="btn ghost" id="buildAllBtn" title="Rebuild every sheet (B)">Rebuild all</button>
-    <button class="btn primary" id="createBtn" aria-haspopup="dialog"
-            title="Create a sheet from the catalog (C)">
-      <span class="plus">+</span> Create
-    </button>
-  </div>
-</header>
+<main class="console" id="console" data-step="0" data-state="idle">
+  <span class="rivet tl" aria-hidden="true"></span>
+  <span class="rivet tr" aria-hidden="true"></span>
+  <span class="rivet bl" aria-hidden="true"></span>
+  <span class="rivet br" aria-hidden="true"></span>
 
-<div class="app">
-  <aside class="rail">
-    <div class="rail-top">
-      <div class="rail-h">SHEETS</div>
-      <button class="rail-all" id="deleteAllBtn" title="Delete every sheet">
-        Delete all
-      </button>
+  <header class="bar head">
+    <div class="mark" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
     </div>
-    <div id="sheetList"></div>
-  </aside>
+    <div class="pips" id="stepPips" aria-hidden="true"></div>
+    <div class="lamps">
+      <span class="lamp" id="lamp" data-on="idle" title="idle"></span>
+    </div>
+  </header>
 
-  <main class="stage" id="stage">
-    <div class="toolbar">
-      <div class="zoomgrp">
-        <button id="zoomOut" title="Zoom out (−)">−</button>
-        <span class="pct" id="zoomPct">100%</span>
-        <button id="zoomIn" title="Zoom in (+)">+</button>
-        <button id="zoomFit" title="Fit sheet (0)">⤢</button>
-      </div>
-      <div class="tsep"></div>
-      <div class="layers" id="layers"></div>
-    </div>
-    <div id="viewport"><div id="canvas"></div></div>
-    <div class="hud">
-      <span id="hudDim">—</span>
-      <span>SCALE 1:1</span>
-      <span id="hudPieces">—</span>
-    </div>
-    <div class="hint">DRAG TO PAN · SCROLL TO ZOOM<br>0 FIT · +/- ZOOM · B BUILD ALL</div>
-  </main>
+  <section class="stage" id="stage"></section>
 
-  <aside class="panel">
-    <h2 class="p-h">SHEET</h2>
-    <div class="p-title" id="pTitle">—</div>
-    <div class="p-sub" id="pSub">—</div>
-    <table class="kv" id="kv"></table>
+  <footer class="bar foot">
+    <button class="btn nav" id="backBtn" type="button"></button>
+    <button class="btn small" id="searchBtn" type="button" hidden></button>
+    <div class="gap"></div>
+    <button class="btn go" id="goBtn" type="button"></button>
+  </footer>
 
-    <h2 class="p-h">PIECES</h2>
-    <table class="pieces" id="pieces"></table>
+  <div class="sr" id="live" role="status" aria-live="polite"></div>
+</main>
 
-    <h2 class="p-h">EXPORT</h2>
-    <div class="dl">
-      <a id="dlSvg" href="#" download>DOWNLOAD SVG</a>
-      <a id="dlDxf" href="#" download>DOWNLOAD DXF</a>
-    </div>
-    <button class="panel-3d" id="panel2d" title="Front &amp; back technical flats">
-      FRONT / BACK · 2D FLATS
-    </button>
-    <button class="panel-log" id="panelLog" disabled
-            title="Copy the full validation log of this garment creation">
-      COPY DETAILED LOG
-    </button>
-    <button class="panel-del" id="panelDelete" title="Delete this sheet">Delete this sheet</button>
-  </aside>
-</div>
+<div class="toast" id="toast" role="presentation"></div>
 
-<div class="log" id="log">
-  <div class="log-h">
-    <span id="logState">BUILD</span>
-    <span id="logTime"></span>
-    <button id="logCopy" title="Copy the whole log to the clipboard">COPY LOG</button>
-    <button id="logClose">CLOSE</button>
-  </div>
-  <pre id="logBody"></pre>
-</div>
-
-<div class="modal" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-  <div class="dialog">
-    <h3 id="confirmTitle">DELETE SHEET?</h3>
-    <p id="confirmText"></p>
-    <div class="dlg-actions">
-      <button class="btn ghost" id="confirmNo">Cancel</button>
-      <button class="btn danger" id="confirmYes">Delete</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal" id="catalog" role="dialog" aria-modal="true" aria-labelledby="catTitle">
-  <div class="dialog picker">
-    <div class="pk-head">
-      <h3 id="catTitle">CREATE FROM CATALOG</h3>
-      <button class="pk-x" id="catClose" aria-label="Close">✕</button>
-    </div>
-    <div class="pk-quick" id="catQuick">
-      <span class="pk-q-h">Pick a garment</span>
-      <button class="pk-q" data-target="shirt">Oxford Shirt</button>
-      <button class="pk-q" data-target="jeans">Jeans</button>
-      <button class="pk-q" data-target="hoodie">Pullover Hoodie</button>
-    </div>
-    <div class="seg" id="catAudience"></div>
-    <div class="pk-row">
-      <div class="seg small" id="catCategory"></div>
-      <input id="catSearch" class="pk-search" type="search"
-             placeholder="Search garments…" autocomplete="off">
-    </div>
-    <div class="seg small" id="catColl"></div>
-    <div class="pk-list" id="catList"></div>
-    <div class="pk-foot">
-      <label class="pk-size">SIZE<select id="catSize"></select></label>
-      <label class="pk-size">FABRIC<select id="catFabric"></select></label>
-      <span class="pk-meta" id="catMeta">—</span>
-      <button class="btn primary" id="catGenerate" disabled>Generate sheet</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal" id="modal2d" role="dialog" aria-modal="true"
-     aria-labelledby="f2dTitle">
-  <div class="dialog flat2d">
-    <div class="f2d-head">
-      <div>
-        <h3 id="f2dTitle">FRONT / BACK</h3>
-        <div class="f2d-sub" id="f2dSub">—</div>
-      </div>
-      <button class="pk-x" id="f2dClose" aria-label="Close front / back view">✕</button>
-    </div>
-    <div class="f2d-stage" id="f2dStage" data-mode="both">
-      <figure class="f2d-pane" data-view="front">
-        <img id="f2dImg-front" data-view="front" alt="flat front view" />
-        <figcaption>FRONT</figcaption>
-      </figure>
-      <figure class="f2d-pane" data-view="back">
-        <img id="f2dImg-back" data-view="back" alt="flat back view" />
-        <figcaption>BACK</figcaption>
-      </figure>
-    </div>
-    <div class="f2d-foot">
-      <div class="seg small" id="f2dMode">
-        <button class="seg-btn" data-mode="front">Front</button>
-        <button class="seg-btn on" data-mode="both">Both</button>
-        <button class="seg-btn" data-mode="back">Back</button>
-      </div>
-      <button class="btn ghost" id="f2dZoomOut">−</button>
-      <span class="f2d-zoom" id="f2dZoomLabel">100%</span>
-      <button class="btn ghost" id="f2dZoomIn">+</button>
-      <button class="btn ghost" id="f2dSave">Save SVG</button>
-      <a class="btn ghost" id="f2dExport" download>Flat SVG</a>
-      <button class="f2d-qa" id="f2dQa" data-state="idle" title="agent QA">QA —</button>
-      <span class="f2d-meta" id="f2dMeta">—</span>
-    </div>
-    <div class="f2d-audit" id="f2dAudit">
-      <div class="f2d-audit-head">
-        <b>Agent QA audit</b>
-        <button class="f2d-audit-x" id="f2dAuditClose" aria-label="close">×</button>
-      </div>
-      <div class="f2d-audit-body" id="f2dAuditBody"></div>
-    </div>
-  </div>
-</div>
-
-<div class="toast" id="toast"></div>
-<script src="flat2d.js"></script>
+<script src="icons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
