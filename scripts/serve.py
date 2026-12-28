@@ -582,9 +582,16 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.load(fh)
             # the manifest is a snapshot of patterns/: drop rows whose sheet is
             # not on disk (a fresh clone, or a gen_* sheet that was cleaned up)
+            # and add sidecars that were written after the snapshot was taken —
+            # a garment generated a minute ago belongs in the list right away
             sheets = [row for row in data.get("sheets") or []
                       if os.path.exists(os.path.join(PATTERNS,
                                                      row.get("file") or ""))]
+            known = {str(r.get("stem") or "") for r in sheets}
+            for rec in manifest_mod.collect(PATTERNS).get("sheets") or []:
+                if str(rec.get("stem") or "") not in known:
+                    sheets.append(rec)
+            sheets.sort(key=lambda r: str(r.get("stem") or ""))
             if len(sheets) != len(data.get("sheets") or []):
                 data["sheets"] = sheets
                 data["sheet_count"] = len(sheets)
