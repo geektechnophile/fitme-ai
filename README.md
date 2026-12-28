@@ -118,6 +118,12 @@ What the page does:
 * **Delete all** — the *Delete all (n)* button above the rail clears every sheet
   (SVG + DXF + metadata, `patterns/` UI assets untouched) after a confirm that
   states the sheet and file count; the empty state then offers **Rebuild all**
+* **the detailed log** — every run opens the log drawer with the full validation
+  log for that garment creation: both gates, all three engines, the rubric,
+  every attempt with its defects, the blocked pre-check rows, the cited sources
+  and the files that were written. **COPY LOG** in the drawer copies it whole;
+  **COPY DETAILED LOG** in the panel copies the stored log of whichever sheet is
+  on screen (older creations included), backed by `GET /api/log/<stem>`
 * Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
 
 UI type is iPadOS-flavoured: the `-apple-system / SF Pro Text · SF Pro Display`
@@ -134,7 +140,8 @@ Endpoints (only available through `serve.py`):
 | `GET /api/targets` | what `/api/build` can create |
 | `GET /api/catalog` | the garment catalog (audiences, categories, garments, size runs) |
 | `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
-| `POST /api/generate` | body `{"audience": "men", "category": "outerwear", "garment": "Jeans", "size": "32", "fabric": "Denim 12 oz"}` → strictly on-demand run: Step 2 master sheet must score ≥ 95, then Step 3 flats must score ≥ 95. Returns `{ok, state, stem, score, step2_score, retries, log, pattern_report, flat_report}`; nothing is emitted for a rejected run |
+| `POST /api/generate` | body `{"audience": "men", "category": "outerwear", "garment": "Jeans", "size": "32", "fabric": "Denim 12 oz"}` → strictly on-demand run: Step 2 master sheet must score ≥ 95, then Step 3 flats must score ≥ 95. Returns `{ok, state, stem, score, step2_score, step3_score, retries, log, detail_log, log_endpoint, pattern_report, flat_report}`; nothing is emitted for a rejected run |
+| `GET /api/log/<stem>` | the full, copyable validation log of one garment creation (text + line count; 404 when the sheet has no reports) |
 | `GET /api/flat/<stem>?view=front\|back` | 2D technical flat (SVG) of one sheet, front or back elevation |
 | `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
 | `DELETE /api/sheets` | removes **every** sheet (returns the deleted file list) |
@@ -423,6 +430,7 @@ The viewer runs the same loop:
 
 | endpoint | returns |
 | --- | --- |
+| `GET /api/log/<stem>` | the full, copyable validation log of one garment creation (text + line count; 404 when the sheet has no reports) |
 | `GET /api/flat/<stem>?view=front\|back` | the agent's elevation for the live preview card |
 | `GET /api/agent/<stem>` | verdict, score, accuracy, `complete`, fact rows, retries, checklist, layers, metadata, research |
 | `GET /api/audit/<stem>` | the full QA report |

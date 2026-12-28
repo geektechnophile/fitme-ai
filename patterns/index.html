@@ -86,6 +86,10 @@
     <button class="panel-3d" id="panel2d" title="Front &amp; back technical flats">
       FRONT / BACK · 2D FLATS
     </button>
+    <button class="panel-log" id="panelLog" disabled
+            title="Copy the full validation log of this garment creation">
+      COPY DETAILED LOG
+    </button>
     <button class="panel-del" id="panelDelete" title="Delete this sheet">Delete this sheet</button>
   </aside>
 </div>
@@ -94,6 +98,7 @@
   <div class="log-h">
     <span id="logState">BUILD</span>
     <span id="logTime"></span>
+    <button id="logCopy" title="Copy the whole log to the clipboard">COPY LOG</button>
     <button id="logClose">CLOSE</button>
   </div>
   <pre id="logBody"></pre>

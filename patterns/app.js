@@ -26,7 +26,7 @@ const TARGETS = {
 
 const state = {
   sheets: [], index: 0, scale: 1, x: 0, y: 0,
-  w: 1900, h: 1350, api: false, loaded: false, busy: false
+  w: 1900, h: 1350, api: false, loaded: false, busy: false, logText: ""
 };
 
 /* generation state — nothing runs until the user picks garment + size + fabric */
@@ -137,6 +137,7 @@ async function selectSheet(i) {
   $("#dlSvg").href = s.file;
   $("#dlDxf").href = s.dxf;
   $("#panelDelete").disabled = false;
+  $("#panelLog").disabled = false;
 
   try {
     const res = await fetch(s.file + "?ts=" + Date.now(), { cache: "no-store" });
@@ -187,6 +188,7 @@ function showEmpty() {
   $("#dlSvg").removeAttribute("href");
   $("#dlDxf").removeAttribute("href");
   $("#panelDelete").disabled = true;
+  $("#panelLog").disabled = true;
   $("#hudDim").textContent = "—";
   $("#hudPieces").textContent = "0 PIECES";
   renderRail();
@@ -368,6 +370,8 @@ function wireChrome() {
   });
   $("#buildAllBtn").addEventListener("click", () => runBuild("all"));
   $("#panelDelete").addEventListener("click", () => askDelete());
+  $("#panelLog").addEventListener("click", copySheetLog);
+  $("#logCopy").addEventListener("click", copyOpenLog);
   $("#deleteAllBtn").addEventListener("click", () => askDeleteAll());
   $("#view2dBtn").addEventListener("click", open2d);
   $("#panel2d").addEventListener("click", open2d);
@@ -391,11 +395,75 @@ function setBusy(on, label) {
 }
 
 /* --------------------------------------------------------------- build -- */
+/* copy to clipboard — clipboard API when allowed, execCommand as the fallback */
+async function copyText(text) {
+  const body = String(text || "");
+  if (!body.trim()) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(body);
+      return true;
+    }
+  } catch (err) { /* fall through to the textarea copy */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = body;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand && document.execCommand("copy");
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (err) {
+    return false;
+  }
+}
+
+function logLineCount(text) {
+  return String(text || "").split("\n").filter((l) => l.trim()).length;
+}
+
+/* the log drawer's COPY button: whatever the drawer is showing, in full */
+async function copyOpenLog() {
+  const text = state.logText || ($("#logBody").textContent || "");
+  const ok = await copyText(text);
+  toast(ok
+    ? `LOG COPIED · ${logLineCount(text)} LINES`
+    : "COULD NOT COPY — SELECT THE TEXT MANUALLY");
+  return ok;
+}
+
+/* the sheet panel's COPY button: the full validation log of *this* garment */
+async function copySheetLog() {
+  const s = state.sheets[state.index];
+  if (!s) { toast(GEN.IDLE); return false; }
+  if (!state.api) { toast("DETAILED LOG NEEDS THE DEV SERVER"); return false; }
+  try {
+    const res = await fetch(`/api/log/${encodeURIComponent(s.stem)}`,
+      { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      toast("NO VALIDATION LOG FOR THIS SHEET — regenerate it to create one");
+      return false;
+    }
+    const ok = await copyText(data.text);
+    toast(ok ? `DETAILED LOG COPIED · ${logLineCount(data.text)} LINES`
+      : "COULD NOT COPY — OPEN THE LOG INSTEAD");
+    return ok;
+  } catch (err) {
+    toast("DETAILED LOG NEEDS THE DEV SERVER");
+    return false;
+  }
+}
+
 function openLog(stateText, body, time) {
   $("#logState").textContent = stateText;
   $("#logState").className =
     stateText.indexOf("OK") >= 0 ? "ok" : (stateText.indexOf("FAIL") >= 0 ? "fail" : "");
   $("#logBody").textContent = body || "";
+  state.logText = body || "";
   if (time !== undefined) $("#logTime").textContent = time;
   $("#log").classList.add("open");
 }
@@ -486,7 +554,7 @@ async function runGenerate(req) {
         data.brain_engine || ""
       ].filter(Boolean).join(" · ");
       setGenState("pass", detail);
-      openLog(GEN.PASS + "  ·  " + data.seconds + " S", body,
+      openLog(GEN.PASS + "  ·  " + data.seconds + " S", data.detail_log || body,
         `deterministic ${data.deterministic_score}/100 · pre-check ` +
         `${data.precheck_score}/100 · brain ${data.brain_score}/100` +
         (data.brain_engine ? ` (${data.brain_engine})` : ""));
@@ -499,7 +567,8 @@ async function runGenerate(req) {
     } else {
       setGenState("fail", `${label} · ${data.score || 0}/100 · `
         + `${(data.brain_defects || []).length} brain defect(s)`);
-      openLog(GEN.FAIL + "  ·  " + (data.seconds || 0) + " S", body, "");
+      openLog(GEN.FAIL + "  ·  " + (data.seconds || 0) + " S",
+        data.detail_log || body, "");
       await loadManifest();
       if (!state.sheets.length) showEmpty();
       toast(`${GEN.FAIL} — SEE LOG`);

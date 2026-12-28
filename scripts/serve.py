@@ -14,6 +14,8 @@ and adds two tiny JSON endpoints used by the page:
     GET    /api/audit/<stem>  -> the agent's QA audit report (JSON)
     GET    /api/brain/<stem>  -> dual-engine verdict: deterministic score,
                                  pre-check score and the Brain's rubric JSON
+    GET    /api/log/<stem>    -> the full, copyable validation log for one
+                                 garment creation (both gates, all attempts)
     GET    /api/agent/<stem>  -> agent run summary (score, layers, retries)
     GET    /api/export/<stem> -> combined flat-front-back.svg
     GET    /api/targets       -> what /api/build can create
@@ -48,6 +50,117 @@ def _fmt_defect(d):
     return "%s %s: %s" % (str(d.get("severity") or "note").upper(),
                           d.get("piece_or_view") or "sheet",
                           d.get("issue") or "")
+
+
+ARTIFACTS = (".svg", ".dxf", ".meta.json", ".flat-front-back.svg",
+             ".qa-audit.json", ".pattern-validation-report.json",
+             ".flat-validation-report.json", ".brain-step2.png",
+             ".brain-step3.png")
+
+
+def detail_log(stem, p_rep=None, f_rep=None, meta=None, state=None,
+               seconds=None):
+    """The full, copyable validation log for one garment creation.
+
+    Every number a reviewer would ask about is in here: both gates, all three
+    engines, the rubric, every attempt with its defects, the blocking
+    pre-check rows, the cited sources and the files that were written.
+    """
+    p_rep = p_rep or {}
+    f_rep = f_rep or {}
+    meta = meta or {}
+    out = ["FITME AI · 2D PATTERN CAD — DETAILED VALIDATION LOG", "=" * 66]
+
+    def row(label, value):
+        out.append("  %-14s%s" % (label, value))
+
+    garment = (meta.get("garment") or p_rep.get("garment") or "—")
+    aud = meta.get("audience") or p_rep.get("audience") or ""
+    cat = meta.get("category") or p_rep.get("category") or ""
+    if aud or cat:
+        garment += " · %s / %s" % (aud or "?", cat or "?")
+    row("stem", stem or "—")
+    row("garment", garment)
+    row("size", str(meta.get("size") or p_rep.get("size") or "—"))
+    row("fabric", str(meta.get("fabric") or p_rep.get("fabric") or "—"))
+    row("style id", str(meta.get("style_id") or p_rep.get("style_id") or "—"))
+    if state:
+        row("verdict", state + (" · %s S" % seconds if seconds else ""))
+    out.append("")
+
+    brain_engine = ""
+    for tag, rep in (("STEP 2", p_rep), ("STEP 3", f_rep)):
+        if not rep:
+            if tag == "STEP 3":
+                out.append("STEP 3  stitched flats     NOT RUN — step 2 did not "
+                           "reach 95")
+                out.append("")
+            continue
+        eng = rep.get("engines") or {}
+        verdict = "PASS" if rep.get("pass") else "REJECTED"
+        out.append("%s  %s   %s/100  %s  ·  %s retries"
+                   % (tag, "master 2D sheet" if tag == "STEP 2"
+                      else "stitched flats", rep.get("score"), verdict,
+                      rep.get("retries_used", 0)))
+        row("engines", "deterministic %s · pre-check %s · brain %s"
+            % (eng.get("deterministic"), eng.get("precheck"), eng.get("brain")))
+        b = rep.get("brain") or {}
+        if b:
+            brain_engine = b.get("engine") or brain_engine
+            row("brain critic", "%s/100 %s · engine %s%s"
+                % (b.get("total_score"), "PASS" if b.get("passed")
+                   else "REJECTED", b.get("engine") or "—",
+                   " (%s)" % b.get("model") if b.get("model") else ""))
+            subs = b.get("subscores") or {}
+            if subs:
+                row("rubric", " · ".join("%s %s/25" % (k.replace("_", " "), v)
+                                         for k, v in subs.items()))
+            if b.get("snapshot"):
+                row("snapshot", b["snapshot"])
+        for att in rep.get("attempts") or []:
+            out.append("  attempt %-3s det %-6s pre %-6s brain %-6s gate %-6s "
+                       "%-4s %s"
+                       % (att.get("attempt"), att.get("deterministic"),
+                          att.get("precheck"), att.get("brain"),
+                          att.get("score"), "PASS" if att.get("pass")
+                          else "FAIL", att.get("engine") or ""))
+            for d in (att.get("defects") or [])[:8]:
+                out.append("      · %s" % d)
+        for d in (rep.get("defects") or [])[:10]:
+            out.append("  " + _fmt_defect(d))
+            if d.get("fix_instruction"):
+                out.append("    fix: %s" % d["fix_instruction"])
+        for c in (rep.get("blocking") or [])[:10]:
+            out.append("  blocked %s: %s" % (c.get("id"), c.get("detail")))
+        srcs = rep.get("sources") or []
+        if srcs:
+            out.append("  sources %s (%s)"
+                       % (len(srcs), "live" if rep.get("web_validated")
+                          else "cited"))
+            for src in srcs[:8]:
+                out.append("    - %s — %s%s"
+                           % (src.get("title") or src.get("id") or "source",
+                              src.get("url") or "no url",
+                              " (used for %s)" % src["used_for"]
+                              if src.get("used_for") else ""))
+        out.append("")
+
+    files = []
+    for suffix in ARTIFACTS:
+        path = os.path.join(PATTERNS, stem + suffix)
+        if stem and os.path.exists(path):
+            files.append("%s%s (%d B)" % (stem, suffix,
+                                          os.path.getsize(path)))
+    if files:
+        out.append("FILES WRITTEN")
+        out.extend("  " + f for f in files)
+        out.append("")
+    out.append("engines: deterministic maths + multimodal brain · every gate "
+               "must reach 95/100")
+    out.append("brain engine on this run: %s" % (brain_engine or "not run"))
+    out.append("END OF LOG")
+    return "\n".join(out)
+
 
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -280,6 +393,40 @@ class Handler(SimpleHTTPRequestHandler):
             }
         self._json(out, 200 if out["ok"] else 404)
 
+    def _serve_log(self, stem):
+        """The detailed validation log of one garment creation, as text."""
+        out = {"ok": False, "stem": stem, "text": ""}
+        reports, meta = {}, {}
+        meta_path = os.path.join(PATTERNS, stem + ".meta.json")
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path) as fh:
+                    meta = json.load(fh)
+            except ValueError:
+                meta = {}
+        for step, suffix in ((2, ".pattern-validation-report.json"),
+                             (3, ".flat-validation-report.json")):
+            path = os.path.join(PATTERNS, stem + suffix)
+            if not os.path.exists(path):
+                continue
+            try:
+                with open(path) as fh:
+                    reports[step] = json.load(fh)
+            except ValueError:
+                continue
+        if not reports:
+            self._json({"ok": False, "stem": stem,
+                        "error": "no validation reports for this sheet"}, 404)
+            return
+        p_rep, f_rep = reports.get(2) or {}, reports.get(3) or {}
+        state = (f_rep or p_rep).get("state")
+        text = detail_log(stem, p_rep, f_rep, meta, state=state)
+        out.update({"ok": True, "text": text, "lines": len(text.splitlines()),
+                    "state": state,
+                    "step2_score": p_rep.get("score"),
+                    "step3_score": f_rep.get("score")})
+        self._json(out, 200)
+
     def _run_generate(self, payload):
         """On-demand run: Step 2 gate -> Step 3 gate. Nothing is cached."""
         started = time.time()
@@ -316,40 +463,17 @@ class Handler(SimpleHTTPRequestHandler):
         b2 = p_rep.get("brain") or {}
         b3 = f_rep.get("brain") or {}
         stem = res.get("stem") or ""
-        lines = [f"STEP 2  master 2D sheet   {p_rep.get('score')}/100 "
-                 f"{'PASS' if p_rep.get('pass') else 'REJECTED'}"
-                 f"  ·  {p_rep.get('retries_used', 0)} retries"]
-        for d in (p_rep.get("defects") or [])[:6]:
-            lines.append("    " + _fmt_defect(d))
-        if f_rep:
-            lines.append(f"STEP 3  stitched flats    {f_rep.get('score')}/100 "
-                         f"{'PASS' if f_rep.get('pass') else 'REJECTED'}"
-                         f"  ·  {f_rep.get('retries_used', 0)} retries")
-            for d in (f_rep.get("defects") or [])[:6]:
-                lines.append("    " + _fmt_defect(d))
-        for tag, rep, b in (("STEP 2", p_rep, b2), ("STEP 3", f_rep, b3)):
-            if not b:
-                continue
-            lines.append(f"{tag}  brain critic      {b.get('total_score')}/100 "
-                         f"{'PASS' if b.get('passed') else 'REJECTED'}  ·  "
-                         f"engine {b.get('engine')}"
-                         + (f" ({b.get('model')})" if b.get("model") else ""))
-            subs = b.get("subscores") or {}
-            if subs:
-                lines.append("    rubric " + " · ".join(
-                    f"{k.replace('_', ' ')} {v}/25" for k, v in subs.items()))
-            for d in (b.get("defects") or [])[:4]:
-                lines.append(f"    {str(d.get('severity')).upper()} "
-                             f"{d.get('piece_or_view')}: {d.get('issue')}"
-                             + (f" → {d.get('fix_instruction')}"
-                                if d.get("fix_instruction") else ""))
-        srcs = (f_rep.get("sources") or p_rep.get("sources") or [])
-        if srcs:
-            lines.append(f"WEB REFERENCES  {len(srcs)} source(s) · "
-                         f"{'live' if (p_rep.get('web_validated') or f_rep.get('web_validated')) else 'cited'}")
-        if not ok and state:
-            lines.append(f"STATE  {state} — step {res.get('step')} did not reach 95"
-                         + (f" · {res['blocked']}" if res.get("blocked") else ""))
+        meta_path = os.path.join(PATTERNS, stem + ".meta.json")
+        meta = {}
+        if os.path.exists(meta_path):
+            try:
+                with open(meta_path) as fh:
+                    meta = json.load(fh)
+            except ValueError:
+                meta = {}
+        detail = detail_log(stem, p_rep, f_rep, meta, state=state,
+                            seconds=round(time.time() - started, 2))
+        lines = detail.split("\n")
 
         data = {"sheets": [], "sheet_count": 0, "piece_count": 0}
         if os.path.exists(MANIFEST):
@@ -383,6 +507,8 @@ class Handler(SimpleHTTPRequestHandler):
                                                   or p_rep.get("defects") or [])
                             if d.get("id")][:12],
                 "log": "\n".join(lines),
+                "detail_log": detail,
+                "log_endpoint": ("/api/log/" + stem) if stem else None,
                 "seconds": round(time.time() - started, 2),
                 "sheet_count": data.get("sheet_count", 0),
                 "piece_count": data.get("piece_count", 0),
@@ -454,6 +580,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if route.startswith("/api/brain/"):
             self._serve_brain(route[len("/api/brain/"):])
+            return
+        if route.startswith("/api/log/"):
+            self._serve_log(unquote(route[len("/api/log/"):]).strip("/"))
             return
         if route.startswith("/api/audit/"):
             self._serve_audit(route[len("/api/audit/"):])

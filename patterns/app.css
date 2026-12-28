@@ -198,6 +198,11 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
   font:600 12.5px/1 var(--ui);letter-spacing:0;cursor:pointer;transition:.14s}
 .panel-del:hover:not(:disabled){color:#fff;background:var(--danger);box-shadow:none}
 .panel-del:disabled{opacity:.4;cursor:not-allowed}
+.panel-log{margin-top:10px;width:100%;height:34px;border:0;border-radius:var(--r-md);
+  background:var(--ink);color:#fff;font:600 11.5px/1 var(--ui);letter-spacing:.08em;
+  cursor:pointer;transition:.14s}
+.panel-log:hover:not(:disabled){background:#000}
+.panel-log:disabled{opacity:.4;cursor:not-allowed}
 
 /* log drawer ------------------------------------------------------------ */
 .log{position:fixed;left:12px;right:12px;bottom:12px;max-height:40vh;z-index:40;
@@ -209,9 +214,12 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
   border-bottom:.5px solid #2c2c2e;font:600 11px/1 var(--ui);
   letter-spacing:.05em;text-transform:uppercase}
 .log-h .ok{color:#30d158}.log-h .fail{color:#ff453a}
-.log-h button{margin-left:auto;background:rgba(255,255,255,.1);border:0;
+.log-h button{margin-left:8px;background:rgba(255,255,255,.1);border:0;
   border-radius:7px;color:#e5e5ea;font:600 11px/1 var(--ui);
-  letter-spacing:.04em;padding:6px 11px;cursor:pointer;text-transform:uppercase}
+  letter-spacing:.04em;padding:6px 11px;cursor:pointer;text-transform:uppercase;
+  transition:.14s}
+.log-h button:hover{background:rgba(255,255,255,.22);color:#fff}
+.log-h #logCopy{margin-left:auto}
 .log pre{margin:0;padding:13px 14px;overflow:auto;font:11.5px/1.65 var(--mono);
   white-space:pre-wrap;color:#c7c7cc}
 
@@ -391,6 +399,7 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
   .pk-q{height:38px;font-size:14px}
   .dl a{height:44px;line-height:44px;font-size:14px}
   .panel-del{height:44px;font-size:14px}
+  .panel-log{height:44px;font-size:12px}
   .pk-x{width:38px;height:38px;font-size:14px}
   .p-title{font-size:21px}
   .kv td{font-size:14px}
