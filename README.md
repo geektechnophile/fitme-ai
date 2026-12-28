@@ -111,11 +111,27 @@ What the page does — **one centred console, four pictogram steps, no words**:
 * a run that stops at a gate shows a cross instead of a drawing, a red lamp in
   the header and the log button — never a stale or invented sheet
 
+The pictograms are **real drawings, not abstractions**: each person and each
+garment is a black-and-white ink plate (`patterns/icons/<key>.jpg`, 320 px,
+grayscale, trimmed and squared). The plates are `mix-blend-mode: multiply` on
+cream, so the white paper disappears and only the line work sits on the
+console — a man reads as a man, a blazer reads as a blazer. Choosing one
+inverts the plate, which turns it into a paper-on-ink negative. A key with no
+drawing yet falls back to its 16 × 16 bit glyph, so the set grows one plate at a
+time (`man · woman · boy · girl · tee · shirt · hoodie · blazer · coat · dress`
+today, the rest of the garment families next).
+
+**Names arrive on demand.** Hover or keyboard-focus any tile, button or gate
+lamp and a letterpress plaque drops out underneath it with the name — below the
+icon normally, flipped above when it sits low on the screen. Nothing is
+lettered at rest, so the console stays wordless until you ask.
+
 The chrome is deliberately retro and **icon only**: hard 3 px ink borders, a
 `10 px 10 px` offset shadow, scanline paper, an inverted tile for the current
 choice, and a lamp that runs `amber → green / red`. Every control carries
-`aria-label` + `title`, and the whole flow is keyboard-walkable (`←` / `→`,
-`Enter`, `Esc`, `↑`/`↓` to page the grid), with an `aria-live` announcer.
+`aria-label` plus the plaque text, and the whole flow is keyboard-walkable
+(`←` / `→`, `Enter`, `Esc`, `↑`/`↓` to page the grid), with an `aria-live`
+announcer.
 
 UI typeset is a local monospace stack (no webfonts, no CDN), so the page renders
 offline. Everything lives in `patterns/index.html`, `app.css`, `icons.js` (the

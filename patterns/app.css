@@ -382,3 +382,89 @@ body {
   opacity: 0.35;
   margin: 0 2px;
 }
+
+/* ------------------------------------------------------- the ink plates
+   Photogravure-style drawings on white, multiplied into the paper so the
+   white drops away and only the ink is left sitting on the console. */
+.tile .plate {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  filter: grayscale(1) contrast(1.04);
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+/* selected: the plate comes back as a negative, ink tile, paper lines */
+.tile[aria-pressed="true"] .plate {
+  mix-blend-mode: screen;
+  filter: grayscale(1) invert(1) contrast(1.02);
+}
+
+.tile .fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------- the name plaque
+   Floats under (or over) whichever pictogram the pointer is on. Text lives
+   here and nowhere else in the console. */
+.tip {
+  position: fixed;
+  z-index: 80;
+  left: 0; top: 0;
+  max-width: 260px;
+  padding: 6px 10px 7px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--shadow);
+  font: 700 11px/1.15 ui-monospace, "SFMono-Regular", Menlo, "DejaVu Sans Mono",
+    "Courier New", monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 70ms steps(2, end), transform 70ms steps(2, end);
+}
+
+.tip.show {
+  opacity: 1;
+  transform: none;
+}
+
+/* the notch points back at the icon it belongs to */
+.tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 8px; height: 8px;
+  margin-left: -4px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  transform: rotate(45deg);
+}
+.tip[data-side="below"]::after {
+  top: -6px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.tip[data-side="above"]::after {
+  bottom: -6px;
+  border-left: 0;
+  border-top: 0;
+}
+
+/* a labelled thing is a thing you can ask about */
+[data-label] { cursor: pointer; }
+[data-label].lamp { cursor: help; }

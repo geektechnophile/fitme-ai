@@ -77,16 +77,34 @@
     return n;
   }
 
+  /* Every tile is a pictogram: an ink plate of the actual person or garment
+     when we have one, the bit glyph otherwise. The plate is multiplied into
+     the paper, so only the line work shows — no white card behind it. */
   function tile(icon, label, pressed, onPick, opts) {
     opts = opts || {};
     var b = node("button", "tile" + (opts.wide ? " wide" : ""));
     b.type = "button";
-    b.title = label;
+    b.dataset.label = label;
     b.setAttribute("aria-label", label);
     b.setAttribute("aria-pressed", pressed ? "true" : "false");
     if (opts.key) { b.dataset.key = opts.key; }
-    b.innerHTML = icon === null ? I.pipsSvg(opts.pips || 1, opts.total || 6, 40, label)
-      : I.svg(icon, opts.size || 40, label);
+
+    var src = icon === null ? null : I.plate(icon);
+    if (src) {
+      var img = node("img", "plate");
+      img.alt = "";
+      img.draggable = false;
+      img.src = src;
+      img.addEventListener("error", function () {
+        img.replaceWith(node("span", "fallback", I.svg(icon, 54, null)));
+      });
+      b.appendChild(img);
+    } else if (icon === null) {
+      b.innerHTML = I.pipsSvg(opts.pips || 1, opts.total || 6, 40, null);
+    } else {
+      b.innerHTML = I.svg(icon, 54, null);
+    }
+
     b.addEventListener("click", onPick);
     return b;
   }
@@ -94,7 +112,7 @@
   function button(id, icon, label, onPress, cls) {
     var b = node("button", "btn " + (cls || ""));
     b.id = id; b.type = "button";
-    b.title = label;
+    b.dataset.label = label;
     b.setAttribute("aria-label", label);
     b.innerHTML = I.svg(icon, 24, null);
     if (onPress) { b.addEventListener("click", onPress); }
@@ -104,7 +122,7 @@
   function lampEl(state, title) {
     var s = node("span", "lamp mini");
     s.dataset.on = state;
-    s.title = title;
+    s.dataset.label = title;
     return s;
   }
 
@@ -115,7 +133,8 @@
 
   function setLamp(state, title) {
     lamp.dataset.on = state;
-    lamp.title = title;
+    lamp.dataset.label = title;
+    lamp.setAttribute("aria-label", title);
   }
 
   function toast(icon, kind) {
@@ -124,6 +143,78 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1400);
+  }
+
+  /* ------------------------------------------------------- the name plaque
+     Hover or focus any pictogram and its name drops out underneath it, in a
+     little letterpress plate. Below the icon by default; it flips above when
+     the icon sits low on the screen. Nothing is printed until you ask. */
+  var tipEl = null;
+
+  function labelled(el) {
+    while (el && el !== document.body) {
+      if (el.dataset && el.dataset.label) { return el; }
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  function showTip(el) {
+    if (!tipEl || !el) { return; }
+    var label = el.dataset.label;
+    if (!label) { return; }
+    tipEl.textContent = label;
+    tipEl.classList.add("show");
+
+    var r = el.getBoundingClientRect();
+    var w = tipEl.offsetWidth || 120;
+    var h = tipEl.offsetHeight || 26;
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+
+    var left = r.left + r.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+
+    var top = r.bottom + 10;              /* the plate hangs below the icon */
+    var side = "below";
+    if (top + h > vh - 8) {               /* no room: sit above instead */
+      top = r.top - h - 10;
+      side = "above";
+    }
+    tipEl.dataset.side = side;
+    tipEl.style.left = Math.round(left) + "px";
+    tipEl.style.top = Math.round(top) + "px";
+  }
+
+  function hideTip() {
+    if (tipEl) { tipEl.classList.remove("show"); }
+  }
+
+  function wireTips() {
+    tipEl = $("tip");
+    if (!tipEl) { return; }
+
+    document.addEventListener("mouseover", function (ev) {
+      var t = labelled(ev.target);
+      if (t) { showTip(t); }
+    });
+    document.addEventListener("mouseout", function (ev) {
+      var t = labelled(ev.target);
+      if (!t) { return; }
+      if (ev.relatedTarget && t.contains(ev.relatedTarget)) { return; }
+      hideTip();
+    });
+    document.addEventListener("focusin", function (ev) {
+      var t = labelled(ev.target);
+      if (t) { showTip(t); }
+    });
+    document.addEventListener("focusout", hideTip);
+    document.addEventListener("click", function (ev) {
+      if (!labelled(ev.target)) { return; }
+      hideTip();                          /* a tap means "I know what it is" */
+    });
+    window.addEventListener("scroll", hideTip, true);
+    window.addEventListener("resize", hideTip);
   }
 
   function renderPips() {
@@ -148,8 +239,8 @@
   function syncFoot() {
     backBtn.disabled = S.busy || S.step === 0;
     goBtn.disabled = !canGo();
-    goBtn.title = S.step === 3 ? "Generate" : "Next";
-    goBtn.setAttribute("aria-label", goBtn.title);
+    goBtn.dataset.label = S.step === 3 ? "Generate" : "Next";
+    goBtn.setAttribute("aria-label", goBtn.dataset.label);
     goBtn.innerHTML = I.svg("play", 26, null);
     goBtn.classList.toggle("armed", S.step === 3 && !!S.size);
     searchBtn.hidden = S.step !== 2 || S.busy;
@@ -340,15 +431,15 @@
     var copy = button("copyLog", "copy", "Copy the validation log", copyLog, "");
     var saveSheet = node("button", "btn", I.svg("sheet", 24, null));
     saveSheet.type = "button";
-    saveSheet.title = "Save the pattern sheet (SVG)";
-    saveSheet.setAttribute("aria-label", saveSheet.title);
+    saveSheet.dataset.label = "Save the pattern sheet (SVG)";
+    saveSheet.setAttribute("aria-label", saveSheet.dataset.label);
     saveSheet.disabled = !s2ok;
     saveSheet.addEventListener("click", function () { save(r.sheet || (stem + ".svg")); });
 
     var saveFlat = node("button", "btn", I.svg("flat", 24, null));
     saveFlat.type = "button";
-    saveFlat.title = "Save the front + back flats (SVG)";
-    saveFlat.setAttribute("aria-label", saveFlat.title);
+    saveFlat.dataset.label = "Save the front + back flats (SVG)";
+    saveFlat.setAttribute("aria-label", saveFlat.dataset.label);
     saveFlat.disabled = !s3ok;
     saveFlat.addEventListener("click", function () {
       save("/api/export/" + encodeURIComponent(stem));
@@ -356,8 +447,8 @@
 
     var saveDxf = node("button", "btn", I.svg("download", 24, null));
     saveDxf.type = "button";
-    saveDxf.title = "Save the cut file (DXF)";
-    saveDxf.setAttribute("aria-label", saveDxf.title);
+    saveDxf.dataset.label = "Save the cut file (DXF)";
+    saveDxf.setAttribute("aria-label", saveDxf.dataset.label);
     saveDxf.disabled = !s2ok;
     saveDxf.addEventListener("click", function () { save(stem + ".dxf"); });
 
@@ -520,6 +611,7 @@
   /* ------------------------------------------------------------- rendering */
   function render() {
     if (!stage) { return; }
+    hideTip();
     var focused = document.activeElement && document.activeElement.dataset
       && document.activeElement.dataset.key;
     stage.innerHTML = "";
@@ -576,13 +668,13 @@
     toastEl = $("toast");
 
     backBtn.innerHTML = I.svg("chevL", 26, null);
-    backBtn.title = "Back";
+    backBtn.dataset.label = "Back";
     backBtn.setAttribute("aria-label", "Back");
     backBtn.addEventListener("click", back);
 
     searchBtn.innerHTML = I.svg("search", 22, null);
-    searchBtn.title = "Search garments";
-    searchBtn.setAttribute("aria-label", "Search garments");
+    searchBtn.dataset.label = "Filter the garment list";
+    searchBtn.setAttribute("aria-label", "Filter the garment list");
     searchBtn.addEventListener("click", function () {
       S.finding = !S.finding;
       render();
@@ -613,6 +705,7 @@
     });
 
     setLamp("idle", "idle");
+    wireTips();
     boot();
   }
 

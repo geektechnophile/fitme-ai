@@ -863,5 +863,29 @@
       '<path d="' + pips(n, total) + '" fill="currentColor"/></svg>';
   }
 
-  window.FITME_ICONS = { glyphs: G, path: path, svg: svg, pips: pips, pipsSvg: pipsSvg };
+  /* ---------------------------------------------------------- ink plates
+     The bit glyphs stay for controls and as the fallback, but every subject
+     the user actually *chooses* (a person, a garment) is drawn as a real
+     black-and-white plate: /patterns/icons/<key>.jpg, ink on white. The
+     plates are multiplied into the paper, so the white disappears and the
+     line work sits straight on the console. A missing file falls through to
+     the glyph, so the set can grow one drawing at a time. */
+  var PLATES = {
+    man: "man.jpg", woman: "woman.jpg", boy: "boy.jpg", girl: "girl.jpg",
+    tee: "tee.jpg", shirt: "shirt.jpg", hoodie: "hoodie.jpg",
+    blazer: "blazer.jpg", coat: "coat.jpg", dress: "dress.jpg",
+    skirt: "skirt.jpg", jeans: "jeans.jpg", trousers: "trousers.jpg",
+    shorts: "shorts.jpg", jumpsuit: "jumpsuit.jpg", bra: "bra.jpg",
+    brief: "brief.jpg", slip: "slip.jpg", robe: "robe.jpg",
+    poncho: "poncho.jpg", apron: "apron.jpg", sash: "sash.jpg",
+    sock: "sock.jpg", swim: "swim.jpg", hat: "hat.jpg"
+  };
+
+  function plate(name) {
+    return Object.prototype.hasOwnProperty.call(PLATES, name)
+      ? "icons/" + PLATES[name] : null;
+  }
+
+  window.FITME_ICONS = { glyphs: G, path: path, svg: svg, pips: pips,
+    pipsSvg: pipsSvg, plates: PLATES, plate: plate };
 })();
