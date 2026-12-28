@@ -579,7 +579,18 @@ class Handler(SimpleHTTPRequestHandler):
                                      "scripts/build_all.py", "sheets": []}, 404)
                 return
             with open(MANIFEST) as fh:
-                self._json(json.load(fh))
+                data = json.load(fh)
+            # the manifest is a snapshot of patterns/: drop rows whose sheet is
+            # not on disk (a fresh clone, or a gen_* sheet that was cleaned up)
+            sheets = [row for row in data.get("sheets") or []
+                      if os.path.exists(os.path.join(PATTERNS,
+                                                     row.get("file") or ""))]
+            if len(sheets) != len(data.get("sheets") or []):
+                data["sheets"] = sheets
+                data["sheet_count"] = len(sheets)
+                data["piece_count"] = sum(len(r.get("pieces") or [])
+                                          for r in sheets)
+            self._json(data)
             return
         if route == "/api/health":
             self._json({"ok": True, "root": ROOT})
