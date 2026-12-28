@@ -117,19 +117,34 @@ def detail_log(stem, p_rep=None, f_rep=None, meta=None, state=None,
                                          for k, v in subs.items()))
             if b.get("snapshot"):
                 row("snapshot", b["snapshot"])
+        def num(v):
+            return "—" if v is None else v
+
         for att in rep.get("attempts") or []:
             out.append("  attempt %-3s det %-6s pre %-6s brain %-6s gate %-6s "
                        "%-4s %s"
-                       % (att.get("attempt"), att.get("deterministic"),
-                          att.get("precheck"), att.get("brain"),
-                          att.get("score"), "PASS" if att.get("pass")
+                       % (att.get("attempt"), num(att.get("deterministic")),
+                          num(att.get("precheck")), num(att.get("brain")),
+                          num(att.get("score")), "PASS" if att.get("pass")
                           else "FAIL", att.get("engine") or ""))
-            for d in (att.get("defects") or [])[:8]:
-                out.append("      · %s" % d)
-        for d in (rep.get("defects") or [])[:10]:
-            out.append("  " + _fmt_defect(d))
-            if d.get("fix_instruction"):
-                out.append("    fix: %s" % d["fix_instruction"])
+            ids = [d for d in (att.get("defects") or []) if d]
+            if ids:
+                out.append("      · %s" % " · ".join(str(i) for i in ids[:8]))
+        open_defects, seen = [], set()
+        for d in rep.get("defects") or []:
+            key = str(d.get("id") or d.get("piece_or_view")
+                      or d.get("issue") or "").strip().lower()
+            if key and key in seen:                 # same defect, second shape
+                continue
+            seen.add(key)
+            open_defects.append(d)
+        if open_defects:
+            out.append("  open defects  (%d — the points still deducted)"
+                       % len(open_defects))
+            for d in open_defects[:10]:
+                out.append("    " + _fmt_defect(d))
+                if d.get("fix_instruction"):
+                    out.append("      fix: %s" % d["fix_instruction"])
         for c in (rep.get("blocking") or [])[:10]:
             out.append("  blocked %s: %s" % (c.get("id"), c.get("detail")))
         srcs = rep.get("sources") or []

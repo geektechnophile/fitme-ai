@@ -21,6 +21,7 @@ patterns/gen_*.qa-audit.json
 patterns/gen_*.pattern-validation-report.json
 patterns/gen_*.flat-validation-report.json
 patterns/gen_*.brain-step*.png
+patterns/gen_*.detailed-log.txt
 patterns/*.brain-step*.png
 
 # catalog-generated sheets (created on demand from the UI / CLI)
