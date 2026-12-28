@@ -176,7 +176,10 @@ def generate(folder,name):
     m=model(folder)
     if not m: return None
     if name in ('panel-preview.svg','reference-base.dxf','component-matrix.csv','markings.json') and not m['panels']: return None
-    if name=='panel-preview.svg': return preview(m), 'image/svg+xml'
+    if name=='panel-preview.svg':
+        from .dimensioned_pattern import svg
+        content = svg(folder)
+        return (content, 'image/svg+xml') if content else None
     if name=='reference-base.dxf': return dxf(m), 'application/dxf'
     if name=='component-matrix.csv': return matrix(m), 'text/csv; charset=utf-8'
     if name=='grading.csv': return grading_csv(m), 'text/csv; charset=utf-8'

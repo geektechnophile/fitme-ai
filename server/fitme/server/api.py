@@ -85,7 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
-PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
+PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(dimensioned\.svg|measurements\.json|panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
 PIPELINE_STAGE7_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage7/(layering\.svg|structure\.html|interlining\.json|construction\.json)$")
 PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
@@ -683,6 +683,10 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
+        if name in ('dimensioned.svg', 'measurements.json'):
+            from .dimensioned_pattern import svg, json_document
+            result = svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder']))
+            return Response(200, result, 'image/svg+xml' if name.endswith('.svg') else 'application/json') if result else bad(404, 'recorded panel outlines unavailable')
         from .stage2_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'required recorded source is unavailable')
@@ -1184,6 +1188,26 @@ class App:
                                         upload_accept='.pdf,application/pdf', upload_label='Upload evidence PDF',
                                         upload_note='Stored with this job only; not verified or approved.')
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
+            # Replace the legacy preview with a dimensioned view without modifying
+            # the recorded SVG used as the source for other stages.
+            from .dimensioned_pattern import measurements as pattern_measurements
+            dimensions = pattern_measurements(Path(row['folder']))
+            if dimensions:
+                stage2 = pipeline['stages'][1]
+                for role in ('user', 'tailor'):
+                    for card in stage2[role + '_deliverables']:
+                        if card['id'] == 'pattern.svg':
+                            card.update(label='Dimensioned mesh-derived panel reference', type='svg', status='DRAFT',
+                                url=f'/api/jobs/{job_id}/pipeline/stage2/dimensioned.svg',
+                                description='1:1 recorded outlines with measured bounding dimensions and calibration square; not validated cutting pieces.',
+                                warning_title='DRAFT — NOT VALIDATED FOR CUTTING',
+                                warning='Outline extents are not sewing measurements. Seam allowances, grain, notches and cut quantities remain unverified.')
+                    stage2[role + '_deliverables'].append({
+                        'id':'dimensioned-pattern-measurements.json', 'label':'Recorded panel dimensions', 'type':'json', 'status':'DRAFT',
+                        'url':f'/api/jobs/{job_id}/pipeline/stage2/measurements.json', 'meta':{},
+                        'description':'Coordinate-derived bounding dimensions and outline lengths; not validated seam or cutting measurements.',
+                        'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
+                        'warning':'Mesh outlines are not approved patterns; missing construction details are not inferred.'})
             # Stage two products are source-backed drafts, not production approval.
             from .stage2_products import model as stage2_model
             m2 = stage2_model(Path(row['folder']))
