@@ -225,6 +225,7 @@ class Piece:
         self.features = []          # list of svg strings in piece-local space
         self._nodes = None
         self.auto_size = False     # catalog blocks: print W×H in the caption
+        self.mirror_x = 0.0        # centre-front line used to mirror into a view
 
     # -- outline -----------------------------------------------------------
     def outline(self, *edges):

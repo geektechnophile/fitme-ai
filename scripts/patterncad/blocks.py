@@ -82,18 +82,37 @@ def cap_arc(capw, caph, n=24):
     return 2.0 * half()
 
 
-def sleeve_cap(armhole_len, half_width, ease=1.03):
-    """Sleeve-cap height + width that sew to *armhole_len* (CLO-style)."""
+def sleeve_cap(armhole_len, half_width, ease=1.02, cap_height=None):
+    """Sleeve-cap height + width that sew to *armhole_len* (CLO-style).
+
+    Cap height follows the armhole depth (a shirt cap is ~0.75 of the armscye
+    depth), then the width is solved so the cap arc equals the armhole plus the
+    standard 2 % ease — that is what keeps the sleeve looking like a sleeve.
+    """
     target = max(120.0, float(armhole_len) * ease)
-    caph = min(max(armhole_len / 3.4, 55.0), 230.0)
-    lo, hi = half_width * 0.34, half_width * 1.05
-    for _ in range(40):                          # cap arc is monotonic in width
-        mid = 0.5 * (lo + hi)
-        if cap_arc(mid, caph) < target:
-            lo = mid
-        else:
-            hi = mid
-    return caph, 0.5 * (lo + hi)
+    caph = cap_height or (armhole_len / 2.7)
+    caph = min(max(caph, 55.0), 230.0)
+    def _width_for(ch, lo=half_width * 0.30, hi=half_width * 1.10):
+        for _ in range(40):                      # cap arc is monotonic in width
+            mid = 0.5 * (lo + hi)
+            if cap_arc(mid, ch) < target:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    cw = _width_for(caph)
+    err = abs(cap_arc(cw, caph) - target) / target
+    if err > 0.02:                               # deepen / shallow the cap
+        best = (err, caph, cw)
+        for i in range(24):
+            ch = 55.0 + (230.0 - 55.0) * i / 23.0
+            c_ = _width_for(ch)
+            e_ = abs(cap_arc(c_, ch) - target) / target
+            if e_ < best[0] - 1e-6:
+                best = (e_, ch, c_)
+        _, caph, cw = best
+    return caph, cw
 
 
 def _neck(style, nw, nd):
@@ -207,7 +226,8 @@ def build_top(o, M, mat, prefix="", tag=""):
         slen = {"cap": 130, "short": 215,
                 "three_quarter": M["sleeve"] * 0.74,
                 "long": M["sleeve"]}.get(sleeve_style, M["sleeve"])
-        caph, capw = sleeve_cap(armhole_len, F * 0.74)
+        caph, capw = sleeve_cap(armhole_len, F * 0.74,
+                                cap_height=0.92 * max(60.0, ah - 26.0))
         cuffw = capw * (0.86 if sleeve_style in ("short", "cap") else 0.60)
         sl = _p(_pn(prefix, "SLEEVE"), "CUT 2 (MIRROR)", mat)
         sl.outline(
@@ -292,7 +312,7 @@ def build_top(o, M, mat, prefix="", tag=""):
                              "CUT 1 ON FOLD", RIB))
     if sleeve_style != "none" and (hem == "band" or o.get("cuffs")):
         cuff_len = sl.edge_length("cuff")
-        pieces.append(_strip(_pn(prefix, "CUFF"), max(120.0, cuff_len - 18), 78,
+        pieces.append(_strip(_pn(prefix, "CUFF"), max(60.0, cuff_len - 18), 78,
                              "CUT 2", RIB))
 
     # ------------------------------------------------------------- pockets --
@@ -372,34 +392,33 @@ def build_pant(o, M, mat, prefix=""):
     wide = o.get("leg_style") == "wide"
 
     front = _p(_pn(prefix, "FRONT LEG"), "CUT 2 (MIRROR)", mat)
+    front.mirror_x = wq
     front.outline(
         line("waist", (0, 0), (wq, 0)),
         line("fly", (wq, 0), (wq, rise * 0.58)),
         cubic("crotch", (wq, rise * 0.58), (wq + 20, rise * 0.86),
               (hq * 0.66, rise), (hq, rise)),
-        cubic("inseam", (hq, rise), (leg_open * (1.05 if wide else 0.96),
-                                     rise + inseam * 0.42),
-              (leg_open * 0.72, outseam - inseam * 0.10),
-              (leg_open * (0.78 if wide else 0.62), outseam)),
-        line("hem", (leg_open * (0.78 if wide else 0.62), outseam), (0, outseam)),
-        cubic("side", (0, outseam), (-16, outseam * 0.55), (-8, rise * 0.42),
-              (0, 0)),
+        cubic("inseam", (hq, rise), (hq + 8, rise + inseam * 0.45),
+              (hq + 12, outseam - inseam * 0.18), (hq + 16, outseam)),
+        line("hem", (hq + 16, outseam), (hq + 16 - leg_open, outseam)),
+        cubic("side", (hq + 16 - leg_open, outseam), (10, outseam * 0.62),
+              (-8, rise * 0.42), (0, 0)),
     )
 
     back = _p(_pn(prefix, "BACK LEG"), "CUT 2 (MIRROR)", mat)
+    back.mirror_x = wq + 34
     back.outline(
         line("waist", (0, 0), (wq + 34, 0)),
         line("cb", (wq + 34, 0), (wq + 34, rise * 0.5)),
         cubic("seat", (wq + 34, rise * 0.5), (wq + 30, rise * 0.86),
               (hq * 0.78, rise * 1.06), (hq + 28, rise * 1.06)),
         cubic("inseam", (hq + 28, rise * 1.06),
-              (leg_open * (1.14 if wide else 1.04), rise + inseam * 0.44),
-              (leg_open * 0.82, outseam - inseam * 0.10),
-              (leg_open * (0.90 if wide else 0.70), outseam + 12)),
-        line("hem", (leg_open * (0.90 if wide else 0.70), outseam + 12),
-             (0, outseam + 12)),
-        cubic("side", (0, outseam + 12), (-18, outseam * 0.55), (-10, rise * 0.42),
-              (0, 0)),
+              (hq + 40, rise + inseam * 0.46),
+              (hq + 48, outseam - inseam * 0.18), (hq + 54, outseam + 12)),
+        line("hem", (hq + 54, outseam + 12),
+             (hq + 54 - leg_open, outseam + 12)),
+        cubic("side", (hq + 54 - leg_open, outseam + 12), (8, outseam * 0.62),
+              (-10, rise * 0.42), (0, 0)),
     )
     pieces = [front, back]
 

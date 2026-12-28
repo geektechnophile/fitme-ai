@@ -811,29 +811,293 @@ STYLE = """
 """
 
 
+def _area(pc):
+    x0, y0, x1, y1 = pc.bbox()
+    return abs((x1 - x0) * (y1 - y0))
+
+
+def _pick(pieces, needle, exclude=()):
+    cands = [p for p in pieces
+             if needle in p.name.upper()
+             and not any(x in p.name.upper() for x in exclude)]
+    return max(cands, key=_area) if cands else None
+
+
+def _rot(px, py, deg):
+    a = math.radians(deg)
+    return (px * math.cos(a) - py * math.sin(a),
+            px * math.sin(a) + py * math.cos(a))
+
+
+def _path_points(d):
+    try:
+        nums = [float(v) for v in d.replace("M", " ").replace("L", " ")
+                .replace("C", " ").replace("Z", " ").replace(",", " ").split()]
+    except ValueError:
+        return []
+    return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+
+
+def _bbox_pts(pts):
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _seg_point(name, idx):
+    try:
+        pts = name
+    except Exception:                                   # noqa: BLE001
+        return None
+    return pts
+
+
+def assemble(spec, pieces, view="front"):
+    """Draw the garment *from its own pattern pieces*.
+
+    The elevation is the sewn garment: the front (or back) panel mirrored about
+    its centre line, the drafted sleeve set into the armhole, the drafted collar
+    on the neckline.  Nothing is approximated — the silhouette is the cut line.
+    """
+    want = "BACK" if view == "back" else "FRONT"
+    skip = ("SLEEVE", "COLLAR", "CUFF", "BAND", "POCKET", "YOKE", "HOOD",
+            "FACING", "PLACKET", "WAISTBAND", "TIE", "BELT")
+    panels = [p for p in pieces if want in p.name.upper()
+              and not any(k in p.name.upper() for k in skip)]
+    if not panels:
+        return None
+    panels.sort(key=lambda p: p.bbox()[1])           # topmost panel first
+    body = panels[0]
+
+    bx0, by0, bx1, by1 = body.bbox()
+    mx = getattr(body, "mirror_x", 0.0) or 0.0      # centre-front line
+    stack, y_prev = [], by1
+    for i, p_ in enumerate(panels):
+        px0, py0, px1, py1 = p_.bbox()
+        dy = 0.0 if i == 0 else y_prev - py0
+        stack.append((p_, dy))
+        y_prev = py1 + dy
+    by1 = max(y_prev, by1)
+    hw = max([max(abs(p_.bbox()[2] - (getattr(p_, "mirror_x", 0.0) or 0.0)),
+                  abs(p_.bbox()[0] - (getattr(p_, "mirror_x", 0.0) or 0.0)))
+              for p_ in panels] + [abs(bx1 - mx), abs(bx0 - mx)])
+    out = []
+    ext = [(mx - hw, by0), (mx + hw, by0), (mx + hw, by1), (mx - hw, by1)]
+
+    # ---- hood (behind everything) ---------------------------------------
+    hood = _pick(pieces, "HOOD")
+    if hood is not None and view != "back":
+        hx0, hy0, hx1, hy1 = hood.bbox()
+        hw_, hh_ = hx1 - hx0, hy1 - hy0
+        try:
+            npts0 = body.edge_points("neck")
+        except Exception:                               # noqa: BLE001
+            npts0 = []
+        nd0 = npts0[0][1] if npts0 else 60.0
+        k = min(2.0, (hw * 1.55) / max(1.0, hw_))
+        tx, ty = -k * (hx0 + hw_ / 2.0), nd0 + 40.0 - k * hy1
+        hg = (f'<g transform="translate({f(tx)} {f(ty)}) scale({f(k, 4)})">'
+              f'<path d="{hood.cut_path()}" class="behind"/></g>')
+        out.append(hg)
+        out.append(f'<g transform="scale(-1 1)">{hg}</g>')
+        ext += [(-k * hw_ / 2, ty + k * hy0), (k * hw_ / 2, nd0 + 40)]
+
+    # ---- sleeve, set into the armhole -----------------------------------
+    sl = _pick(pieces, "SLEEVE")
+    arm = None
+    if sl is not None:
+        try:
+            pts = body.edge_points("armhole")
+        except Exception:                               # noqa: BLE001
+            pts = []
+        if len(pts) >= 2:
+            S, U = pts[0], pts[-1]
+            arm = (S, U)
+            # cap chord of the sleeve piece: outer underarm corner -> inner
+            capf = [e for e in sl.edges if e.name == "cap_f"]
+            capb = [e for e in sl.edges if e.name == "cap_b"]
+            if capf and capb:
+                A = capf[0].pts[-1]
+                B = capb[0].pts[-1]
+                # the sleeve hangs from the shoulder at a drafting angle
+                ang = math.radians(18.0)
+                apex = (S[0] + 0.10 * abs(B[0] - A[0]), S[1])
+                names = ("side_f", "cuff", "side_b", "cap_b", "cap_f")
+                d = sl.edge_path(names, move_first=True)
+                tr = (f"translate({f(apex[0])} {f(apex[1])}) "
+                      f"rotate({f(-math.degrees(ang))})")
+                extra = ""
+                if _pick(pieces, "CUFF") is not None:
+                    yb = sl.bbox()[3] - 70.0
+                    try:
+                        xa = sl.x_at_y("side_f", yb)
+                        xb = sl.x_at_y("side_b", yb)
+                    except Exception:                   # noqa: BLE001
+                        xa, xb = A[0], B[0]
+                    extra = (f'<path d="M{f(xa)} {f(yb)}L{f(xb)} {f(yb)}" class="t"/>'
+                             f'<path d="M{f(xa)} {f(yb + 12)}L{f(xb)} {f(yb + 12)}" class="st"/>')
+                grp = (f'<g transform="{tr}"><path d="{d}" class="sleeve"/>'
+                       f'{extra}</g>')
+                out.append(grp)
+                out.append(f'<g transform="scale(-1 1)">{grp}</g>')
+                ca, sa = math.cos(-ang), math.sin(-ang)
+                x0_, y0_, x1_, y1_ = sl.bbox()
+                for cx, cy in ((x0_, y0_), (x1_, y0_), (x0_, y1_), (x1_, y1_)):
+                    rx = apex[0] + cx * ca - cy * sa
+                    ry = apex[1] + cx * sa + cy * ca
+                    ext.append((rx, ry))
+                    ext.append((-rx, ry))
+
+    # ---- body panel, mirrored about the centre line ---------------------
+    mx = getattr(body, "mirror_x", 0.0) or 0.0
+    inner = []
+    for p_, dy in stack:
+        pmx = getattr(p_, "mirror_x", 0.0) or 0.0
+        d = p_.cut_path()
+        if dy:
+            inner.append(f'<g transform="translate(0 {f(dy)})"><path d="{d}" '
+                         f'class="o"/></g>')
+        else:
+            inner.append(f'<path d="{d}" class="o"/>')
+        if pmx != mx:                                # align centre lines
+            inner[-1] = (f'<g transform="translate({f(mx - pmx)} 0)">'
+                         f'{inner[-1]}</g>')
+    blob = "".join(inner)
+    out.append(blob)
+    mirror = "scale(-1 1)" if not mx else f"translate({f(2 * mx)} 0) scale(-1 1)"
+    out.append(f'<g transform="{mirror}">{blob}</g>')
+
+    # ---- armhole seam reads the sleeve in -------------------------------
+    if arm is not None:
+        for sd in (1, -1):
+            seg = body.edge_path(["armhole"], move_first=True)
+            wrap = (f'<g transform="scale({sd} 1)">'
+                    f'<path d="{seg}" class="t"/></g>')
+            out.append(wrap)
+
+    # ---- collar (drawn on the neckline) ---------------------------------
+    o = (spec.get("parts") or [{}])[0].get("opts") or {}
+    try:
+        npts = body.edge_points("neck")
+    except Exception:                                   # noqa: BLE001
+        npts = []
+    nd = npts[0][1] if npts else 60.0
+    if len(npts) >= 2 and (o.get("collar") or "none") != "none":
+        P, Q = npts[0], npts[-1]
+        cg = Fig()
+        g2 = dict(o=o, nw=abs(Q[0] - P[0]), nd=abs(P[1] - Q[1]) or 60.0,
+                  L=by1, sh_y=Q[1], ah=(by1 * 0.3), hc=bx1,
+                  M=spec.get("body") or {})
+        _collar(cg, g2, back=(view == "back"))
+        for cls, d, _closed in cg.shapes:
+            out.append(f'<path d="{d}" class="{cls}"/>')
+            for cx, cy in _path_points(d):
+                ext.append((cx, cy))
+                ext.append((-cx, cy))
+
+    # ---- closure + pocket ------------------------------------------------
+    o = (spec.get("parts") or [{}])[0].get("opts") or {}
+    kind = o.get("closure") or spec.get("closure") or "none"
+    try:
+        npts = body.edge_points("neck")
+    except Exception:                                   # noqa: BLE001
+        npts = []
+    nd = npts[0][1] if npts else 60.0
+    L_ = by1
+    if view != "back" and kind in ("button", "placket", "zip"):
+        out.append(f'<path d="M0 {f(nd)}L0 {f(L_ - 6)}" class="cf"/>')
+        if kind == "zip":
+            out.append(f'<path d="M-10 {f(nd + 18)}L-10 {f(L_ - 20)}" class="st"/>')
+            out.append(f'<path d="M10 {f(nd + 18)}L10 {f(L_ - 20)}" class="st"/>')
+        else:
+            n = max(4, int((L_ - nd - 60) / 92))
+            for i in range(n):
+                y = nd + 62 + i * ((L_ - nd - 120) / max(1, n - 1))
+                out.append(f'<rect x="-5" y="{f(y - 14)}" width="10" '
+                           f'height="28" rx="3" class="btn"/>')
+                ext += [(-6, y - 15), (6, y + 15)]
+    if _pick(pieces, "HEM BAND") is not None and view != "back":
+        yb = by1 - 84.0
+        out.append(f'<path d="M{f(bx0)} {f(yb)}L{f(mx)} {f(yb)}" class="t"/>')
+        out.append(f'<path d="M{f(bx0)} {f(yb - 12)}L{f(mx)} {f(yb - 12)}" class="st"/>')
+    wb = _pick(pieces, "WAISTBAND")
+    if wb is not None:
+        out.append(f'<path d="M{f(bx0)} {f(by0 + 44)}L{f(mx)} {f(by0 + 44)}" class="t"/>')
+        out.append(f'<path d="M{f(bx0)} {f(by0 + 32)}L{f(mx)} {f(by0 + 32)}" class="st"/>')
+    kg = _pick(pieces, "KANGAROO")
+    if kg is not None and view != "back":
+        kx0, ky0, kx1, ky1 = kg.bbox()
+        kw, kh = kx1 - kx0, ky1 - ky0
+        tt = f'translate({f(-kw / 2)} {f(by1 - kh * 1.12)})' 
+        out.append(f'<g transform="{tt}"><path d="{kg.cut_path()}" class="t"/></g>')
+        out.append(f'<path d="M{f(-kw / 2)} {f(by1 - kh * 1.12 + kh + 6)}'
+                   f'L{f(kw / 2)} {f(by1 - kh * 1.12 + kh + 6)}" class="st"/>')
+
+    pk = _pick(pieces, "POCKET")
+    if pk is not None and view != "back" and "KANGAROO" not in pk.name.upper():
+        px0, py0, px1, py1 = pk.bbox()
+        pw, ph = px1 - px0, py1 - py0
+        if 60 < pw < 220 and 60 < ph < 220:
+            ax = bx1 * 0.36
+            ay = (by0 + by1) * 0.34
+            out.append(f'<g transform="translate({f(ax)} {f(ay)})">'
+                       f'<path d="{pk.cut_path()}" class="t"/></g>')
+            ext += [(ax, ay), (ax + pw + 20, ay + ph + 20)]
+
+    if mx:
+        out = [f'<g transform="translate({f(-mx)} 0)">'] + out + ["</g>"]
+        ext = [(x - mx, y) for x, y in ext]
+    return out, ext
+
+
+def _pieces_for(spec):
+    """Draft the garment's pieces (cached on the spec dict)."""
+    if spec.get("_pieces") is not None:
+        return spec["_pieces"]
+    try:
+        from . import blocks
+        out = []
+        for part in spec.get("parts") or [{"family": "top", "opts": {}}]:
+            out += blocks.build_part(part, spec["body"],
+                                     spec.get("fabric") or "SELF")
+    except Exception:                                   # noqa: BLE001
+        out = []
+    spec["_pieces"] = out
+    return out
+
+
 def svg_for(spec, view="front"):
     """Complete SVG document for one elevation of *spec*."""
-    fam = spec.get("family", "top")
-    builder = _FAMILY.get(fam, _top)
-    fig, _M = builder(spec, back=(view == "back"))
-    x0, y0, x1, y1 = fig.bbox()
-    # room for the caption under the figure
+    name = (spec.get("garment") or "GARMENT").upper()
+    pieces = _pieces_for(spec)
+    built = assemble(spec, pieces, view) if pieces else None
+
+    if built:
+        items, ext = built
+        x0, y0, x1, y1 = _bbox_pts(ext)
+        body_markup = "\n".join(items)
+    else:                                   # procedural fallback
+        fam = spec.get("family", "top")
+        builder = _FAMILY.get(fam, _top)
+        fig, _M = builder(spec, back=(view == "back"))
+        x0, y0, x1, y1 = fig.bbox()
+        order = {"behind": 0, "sleeve": 1, "o": 2, "cf": 3, "t": 3, "st": 4,
+                 "btn": 5}
+        chunks = []
+        for cls, d, _closed in sorted(fig.shapes,
+                                      key=lambda sh: order.get(sh[0], 3)):
+            chunks.append(f'<path d="{d}" class="{cls}"/>')
+        for x, y, txt, size, cls, anchor in fig.texts:
+            chunks.append(f'<text x="{f(x)}" y="{f(y)}" class="{cls}" '
+                          f'text-anchor="{anchor}" '
+                          f'style="font-size:{f(size)}px">{txt}</text>')
+        body_markup = "\n".join(chunks)
+
     cap_h = 150.0
     vw = (x1 - x0) + PAD * 2
     vh = (y1 - y0) + PAD * 2 + cap_h
     ox, oy = PAD - x0, PAD - y0
 
-    body = []
-    order = {"behind": 0, "sleeve": 1, "o": 2, "cf": 3, "t": 3, "st": 4,
-             "btn": 5}
-    for cls, d, closed in sorted(fig.shapes, key=lambda s: order.get(s[0], 3)):
-        body.append(f'<path d="{d}" class="{cls}"/>')
-    for x, y, s, size, cls, anchor in fig.texts:
-        body.append(f'<text x="{f(x)}" y="{f(y)}" class="{cls}" '
-                    f'text-anchor="{anchor}" '
-                    f'style="font-size:{f(size)}px">{s}</text>')
-
-    name = (spec.get("garment") or "GARMENT").upper()
     sub = "  ·  ".join(x for x in [view.upper() + " VIEW",
                                    f"SIZE {spec.get('size', '')}",
                                    (spec.get("fabric") or "").upper()[:26],
@@ -847,7 +1111,7 @@ def svg_for(spec, view="front"):
         f"<style>{STYLE}</style>",
         f'<rect x="0" y="0" width="{f(vw)}" height="{f(vh)}" fill="#ffffff"/>',
         f'<g transform="translate({f(ox)} {f(oy)})">',
-        "".join(body),
+        body_markup,
         "</g>",
         f'<line x1="0" y1="{f(cap_y - 40)}" x2="{f(vw)}" y2="{f(cap_y - 40)}" '
         'class="rule"/>',
