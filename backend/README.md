@@ -22,7 +22,7 @@ is one origin, no build step, and no second server to forget about.
 | sewing pattern | `pattern.svg` | the marker: panels, seam allowance, grainline, notches, seam schedule, title block |
 | specification | `pattern.json` | SwiftTailor's own schema — `pattern.panels` / `pattern.stitches` / `properties.units_in_meter` |
 | garment mesh | `garment.obj`, `garment.glb` | stage 2's surface; GLB opens in any 3D viewer, 1 unit = 1 m |
-| geometry image | `garment.gim.png` | the UV-space position map GarmentSewer predicts before remeshing |
+| geometry image | `garment.gim.png` | the UV-space position map — written by the stand-in; the real pipeline keeps it in memory and ships only the mesh, so this file is absent on GPU runs |
 | turntable | `frame-00.svg … frame-11.svg` | twelve orthographic ink views, rendered server-side (no WebGL in the console) |
 | run log | `run.log` | the copyable log: brief, every stage event, verdict, notes |
 | bundle | `garment-studio.zip` | all of the above in one download |
@@ -93,13 +93,32 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 README documents them:
 
 ```
-scripts/run_patternmaker_generate.py input_text="a women wrap dress, size M …"
-scripts/run_garmentsewer.py --spec <id>_specification.json --output-dir <dir>
+<model python> scripts/run_patternmaker_generate.py input_text="a women wrap dress" \
+    precision=bf16 output_dir=<job>/patternmaker hydra.run.dir=<job>/patternmaker \
+    hydra.job.chdir=False
+
+<model python> scripts/run_garmentsewer.py --spec <id>_specification.json \
+    --output-dir <job>/sewer
 ```
 
-and collects `*_specification.json` and `*.obj` from the upstream `output/` tree. Each
-stage is timed against `FITME_STAGE_TIMEOUT` and its stdout/stderr is kept in `stage1.log`
-/ `stage2.log` inside the job directory.
+and collects `*_specification.json` and `*.obj` from those directories (GT/edit specs are
+excluded). Each stage is timed against `FITME_STAGE_TIMEOUT` and its stdout/stderr is kept
+in `stage1.log` / `stage2.log` inside the job directory. The mesh is published as
+`garment.obj` / `garment.glb` whatever the model called it.
+
+Two things that matter on a real box:
+
+* **Which python.** The studio must not need torch; the model must not run without it.
+  So the interpreter is a separate decision: `SWIFTTAILOR_PYTHON` (path or full command)
+  or `SWIFTTAILOR_ENV=<conda env>`. It defaults to this process, which is correct when
+  the studio itself was installed into the conda env.
+* **The probe asks that interpreter**, not this one — `ready()` runs a torch snippet in
+  the model environment, so "ready on cuda:0" describes the env that will actually run
+  the model.
+
+`python -m app.cli check` (or `make check`) prints the probe and exits non-zero unless
+the real engine is usable: checkout, entry scripts, weights, torch. `docs/GPU-DEPLOY.md`
+is the full walk-through.
 
 ### `FITME_ENGINE=auto` (the default)
 
@@ -117,6 +136,11 @@ presented as a model result.
 | `FITME_ENGINE` | `auto` | `auto` · `swifttailor` · `mock` |
 | `SWIFTTAILOR_ROOT` | `<repo parent>/garment-gen` | the checkout to drive |
 | `SWIFTTAILOR_DEVICE` | `auto` | `cuda:0`, `cpu`, … |
+| `SWIFTTAILOR_PYTHON` | this process | path **or command** that runs python in the model env, e.g. `~/miniconda3/envs/swifttailor/bin/python` or `conda run -n swifttailor python` |
+| `SWIFTTAILOR_ENV` | – | conda env name; shorthand for `conda run --no-capture-output -n <env> python` |
+| `SWIFTTAILOR_GC_ROOT` | `<root>/GarmentCode` | passed through to stage 2 as `--gc-root` |
+| `SWIFTTAILOR_RESOLUTION` | model default | stage 2 `--resolution` (larger = coarser/faster) |
+| `SWIFTTAILOR_GS_CHECKPOINT` | `weights/garmentsewer/dpt.pt` | stage 2 `--gs-checkpoint` |
 | `SWIFTTAILOR_PRECISION` | `bf16` | `bf16` · `fp16` · `fp32` |
 | `SWIFTTAILOR_EXTRA_ARGS` | – | extra hydra overrides for stage 1 |
 | `FITME_STAGE_TIMEOUT` | `1800` | seconds per stage |

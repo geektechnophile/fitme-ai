@@ -24,9 +24,15 @@ def build(settings: Any) -> tuple[Engine, str]:
     if choice == "mock":
         return MockEngine(), "engine forced to mock (FITME_ENGINE=mock)"
 
-    real = SwiftTailorEngine(settings.swifttailor_root, device=settings.device,
-                             precision=settings.precision,
-                             timeout=settings.stage_timeout)
+    real = SwiftTailorEngine(
+        settings.swifttailor_root, device=settings.device,
+        precision=settings.precision, timeout=settings.stage_timeout,
+        python=getattr(settings, "swifttailor_python", ""),
+        env_name=getattr(settings, "swifttailor_env", ""),
+        gc_root=getattr(settings, "gc_root", ""),
+        resolution=getattr(settings, "resolution", ""),
+        gs_checkpoint=getattr(settings, "gs_checkpoint", ""),
+    )
     ready, reason = real.ready()
     if choice == "swifttailor":
         if not ready:

@@ -62,7 +62,9 @@ def healthz() -> dict[str, object]:
     engine = state.get("engine")
     ready, reason = engine.ready() if engine else (False, "not started")
     return {"ok": True, "engine": getattr(engine, "name", "none"),
-            "engine_ready": ready, "reason": reason}
+            "engine_ready": ready, "reason": reason,
+            "python": getattr(engine, "interpreter_label", lambda: "")() or None,
+            "device": getattr(engine, "device_in_use", lambda: settings.device)()}
 
 
 @app.get("/api/catalog")

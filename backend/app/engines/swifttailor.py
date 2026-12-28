@@ -4,19 +4,32 @@ This module is an *adapter*, deliberately thin. It shells out to the upstream
 scripts exactly as the paper's README documents them, in the upstream checkout,
 with `PYTHONPATH=<root>/src`:
 
-    scripts/run_patternmaker_generate.py input_text="a long sleeve jacket"
-    scripts/run_garmentsewer.py --spec <id>_specification.json --output-dir <dir>
+    python scripts/run_patternmaker_generate.py input_text="a long sleeve jacket" \
+        precision=bf16 output_dir=<job>/patternmaker hydra.run.dir=<job>/patternmaker
 
-Nothing here imports torch. The upstream environment (CUDA, Warp,
-GarmentCode/PyGarment, 2B VLM + DPT weights) is checked, not vendored: if it is
-missing, `ready()` says so in plain words and the studio falls back to the mock
-engine instead of pretending to have run a model.
+    python scripts/run_garmentsewer.py --spec <id>_specification.json \
+        --output-dir <job>/sewer
+
+Nothing here imports torch. Two consequences shape the code:
+
+* **Which python?** The studio runs in its own venv (fastapi, numpy, pillow) and
+  must never need torch. The upstream scripts must never run without it. So the
+  interpreter is a separate decision — `SWIFTTAILOR_PYTHON` (a path or a whole
+  command such as `conda run -n swifttailor --no-capture-output python`), or
+  `SWIFTTAILOR_ENV=<conda env name>`. It defaults to this process's interpreter,
+  which is the right answer when the studio itself was installed into the conda
+  env.
+* **The probe asks that interpreter, not this one.** `ready()` runs a three-line
+  torch snippet in the model environment, so "engine ready on cuda:0" means the
+  env that will actually run the model, not the one serving HTTP.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -28,60 +41,170 @@ from .base import EngineError, MeshOutput, PatternOutput, TimedStage
 
 REQUIRED_PATHS = ("src/swifttailor", "scripts/run_patternmaker_generate.py",
                   "scripts/run_garmentsewer.py")
-WEIGHT_HINTS = ("weights", "patternmaker", "garmentsewer", "dpt_v16")
+WEIGHT_HINTS = ("patternmaker", "garmentsewer", "dpt")
+# Hydra parses `key=value` itself: a value containing ": " or brackets is read as
+# a nested structure and the override is rejected. Prompts are prose, so the text
+# is flattened before it goes on the command line.
+SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,'%/+-]")
+
+PROBE = ("import torch;"
+         "print('torch', torch.__version__);"
+         "print('cuda', torch.cuda.is_available());"
+         "print('device', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')")
 
 
 class SwiftTailorEngine:
     name = "swifttailor"
 
     def __init__(self, root: Path, *, device: str = "auto", precision: str = "bf16",
-                 timeout: int = 1800):
+                 timeout: int = 1800, python: str = "", env_name: str = "",
+                 gc_root: str = "", resolution: str = "", gs_checkpoint: str = ""):
         self.root = Path(root)
         self.device = device
         self.precision = precision
         self.timeout = timeout
+        self.python = python.strip()
+        self.env_name = env_name.strip()
+        self.gc_root = gc_root.strip()
+        self.resolution = resolution.strip()
+        self.gs_checkpoint = gs_checkpoint.strip()
+        self._probe_cache: tuple[bool, str] | None = None
+
+    # ------------------------------------------------------------ interpreter
+    def interpreter(self) -> list[str]:
+        """The command prefix that runs python in the model environment."""
+        if self.python:
+            return shlex.split(self.python)
+        if self.env_name:
+            # conda run needs --no-capture-output or it swallows the stream
+            return ["conda", "run", "--no-capture-output", "-n", self.env_name, "python"]
+        return [sys.executable]
+
+    def interpreter_label(self) -> str:
+        return " ".join(self.interpreter())
 
     # ---------------------------------------------------------------- checks
     def _weights_present(self) -> bool:
         weights = self.root / "weights"
-        if not weights.exists():
-            return False
-        return any(any(hint in str(p).lower() for hint in WEIGHT_HINTS)
-                   for p in weights.rglob("*") if p.is_file())
+        return weights.exists() and any(
+            any(hint in str(p).lower() for hint in WEIGHT_HINTS)
+            for p in weights.rglob("*") if p.is_file())
 
-    def _torch(self) -> tuple[bool, str]:
+    def probe(self) -> tuple[bool, str]:
+        """Ask the model environment what it has. Cached: it costs a few seconds."""
+        if self._probe_cache is not None:
+            return self._probe_cache
+        command = self.interpreter()
+        exe = command[0]
+        if os.sep in exe or exe.endswith(".exe"):
+            if not Path(exe).exists():
+                self._probe_cache = (False, f"interpreter not found: {exe}")
+                return self._probe_cache
+        elif shutil.which(exe) is None:
+            self._probe_cache = (False, f"interpreter not on PATH: {exe}")
+            return self._probe_cache
         try:
-            import torch  # noqa: PLC0415 — optional dependency, probed on demand
-        except Exception as exc:                              # noqa: BLE001
-            return False, f"torch is not importable here ({exc.__class__.__name__})"
-        if self.device == "auto":
-            return True, ("cuda" if torch.cuda.is_available() else "cpu")
-        return True, self.device
+            proc = subprocess.run(command + ["-c", PROBE], cwd=str(self.root),
+                                  env=self._env(), capture_output=True, text=True, timeout=180)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self._probe_cache = (False, f"could not run {self.interpreter_label()} ({exc})")
+            return self._probe_cache
+        if proc.returncode != 0:
+            tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
+            self._probe_cache = (False, f"{self.interpreter_label()} has no torch · "
+                                        f"{' '.join(tail)[:300]}")
+            return self._probe_cache
+        version = ""
+        cuda = False
+        name = "cpu"
+        for line in proc.stdout.splitlines():
+            if line.startswith("torch "):
+                version = line.split(" ", 1)[1].strip()
+            elif line.startswith("cuda "):
+                cuda = line.split(" ", 1)[1].strip().lower() == "true"
+            elif line.startswith("device "):
+                name = line.split(" ", 1)[1].strip()
+        want = self.device.lower()
+        if want not in ("", "auto") and want.startswith("cuda") and not cuda:
+            self._probe_cache = (False, f"torch {version} has no CUDA, but "
+                                        f"SWIFTTAILOR_DEVICE={self.device}")
+        elif want in ("cpu",) and cuda:
+            self._probe_cache = (True, f"torch {version} on CPU (device forced), "
+                                       f"{name} idle")
+        else:
+            self._probe_cache = (True, f"torch {version} · {name} · "
+                                       f"{'cuda' if cuda else 'cpu'} · {self.precision}")
+        return self._probe_cache
+
+    def device_in_use(self) -> str:
+        want = self.device.lower()
+        if want and want != "auto":
+            return want
+        ready, reason = self.probe()
+        return "cuda:0" if ready and "cuda" in reason else "cpu"
 
     def ready(self) -> tuple[bool, str]:
+        if self._probe_cache is not None:
+            return self._probe_cache
         if not self.root.exists():
-            return False, f"SwiftTailor checkout not found at {self.root}"
+            self._probe_cache = (False, f"SwiftTailor checkout not found at {self.root}")
+            return self._probe_cache
         missing = [p for p in REQUIRED_PATHS if not (self.root / p).exists()]
         if missing:
-            return False, f"checkout is incomplete: missing {', '.join(missing)}"
+            self._probe_cache = (False, f"checkout is incomplete: missing {', '.join(missing)}")
+            return self._probe_cache
         if not self._weights_present():
-            return False, ("model weights are not downloaded — run "
-                           "`bash scripts/download_weights.sh` inside the checkout")
-        ok, why = self._torch()
-        if not ok:
-            return False, why
-        return True, f"ready on {why} · precision {self.precision}"
+            self._probe_cache = (False, "model weights are not downloaded — run "
+                                        "`bash scripts/download_weights.sh` in the checkout")
+            return self._probe_cache
+        return self.probe()
 
     # ----------------------------------------------------------------- utils
     def _env(self) -> dict[str, str]:
         env = dict(os.environ)
         paths = [str(self.root / "src")]
-        if (self.root / "GarmentCode").exists():
-            paths.append(str(self.root / "GarmentCode"))
-        env["PYTHONPATH"] = os.pathsep.join(paths + [env.get("PYTHONPATH", "")]).strip(os.pathsep)
+        garmentcode = Path(self.gc_root) if self.gc_root else self.root / "GarmentCode"
+        if garmentcode.exists():
+            paths.append(str(garmentcode))
+        existing = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = os.pathsep.join(paths + ([existing] if existing else []))
         env.setdefault("PYTHONUNBUFFERED", "1")
         env.setdefault("HYDRA_FULL_ERROR", "1")
+        env.setdefault("TOKENIZERS_PARALLELISM", "false")
         return env
+
+    @staticmethod
+    def safe_text(text: str) -> str:
+        return SAFE_TEXT.sub(" ", text).strip()
+
+    def stage1_command(self, *, text: str, out_dir: Path) -> list[str]:
+        out_dir = Path(out_dir)
+        return self.interpreter() + [
+            "scripts/run_patternmaker_generate.py",
+            f"input_text={self.safe_text(text)}",
+            f"precision={self.precision}",
+            f"output_dir={out_dir}",
+            f"hydra.run.dir={out_dir}",
+            "hydra.job.chdir=False",
+        ]
+
+    def stage2_command(self, *, spec_path: Path, out_dir: Path) -> list[str]:
+        out_dir = Path(out_dir)
+        command = self.interpreter() + [
+            "scripts/run_garmentsewer.py",
+            "--spec", str(spec_path),
+            "--output-dir", str(out_dir),
+        ]
+        if self.gc_root:
+            command += ["--gc-root", self.gc_root]
+        if self.gs_checkpoint:
+            command += ["--gs-checkpoint", self.gs_checkpoint]
+        if self.resolution:
+            command += ["--resolution", self.resolution]
+        extra = os.environ.get("SWIFTTAILOR_EXTRA_ARGS", "").strip()
+        if extra:
+            command += shlex.split(extra)
+        return command
 
     def _run(self, args: list[str], *, log_name: str, job_dir: Path) -> Path:
         job_dir.mkdir(parents=True, exist_ok=True)
@@ -97,15 +220,26 @@ class SwiftTailorEngine:
         log_path.write_text(f"$ {' '.join(args)}\n\n{proc.stdout[-20000:]}\n"
                             f"--- stderr ---\n{proc.stderr[-8000:]}\n")
         if proc.returncode != 0:
-            tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-6:]
-            raise EngineError(" ".join(tail)[:500] or f"exit {proc.returncode}")
+            tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-8:]
+            hint = ""
+            joined = " ".join(tail)
+            if "CUDA out of memory" in joined:
+                hint = " — lower the input resolution or close other GPU work"
+            elif "No module named" in joined:
+                hint = f" — {self.interpreter_label()} is missing a dependency"
+            raise EngineError((joined[:500] or f"exit {proc.returncode}") + hint)
         if time.time() - started > self.timeout * 0.95:
             raise EngineError("stage finished suspiciously close to the timeout")
         return log_path
 
-    def _newest(self, pattern: str, since: float) -> Path | None:
-        found = [p for p in self.root.glob(pattern) if p.is_file() and p.stat().st_mtime >= since]
-        return max(found, key=lambda p: p.stat().st_mtime) if found else None
+    def _specs_under(self, directory: Path, since: float) -> list[Path]:
+        if not directory.exists():
+            return []
+        return sorted(
+            (p for p in directory.rglob("*_specification.json")
+             if p.stat().st_mtime >= since and "gt_specification" not in p.name),
+            key=lambda p: p.stat().st_mtime, reverse=True,
+        )
 
     # --------------------------------------------------------------- stages
     def pattern(self, *, prompt: str, negative: str, measurements: dict[str, float],
@@ -116,17 +250,15 @@ class SwiftTailorEngine:
         out_dir.mkdir(parents=True, exist_ok=True)
         started = time.time()
 
-        text = prompt if not hint else f"{prompt} (previous attempt rejected: {hint})"
-        args = [sys.executable, "scripts/run_patternmaker_generate.py",
-                f"input_text={text}", f"precision={self.precision}"]
-        extra = os.environ.get("SWIFTTAILOR_EXTRA_ARGS", "").strip()
-        if extra:
-            args += extra.split()
-        log_path = self._run(args, log_name="stage1.log", job_dir=out_dir.parent)
+        # a retry carries the rejection, but as prose: hydra parses the value
+        text = prompt if not hint else f"{prompt} - rejected before, {hint}"
+        log_path = self._run(self.stage1_command(text=text, out_dir=out_dir),
+                             log_name="stage1.log", job_dir=out_dir.parent)
 
-        spec_path = self._newest("output/patternmaker_generate/*/*_specification.json", started)
-        if spec_path is None:
+        specs = self._specs_under(out_dir, started)
+        if not specs:
             raise EngineError("PatternMaker produced no specification.json — see stage1.log")
+        spec_path = specs[0]
         spec = json.loads(spec_path.read_text())
         panels = spec.get("pattern", {}).get("panels", {})
         if not panels:
@@ -136,13 +268,14 @@ class SwiftTailorEngine:
 
         copy = out_dir / "pattern_specification.json"
         copy.write_text(json.dumps(spec, indent=1))
-        log = log_path.read_text()
-        metrics = {
-            "panels": len(panels),
-            "stitches": len(spec.get("pattern", {}).get("stitches", []) or []),
-            "source": str(spec_path.relative_to(self.root)),
-        }
-        return PatternOutput(path=copy, seconds=stage.seconds, log=log, metrics=metrics, spec=spec)
+        return PatternOutput(
+            path=copy, seconds=stage.seconds, log=log_path.read_text(),
+            metrics={"panels": len(panels),
+                     "stitches": len(spec.get("pattern", {}).get("stitches", []) or []),
+                     "source": str(spec_path.relative_to(self.root))
+                     if spec_path.is_relative_to(self.root) else str(spec_path)},
+            spec=spec,
+        )
 
     def sewer(self, *, spec_path: Path, out_dir: Path, hint: str = "") -> MeshOutput:
         stage = TimedStage()
@@ -150,24 +283,28 @@ class SwiftTailorEngine:
         out_dir.mkdir(parents=True, exist_ok=True)
         started = time.time()
 
-        args = [sys.executable, "scripts/run_garmentsewer.py",
-                "--spec", str(spec_path), "--output-dir", str(out_dir)]
-        log_path = self._run(args, log_name="stage2.log", job_dir=out_dir)
+        log_path = self._run(self.stage2_command(spec_path=spec_path, out_dir=out_dir),
+                             log_name="stage2.log", job_dir=out_dir)
 
-        obj = self._newest(f"{out_dir}/*.obj", started) or self._newest("output/**/*.obj", started)
-        if obj is None:
+        objs = [p for p in out_dir.rglob("*.obj") if p.stat().st_mtime >= started]
+        if not objs:
             raise EngineError("GarmentSewer produced no .obj — see stage2.log")
+        obj = max(objs, key=lambda p: p.stat().st_mtime)
         if obj.parent != out_dir:
             shutil.copy2(obj, out_dir / obj.name)
             obj = out_dir / obj.name
 
-        metrics: dict[str, Any] = {"source": obj.name}
         vertices = faces = 0
         for line in obj.read_text(errors="ignore").splitlines():
             if line.startswith("v "):
                 vertices += 1
             elif line.startswith("f "):
                 faces += 1
-        metrics.update({"vertices": vertices, "faces": faces})
+        metrics: dict[str, Any] = {"source": obj.name, "vertices": vertices, "faces": faces}
         return MeshOutput(path=obj, seconds=stage.seconds, log=log_path.read_text(),
                           metrics=metrics, geometry=metrics)
+
+
+def looks_like_swifttailor(path: Path) -> bool:
+    return (Path(path) / "src" / "swifttailor").exists() and re.search(
+        r"garment", str(path), re.IGNORECASE) is not None

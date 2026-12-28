@@ -1,0 +1,243 @@
+# Deploying on a GPU box
+
+Two environments, one process each:
+
+```
+  .venv-fitme      (studio)      fastapi · uvicorn · numpy · pillow · no torch
+  conda swifttailor (the model)  torch 2.6+cu124 · transformers · hydra · GarmentCode
+        ▲                                     ▲
+        └── HTTP /api/jobs ── subprocess ─────┘   SWIFTTAILOR_PYTHON / SWIFTTAILOR_ENV
+```
+
+The studio never imports torch, so it runs happily in a plain venv. The upstream
+scripts must never run without CUDA, so they are launched by the interpreter you
+point at. That is the whole trick: **`SWIFTTAILOR_PYTHON`** (or
+`SWIFTTAILOR_ENV`) picks the model environment; everything else stays the same.
+
+Measured footprint: envs ≈ 12 GB, weights ≈ 8.6 GB, weights download ≈ 15 min on
+a fast line, first stage ~40 s on a 24 GB card once warm.
+
+---
+
+## 0 · Check the GPU (WSL2 or native Linux)
+
+```bash
+nvidia-smi                          # driver + card + free VRAM
+python3 -c "import torch" 2>/dev/null || echo "no torch here yet — expected"
+```
+
+* **Native Ubuntu**: install a recent NVIDIA driver and CUDA 12.4 toolkit
+  (`nvcc --version` must work — the Warp build needs it, step 3).
+* **WSL2** (your `DESKTOP-9P8PTR2` shell): install the *Windows* NVIDIA driver
+  only; do **not** install a Linux driver inside WSL. Check the passthrough:
+
+```bash
+ls /usr/lib/wsl/lib/libcuda.so*     # must exist
+nvidia-smi                          # must print the card
+```
+
+If `libcuda` is missing, the Windows driver is too old — update it on Windows and
+`wsl --shutdown` from PowerShell. VRAM is what matters: 16 GB is comfortable,
+24 GB+ gives headroom for the 2B VLM at bf16.
+
+## 1 · Fetch SwiftTailor next to this repo
+
+```bash
+cd ~/ai-space
+git clone https://github.com/Qualcomm-AI-research/garment-gen
+cd garment-gen
+```
+
+Keep it as a sibling of `fitme-ai`, or point `SWIFTTAILOR_ROOT` at wherever it is.
+
+## 2 · Create the model environment
+
+Everything below is upstream's own `INSTALL.md`, condensed. Run it inside
+`garment-gen/`.
+
+```bash
+conda create -n swifttailor python=3.10 -y
+conda activate swifttailor
+
+# CUDA wheels, pinned by upstream
+pip install torch==2.6.0+cu124 torchvision==0.21.0+cu124 torchaudio==2.6.0+cu124 \
+    --extra-index-url https://download.pytorch.org/whl/cu124
+
+python -c "import torch;print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+# → 2.6.0 True NVIDIA GeForce RTX ...
+```
+
+`torch.cuda.is_available()` must be `True` **here** — if it is `False`, stop and
+fix the driver before continuing. Nothing downstream can recover from it.
+
+```bash
+pip install -r requirements.txt        # transformers 4.54, hydra-core 1.3.2, timm, trimesh …
+pip install -e .                       # swifttailor package
+```
+
+`pytorch3d` (benchmark metrics only) and `flash_attn` (optional, falls back) can
+be skipped for inference. If `flash_attn` fails to build, that is fine — the
+model uses standard attention.
+
+## 3 · GarmentCode (required) and Warp (only for cloth simulation)
+
+GarmentCode is needed by stage 2 for the body/boxmesh; the Warp fork only if you
+want cloth simulation downstream.
+
+```bash
+git clone https://github.com/maria-korosteleva/GarmentCode.git
+pip install -e GarmentCode
+python -c "from pygarment.meshgen.boxmeshgen import BoxMesh; print('GarmentCode OK')"
+```
+
+Warp is optional — skip unless you need simulation:
+
+```bash
+sudo apt-get install -y git-lfs
+git clone https://github.com/maria-korosteleva/NvidiaWarp-GarmentCode.git
+cd NvidiaWarp-GarmentCode && CUDA_PATH=/usr/local/cuda python build_lib.py && pip install -e .
+```
+
+Note that GarmentCode pins `numpy<2`; the studio's own venv is independent, so
+the two versions cannot fight.
+
+## 4 · Weights (≈ 8.6 GB)
+
+```bash
+cd ~/ai-space/garment-gen
+bash scripts/download_weights.sh
+```
+
+That fetches the release parts plus the InternVL3-2B tokenizer/source into
+`cache/InternVL3-2B-Instruct`. Expected:
+
+```
+weights/patternmaker/model.safetensors
+weights/garmentsewer/dpt.pt
+cache/InternVL3-2B-Instruct/tokenizer_config.json
+```
+
+## 5 · Smoke-test upstream before involving the studio
+
+Two minutes now saves an hour of guessing later.
+
+```bash
+cd ~/ai-space/garment-gen
+export PYTHONPATH=$PWD/src:$PWD/GarmentCode
+
+python scripts/run_patternmaker_generate.py input_text="a women wrap dress, size M" precision=bf16
+# → output/patternmaker_generate/<name>/<name>_specification.json
+
+python scripts/run_garmentsewer.py \
+  --spec output/patternmaker_generate/*/*_specification.json \
+  --output-dir output/pipeline
+# → output/pipeline/<name>.obj
+```
+
+If those two work, the studio will work.
+
+## 6 · Point the studio at it
+
+```bash
+cd ~/ai-space/fitme-ai/backend
+
+# studio deps stay in their own venv
+source ../.venv-fitme/bin/activate          # or: make install
+pip install -e '.[dev]'
+
+export SWIFTTAILOR_ROOT=~/ai-space/garment-gen
+export SWIFTTAILOR_ENV=swifttailor          # → conda run -n swifttailor …
+#   or, if you prefer the absolute path (no conda on PATH at runtime):
+#   export SWIFTTAILOR_PYTHON=~/miniconda3/envs/swifttailor/bin/python
+
+export SWIFTTAILOR_DEVICE=cuda:0
+export SWIFTTAILOR_PRECISION=bf16
+export FITME_STAGE_TIMEOUT=1800             # seconds per stage
+
+python -m app.cli check
+```
+
+Expected:
+
+```
+engine          swifttailor
+real engine     ready
+reason          torch 2.6.0 · NVIDIA GeForce RTX … · cuda · bf16
+```
+
+`python -m app.cli check` exits `0` only when the real engine is actually usable,
+so it works as a deployment gate. When it fails it prints which of the four
+checks failed: checkout, entry scripts, weights, or torch in *that* interpreter.
+
+Then serve:
+
+```bash
+make run            # 0.0.0.0:8000 — console at /, API at /docs
+```
+
+`make run` on a GPU box needs the same exports, so keep them in a file:
+
+```bash
+cat > ~/ai-space/fitme-ai/backend/.env.gpu <<'EOF'
+export SWIFTTAILOR_ROOT=$HOME/ai-space/garment-gen
+export SWIFTTAILOR_ENV=swifttailor
+export SWIFTTAILOR_DEVICE=cuda:0
+export SWIFTTAILOR_PRECISION=bf16
+EOF
+source .env.gpu && make run
+```
+
+`.env.gpu` is git-ignored by convention here (add it to `.gitignore` if you commit
+machine config); the variables are the deployment, not the code.
+
+## 7 · Confirm from the API, not the UI
+
+```bash
+curl -s localhost:8000/api/capabilities | python3 -m json.tool   # engine: swifttailor
+curl -s -X POST localhost:8000/api/jobs -H 'content-type: application/json' \
+  -d '{"audience":"women","category":"outerwear","garment":"Wrap Dress","size":"M"}' | python3 -m json.tool
+curl -s localhost:8000/api/jobs/<id> | python3 -m json.tool        # stages fill in as it runs
+```
+
+The first real run is minutes, not seconds: stage 1 loads a 2B VLM, stage 2 loads
+the DPT head. The console polls, so watch the lamp; the log stays copyable.
+
+---
+
+## What can go wrong
+
+| symptom in `app.cli check` or the run log | cause | fix |
+| --- | --- | --- |
+| `interpreter not found` | `SWIFTTAILOR_ENV`/`PYTHON` wrong | `conda env list`; use `SWIFTTAILOR_PYTHON=$CONDA_PREFIX/bin/python` |
+| `has no torch · ModuleNotFoundError` | interpreter is the studio venv | set `SWIFTTAILOR_ENV=swifttailor`, reopen the shell |
+| `torch … has no CUDA` | CPU-only wheels installed | reinstall the `+cu124` wheels (step 2) |
+| `weights are not downloaded` | release not fetched | `bash scripts/download_weights.sh` in `garment-gen` |
+| `No module named pygarment` | GarmentCode missing from the path | `pip install -e GarmentCode` inside the conda env; the adapter adds `<root>/GarmentCode` to `PYTHONPATH` automatically |
+| `CUDA out of memory` | 2B VLM + DPT at once on a small card | `SWIFTTAILOR_PRECISION=fp16`, or free the GPU; the adapter adds this hint to the error itself |
+| stage times out at 1800 s | first run + cold cache on a slow disk | raise `FITME_STAGE_TIMEOUT` |
+| `rejected the draft · … panel budget` | the model really made too many panels | it retries with the rejection; raise `FITME_MAX_PANELS` if the garment needs it |
+| engine reverts to `mock` after a good `check` | the server was started before the exports | restart `make run` in the same shell |
+| Hydra: `Could not override 'input_text'` | a prompt with `:` or brackets | the adapter flattens prompts; report it if you still see it |
+
+## Running the studio inside the conda env instead
+
+Perfectly valid, and the shortest path if you do not care about the venv: install
+the studio's four dependencies into `swifttailor` and skip the interpreter wiring
+entirely.
+
+```bash
+conda activate swifttailor
+cd ~/ai-space/fitme-ai/backend
+pip install -e '.[dev]'          # fastapi, uvicorn, pydantic, numpy, pillow
+SWIFTTAILOR_ROOT=~/ai-space/garment-gen FITME_ENGINE=swifttailor make run
+```
+
+The adapter defaults to this process's interpreter, which is now the right one.
+
+## Serving beyond localhost
+
+`make run` binds `0.0.0.0:8000`, so a LAN client can reach it. Two things to keep
+in mind: there is no authentication, and runs are serialised through one worker,
+so a public address means anyone can queue GPU work. Put it behind a reverse
+proxy with auth, or keep it on the tailnet/VPN. Artifact files are served by the
+same process and contain no secrets.

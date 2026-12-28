@@ -3,7 +3,8 @@
 #   make install     venv + the studio's own dependencies
 #   make run         serve the console and the API on :8000
 #   make dev         same, reloading on every edit
-#   make test        the 21 tests (mock engine: no GPU, no weights)
+#   make test        the test suite (mock engine: no GPU, no weights)
+#   make check       is the real engine usable here? (exit 0 = yes)
 #   make engine      what the real engine needs (reads it, installs nothing)
 #   make clean       drop the venv, the job directories and the caches
 #
@@ -17,12 +18,12 @@ PORT   ?= 8000
 PIP    := $(VENV)/bin/pip
 PY     := $(VENV)/bin/python
 
-.PHONY: all venv install run dev test engine clean help
+.PHONY: all venv install run dev test check engine clean help
 
 all: install
 
 help:
-	@sed -n '3,11p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '3,12p' Makefile | sed 's/^# \{0,1\}//'
 
 venv:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -41,6 +42,9 @@ dev: install
 test: install
 	$(PY) -m pytest
 
+check: install
+	$(PY) -m app.cli check
+
 engine:
 	@echo "SwiftTailor (Qualcomm garment-gen) drives the real model. It is a separate"
 	@echo "checkout with its own conda env — this repo only shells out to it."
@@ -56,6 +60,9 @@ engine:
 	@echo "    FITME_ENGINE=swifttailor make run"
 	@echo
 	@echo "without it, FITME_ENGINE=auto runs the deterministic mock and says so."
+	@echo
+	@echo "The full walk-through, WSL2 and troubleshooting included, is in"
+	@echo "docs/GPU-DEPLOY.md — then 'make check' tells you whether it worked."
 
 clean:
 	rm -rf $(VENV) var .pytest_cache

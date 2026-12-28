@@ -43,6 +43,16 @@ class Settings:
     precision: str = field(default_factory=lambda: _env("SWIFTTAILOR_PRECISION", "bf16"))
     stage_timeout: int = field(default_factory=lambda: _env_int("FITME_STAGE_TIMEOUT", 1800))
 
+    # -- which python runs the model ---------------------------------------
+    # The studio itself never imports torch, so the upstream scripts have to be
+    # launched with an interpreter that can: the conda env's python, not the
+    # studio's venv. Either a path or a command line.
+    swifttailor_python: str = field(default_factory=lambda: _env("SWIFTTAILOR_PYTHON", ""))
+    swifttailor_env: str = field(default_factory=lambda: _env("SWIFTTAILOR_ENV", ""))
+    gc_root: str = field(default_factory=lambda: _env("SWIFTTAILOR_GC_ROOT", ""))
+    resolution: str = field(default_factory=lambda: _env("SWIFTTAILOR_RESOLUTION", ""))
+    gs_checkpoint: str = field(default_factory=lambda: _env("SWIFTTAILOR_GS_CHECKPOINT", ""))
+
     # -- pipeline ----------------------------------------------------------
     max_panels: int = field(default_factory=lambda: _env_int("FITME_MAX_PANELS", 8))
     pattern_retries: int = field(default_factory=lambda: _env_int("FITME_PATTERN_RETRIES", 2))

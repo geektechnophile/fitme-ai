@@ -103,8 +103,15 @@ class CriticAgent(Agent):
             score -= 10
 
         if gim_path is None or not Path(gim_path).exists():
-            issues.append("no geometry image was written")
-            score -= 8
+            # The stand-in writes a GIM because it can; the real pipeline keeps
+            # its geometry image in memory and ships only the mesh. Absence is
+            # only a defect when the stage was supposed to write one.
+            if self.report.engine == "mock":
+                issues.append("no geometry image was written")
+                score -= 8
+            else:
+                self.note("no geometry image attached — the upstream pipeline "
+                          "does not save it")
         else:
             size = Path(gim_path).stat().st_size
             if size < 1024:

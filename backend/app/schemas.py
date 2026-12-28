@@ -94,6 +94,7 @@ class Capabilities(BaseModel):
     engine_ready: bool
     engine_reason: str
     swifttailor_root: str
+    python: str = ""
     device: str
     precision: str
     max_panels: int

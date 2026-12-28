@@ -46,10 +46,15 @@ class Pipeline:
 
     def capabilities(self) -> Capabilities:
         ready, reason = self.engine.ready()
+        python = ""
+        device = self.settings.device
+        if getattr(self.engine, "interpreter", None):
+            python = self.engine.interpreter_label()          # type: ignore[attr-defined]
+            device = self.engine.device_in_use()              # type: ignore[attr-defined]
         return Capabilities(
             engine=self.engine.name, engine_ready=ready, engine_reason=reason,
-            swifttailor_root=str(self.settings.swifttailor_root),
-            device=self.settings.device, precision=self.settings.precision,
+            swifttailor_root=str(self.settings.swifttailor_root), python=python,
+            device=device, precision=self.settings.precision,
             max_panels=self.settings.max_panels,
             frames=self.settings.turntable_frames,
             outputs=OUTPUTS, stages=STAGES,
@@ -80,6 +85,9 @@ class Pipeline:
                 out_dir=work / "sewer", retries=self.settings.sewer_retries,
             ).run()
 
+            # the sewer names its mesh after the sample, so take the path it
+            # actually wrote rather than assuming one
+            mesh_path = Path(mesh_metrics.get("obj") or (work / "sewer" / "garment.obj"))
             gim = Path(work / "sewer" / "garment.gim.png")
             renders = CriticAgent(report, self._push,
                                   frames=self.settings.turntable_frames).run(
@@ -90,7 +98,7 @@ class Pipeline:
 
             PublisherAgent(report, self._push).run(
                 job_dir=job_dir, brief=brief.model_dump(),
-                renders=renders, mesh_path=work / "sewer" / "garment.obj",
+                renders=renders, mesh_path=mesh_path,
                 spec_path=work / "pattern" / "pattern.json",
                 gim_path=gim if gim.exists() else None,
                 mesh_metrics=mesh_metrics,

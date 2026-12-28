@@ -100,11 +100,18 @@ manifest. It is never presented as a model result.
 
 ```bash
 git clone https://github.com/Qualcomm-AI-research/garment-gen ../garment-gen
-cd ../garment-gen && bash scripts/download_weights.sh   # GitHub release v1.0.0
-# then, from backend/:
-SWIFTTAILOR_ROOT=/abs/path/garment-gen SWIFTTAILOR_DEVICE=cuda:0 \
-FITME_ENGINE=swifttailor python -m uvicorn app.main:app --port 8000
+cd ../garment-gen && bash scripts/download_weights.sh   # release v1.0.0, ~8.6 GB
+# then, from backend/ — point the studio at the model environment:
+export SWIFTTAILOR_ROOT=$PWD/../garment-gen
+export SWIFTTAILOR_ENV=swifttailor        # or SWIFTTAILOR_PYTHON=<conda>/bin/python
+make check                                # exit 0 only if the real engine is usable
+make run
 ```
+
+The studio keeps its own venv (no torch); the adapter launches the upstream scripts with
+the interpreter you point it at. [`docs/GPU-DEPLOY.md`](docs/GPU-DEPLOY.md) is the full
+walk-through — conda env, CUDA wheels, GarmentCode, weights, the upstream smoke test, WSL2
+notes and a troubleshooting table.
 
 ## Tests
 
