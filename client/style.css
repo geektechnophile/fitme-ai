@@ -856,3 +856,61 @@ body>header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}body>header 
 @media(max-width:430px){body>header{padding:10px 12px;gap:7px}body>header h1{font-size:19px}.header-actions{gap:7px}.header-actions button{font-size:11px;padding:7px}.header-actions .upgrade-link{font-size:12px}}
 .assets-heading #open-gallery-expanded{width:auto;min-width:0;white-space:nowrap}.popup-gallery-frame{display:block;width:100%;height:min(72dvh,760px);border:0;border-radius:12px;background:#fff}
 @media(max-width:600px){.assets-heading #open-gallery-expanded{white-space:normal}.popup-gallery-frame{height:68dvh}}
+
+/* Compact Fit workspace. Controls retain accessible names even where their labels are icons. */
+body:has(#screen-fit.active) main{max-width:1510px}
+.fit-sprite,.fit-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#screen-fit[hidden],#screen-fit [hidden]{display:none!important}
+.fit-header{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:8px 0 12px}
+.fit-header h2{margin:0;font-size:22px;line-height:1.2}
+.fit-eyebrow{font-size:10px;letter-spacing:.15em;font-weight:800;color:#607790}
+.fit-subtitle{font-size:12px;color:#697b91}
+.fit-workspace{display:grid;grid-template-columns:minmax(235px,1fr) minmax(230px,.95fr) minmax(245px,1fr);gap:12px;align-items:start}
+.fit-panel{min-width:0;background:rgba(255,255,255,.68);border:1px solid rgba(255,255,255,.92);border-radius:16px;box-shadow:var(--shadow-soft);padding:15px}
+.fit-panel h3{display:flex;align-items:center;gap:9px;margin:0 0 12px;font-size:14px;letter-spacing:.01em}
+.fit-panel svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fit-panel h3 svg{color:#1973b9}
+.fit-field{display:grid;grid-template-columns:33px minmax(0,1fr);align-items:center;gap:0 6px;margin:8px 0;font-size:12px}
+.fit-field-icon{height:37px;display:grid;place-items:center;color:#51708b}
+.fit-field input,.fit-field select{grid-column:2;min-width:0;margin:0;padding:8px 10px;border-radius:9px;min-height:37px}
+.fit-field small{grid-column:2;margin:3px 0 0;line-height:1.25;font-size:11px;overflow-wrap:anywhere}
+.fit-toggle{display:flex;align-items:center;gap:8px;margin:10px 0;padding:8px 10px;border:1px solid #dce5ee;border-radius:9px;color:#435971;font-size:12px;cursor:pointer;background:#f8fafc}
+.fit-toggle input{flex:none;margin:0}.fit-toggle svg{color:#58758c}.fit-toggle span{line-height:1.25}
+#screen-fit .outfit-preview{margin:10px 0 0;padding:10px;min-height:110px;gap:8px;font-size:12px;align-content:center}
+#screen-fit .outfit-preview .hint{font-size:11px;margin:2px 0}
+#screen-fit .outfit-thumb{width:82px;height:82px;object-fit:contain}
+#screen-fit .outfit-preview .row{margin:0}
+#screen-fit .outfit-preview button.link{font-size:11px;padding:4px 7px}
+#screen-fit .look-box{gap:9px;padding:0;border:0;background:transparent}
+.fit-subheading{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;color:#4a617a}
+#screen-fit .palette{gap:7px;align-items:center}
+#screen-fit .swatch-pick{width:33px;height:33px;padding:3px;display:grid;place-items:center;border:1px solid #d5e0e9;border-radius:50%;box-shadow:none;background:#fff}
+#screen-fit .swatch-pick .swatch{width:25px;height:25px;margin:0;border-radius:50%;box-shadow:none}
+#screen-fit .swatch-pick.on{outline:2px solid #1576cb;outline-offset:2px}
+#screen-fit .swatch-default{background:linear-gradient(135deg,#e9eef2 46%,#b2c0cd 47%,#b2c0cd 53%,#fff 54%)}
+#screen-fit .swatch-pick:focus-visible,.fit-submit:focus-visible,.fit-chart-details summary:focus-visible{outline:3px solid #147ee6;outline-offset:3px}
+#screen-fit #fit-look-note{font-size:11px;line-height:1.3;margin:0}
+.fit-chart-details{border:1px solid #dae4ee;border-radius:9px;background:#f8fbfd}
+.fit-chart-details summary{cursor:pointer;padding:8px 10px;font-size:12px;font-weight:700;color:#405d78}
+.fit-chart-details summary svg{width:16px;height:16px;vertical-align:middle}
+.fit-chart-details[open] .table-scroll{max-height:200px;overflow:auto}
+#screen-fit #fit-ease{margin:8px 0;padding:6px 9px 9px}
+#screen-fit #fit-ease .hint{font-size:11px;line-height:1.3;margin:2px 0 6px}
+#screen-fit #fit-ease-list{max-height:min(28vh,220px);overflow:auto;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:5px}
+#screen-fit .ease-row{margin:0;padding:6px;gap:2px}#screen-fit .ease-row input{padding:5px 7px;min-height:32px}
+.fit-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:8px 12px;margin-top:8px;border-radius:10px;min-height:40px;letter-spacing:.06em}
+.fit-submit svg{width:18px;height:18px}.fit-submit span{font-size:12px}
+#fit-result:empty{display:none}#fit-result:not(:empty){max-height:120px;overflow:auto;margin:8px 0 0;font-size:11px;padding:8px}
+@media(max-width:900px){.fit-workspace{grid-template-columns:repeat(2,minmax(0,1fr))}.fit-settings{grid-column:1/-1}.fit-settings .fit-field{max-width:100%}}
+@media(max-width:560px){.fit-header{margin:8px 0}.fit-header h2{font-size:19px}.fit-subtitle{display:none}.fit-workspace{grid-template-columns:1fr;gap:8px}.fit-settings{grid-column:auto}.fit-panel{padding:12px}.fit-panel h3{margin-bottom:8px}#screen-fit .outfit-preview{min-height:76px}.fit-field input,.fit-field select{font-size:16px}}
+
+.fit-mobile-tabs{display:none}
+@media(max-width:560px){
+  .fit-mobile-tabs{display:flex;gap:8px;margin:0 0 8px;padding:4px;background:#ffffffa8;border:1px solid #fff;border-radius:12px}
+  .fit-mobile-tabs button{display:grid;place-items:center;flex:1;min-height:38px;padding:6px;border:0;border-radius:8px;color:#637d94;background:transparent;box-shadow:none}
+  .fit-mobile-tabs button[aria-pressed=true]{color:#0965b0;background:#e4f1fc}
+  .fit-mobile-tabs button:focus-visible{outline:3px solid #147ee6;outline-offset:2px}
+  .fit-mobile-tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #screen-fit .fit-panel{display:none}
+  #screen-fit .fit-panel.fit-current{display:block}
+}

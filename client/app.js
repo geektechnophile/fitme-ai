@@ -371,6 +371,14 @@ async function showFitOutfitPreview() {
   }
 }
 
+// Compact icon navigation on phones; changing panels never resets form values.
+document.querySelectorAll('[data-fit-panel]').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[data-fit-panel]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    document.querySelectorAll('#screen-fit .fit-panel').forEach(panel => panel.classList.toggle('fit-current', panel.id === button.dataset.fitPanel));
+  });
+});
+
 /* Custom ease (owner, 24 Dec): every body measurement of the chosen avatar, with its
    value, as an input. The cutter uses six of them; the rest stay greyed out. It is only
    shown and sent in Custom-Tailored mode. */
@@ -424,9 +432,22 @@ async function loadLookCatalogue() {
 function renderLook() {
   if (!paletteCatalogue) return;
   const { palette, fabrics } = paletteCatalogue;
-  $("fit-palette").innerHTML = `<button type="button" class="swatch-pick${fitLook.palette ? "" : " on"}" data-pal="">Garment's own</button>`
-    + palette.map((c) => `<button type="button" class="swatch-pick${fitLook.palette === c.id ? " on" : ""}"
-        data-pal="${c.id}" title="${c.name} ${c.hex}"><span class="swatch" style="background:${c.hex}"></span>${c.name}</button>`).join("");
+  const paletteBox = $("fit-palette");
+  const makeColourButton = (id, name, hex) => {
+    const button = document.createElement('button');
+    const selected = fitLook.palette === id;
+    button.type = 'button'; button.className = `swatch-pick${selected ? ' on' : ''}`;
+    button.dataset.pal = id; button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(selected));
+    button.setAttribute('aria-label', name); button.title = name;
+    const swatch = document.createElement('span'); swatch.className = 'swatch';
+    swatch.setAttribute('aria-hidden', 'true');
+    if (hex && /^#[0-9a-f]{6}$/i.test(hex)) swatch.style.backgroundColor = hex;
+    else swatch.classList.add('swatch-default');
+    button.append(swatch); return button;
+  };
+  paletteBox.replaceChildren(makeColourButton('', "Garment's own colour", null),
+    ...palette.map(c => makeColourButton(c.id, `${c.name} ${c.hex}`, c.hex)));
   $("fit-fabric").innerHTML = '<option value="">Garment\'s own fabric</option>'
     + fabrics.map((f) => `<option value="${f.fabric}"${fitLook.fabric === f.fabric ? " selected" : ""}>${f.name} — ${f.fibre}</option>`).join("");
   $("fit-fabric-chart").innerHTML = `<table class="chart"><tr><th>Fabric</th><th>Fibre</th><th>Weight</th><th>Drape</th><th>Stretch</th><th>Care</th><th>Typical use</th></tr>`
@@ -444,6 +465,16 @@ $("fit-palette").addEventListener("click", (e) => {
   if (!b) return;
   fitLook.palette = b.dataset.pal;
   renderLook();
+});
+$("fit-palette").addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const buttons = Array.from($("fit-palette").querySelectorAll('[role="radio"]'));
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0 || !buttons.length) return;
+  event.preventDefault();
+  const next = (index + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1) + buttons.length) % buttons.length;
+  buttons[next].click();
+  $("fit-palette").querySelectorAll('[role="radio"]')[next]?.focus();
 });
 $("fit-fabric").addEventListener("change", () => { fitLook.fabric = $("fit-fabric").value; renderLook(); });
 
