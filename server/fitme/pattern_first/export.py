@@ -7,7 +7,7 @@ from __future__ import annotations
 import html
 import math
 import re
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from . import DRAFT_STATUS
 from .validate import validate, _point, edge_length
 
@@ -43,6 +43,15 @@ def _layout(doc):
         polygon=Polygon(line)
         if not polygon.is_valid or polygon.is_empty or polygon.area <= 0: raise ValueError(f"{p['id']}: invalid seamline polygon")
         cut=polygon.buffer(p['seam_allowance_mm'],join_style='mitre',mitre_limit=4) if p['seam_allowance_mm'] else polygon
+        if p['fold_flag']:
+            fold = [e for e in p['seamline'] if e['id'] == 'center_fold' and e['kind'] == 'line']
+            if len(fold) != 1 or abs(fold[0]['start'][0]-fold[0]['end'][0]) > 1e-7:
+                raise ValueError(f"{p['id']}: fold edge must be an explicit vertical center_fold")
+            fold_x = fold[0]['start'][0]
+            if abs(polygon.bounds[0]-fold_x) > 1e-7:
+                raise ValueError(f"{p['id']}: fold must be the leftmost boundary")
+            minx,miny,maxx,maxy=cut.bounds
+            cut=cut.intersection(box(fold_x,miny-1,maxx+1,maxy+1))
         if cut.is_empty or cut.geom_type != 'Polygon' or not cut.is_valid or len(cut.interiors):
             raise ValueError(f"{p['id']}: cut offset cannot be represented safely")
         x0,y0,x1,y1=cut.bounds; width=x1-x0; height=y1-y0
@@ -81,7 +90,7 @@ def svg(doc):
       f'<text x="18" y="{height-92:.2f}" font-family="sans-serif" font-size="4">All pieces share one scale; layout is not a nesting marker.</text>',
       f'<text x="18" y="{height-82:.2f}" font-family="sans-serif" font-size="4">Cut offsets are sampled approximations; verify per fabric.</text>',
       f'<text x="18" y="{height-72:.2f}" font-family="sans-serif" font-size="4">Grainlines and notch positions are supplied by the source.</text>',
-      f'<text x="18" y="{height-62:.2f}" font-family="sans-serif" font-size="4">Fold flag is a label; fold geometry must be specified.</text>',
+      f'<text x="18" y="{height-62:.2f}" font-family="sans-serif" font-size="4">Fold marks require an explicit center-fold boundary.</text>',
       f'<text x="18" y="{height-52:.2f}" font-family="sans-serif" font-size="4">Confirm notch pairings, sewing and a physical sample.</text>',
       f'<text x="18" y="{height-42:.2f}" font-family="sans-serif" font-size="4">Only named source edges carry dimensions; fit is unverified.</text>']
     for piece, line, cut, dx, dy in pieces:
@@ -107,6 +116,10 @@ def svg(doc):
         out.append(f'<path d="{path(cut)}" fill="none" stroke="#1f2937" stroke-width=".5"/><path d="{edge_path(piece["seamline"], True)}" fill="none" stroke="#256b96" stroke-dasharray="4 3" stroke-width=".4"/>')
         a,b=piece['grainline']
         out.append(f'<line x1="{a[0]+dx:.3f}" y1="{a[1]+dy:.3f}" x2="{b[0]+dx:.3f}" y2="{b[1]+dy:.3f}" stroke="#256b96" stroke-width=".4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>')
+        if piece['fold_flag']:
+            fold=next(edge for edge in piece['seamline'] if edge['id']=='center_fold')
+            fa,fb=fold['start'],fold['end']
+            out.append(f'<line x1="{fa[0]+dx:.3f}" y1="{fa[1]+dy:.3f}" x2="{fb[0]+dx:.3f}" y2="{fb[1]+dy:.3f}" stroke="#85427e" stroke-width=".35" stroke-dasharray="2 2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>')
         for edge in piece['internal_lines']:
             out.append(f'<path d="{edge_path([edge])}" fill="none" stroke="#85427e" stroke-width=".35" stroke-dasharray="2 2"/>')
         edges={edge['id']:edge for edge in piece['seamline']}
@@ -146,9 +159,14 @@ def dxf(doc):
     label(10,13,'DRAFT - PENDING PHYSICAL SAMPLE FIT - NOT FOR CUTTING')
     poly([(10,35),(110,35),(110,135),(10,135)],'INTERNAL',True);label(15,87,'100 x 100 mm calibration')
     for p,line,cut,dx,dy in pieces:
+        dx += 230.0
+        dy += 40.0
         move=lambda pts:[(a+dx,b+dy) for a,b in pts]
         poly(move(cut[:-1]),'CUT',True);poly(move(line),'SEAM',True)
         poly(move(p['grainline']),'GRAINLINE')
+        if p['fold_flag']:
+            fold=next(edge for edge in p['seamline'] if edge['id']=='center_fold')
+            poly(move([fold['start'],fold['end']]),'INTERNAL')
         for edge in p['internal_lines']: poly(move(_sample(edge)),'INTERNAL')
         edges={edge['id']:edge for edge in p['seamline']}
         for notch in p['notches']:

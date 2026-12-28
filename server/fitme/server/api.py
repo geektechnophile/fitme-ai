@@ -85,7 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
-PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(blueprint\.svg|blueprint\.json|overview\.svg|dimensioned\.svg|measurements\.json|panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
+PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(blueprint\.svg|blueprint\.json|blueprint\.dxf|blueprint\.pdf|overview\.svg|dimensioned\.svg|measurements\.json|panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
 PIPELINE_STAGE7_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage7/(layering\.svg|structure\.html|interlining\.json|construction\.json)$")
 PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
@@ -683,13 +683,25 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        if name in ('blueprint.svg', 'blueprint.json'):
-            from fitme.pattern_first.job import load_blueprint
-            source = load_blueprint(Path(row['folder']))
+        if name in ('blueprint.svg', 'blueprint.json', 'blueprint.dxf', 'blueprint.pdf'):
+            from .pipeline import build_pipeline
+            from fitme.pattern_first.job import load_job_blueprint
+            pipeline = build_pipeline(row, Path(row['folder']), self.db.events(job_id))
+            source = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
             if not source:
-                return bad(404, 'validated authored pattern source unavailable')
-            content = source[1] if name.endswith('.svg') else json.dumps(source[0], ensure_ascii=False, indent=2) + '\n'
-            return Response(200, content, 'image/svg+xml' if name.endswith('.svg') else 'application/json')
+                return bad(404, 'pattern-first draft unavailable for this job')
+            try:
+                if name.endswith('.svg'):
+                    return Response(200, source[1], 'image/svg+xml')
+                if name.endswith('.json'):
+                    return Response(200, json.dumps(source[0], ensure_ascii=False, indent=2) + '\n', 'application/json')
+                if name.endswith('.dxf'):
+                    from fitme.pattern_first.export import dxf
+                    return Response(200, dxf(source[0]), 'application/dxf')
+                import cairosvg
+                return Response(200, cairosvg.svg2pdf(bytestring=source[1].encode('utf-8')), 'application/pdf')
+            except Exception:
+                return bad(500, 'pattern export could not be generated')
         if name in ('overview.svg', 'dimensioned.svg', 'measurements.json'):
             from .dimensioned_pattern import svg, overview, json_document
             result = (overview(Path(row['folder'])) if name == 'overview.svg' else
@@ -1254,8 +1266,21 @@ class App:
                     st[role+'_deliverables'].append(card)
             # Only a validated, explicitly authored pattern can replace mesh previews.
             # Existing jobs without that source remain visibly labelled legacy.
-            from fitme.pattern_first.job import load_blueprint
-            authored = load_blueprint(Path(row['folder']))
+            from fitme.pattern_first.job import load_job_blueprint
+            authored = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
+            if not authored:
+                stage2 = pipeline['stages'][1]
+                legacy_ids = {'pattern.svg', 'dimensioned-pattern-measurements.json',
+                              'stage2-panel-preview.svg', 'stage2-reference-base.dxf',
+                              'stage2-component-matrix.csv', 'stage2-markings.json'}
+                for role in ('user', 'tailor'):
+                    stage2[role + '_deliverables'] = [c for c in stage2[role + '_deliverables'] if c['id'] not in legacy_ids]
+                    if dimensions:
+                        stage2[role + '_options'].append({
+                            'id':'legacy-mesh-overview', 'label':'Legacy mesh visualization — not a pattern',
+                            'type':'svg', 'status':'DRAFT', 'url':f'/api/jobs/{job_id}/pipeline/stage2/overview.svg',
+                            'warning':'Mesh projection is not a cutting pattern. A pattern-first block is not available for this garment.'})
+                stage2['warnings'].append('Pattern-first block unavailable for this garment or inputs; no cutting pattern is provided.')
             if authored:
                 stage2 = pipeline['stages'][1]
                 stage2['warnings'] = [w for w in stage2.get('warnings', []) if 'LEGACY MESH VISUALIZATION' not in w]
@@ -1268,7 +1293,7 @@ class App:
                     stage2[role + '_deliverables'].append({
                         'id':'pattern-first-blueprint.svg','label':'Pattern-first sewing blueprint',
                         'type':'svg','status':'DRAFT','url':f'/api/jobs/{job_id}/pipeline/stage2/blueprint.svg',
-                        'meta':{},'description':'One-scale layout of authored seam geometry; cut offsets are approximations.',
+                        'meta':{},'description':'One-scale measurement-driven or authored draft; cut offsets are approximations. Not the source of the fitted 3D garment.',
                         'warning_title':'DRAFT — PENDING PHYSICAL SAMPLE FIT',
                         'warning':'Validate construction, allowances, fabric and a physical sample before cutting.'})
                     stage2[role + '_deliverables'].append({
@@ -1276,6 +1301,13 @@ class App:
                         'url':f'/api/jobs/{job_id}/pipeline/stage2/blueprint.json','meta':{},
                         'warning_title':'DRAFT — PENDING PHYSICAL SAMPLE FIT',
                         'warning':'A graph validation pass does not establish physical fit or approval.'})
+                for role in ('user', 'tailor'):
+                    for fmt in ('dxf', 'pdf'):
+                        stage2[role + '_deliverables'].append({
+                            'id':'pattern-first-blueprint.' + fmt, 'label':'Draft CAD sheet (' + fmt.upper() + ')',
+                            'type':fmt, 'status':'DRAFT', 'url':f'/api/jobs/{job_id}/pipeline/stage2/blueprint.{fmt}',
+                            'meta':{}, 'warning_title':'DRAFT — PENDING PHYSICAL SAMPLE FIT',
+                            'warning':'Approximate offsets and incomplete construction require verification; not approved for cutting.'})
             # Stage seven documents distinguish recorded shell/style from unknown internal layers.
             if material_draft is not None:
                 stage7 = pipeline['stages'][6]
