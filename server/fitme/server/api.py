@@ -85,7 +85,7 @@ UPGRADE_ASSET_TYPES = {
 AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
 JOB_ROUTE = re.compile(
     r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log|/pipeline|/diagnostics)?$")
-PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(dimensioned\.svg|measurements\.json|panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
+PIPELINE_STAGE2_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage2/(overview\.svg|dimensioned\.svg|measurements\.json|panel-preview\.svg|reference-base\.dxf|component-matrix\.csv|grading\.csv|knit-spec\.json|swatch\.json|assembly\.json|drafting\.json|markings\.json|grading\.json)$")
 PIPELINE_STAGE7_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage7/(layering\.svg|structure\.html|interlining\.json|construction\.json)$")
 PIPELINE_STAGE6_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/stage6/(master\.svg|marker\.svg|knit\.html|yarn\.json|review\.html|cache-manifest\.json|simulation-cache\.zip)$")
 PIPELINE_MATERIAL_ROUTE = re.compile(r"^/api/jobs/([A-Za-z0-9_-]+)/pipeline/materials/(swatches\.svg|care\.html|care\.json|material-preview\.glb)$")
@@ -683,9 +683,10 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        if name in ('dimensioned.svg', 'measurements.json'):
-            from .dimensioned_pattern import svg, json_document
-            result = svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder']))
+        if name in ('overview.svg', 'dimensioned.svg', 'measurements.json'):
+            from .dimensioned_pattern import svg, overview, json_document
+            result = (overview(Path(row['folder'])) if name == 'overview.svg' else
+                      svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder'])))
             return Response(200, result, 'image/svg+xml' if name.endswith('.svg') else 'application/json') if result else bad(404, 'recorded panel outlines unavailable')
         from .stage2_products import generate
         result = generate(Path(row['folder']), name)
@@ -1199,6 +1200,7 @@ class App:
                         if card['id'] == 'pattern.svg':
                             card.update(label='Dimensioned mesh-derived panel reference', type='svg', status='DRAFT',
                                 url=f'/api/jobs/{job_id}/pipeline/stage2/dimensioned.svg',
+                                preview_url=f'/api/jobs/{job_id}/pipeline/stage2/overview.svg', preview_type='svg',
                                 description='1:1 recorded outlines with measured bounding dimensions and calibration square; not validated cutting pieces.',
                                 warning_title='DRAFT — NOT VALIDATED FOR CUTTING',
                                 warning='Outline extents are not sewing measurements. Seam allowances, grain, notches and cut quantities remain unverified.')
@@ -1238,6 +1240,8 @@ class App:
                           'description':description,'meta':{},'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
                           'warning':'Reference only; missing construction and measurement data must be established and reviewed.'}
                     if preview: card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/{preview}',preview_type='json')
+                    if filename == 'panel-preview.svg':
+                        card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/overview.svg',preview_type='svg')
                     st[role+'_deliverables'].append(card)
             # Stage seven documents distinguish recorded shell/style from unknown internal layers.
             if material_draft is not None:

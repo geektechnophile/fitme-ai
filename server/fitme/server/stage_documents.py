@@ -61,12 +61,12 @@ def stage_html(job_id, stage, folder, avatar_folder=None):
                 mime = 'image/svg+xml' if image.endswith('.svg') else 'image/jpeg'
                 content = file.read_bytes()
                 if number == 2:
-                    from .dimensioned_pattern import svg as dimensioned_svg
-                    dimensioned = dimensioned_svg(folder)
+                    from .dimensioned_pattern import overview as dimensioned_overview
+                    dimensioned = dimensioned_overview(folder)
                     if dimensioned:
                         content = dimensioned.encode('utf-8')
                 encoded = base64.b64encode(content).decode('ascii')
-                caption = ('Dimensioned mesh-derived outline reference, not a validated pattern' if number == 2
+                caption = ('Screen-scaled mesh-derived outline overview, not a validated pattern' if number == 2
                            else 'Recorded fitted thumbnail, not a separate view or test')
                 contents += ('<section><h2>Recorded preview</h2><p>' + esc(caption) +
                              '</p><img style="max-width:100%;height:auto" alt="' + esc(caption) +

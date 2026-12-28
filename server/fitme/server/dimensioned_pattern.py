@@ -93,3 +93,56 @@ def svg(folder):
 def json_document(folder):
     result=measurements(folder)
     return json.dumps(result, ensure_ascii=False, indent=2)+'\n' if result else None
+
+
+def overview(folder):
+    """Screen-readable card layout, preserving each recorded outline's aspect ratio.
+
+    Every card is scaled independently to fit; only the separate 1:1 export can
+    be used to inspect physical dimensions. This is not a validated pattern.
+    """
+    panels = _panels(folder)
+    doc = measurements(folder, panels) if panels else None
+    if not doc:
+        return None
+    esc = lambda v: html.escape(str(v), quote=True)
+    width, card_width, card_height, gap, margin = 1280, 600, 490, 28, 26
+    columns = 2
+    rows = (len(panels) + columns - 1) // columns
+    height = 180 + rows * (card_height + gap) + 30
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="Recorded pattern panel overview, not a cutting pattern">',
+           '<title>Dimensioned panel overview — not validated for cutting</title>',
+           '<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#276797"/></marker></defs>',
+           '<rect width="100%" height="100%" fill="#f4f6f8"/><g font-family="Arial,sans-serif">',
+           '<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">DRAFT — NOT VALIDATED FOR CUTTING</text>',
+           '<text x="30" y="67" font-size="16" fill="#273a49">Recorded mesh-derived outlines; shapes and missing pieces are not validated sewing patterns.</text>',
+           '<text x="30" y="92" font-size="15" fill="#273a49">Dimensions are bounding extents, not seam lengths. Each panel is scaled separately for readability.</text>',
+           '<text x="30" y="116" font-size="15" fill="#273a49">No seam allowances, grainlines, notches or cut quantities were recorded. Download the separate 1:1 reference.</text>',
+           f'<text x="30" y="142" font-size="12" fill="#526576">Source SHA-256: {esc(doc["source_sha256"])}</text>']
+    for i, (panel, info) in enumerate(zip(panels, doc['panels'], strict=True)):
+        x = margin + (i % columns) * (card_width + gap)
+        y = 170 + (i // columns) * (card_height + gap)
+        lo_x, lo_y, hi_x, hi_y = panel['bounds']
+        w, h = hi_x-lo_x, hi_y-lo_y
+        scale = min(465.0 / w, 275.0 / h)
+        pw, ph = w*scale, h*scale
+        px, py = x+76+(465-pw)/2, y+115+(275-ph)/2
+        paths = []
+        for loop in panel['loops']:
+            paths.append('M' + ' L'.join(f'{px+(a-lo_x)*scale:.3f} {py+(b-lo_y)*scale:.3f}' for a,b in loop) + ' Z')
+        title = f"{i+1:02d}  {info['panel']}"
+        component = info['component']
+        out.extend([f'<g><title>{esc(title)} — {esc(component)}</title>',
+          f'<rect x="{x}" y="{y}" width="{card_width}" height="{card_height}" rx="6" fill="#fff" stroke="#bbc8d2" stroke-width="1.5"/>',
+          f'<text x="{x+20}" y="{y+30}" font-size="19" font-weight="bold" fill="#162c3d">{esc(title[:52])}</text>',
+          f'<text x="{x+20}" y="{y+54}" font-size="14" fill="#4d6172">{esc(component[:65])}</text>',
+          f'<path d="{" ".join(paths)}" fill="#f8fafb" fill-rule="evenodd" stroke="#172b3a" stroke-width="2" stroke-linejoin="round"/>',
+          f'<path d="M {px:.3f} {py-14:.3f} V {py-42:.3f} M {px+pw:.3f} {py-14:.3f} V {py-42:.3f}" stroke="#286d9d" stroke-width="1" fill="none"/>',
+          f'<path d="M {px:.3f} {py-30:.3f} H {px+pw:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
+          f'<text x="{px+pw/2:.3f}" y="{py-37:.3f}" text-anchor="middle" font-size="14" font-weight="bold" fill="#195a86">{w:.2f} mm</text>',
+          f'<path d="M {px-14:.3f} {py:.3f} H {px-44:.3f} M {px-14:.3f} {py+ph:.3f} H {px-44:.3f}" stroke="#286d9d" stroke-width="1" fill="none"/>',
+          f'<path d="M {px-30:.3f} {py:.3f} V {py+ph:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
+          f'<text transform="translate({px-37:.3f} {py+ph/2:.3f}) rotate(-90)" text-anchor="middle" font-size="14" font-weight="bold" fill="#195a86">{h:.2f} mm</text>',
+          f'<text x="{x+20}" y="{y+443}" font-size="13" fill="#263e50">Width × height: {w:.2f} × {h:.2f} mm · outline: {info["total_outline_length_mm"]:.2f} mm</text>',
+          f'<text x="{x+20}" y="{y+466}" font-size="13" fill="#88402f">Cut quantity / grain / notches / seam allowance: not recorded</text></g>'])
+    return ''.join(out)+'</g></svg>'

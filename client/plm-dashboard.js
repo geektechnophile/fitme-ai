@@ -94,13 +94,13 @@ function deliverable(d) {
     return `<article class="plm-file plm-file-unavailable"><div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${esc(d.description || '')}</div></div>${badge(d.status || 'NOT AVAILABLE')}</div>${upload}</article>`;
   }
   const url = esc(d.url), previewUrl = esc(d.preview_url || d.url), previewType = esc(d.preview_type || d.type);
-  const media = d.type === 'image' || d.type === 'svg' ? `<img class="plm-media" src="${url}" alt="${label}">` :
+  const media = d.type === 'image' || d.type === 'svg' ? `<img class="plm-media" src="${['image','svg'].includes(d.preview_type) ? previewUrl : url}" alt="${label}">` :
     d.type === 'video' ? `<video class="plm-media" src="${url}" controls playsinline preload="metadata"></video>` :
     d.type === 'glb' ? `<div class="plm-model" data-model-url="${url}"><span>Loading 3D preview…</span></div>` : '';
   const warningTitle = d.warning_title || 'DRAFT — Not Validated for Cutting';
   return `<article class="plm-file">${d.warning ? `<div class="plm-warning">${esc(warningTitle)}<br><small>${esc(d.warning)}</small></div>` : ''}
     <div class="plm-file-head"><div><strong>${label}</strong><div class="plm-muted">${file} ${d.meta?.bytes != null ? ` · ${bytes(d.meta.bytes)}` : ''}</div>${d.description ? `<div class="plm-muted">${esc(d.description)}</div>` : ''}</div>${badge(d.status)}</div>
-    ${media}<div class="plm-file-actions"><button type="button" data-preview-url="${previewUrl}" data-preview-type="${previewType}" data-preview-title="${label}">${d.type === 'svg' ? 'View vector' : 'Open'}</button><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
+    ${media}<div class="plm-file-actions"><button type="button" data-preview-url="${previewUrl}" data-preview-type="${previewType}" data-preview-title="${label}" data-download-url="${url}">${d.type === 'svg' ? 'View vector' : 'Open'}</button><a href="${url}" download>Download</a>${['glb','video'].includes(d.type) ? `<button type="button" data-copy-url="${url}">Copy link</button>` : ''}</div></article>`;
 }
 
 function evidenceForm(form) {
@@ -242,7 +242,7 @@ export function dashboardHTML(data, state) {
 }
 
 // A standalone dialog stays open across pipeline refreshes and cleans up its viewer on close.
-export function openFilePreview(url, title, type, model) {
+export function openFilePreview(url, title, type, model, downloadUrl=url) {
   let parsed;
   try { parsed = new URL(url, location.href); } catch { return; }
   if (parsed.origin !== location.origin || !parsed.pathname.startsWith('/api/')) return;
@@ -253,7 +253,9 @@ export function openFilePreview(url, title, type, model) {
   dialog.innerHTML = `<div class="plm-preview-header"><h2 id="plm-preview-title"></h2><button type="button" class="plm-preview-close" aria-label="Close preview">×</button></div><div class="plm-preview-body" aria-live="polite"></div><div class="plm-preview-footer"><a download>Download file</a></div>`;
   const body = dialog.querySelector('.plm-preview-body');
   dialog.querySelector('h2').textContent = title || 'File preview';
-  dialog.querySelector('a').href = parsed.href;
+  let download = parsed;
+  try { const candidate = new URL(downloadUrl, location.href); if(candidate.origin === location.origin && candidate.pathname.startsWith('/api/')) download = candidate; } catch {}
+  dialog.querySelector('a').href = download.href;
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.addEventListener('click', event => {if (event.target === dialog) dialog.close();});
   const controller = new AbortController(); let dispose, objectUrl;
@@ -289,7 +291,23 @@ export function openFilePreview(url, title, type, model) {
     const mime = isPdf ? 'application/pdf' : isHtml ? 'text/html' : blob.type;
     objectUrl=URL.createObjectURL(new Blob([blob], {type:mime}));
     let viewer;
-    if (isImage) {viewer=document.createElement('img');viewer.alt=title || 'File preview';}
+    if (isImage) {
+      viewer=document.createElement('img');viewer.alt=title || 'File preview';
+      if (parsed.pathname.endsWith('/stage2/overview.svg')) {
+        // A long sheet must scroll at readable width rather than shrinking to fit its height.
+        body.style.alignItems='flex-start'; body.style.justifyContent='flex-start';
+        viewer.style.width='100%'; viewer.style.maxWidth='none'; viewer.style.maxHeight='none'; viewer.style.flex='none';
+        let zoom=1;
+        const controls=document.createElement('span');controls.className='plm-pattern-zoom';
+        for (const [caption,factor] of [['−',1/1.25],['+',1.25],['Fit',0]]) {
+          const button=document.createElement('button');button.type='button';button.textContent=caption;
+          button.setAttribute('aria-label',caption==='Fit'?'Fit overview to width':caption==='+'?'Zoom in':'Zoom out');
+          button.onclick=()=>{zoom=factor ? Math.max(.5,Math.min(4,zoom*factor)) : 1;viewer.style.width=`${zoom*100}%`;};
+          controls.append(button);
+        }
+        dialog.querySelector('.plm-preview-footer').prepend(controls);
+      }
+    }
     else if (isVideo) {viewer=document.createElement('video');viewer.controls=true;viewer.playsInline=true;}
     else {viewer=document.createElement('iframe');viewer.title=title || 'File preview';viewer.setAttribute('sandbox', isPdf ? 'allow-scripts allow-same-origin' : '');}
     viewer.src=objectUrl; viewer.addEventListener('error',()=>{body.textContent='This file could not be displayed. You can download it instead.';},{once:true});body.replaceChildren(viewer);
@@ -300,7 +318,7 @@ export function mountDashboard(container, data, state, callbacks = {}) {
   container.innerHTML = dashboardHTML(data, state);
   container.onclick = event => {
     const button = event.target.closest('button'); if (!button) return;
-    if (button.dataset.previewUrl) {openFilePreview(button.dataset.previewUrl, button.dataset.previewTitle, button.dataset.previewType, callbacks.model); return;}
+    if (button.dataset.previewUrl) {openFilePreview(button.dataset.previewUrl, button.dataset.previewTitle, button.dataset.previewType, callbacks.model, button.dataset.downloadUrl); return;}
     if (button.hasAttribute('data-add-pom')) {
       const list = button.closest('form')?.querySelector('[data-pom-list]');
       if (list && list.querySelectorAll('[data-pom-row]').length < 50) list.insertAdjacentHTML('beforeend', pomRow());

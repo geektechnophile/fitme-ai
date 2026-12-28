@@ -77,3 +77,4 @@
 .plm-needs-review{background:#fff3d6;color:#77520c}.plm-cancelled{background:#edf1f5;color:#63768a}
 /* Elapsed time is wall time from submission, including the queue. */
 .plm-job-timer{display:inline-flex;align-items:baseline;gap:6px;flex-wrap:wrap;border:1px solid #dbe6f1;border-radius:8px;padding:6px 10px;background:#f6f9fc;color:#536b83;white-space:nowrap}.plm-job-timer>span{font-size:9px;letter-spacing:.08em;font-weight:800}.plm-job-timer strong{color:#23415d;font-size:13px;font-variant-numeric:tabular-nums}.plm-job-timer small{font-size:10px;color:#71869b}@media(max-width:600px){.plm-job-timer{padding:5px 8px}.plm-job-timer small{font-size:9px}}
+.plm-pattern-zoom{display:flex;gap:6px;margin-right:auto}.plm-pattern-zoom button{border:1px solid #cad6e4;border-radius:6px;background:#fff;color:#284e75;padding:6px 10px;font:600 13px system-ui;cursor:pointer}
