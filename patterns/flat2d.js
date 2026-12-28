@@ -73,15 +73,90 @@
       sheet.fabric && String(sheet.fabric).toUpperCase(),
       sheet.stem
     ].filter(Boolean).join("  ·  ");
-    setMeta("RENDERING FLATS…");
+    setMeta("AGENT RUNNING · PARSE → ASSEMBLE → RENDER → QA…");
     applyMode();
     applyZoom();
     setImages(Date.now());
+    loadAudit(sheet.stem);
   }
 
   function close() {
     S.open = false;
     el("modal2d").classList.remove("open");
+  }
+
+  /* the agent's QA run: score badge + audit drawer ------------------------ */
+  function agentUrl(stem) {
+    return "/api/agent/" + encodeURIComponent(stem);
+  }
+
+  async function loadAudit(stem) {
+    const badge = el("f2dQa");
+    if (badge) {
+      badge.dataset.state = "run";
+      badge.textContent = "QA RUNNING…";
+    }
+    try {
+      const res = await fetch(agentUrl(stem) + "?t=" + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      S.audit = data;
+      paintBadge(data);
+      S.loaded = Math.max(S.loaded, panes().length);
+      setMeta(metaLine(data));
+    } catch (err) {
+      if (badge) {
+        badge.dataset.state = "fail";
+        badge.textContent = "QA UNAVAILABLE";
+      }
+    }
+  }
+
+  function paintBadge(data) {
+    const badge = el("f2dQa");
+    if (!badge) return;
+    badge.dataset.state = data.pass ? "pass" : "warn";
+    badge.textContent = "QA " + Math.round((data.score || 0) * 100) + "%" +
+      (data.pass ? " PASS" : " REVIEW");
+    badge.title = (data.checks || data.items || [])
+      .filter((c) => !c.ok).map((c) => "✗ " + c.id + " — " + c.detail)
+      .join("\n") || "every manifest item verified";
+  }
+
+  function metaLine(data) {
+    const sh = S.sheet || {};
+    const pieces = Array.isArray(sh.pieces) ? sh.pieces.length : sh.piece_count;
+    return [
+      "AGENT FLAT · " + (data.layers || []).length + " LAYERS",
+      pieces ? pieces + " PIECES" : "",
+      "QA " + Math.round((data.score || 0) * 100) + "%",
+      data.retries ? data.retries + " RETRY" : "0 RETRY"
+    ].filter(Boolean).join("  ·  ");
+  }
+
+  function wireAudit() {
+    const badge = el("f2dQa");
+    if (badge) badge.addEventListener("click", openAudit);
+    const x = el("f2dAuditClose");
+    if (x) x.addEventListener("click", () =>
+      el("f2dAudit").classList.remove("open"));
+    const exp = el("f2dExport");
+    if (exp) exp.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (S.stem) window.open("/api/export/" + encodeURIComponent(S.stem), "_blank");
+    });
+  }
+
+  async function openAudit() {
+    if (!S.audit) return;
+    const box = el("f2dAuditBody");
+    if (!box) return;
+    const rows = (S.audit.checks || S.audit.items || []).map((c) =>
+      '<li class="' + (c.ok ? "ok" : "bad") + '"><b>' +
+      (c.ok ? "✓" : "✗") + " " + c.id + "</b><span>" + c.detail + "</span></li>"
+    ).join("");
+    box.innerHTML = "<ul>" + rows + "</ul>";
+    el("f2dAudit").classList.add("open");
   }
 
   function onLoad(e) {
@@ -154,6 +229,7 @@
       applyZoom();
     });
     el("f2dSave").addEventListener("click", saveSvg);
+    wireAudit();
     document.addEventListener("keydown", (e) => {
       if (!S.open) return;
       if (e.key === "Escape") { e.stopPropagation(); close(); }

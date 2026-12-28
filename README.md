@@ -225,6 +225,44 @@ python3 scripts/preview_flats.py --garment "Wrap Dress" --audience women --view 
 python3 scripts/preview_flats.py --check      # front + back for all 2 293 garments
 ```
 
+## The flat agent — five nodes, closed loop, any pattern
+
+`scripts/patterncad/agent/` turns a drafted sheet into production flats without
+a human in the loop. It is a graph of five nodes, run as a retrying loop by
+`pipeline.py`:
+
+| node | module | job |
+| --- | --- | --- |
+| 1 | `manifest_node.py` | parse the sheet sidecar (`geometry`, piece specs, labels, stitch / hardware notes) into a strict **Garment Feature Manifest** — garment, category, size, fabric, every piece with its cut quantity and size, and the make-up cues (`2 ROWS 0.6`, `HEM 1.2 - TWIN NEEDLE`, `1 BH`, `CUT 7`, …) |
+| 2 | `assembly.py` | map the manifest onto a **Front / Back layer graph** in real-world millimetres — silhouette, seams, topstitch, collar, placket, pockets, fly, hardware — each layer with an id, a kind and a documented z-order |
+| 3 | `render.py` | draw the layer graph as orthographic SVG: silhouette / structural seam solid 1.45 px, topstitch dashed 0.7 px offset from the seam, vector glyphs for buttons, buttonholes, rivets and bar tacks; nothing is scaled, so every sub-component keeps its drafted proportion |
+| 4 | `critic.py` | deterministic checklist against the manifest (`back_yoke_present`, `coin_pocket_size`, `belt_loop_count == 7`, `back_pockets_count`, `hem_twin_needle_present`, `metadata_matches_header`, …); defects come back as structured hints and the loop re-renders, 3–5 attempts |
+| 5 | `pipeline.py` | at ≥ 95 % pass (or when the retry budget is spent) export `<stem>.flat-front-back.svg` plus `<stem>.qa-audit.json` — every piece, layer id, pass/fail and the attempt log |
+
+Trousers assemble from the sheet's own legs, yoke and waistband; tops from the
+drafted body panels, sleeves, cuffs, collar, placket and trims; a dress joins
+its drafted skirt at the waistband. When a sheet carries no exported geometry
+the agent drafts the resolved spec instead and marks the report accordingly.
+
+```bash
+python3 scripts/flat_agent.py --stem 02_mens_5pocket_jeans_W32   # one sheet
+python3 scripts/flat_agent.py --all                              # every sheet
+python3 scripts/flat_agent.py --stem 01_mens_oxford_shirt_M --manifest
+python3 scripts/flat_agent.py --stem 02_mens_5pocket_jeans_W32 --json
+```
+
+The viewer runs the same loop:
+
+| endpoint | returns |
+| --- | --- |
+| `GET /api/flat/<stem>?view=front\|back` | the agent's elevation for the live preview card |
+| `GET /api/agent/<stem>` | verdict, score, retries, checklist, layers, metadata |
+| `GET /api/audit/<stem>` | the full QA report |
+| `GET /api/export/<stem>` | `flat-front-back.svg` (both views, one document) |
+
+The flat modal shows a QA badge (score + pass/review) and a drawer listing every
+check, green or red, straight from the audit.
+
 ## Fit checks — pieces that agree with each other
 
 `scripts/patterncad/fitcheck.py` measures the emitted geometry the way a sample

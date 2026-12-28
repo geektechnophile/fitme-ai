@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Autonomous 2D-pattern -> Front/Back technical flat agent (CLI).
+
+    python3 scripts/flat_agent.py --stem 02_mens_5pocket_jeans_W32
+    python3 scripts/flat_agent.py --all
+    python3 scripts/flat_agent.py --stem ... --manifest      # print the manifest
+    python3 scripts/flat_agent.py --stem ... --json          # print the audit
+
+Runs the five-node loop (parse -> assemble -> render -> critic -> export) for a
+sheet in patterns/ and writes
+
+    patterns/<stem>.flat-front-back.svg
+    patterns/<stem>.qa-audit-report.json
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PATTERNS = os.path.join(ROOT, "patterns")
+sys.path.insert(0, HERE)
+
+from patterncad import agent                       # noqa: E402
+from patterncad.agent import manifest_node         # noqa: E402
+
+
+def stems():
+    out = []
+    for name in sorted(os.listdir(PATTERNS)):
+        if name.endswith(".meta.json"):
+            out.append(name[:-len(".meta.json")])
+    return out
+
+
+def load(stem):
+    with open(os.path.join(PATTERNS, stem + ".meta.json")) as fh:
+        return json.load(fh)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stem", help="sheet stem without extension")
+    ap.add_argument("--all", action="store_true", help="every sheet in patterns/")
+    ap.add_argument("--manifest", action="store_true", help="print the manifest only")
+    ap.add_argument("--json", action="store_true", help="print the QA report")
+    ap.add_argument("--no-write", action="store_true", help="do not export files")
+    args = ap.parse_args(argv)
+
+    targets = stems() if args.all else ([args.stem] if args.stem else [])
+    if not targets:
+        ap.error("pass --stem <stem> or --all")
+
+    worst, bad = 1.0, 0
+    for stem in targets:
+        path = os.path.join(PATTERNS, stem + ".meta.json")
+        if not os.path.exists(path):
+            print(f"{stem}: no sidecar", file=sys.stderr)
+            return 2
+        meta = load(stem)
+        if args.manifest:
+            print(manifest_node.dumps(manifest_node.build(meta, stem)))
+            continue
+        if args.no_write:
+            res = agent.run(meta, stem=stem)
+            rep = res["report"]
+        else:
+            _svg, _qa, rep = agent.export(meta, PATTERNS, stem=stem)
+        worst = min(worst, rep["score"])
+        bad += 0 if rep["pass"] else 1
+        print(f"{stem}: {rep['verdict']}  QA {round(rep['score'] * 100)}%  "
+              f"({rep['passed']}/{rep['total']} checks, "
+              f"{rep['retries_used']} retr{'y' if rep['retries_used'] == 1 else 'ies'})")
+        for d in rep["defects"]:
+            print(f"    DEFECT {d['id']}: {d['detail']}")
+        if args.json:
+            print(json.dumps(rep, indent=2))
+    if not args.manifest and targets:
+        print(f"worst score {round(worst * 100)}%  ·  {bad} sheet(s) below pass mark")
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

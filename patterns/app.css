@@ -409,3 +409,31 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
   #canvas{position:static;transform:none!important}
   #canvas svg{width:100%!important;height:auto!important;box-shadow:none;border-radius:0}
 }
+
+/* -- agent QA badge + audit drawer (flat modal) --------------------------- */
+.f2d-qa{appearance:none;border:1px solid #cfd6e0;background:#f6f8fb;
+  color:#1b2430;font:700 10px/1 ui-monospace,Menlo,monospace;
+  letter-spacing:.14em;padding:7px 10px;border-radius:7px;cursor:pointer}
+.f2d-qa[data-state="pass"]{border-color:#1d7a4f;color:#0f5c39;background:#eaf6ef}
+.f2d-qa[data-state="warn"]{border-color:#b7791f;color:#7a5210;background:#fdf5e6}
+.f2d-qa[data-state="fail"]{border-color:#b42318;color:#7a1d15;background:#fdecea}
+.f2d-qa[data-state="run"]{color:#5b6472}
+.f2d-audit{position:absolute;right:18px;bottom:64px;width:min(420px,calc(100% - 36px));
+  max-height:min(58vh,520px);background:#fff;border:1px solid #d7dde6;
+  border-radius:12px;box-shadow:0 18px 42px rgba(16,20,24,.18);
+  display:none;flex-direction:column;overflow:hidden;z-index:6}
+.f2d-audit.open{display:flex}
+.f2d-audit-head{display:flex;align-items:center;justify-content:space-between;
+  padding:12px 14px;border-bottom:1px solid #e7ebf1;
+  font:700 11px/1 ui-monospace,Menlo,monospace;letter-spacing:.16em;
+  text-transform:uppercase}
+.f2d-audit-x{border:0;background:none;font-size:18px;line-height:1;cursor:pointer;
+  color:#5b6472}
+.f2d-audit-body{overflow:auto;padding:6px 4px 10px}
+.f2d-audit-body ul{list-style:none;margin:0;padding:0}
+.f2d-audit-body li{display:flex;gap:10px;padding:7px 12px;font:500 11px/1.35
+  ui-monospace,Menlo,monospace;border-bottom:1px solid #f1f4f8}
+.f2d-audit-body li b{flex:0 0 46%;text-transform:uppercase;letter-spacing:.06em}
+.f2d-audit-body li span{color:#5b6472}
+.f2d-audit-body li.bad b{color:#b42318}
+.f2d-audit-body li.ok b{color:#0f5c39}

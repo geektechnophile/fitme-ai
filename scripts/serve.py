@@ -9,7 +9,11 @@ and adds two tiny JSON endpoints used by the page:
 
     GET    /api/sheets        -> patterns/manifest.json (sheet + piece metadata)
     GET    /api/catalog       -> garment catalog + size runs (for the picker)
-    GET    /api/flat/<stem>   -> front / back technical flat (?view=front|back)
+    GET    /api/flat/<stem>   -> front / back technical flat (?view=front|back),
+                                 produced by the autonomous flat agent
+    GET    /api/audit/<stem>  -> the agent's QA audit report (JSON)
+    GET    /api/agent/<stem>  -> agent run summary (score, layers, retries)
+    GET    /api/export/<stem> -> combined flat-front-back.svg
     GET    /api/targets       -> what /api/build can create
     POST   /api/build         -> runs the builders (body: {"target": "shirt"})
     DELETE /api/sheets/<stem> -> removes one sheet (svg + dxf + metadata)
@@ -32,6 +36,7 @@ MANIFEST = os.path.join(PATTERNS, "manifest.json")
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from patterncad import catalog as catalog_mod      # noqa: E402
+from patterncad import agent                      # noqa: E402
 from patterncad import flat as flat_mod            # noqa: E402
 from patterncad import manifest as manifest_mod    # noqa: E402
 from patterncad import measure                     # noqa: E402
@@ -70,8 +75,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             with open(path) as fh:
                 meta = json.load(fh)
-            spec = flat_mod.spec_for_meta(meta)
-            svg = flat_mod.svg_for(spec, view)
+            key = (stem, os.path.getmtime(path))
+            svg = agent.render_view(meta, view, stem=stem, cache_key=key)
         except Exception as err:                       # noqa: BLE001
             self._json({"ok": False,
                         "error": f"{type(err).__name__}: {err}"}, 400)
@@ -81,6 +86,74 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _agent_meta(self, stem):
+        stem = os.path.basename(str(stem or "").strip().strip("/"))
+        if stem.endswith(".svg"):
+            stem = stem[:-len(".svg")]
+        path = os.path.join(PATTERNS, stem + ".meta.json")
+        if not stem or not os.path.exists(path):
+            return None, None, None
+        with open(path) as fh:
+            return stem, json.load(fh), (stem, os.path.getmtime(path))
+
+    def _serve_audit(self, stem):
+        stem, meta, key = self._agent_meta(stem)
+        if meta is None:
+            self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
+            return
+        try:
+            report = agent.audit(meta, stem=stem, cache_key=key)
+        except Exception as err:                       # noqa: BLE001
+            self._json({"ok": False,
+                        "error": f"{type(err).__name__}: {err}"}, 400)
+            return
+        self._json(report)
+
+    def _serve_agent(self, stem):
+        stem, meta, key = self._agent_meta(stem)
+        if meta is None:
+            self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
+            return
+        try:
+            res = agent.run(meta, stem=stem, cache_key=key)
+        except Exception as err:                       # noqa: BLE001
+            self._json({"ok": False,
+                        "error": f"{type(err).__name__}: {err}"}, 400)
+            return
+        rep = res["report"]
+        self._json({
+            "ok": True, "stem": stem, "garment": rep["garment"],
+            "score": rep["score"], "pass": rep["pass"],
+            "verdict": rep["verdict"], "retries": rep["retries_used"],
+            "checks": [{"id": i["id"], "ok": i["ok"], "detail": i["detail"]}
+                       for i in rep["items"]],
+            "layers": [l["id"] for l in rep["layers"]],
+            "metadata": rep["manifest"]["metadata_line"],
+            "front": f"/api/flat/{stem}?view=front",
+            "back": f"/api/flat/{stem}?view=back",
+            "export": f"/api/export/{stem}",
+        })
+
+    def _serve_export(self, stem):
+        stem, meta, key = self._agent_meta(stem)
+        if meta is None:
+            self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
+            return
+        try:
+            res = agent.run(meta, stem=stem, cache_key=key)
+        except Exception as err:                       # noqa: BLE001
+            self._json({"ok": False,
+                        "error": f"{type(err).__name__}: {err}"}, 400)
+            return
+        body = res["both"].encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition",
+                         f'inline; filename="{stem}.flat-front-back.svg"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -210,6 +283,15 @@ class Handler(SimpleHTTPRequestHandler):
                                 for a in catalog_mod.audiences()}
             payload["default_size"] = measure.DEFAULT_SIZE
             self._json(payload)
+            return
+        if route.startswith("/api/audit/"):
+            self._serve_audit(route[len("/api/audit/"):])
+            return
+        if route.startswith("/api/agent/"):
+            self._serve_agent(route[len("/api/agent/"):])
+            return
+        if route.startswith("/api/export/"):
+            self._serve_export(route[len("/api/export/"):])
             return
         if route.startswith("/api/flat/"):
             self._serve_flat(route[len("/api/flat/"):],

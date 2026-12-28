@@ -314,7 +314,19 @@ class Piece:
                                for q in e.samples()]}
                       for e in self.edges],
             "marks": [m for m in (self._mark(sv) for sv in self.features) if m],
+            "labels": [t for t in (self._label(sv) for sv in self.features) if t],
         }
+
+    @staticmethod
+    def _label(svg):
+        """Plain text of a label the sheet prints inside/near the piece."""
+        m = re.search(r"<text[^>]*>(.*?)</text>", svg, re.S)
+        if not m:
+            return None
+        txt = re.sub(r"<[^>]+>", "", m.group(1))
+        txt = (txt.replace("&amp;", "&").replace("&lt;", "<")
+                  .replace("&gt;", ">").replace("&quot;", '"'))
+        return " ".join(txt.split()) or None
 
     # -- offsetting --------------------------------------------------------
     def offset_nodes(self, dist, inward=True):
