@@ -149,6 +149,10 @@ Endpoints (only available through `serve.py`):
 Served by any plain static server the page still works read-only — Create and
 Delete then explain the CLI command instead of running.
 
+## Step-by-step: sheet + front/back flats
+
+The exact call chain — spec → pieces → sheet → Step-2 gate → flats → Step-3 gate — with the file and function behind every step, the artifacts written at each one and the commands to reproduce and verify them, is in [`docs/2D-PIPELINE.md`](docs/2D-PIPELINE.md).
+
 ## Generation workflow — two hard gates, two engines each
 
 Every sheet in the viewer is either a checked-in example or the result of an
