@@ -21,7 +21,8 @@ agentic layer, the renderers and the deliverables around the model.
 cd backend
 make install     # venv + dependencies (~10 s, no GPU needed)
 make run         # → http://localhost:8000/   (console)  ·  /docs  (API)
-make test        # 21 tests on the deterministic engine
+make test        # 82 tests on the deterministic engine
+make uitest      # optional: the console itself, in jsdom (needs node)
 ```
 
 Full backend documentation — agents, engine adapter, environment variables,
@@ -51,9 +52,16 @@ who → which group → which garment → which size, then ▶.
   filter, the only text input on the page)
 * **step 4 · which size** — a pip ladder, audience aware
 * **▶** posts the request and the console shows the room while the agents work:
-  the reel spins, the lamp burns; then the **sewing pattern**, the **front and
-  back views**, and a **turntable strip** you can scrub — tap any view to make it
-  the front, the back follows at half a turn, the geometry image closes the strip
+  the reel spins, a **clock counts the run**, the line under it says what the
+  agents are doing right now (`pattern · drafting the pattern`, then
+  `sewer · sewing the panels`, …) and a **five-lamp rail** lights intake →
+  pattern → sewer → critic → publish as each one finishes. The report is polled
+  sub-second and the readout updates in place, so the spin never restarts.
+  Then the **sewing pattern**, the **front and back views**, and a
+  **turntable strip** you can scrub — tap any view to make it the front, the
+  back follows at half a turn, the geometry image closes the strip
+* the finished sheet is stamped with its own duration, engine and panel count
+  (`0:38 · swifttailor · 8 panels`)
 * under the drawing: **copy log** · save the pattern · save the front view ·
   save the mesh (GLB) · save the pattern data (JSON) · save everything (ZIP) ·
   zoom − · zoom + · **create again**
@@ -116,7 +124,7 @@ notes and a troubleshooting table.
 ## Tests
 
 ```bash
-cd backend && make test     # or: pytest   — 21 tests, mock engine, no GPU
+cd backend && make test     # or: pytest   — 82 tests, mock engine, no GPU
 ```
 
 The suite runs on the mock engine: it needs neither GPU nor weights, and it still

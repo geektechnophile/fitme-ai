@@ -367,6 +367,59 @@ body {
   background: var(--amber);
   animation: sweep 1.15s steps(12, end) infinite;
 }
+
+/* the live readout: a clock that actually ticks, the last thing the agents
+   said, and the five of them in order. Text is allowed here because the run
+   is opaque otherwise — everything else stays a pictogram. */
+.busy .readout {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: min(520px, 84vw);
+}
+.busy .elapsed {
+  font-size: 26px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.busy .line {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.busy .rail { display: flex; gap: 10px; }
+.busy .rail i {
+  width: 12px; height: 12px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+.busy .rail i[data-state="run"] { background: var(--amber); animation: blink 480ms steps(2, end) infinite; }
+.busy .rail i[data-state="done"] { background: var(--green); }
+.busy .rail i[data-state="fail"] { background: var(--red); }
+
+/* the finished run's own duration, set like a stamp on the sheet */
+.stamp {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.stamp .elapsed {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stamp .sep { opacity: 0.55; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes sweep {
   0% { transform: translateX(-100%); }
@@ -418,7 +471,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .busy .reel, .busy .scan i, .lamp[data-on="run"] { animation: none; }
+  .busy .reel, .busy .scan i, .lamp[data-on="run"],
+  .busy .rail i[data-state="run"] { animation: none; }
   .toast { transition: none; }
 }
 

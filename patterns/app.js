@@ -30,11 +30,14 @@
     frame: 0,                /* which turntable view is the "front" */
     jobId: null,
     pending: null,           /* the report as it fills in, while the agents run */
-    caps: null               /* what the engine can actually produce */
+    caps: null,              /* what the engine can actually produce */
+    startedAt: 0,            /* when generate() was pressed — the clock's origin */
+    finishedIn: null         /* the server's own duration, once the run ends */
   };
 
   var $ = function (id) { return document.getElementById(id); };
   var stage, lamp, pips, live, backBtn, goBtn, searchBtn, toastEl, toastTimer;
+  var clockEl, lineEl, railEl, clockTimer;   /* the live readout while working */
 
   /* ------------------------------------------------------------ pictograms */
   var AUDIENCE_ICON = { men: "man", women: "woman", boy: "boy", girl: "girl" };
@@ -461,7 +464,28 @@
     var box = node("div", "busy");
     box.innerHTML = '<div class="reel">' + I.svg("spinner", 64, null) + "</div>" +
       '<div class="scan"><i></i></div>';
+
+    var readout = node("div", "readout");
+    clockEl = node("span", "elapsed");
+    clockEl.textContent = fmtClock(elapsed());
+    readout.appendChild(clockEl);
+    lineEl = node("span", "line");
+    lineEl.textContent = liveLine(S.pending);
+    readout.appendChild(lineEl);
+    box.appendChild(readout);
+
+    railEl = node("div", "rail");
+    railOf(S.pending).forEach(function (item) {
+      var dot = node("i");
+      dot.dataset.stage = item.name;
+      dot.dataset.state = item.state;
+      dot.title = item.name;
+      railEl.appendChild(dot);
+    });
+    box.appendChild(railEl);
+
     stage.appendChild(box);
+    paintClock();
   }
 
   /* --------------------------------------------------------------- result
@@ -517,6 +541,7 @@
       retry.appendChild(button("newRun", "again", "New garment, new parameters",
         reset, ""));
       stage.appendChild(retry);
+      stage.appendChild(stamp(r));
       setLamp("fail", (r.error || "stopped by a gate") + " — see the log");
       return;
     }
@@ -572,8 +597,23 @@
       button("newRun", "again", "New garment, new parameters", reset, "")
     ].forEach(function (b) { actions.appendChild(b); });
     stage.appendChild(actions);
+    stage.appendChild(stamp(r));
 
     setLamp(r.verdict === "pass" ? "pass" : "run", verdictLine(r));
+  }
+
+  function stamp(r) {
+    var box = node("div", "stamp");
+    var took = fmtClock(elapsed());
+    var bits = [took];
+    if (r.engine) { bits.push(r.engine); }
+    if (panelCount(r)) { bits.push(panelCount(r) + " panels"); }
+    if (r.attempts) { bits.push(r.attempts + " attempt" + (r.attempts > 1 ? "s" : "")); }
+    bits.forEach(function (text, i) {
+      if (i) { box.appendChild(node("span", "sep", "·")); }
+      box.appendChild(node("span", i ? "" : "elapsed", text));
+    });
+    return box;
   }
 
   function panelCount(r) {
@@ -666,6 +706,80 @@
     return list.length ? list : ["M"];
   }
 
+  /* ---------------------------------------------------------- the live run
+     A real run is minutes, not seconds: the console has to say what is
+     happening and for how long. The clock is client-side (immune to the
+     server's timezone and clock), the rail is the five agents in order, and
+     the line is the last event the report grew. */
+  var RAIL = ["intake", "pattern", "sewer", "critic", "publish"];
+
+  function fmtClock(ms) {
+    var total = Math.max(0, ms) / 1000;
+    var minutes = Math.floor(total / 60);
+    var seconds = Math.floor(total % 60);
+    var text = minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+    /* under ten seconds the tenths make it feel alive rather than stuck */
+    if (total < 10) { text += "." + Math.floor((total % 1) * 10); }
+    return text;
+  }
+
+  function elapsed() {
+    if (S.finishedIn !== null) { return S.finishedIn * 1000; }
+    return S.startedAt ? Date.now() - S.startedAt : 0;
+  }
+
+  function startClock() {
+    stopClock();
+    S.startedAt = Date.now();
+    S.finishedIn = null;
+    clockTimer = setInterval(paintClock, 100);
+  }
+
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  }
+
+  function paintClock() {
+    if (clockEl) { clockEl.textContent = fmtClock(elapsed()); }
+  }
+
+  function railOf(job) {
+    var states = {};
+    RAIL.forEach(function (name) { states[name] = "idle"; });
+    var events = (job && job.stages) || [];
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (!(e.stage in states)) { continue; }
+      if (e.status === "ok") { states[e.stage] = "done"; }
+      else if (e.status === "fail") { states[e.stage] = "fail"; }
+      else if (states[e.stage] !== "done") { states[e.stage] = "run"; }
+    }
+    return RAIL.map(function (name) { return { name: name, state: states[name] }; });
+  }
+
+  function liveLine(job) {
+    var events = (job && job.stages) || [];
+    var last = events[events.length - 1];
+    if (!last) { return "queued"; }
+    return last.stage + " · " + last.message;
+  }
+
+  function paintRail(job) {
+    if (!railEl) { return; }
+    var lamps = railEl.getElementsByTagName("i");
+    var states = railOf(job);
+    for (var i = 0; i < lamps.length && i < states.length; i++) {
+      lamps[i].dataset.state = states[i].state;
+    }
+  }
+
+  /* updates in place: a full render() would restart the spin every poll */
+  function paintLive(job) {
+    if (lineEl) { lineEl.textContent = liveLine(job); }
+    paintRail(job);
+    paintClock();
+  }
+
   /* --------------------------------------------------------------- actions */
   function next() {
     if (!canGo()) { return; }
@@ -689,6 +803,8 @@
     S.page = 0; S.query = ""; S.finding = false;
     S.result = null; S.error = null; S.busy = false; S.zoom = 1;
     S.frame = 0; S.jobId = null; S.pending = null;
+    S.finishedIn = null;
+    stopClock();
     asked = {};                       /* a new run may ask the agent again */
     setLamp("idle", "idle");
     announce("New run");
@@ -704,7 +820,9 @@
     S.pending = null;
     S.frame = 0;
     S.step = 4;
+    S.finishedIn = null;
     setLamp("run", "the agents are working");
+    startClock();
     render();
 
     var body = {
@@ -723,6 +841,7 @@
       /* a cached run comes back finished — no polling needed */
       if (job.status === "done" || job.status === "failed") { finish(job); return; }
       S.pending = job;
+      paintLive(job);
       announce("queued");
       poll(job.id);
     }).catch(function (err) {
@@ -744,6 +863,7 @@
         if (S.jobId !== id) { return; }
         if (job.status === "done" || job.status === "failed") { finish(job); return; }
         S.pending = job;
+        paintLive(job);
         announce(stageLine(job));
         poll(id);
       }).catch(function () {
@@ -760,6 +880,9 @@
 
   function finish(job) {
     S.busy = false;
+    stopClock();
+    S.pending = job;
+    S.finishedIn = typeof job.seconds === "number" ? job.seconds : elapsed() / 1000;
     S.result = job;
     S.frame = 0;
     S.error = job.status === "failed" ? (job.error || "the run stopped") : null;
@@ -841,6 +964,7 @@
     var focused = document.activeElement && document.activeElement.dataset
       && document.activeElement.dataset.key;
     stage.innerHTML = "";
+    clockEl = lineEl = railEl = null;
     document.getElementById("console").dataset.step = String(S.step);
     document.getElementById("console").dataset.state =
       S.busy ? "run"

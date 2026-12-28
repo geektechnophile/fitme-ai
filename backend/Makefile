@@ -4,6 +4,7 @@
 #   make run         serve the console and the API on :8000
 #   make dev         same, reloading on every edit
 #   make test        the test suite (mock engine: no GPU, no weights)
+#   make uitest      drive the console in jsdom (needs node; optional)
 #   make check       is the real engine usable here? (exit 0 = yes)
 #   make engine      what the real engine needs (reads it, installs nothing)
 #   make clean       drop the venv, the job directories and the caches
@@ -18,7 +19,7 @@ PORT   ?= 8000
 PIP    := $(VENV)/bin/pip
 PY     := $(VENV)/bin/python
 
-.PHONY: all venv install run dev test check engine clean help
+.PHONY: all venv install run dev test uitest check engine clean help
 
 all: install
 
@@ -41,6 +42,11 @@ dev: install
 
 test: install
 	$(PY) -m pytest
+
+# optional: needs node. With BASE=… it tests a running studio instead of
+# starting one, which is how the live-state checks run against a slow engine.
+uitest:
+	@../scripts/uitest.sh
 
 check: install
 	$(PY) -m app.cli check

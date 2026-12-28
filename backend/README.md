@@ -50,7 +50,8 @@ make run         # serve on 0.0.0.0:8000
 #   API docs  → http://localhost:8000/docs
 #   health    → http://localhost:8000/api/healthz
 make dev         # the same, reloading on every edit
-make test        # 21 tests: agents, renderers, GLB header, DXF, HTTP end to end
+make test        # the suite: agents, spec checker, renderers, GLB, DXF, HTTP
+make uitest      # optional: drives the console in jsdom (needs node)
 make engine      # prints the steps for the real SwiftTailor engine
 make clean       # drop .venv, job directories, caches
 ```
