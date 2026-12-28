@@ -1,0 +1,183 @@
+# fitme-ai — accurate 2D garment pattern drafting
+
+A file-driven garment pattern engine whose **cut shapes are correct by construction**.
+Draft a spec, get sewing panels whose seam lengths match to machine precision, plus an
+AAMA DXF (R12), a tiled 1:1 PDF, a measurement chart and a QA report.
+
+This repository is the answer to "the requirement document is fine, but the patterns it
+implies will be wrong". Everything below is the fix, and the fix is measurably true:
+**100/100 catalog garments draft and pass seam QA with a worst-case seam error of
+0.000000 mm.**
+
+```console
+$ python -m venv .venv && . .venv/bin/activate
+$ pip install -e '.[dev]'
+$ fitme check                      # draft all 100 garments, run QA
+100/100 garments drafted and passed seam QA (worst seam error 0.000000 mm) in 7.4s
+
+$ fitme draft --item f-021 --out out/dress     # full artifact set for one garment
+$ python scripts/contact_sheet.py --items f-021,m-010,f-045 --out sheet.png
+```
+
+---
+
+## 1. What was actually blocking accurate patterns
+
+| # | Bottleneck in the original plan | What this repo does instead |
+|---|---|---|
+| 1 | "100 garments from GarmentCode" — its design space holds ~6 base blocks, not 100 garments | Own block engine: bodice, sleeve, skirt, trouser + bands. 100 catalog entries are *real parameterisations* of those blocks, each drafted and QA'd |
+| 2 | `spec.json` with 8 fields cannot be drafted from | The 8 selector fields are kept verbatim (a VLM can fill them) and a typed `design` block carries the parameters the blocks need |
+| 3 | `stitch_pairs.json` does not exist upstream; seam pairing was to be discovered after the fact | The seam contract is declared up front (`SeamPair`), and every pair is matched **by construction** |
+| 4 | 2 mm seam QA corrupted by SVG curve flattening | Seam lengths are integrated analytically (Gauss-Legendre) *and* re-measured on the flattened export; the report shows the gap (measured: ≤ 0.004 mm) |
+| 5 | AAMA DXF conventions (sew line vs cut line, R12 limits) undocumented | Both lines are exported on documented layers; R12-safe entities only; a round-trip test re-reads the file and re-measures every piece |
+| 6 | 1:1 PDF tiling is hand-waved | Exact mm→pt transform, A4 tiles with 6 mm overlap, a 100 mm calibration square **on every page**, verified by parsing the PDF content stream |
+| 7 | Notches/grainlines are conventions nobody defined | Notches are placed at 50 % of *arc length* on both sides of every paired seam, so they meet when the seam closes |
+
+## 2. The three ideas that make it exact
+
+**(a) Two representations of every edge.** Analytic (`Line`, `Cubic`) for measuring,
+flattened polylines for exporting. Seam QA measures the analytic edge; the exporter
+flattens at a declared tolerance. A curve artefact can never be mistaken for a seam
+error — `qa_report.json` reports `flat_gap_mm` next to every seam so you can see it.
+
+**(b) Arc length by quadrature, not by sampling.**
+
+```python
+Cubic(...).length()   # composite Gauss-Legendre, 16 nodes per sub-interval
+```
+A 300 mm cubic integrates to ~1e-12 mm. That precision is what allows the second idea:
+
+**(c) Solve, never patch.** Where two seam sides are genuinely different curves, one
+scalar parameter is bisected until the analytic arc length hits the target exactly:
+
+* sleeve cap ↔ armhole — two independent cap bulges are solved so the cap is the
+  armhole length plus *designed* ease (`design.cap_ease_mm`);
+* trouser back inseam ↔ front inseam — the crotch extension is solved;
+* trouser back crotch — matches its own mirror by symmetry, so nothing is computed.
+
+Where the two sides share geometry (shoulder, side seam, hem, waist, waistband), they
+are given **identical coordinates**, so equality is structural, not numerical. There is
+no "scale the panel to fit" step anywhere: that is what silently distorts cut shapes.
+
+## 3. Cut lines are derived, never drawn twice
+
+The cut line is a mitred offset of the stitch boundary with a **per-edge allowance**, so
+one panel can carry 10 mm seams, 30 mm hems, a 6 mm neckline and a 0 mm fold edge:
+
+```
+stitch ─┐ ┌─ 10 mm seam allowance ─┐
+        └─┘                          (mitred at the corner, clamped on outward spikes)
+```
+
+Details that cost real bugs to get right, all covered by tests:
+
+* the mitre is **clamped only on outward spikes** — clamping a reflex corner drags the
+  cutting line inside the stitch line and shaves the piece (`test_reflex_corner_...`);
+* where the allowance changes between adjacent edges, the corner is the intersection of
+  the two offset lines, which is what a cutter expects at a seam/hem junction;
+* every panel is asserted to be a valid polygon, hole-free and to **contain** its own
+  stitch line, with the allowance width re-measured from the geometry (max error
+  0.008 mm across all 100 garments).
+
+## 4. Artifacts per job
+
+```
+out/<job>/
+  spec.json                 validated spec (selector fields + design block)
+  panels_raw.svg            stitched + cut lines, notches, grainlines, labels
+  pattern_aama.dxf          AAMA DXF R12, millimetres, one block per piece
+  pattern_1to1.pdf          A4 tiles at true scale + 100 mm calibration square
+  measurements_chart.json   body, ease, finished dimensions, per-panel edges
+  measurements_chart.csv    the same, flat
+  stitch_pairs.json         every seam pair, its two lengths, ease and verdict
+  qa_report.json            seam + panel verdicts, tolerances, warnings
+  preview.png               raster of the sheet
+```
+
+DXF layers (change them in one place — `pattern/exporters.py:LAYERS`):
+
+| layer | content |
+|---|---|
+| `1` | stitch / sew line (the piece perimeter) |
+| `11` | cut line (allowance applied) |
+| `4` | notches |
+| `7` | grainline |
+| `8` | annotation (ASCII only — R12 has no Unicode) |
+| `9` | internal markings (darts, fold lines) |
+
+Vendor AAMA profiles disagree about individual layer numbers, so treat the table as the
+integration point rather than a truth claim. Both the sew line *and* the cut line are in
+the file so a receiving CAD system never adds a second allowance.
+
+## 5. Blocks and the catalog
+
+| block | panels | matched by |
+|---|---|---|
+| bodice (front/back) | neck, shoulder, armhole, side, hem/waist | shared coordinates |
+| sleeve | cap (two solved halves), underarm, hem | solved to the armhole + designed ease |
+| skirt | CF/CB, hem, side, waist | shared coordinates |
+| trouser | CF/CB, crotch, inseam, hem, outseam | outseam identical, inseam solved |
+| band | neckband / waistband | length = the edge it is sewn to, × counts |
+
+`pattern/catalog.py` holds 50 male + 50 female garments across four silhouettes
+(top, dress, skirt, trousers) — tees, shirts, kurtas, polos, sweatshirts, chinos, jeans,
+joggers, shorts, dresses, skirts, palazzos and so on. `fitme check` drafts all of them.
+
+Body profiles (`pattern/measure.py`) are EN 13402-aligned S/M/L for both genders with
+every derived measure written as a documented proportional rule, so a measured table can
+be substituted without touching the blocks.
+
+## 6. Tests
+
+```console
+$ pytest -q
+93 passed
+```
+
+The suite is aimed at the failure modes that matter:
+
+* arc length vs dense sampling, and flattening convergence;
+* miter behaviour on convex, reflex and acute corners;
+* seam equality for every silhouette × avatar (`< 1e-6 mm`);
+* flattened-vs-analytic agreement (`< 0.05 mm`);
+* cut polygon validity, hole-freeness, stitch containment, allowance width;
+* DXF round trip re-measures each piece from the file (`± 0.05 mm`), checks R12, layers,
+  ASCII labels;
+* PDF: A4 page size, tile count, **100 mm calibration square** parsed out of the content
+  stream, and the true-scale matrix;
+* the whole 100-garment catalog, drafted and QA'd, in one test.
+
+## 7. Limits (read before trusting it)
+
+* **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
+* **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
+  panels agree with each other; it does not prove the block fits a real body. Before
+  production, sew a sample in the target size.
+* **Proportional blocks.** Measurements are derived from primary girths by documented
+  rules; professional blocks are drafted from measured tables. Swap in your own.
+* **Simplified details.** No fly front, no pleats, no pockets, no lapels, no separate
+  collars/cuffs; darts are internal markings rather than boundary cuts. A "blazer" is
+  therefore not on offer — the catalog names what it actually drafts.
+* **R12/AAMA convention** needs confirming against the CAD system that will receive the
+  file. Layer numbers are in one table for exactly that reason.
+* **VLM/front-end/Docker layers** are deliberately absent: a bad `spec.json` is a small
+  problem next to a wrong cut line, so the drafting core got built and proved first.
+
+## 8. Layout
+
+```
+pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
+pattern/panel.py      tagged boundary -> stitch line, cut line, notches, grainline
+pattern/measure.py    body profiles, proportional derivations, ease/fabric model
+pattern/spec.py       pydantic spec: selector fields + design block + coherence rules
+pattern/blocks.py     bodice, sleeve, skirt, trouser, bands; seam contract
+pattern/qa.py         independent seam + cut-shape verification
+pattern/exporters.py  SVG, PNG, AAMA DXF R12, 1:1 tiled PDF, measurement chart
+pattern/pipeline.py   one spec -> the full artifact set
+pattern/catalog.py    100 garments
+pattern/cli.py        fitme draft | check | catalog | list | show
+scripts/contact_sheet.py   render several garments into one sheet
+tests/                93 tests
+```
+
+MIT licensed.
