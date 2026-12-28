@@ -8,6 +8,7 @@ Serves the repository statically (so patterns/*.svg, *.dxf and the UI work)
 and adds two tiny JSON endpoints used by the page:
 
     GET    /api/sheets        -> patterns/manifest.json (sheet + piece metadata)
+    GET    /api/catalog       -> garment catalog + size runs (for the picker)
     GET    /api/targets       -> what /api/build can create
     POST   /api/build         -> runs the builders (body: {"target": "shirt"})
     DELETE /api/sheets/<stem> -> removes one sheet (svg + dxf + metadata)
@@ -28,9 +29,11 @@ PATTERNS = os.path.join(ROOT, "patterns")
 MANIFEST = os.path.join(PATTERNS, "manifest.json")
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from patterncad import manifest as manifest_mod  # noqa: E402
+from patterncad import catalog as catalog_mod      # noqa: E402
+from patterncad import manifest as manifest_mod    # noqa: E402
+from patterncad import measure                     # noqa: E402
 
-BUILD_TARGETS = ("all", "shirt", "jeans", "hoodie")
+BUILD_TARGETS = ("all", "shirt", "jeans", "hoodie", "catalog")
 
 MIME_EXTRA = {
     ".svg": "image/svg+xml",
@@ -71,6 +74,48 @@ class Handler(SimpleHTTPRequestHandler):
             return payload if isinstance(payload, dict) else {}
         except ValueError:
             return {}
+
+    @staticmethod
+    def _slug(text):
+        import re
+        return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "sheet"
+
+    def _run_catalog(self, payload):
+        started = time.time()
+        aud = str(payload.get("audience") or "men").lower()
+        cat = str(payload.get("category") or "outerwear").lower()
+        garment = str(payload.get("garment") or "").strip()
+        size = payload.get("size")
+        if aud not in catalog_mod.DATA:
+            return {"ok": False, "error": f"unknown audience {aud!r}",
+                    "audiences": catalog_mod.audiences()}
+        if cat not in catalog_mod.categories(aud):
+            return {"ok": False, "error": f"unknown category {cat!r}",
+                    "categories": catalog_mod.categories(aud)}
+        if not catalog_mod.has(aud, cat, garment):
+            return {"ok": False, "error": f"{garment!r} is not in {aud}/{cat}"}
+        size_label = measure.nearest_size(aud, size)
+        args = [sys.executable, os.path.join(ROOT, "scripts", "build_catalog.py"),
+                "--audience", aud, "--category", cat,
+                "--garment", garment, "--size", str(size_label)]
+        proc = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
+        ok = proc.returncode == 0
+        log = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        stem = f"cat_{aud}_{cat}_{self._slug(garment)}_{size_label}"
+        data = {"sheets": [], "sheet_count": 0, "piece_count": 0}
+        if os.path.exists(MANIFEST):
+            try:
+                with open(MANIFEST) as fh:
+                    data = json.load(fh)
+            except ValueError:
+                pass
+        return {"ok": ok, "target": "catalog", "stem": stem if ok else "",
+                "garment": garment, "audience": aud, "category": cat,
+                "size": size_label, "log": log,
+                "seconds": round(time.time() - started, 2),
+                "sheet_count": data.get("sheet_count", 0),
+                "piece_count": data.get("piece_count", 0),
+                "sheets": data.get("sheets", [])}
 
     def _run_build(self, target):
         started = time.time()
@@ -127,12 +172,20 @@ class Handler(SimpleHTTPRequestHandler):
         if route == "/api/health":
             self._json({"ok": True, "root": ROOT})
             return
+        if route == "/api/catalog":
+            payload = catalog_mod.menu()
+            payload["sizes"] = {a: measure.sizes(a)
+                                for a in catalog_mod.audiences()}
+            payload["default_size"] = measure.DEFAULT_SIZE
+            self._json(payload)
+            return
         if route == "/api/targets":
             self._json({"targets": [
                 {"id": "all", "label": "All sheets"},
                 {"id": "shirt", "label": "Men's Oxford Shirt"},
                 {"id": "jeans", "label": "Men's 5-Pocket Jeans"},
                 {"id": "hoodie", "label": "Men's Pullover Hoodie"},
+                {"id": "catalog", "label": "Any garment (catalog)"},
             ]})
             return
         if route == "/favicon.ico":
@@ -151,6 +204,10 @@ class Handler(SimpleHTTPRequestHandler):
         if target not in BUILD_TARGETS:
             self._json({"ok": False, "error": f"unknown target {target!r}",
                         "targets": list(BUILD_TARGETS)}, 400)
+            return
+        if target == "catalog":
+            result = self._run_catalog(payload)
+            self._json(result, 200 if result.get("ok") else 400)
             return
         self._json(self._run_build(target))
 
@@ -193,8 +250,8 @@ def main():
         raise
     print(f"Pattern CAD viewer  ->  http://localhost:{args.port}/")
     print(f"  serving {ROOT}")
-    print("  POST /api/build {\"target\": \"all|shirt|jeans|hoodie\"}"
-          " · DELETE /api/sheets/<stem>")
+    print("  POST /api/build {\"target\": \"all|shirt|jeans|hoodie|catalog\"}"
+          " · GET /api/catalog · DELETE /api/sheets/<stem>")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

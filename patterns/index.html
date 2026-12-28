@@ -37,6 +37,11 @@
           <span class="mi-name">Men's Pullover Hoodie</span>
         </button>
         <div class="menu-sep"></div>
+        <div class="menu-h">FROM THE CATALOG</div>
+        <button class="mi" role="menuitem" id="menuCatalog">
+          <span class="mi-name">Any garment…</span><kbd>C</kbd>
+        </button>
+        <div class="menu-sep"></div>
         <div class="menu-h">CURRENT SHEET</div>
         <button class="mi danger" role="menuitem" id="menuDelete">
           <span class="mi-name">Delete sheet…</span>
@@ -106,6 +111,27 @@
     <div class="dlg-actions">
       <button class="btn ghost" id="confirmNo">Cancel</button>
       <button class="btn danger" id="confirmYes">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="catalog" role="dialog" aria-modal="true" aria-labelledby="catTitle">
+  <div class="dialog picker">
+    <div class="pk-head">
+      <h3 id="catTitle">CREATE FROM CATALOG</h3>
+      <button class="pk-x" id="catClose" aria-label="Close">✕</button>
+    </div>
+    <div class="seg" id="catAudience"></div>
+    <div class="pk-row">
+      <div class="seg small" id="catCategory"></div>
+      <input id="catSearch" class="pk-search" type="search"
+             placeholder="Search garments…" autocomplete="off">
+    </div>
+    <div class="pk-list" id="catList"></div>
+    <div class="pk-foot">
+      <label class="pk-size">SIZE<select id="catSize"></select></label>
+      <span class="pk-meta" id="catMeta">—</span>
+      <button class="btn primary" id="catGenerate" disabled>Generate sheet</button>
     </div>
   </div>
 </div>

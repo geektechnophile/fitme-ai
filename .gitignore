@@ -11,3 +11,8 @@ Thumbs.db
 
 # local preview scratch
 node_modules/
+
+# catalog-generated sheets (created on demand from the UI / CLI)
+patterns/cat_*.svg
+patterns/cat_*.dxf
+patterns/cat_*.meta.json

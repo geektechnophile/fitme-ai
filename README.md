@@ -80,9 +80,9 @@ What the page does:
 * zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
 * right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
   allowance, bounding box); **click a piece to zoom to it**
-* **+ Create** menu — `All sheets` (or `B`), or rebuild a single garment
-  (shirt / jeans / hoodie); runs the builders on the server, shows the build log
-  and reloads the fresh SVGs
+* **+ Create** menu — `All sheets` (or `B`), rebuild a single preset garment
+  (shirt / jeans / hoodie), or **`Any garment…`** (`C`) to open the catalog
+  picker: audience → category → search → garment → size, then *Generate sheet*
 * **Delete** — from the rail ✕, the `Create → Delete sheet…` item or the panel
   button; a confirm dialog names the exact files, then the SVG, DXF and metadata
   are removed and `manifest.json` is rewritten. Deleting everything is fine: the
@@ -96,11 +96,48 @@ Endpoints (only available through `serve.py`):
 | `GET /api/health` | server alive |
 | `GET /api/sheets` | `patterns/manifest.json` (sheets, pieces, bboxes) |
 | `GET /api/targets` | what `/api/build` can create |
+| `GET /api/catalog` | the garment catalog (audiences, categories, garments, size runs) |
 | `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
+| `POST /api/build` | body `{"target": "catalog", "audience": "women", "category": "outerwear", "garment": "Wrap Dress", "size": "M"}` → drafts that garment, returns its `stem` |
 | `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
 
 Served by any plain static server the page still works read-only — Create and
 Delete then explain the CLI command instead of running.
+
+## Catalog generator — any garment, any size
+
+`scripts/patterncad/catalog.json` holds the full garment menu — **400 garments**
+across `men`, `women`, `girl`, `boy` × `outerwear`, `innerwear` (dresses, shirts,
+knits, coats, trousers, shorts, skirts, saree/lehenga/kurta, bras, briefs,
+thermals, base layers …).
+
+```bash
+python3 scripts/build_catalog.py --audience women --category outerwear \
+    --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
+python3 scripts/build_catalog.py --check     # draft all 400 garments, report failures
+```
+
+Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).
+
+How it works: every garment resolves to a **drafting block** —
+`top` (shirt/tee/polo/knit/hoodie/jacket/coat/vest), `pant`, `skirt`, `dress`,
+`inner_bottom` (brief/trunk/boxer/thong/compression/shaping), `inner_top`
+(vest/cami/compression), `bra`, `slip`, `jumpsuit`, `overalls`, `poncho` — plus
+style options (sleeve, neckline, collar, closure, hem, pleats, leg opening …)
+driven by keywords in the garment name, and real body measurements per size.
+
+Composite garments are drafted as multiple blocks on one sheet: saree =
+blouse + petticoat, lehenga = choli + skirt, salwar kameez = kurta + salwar,
+thermal set / tracksuit = top + bottom, overalls = bib + straps + trousers.
+
+Each generated sheet is a full CAD sheet: cut line + seam allowance, grain
+arrows, notches, fold lines, dimensions, seam schedule, measurement summary,
+fabric/cutting estimate and construction notes — same furniture as the
+hand-drafted preset sheets.
+
+Catalog sheets are written as `patterns/cat_<audience>_<category>_<garment>_<size>.*`
+and are git-ignored (generated on demand); `manifest.json` is refreshed after
+every build so the viewer lists them.
 
 ## Regenerate
 

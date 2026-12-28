@@ -46,6 +46,10 @@ const state = {
   w: 1900, h: 1350, api: false, loaded: false, busy: false
 };
 
+/* catalog picker state (filled from /api/catalog) */
+const picker = { data: null, audience: "men", category: "outerwear",
+                 garment: null, size: null };
+
 /* ---------------------------------------------------------------- data -- */
 async function loadManifest() {
   try {
@@ -287,6 +291,10 @@ function wireViewport() {
 
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($("#catalog").classList.contains("open")) {
+      if (e.key === "Escape") closeCatalog();
+      return;
+    }
     if ($("#confirm").classList.contains("open")) {
       if (e.key === "Escape") $("#confirmNo").click();
       return;
@@ -296,6 +304,7 @@ function wireViewport() {
     else if (k === "+" || k === "=") { zoomAt(1.25); }
     else if (k === "-" || k === "_") { zoomAt(1 / 1.25); }
     else if (k === "b" || k === "B") { runBuild("all"); }
+    else if (k === "c" || k === "C") { openCatalog(); }
     else if (k === "Escape") { closeMenu(); }
     else if (k === "ArrowLeft") { state.x += 60; apply(); }
     else if (k === "ArrowRight") { state.x -= 60; apply(); }
@@ -394,17 +403,17 @@ const STATIC_HELP = "This page is being served without the API.\n\n" +
   "…or from a terminal:\n\n" +
   "    python3 scripts/build_all.py\n";
 
-async function runBuild(target) {
+async function runBuild(target, extra) {
   if (state.busy) return;
   target = target || "all";
-  const label = TARGETS[target] || target;
+  const label = extra && extra.garment ? extra.garment : (TARGETS[target] || target);
   setBusy(true, label);
   openLog("BUILDING…", `building ${label.toLowerCase()} …`, "");
   try {
     const res = await fetch("/api/build", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target })
+      body: JSON.stringify(Object.assign({ target }, extra || {}))
     });
     if (!res.ok && res.status !== 400) throw new Error("HTTP " + res.status);
     const data = await res.json();
@@ -412,10 +421,17 @@ async function runBuild(target) {
     if (data.ok) {
       openLog("BUILD OK", body, data.seconds + " S");
       await loadManifest();
-      const want = (target === "all") ? state.index : state.sheets.findIndex((s) =>
-        String(s.stem || "").toLowerCase().includes(target));
+      let want = state.index;
+      if (data.stem) {
+        want = state.sheets.findIndex((s) => s.stem === data.stem);
+      } else if (target !== "all") {
+        want = state.sheets.findIndex((s) =>
+          String(s.stem || "").toLowerCase().includes(target));
+      }
       await selectSheet(want >= 0 ? want : 0);
-      toast(`${data.sheet_count} SHEETS · ${data.piece_count} PIECES READY`);
+      toast(data.stem
+        ? `${String(data.garment || "").toUpperCase()} · ${data.size} · READY`
+        : `${data.sheet_count} SHEETS · ${data.piece_count} PIECES READY`);
     } else {
       openLog("BUILD FAILED", body, data.seconds + " S");
       toast("BUILD FAILED — SEE LOG");
@@ -427,6 +443,120 @@ async function runBuild(target) {
   } finally {
     setBusy(false);
   }
+}
+
+/* -------------------------------------------------- catalog picker ----- */
+async function loadCatalog() {
+  try {
+    const res = await fetch("/api/catalog", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    picker.data = await res.json();
+    const first = picker.data.audiences[0];
+    if (first) {
+      picker.audience = first.id;
+      picker.category = first.categories[0].id;
+      picker.size = (picker.data.default_size || {})[picker.audience] ||
+        ((picker.data.sizes || {})[picker.audience] || [null])[0];
+    }
+  } catch (e) {
+    picker.data = null;
+  }
+}
+
+const audOf = () => (picker.data.audiences || []).find((a) => a.id === picker.audience) ||
+  { id: "", label: "", categories: [] };
+const catOf = () => (audOf().categories || []).find((c) => c.id === picker.category) ||
+  { id: "", label: "", garments: [] };
+
+function openCatalog() {
+  closeMenu();
+  if (!picker.data) { toast("CATALOG NEEDS THE DEV SERVER"); return; }
+  $("#catalog").classList.add("open");
+  renderPicker();
+}
+
+function closeCatalog() { $("#catalog").classList.remove("open"); }
+
+function renderPicker() {
+  const d = picker.data;
+  $("#catAudience").innerHTML = d.audiences.map((a) =>
+    `<button class="seg-btn${a.id === picker.audience ? " on" : ""}" data-aud="${a.id}">${a.label}</button>`
+  ).join("");
+  $("#catAudience").querySelectorAll("[data-aud]").forEach((b) =>
+    b.addEventListener("click", () => {
+      picker.audience = b.dataset.aud;
+      picker.category = (audOf().categories[0] || {}).id;
+      picker.garment = null;
+      picker.size = (d.default_size || {})[picker.audience] ||
+        ((d.sizes || {})[picker.audience] || [null])[0];
+      renderPicker();
+    }));
+
+  $("#catCategory").innerHTML = audOf().categories.map((c) =>
+    `<button class="seg-btn${c.id === picker.category ? " on" : ""}" data-cat="${c.id}">${c.label}</button>`
+  ).join("");
+  $("#catCategory").querySelectorAll("[data-cat]").forEach((b) =>
+    b.addEventListener("click", () => {
+      picker.category = b.dataset.cat;
+      picker.garment = null;
+      renderPicker();
+    }));
+
+  const sizes = (d.sizes || {})[picker.audience] || [];
+  if (sizes.indexOf(picker.size) < 0) picker.size = sizes[0] || null;
+  $("#catSize").innerHTML = sizes.map((sz) =>
+    `<option${sz === picker.size ? " selected" : ""}>${sz}</option>`).join("");
+
+  renderGarments();
+}
+
+function renderGarments() {
+  const q = ($("#catSearch").value || "").trim().toLowerCase();
+  const cat = catOf();
+  const items = (cat.garments || []).filter((g) => !q || g.toLowerCase().includes(q));
+  const box = $("#catList");
+  box.innerHTML = items.length
+    ? items.map((g) =>
+      `<button class="garm${g === picker.garment ? " on" : ""}" data-g="${g}">${g}</button>`
+    ).join("")
+    : `<div class="pk-none">no garment matches “${q}”</div>`;
+  box.querySelectorAll("[data-g]").forEach((b) =>
+    b.addEventListener("click", () => {
+      picker.garment = b.dataset.g;
+      box.querySelectorAll(".garm").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      $("#catGenerate").disabled = false;
+    }));
+  $("#catMeta").textContent =
+    `${items.length} / ${(cat.garments || []).length} ${audOf().label.toUpperCase()} ` +
+    `${cat.label.toUpperCase()} · ${picker.size || "—"}`;
+  $("#catGenerate").disabled = !picker.garment;
+}
+
+async function generateFromCatalog() {
+  if (!picker.garment) return;
+  const req = {
+    garment: picker.garment,
+    audience: picker.audience,
+    category: picker.category,
+    size: picker.size
+  };
+  closeCatalog();
+  await runBuild("catalog", req);
+}
+
+function wireCatalog() {
+  $("#catClose").addEventListener("click", closeCatalog);
+  $("#catalog").addEventListener("click", (e) => {
+    if (e.target === $("#catalog")) closeCatalog();
+  });
+  $("#catSearch").addEventListener("input", renderGarments);
+  $("#catSize").addEventListener("change", (e) => {
+    picker.size = e.target.value;
+    renderGarments();
+  });
+  $("#catGenerate").addEventListener("click", generateFromCatalog);
+  $("#menuCatalog").addEventListener("click", openCatalog);
 }
 
 /* -------------------------------------------------------------- delete -- */
@@ -492,6 +622,7 @@ async function boot() {
   buildChips();
   wireViewport();
   wireMenu();
+  wireCatalog();
   $("#printBtn").addEventListener("click", () => window.print());
   $("#logClose").addEventListener("click", () => $("#log").classList.remove("open"));
 
@@ -505,6 +636,7 @@ async function boot() {
     $("#createBtn").title = "Static mode — build with: python3 scripts/build_all.py";
   }
 
+  await loadCatalog();
   await loadManifest();
   if (state.sheets.length) await selectSheet(0);
   else showEmpty();

@@ -232,6 +232,38 @@ button.btn.ghost:hover{border-color:var(--ink);color:var(--ink);background:#fff}
 .dialog p{margin:0;font:12px/1.75 var(--sans);color:#4a5461}
 .dlg-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 
+/* catalog picker -------------------------------------------------------- */
+.dialog.picker{max-width:760px;width:100%;padding:20px 22px 18px;display:flex;
+  flex-direction:column;gap:12px;max-height:86vh}
+.pk-head{display:flex;align-items:center;justify-content:space-between}
+.pk-head h3{margin:0;font:700 11px/1 var(--mono);letter-spacing:2px;color:var(--ink)}
+.pk-x{background:none;border:0;font-size:12px;color:var(--muted);cursor:pointer;
+  padding:4px 6px}
+.pk-x:hover{color:var(--ink)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg-btn{padding:7px 12px;border:1px solid var(--line);background:#fff;cursor:pointer;
+  font:10px/1 var(--mono);letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.seg-btn:hover{border-color:var(--hair);color:var(--ink)}
+.seg-btn.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg.small .seg-btn{padding:5px 10px;font-size:9px}
+.pk-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pk-search{flex:1;min-width:180px;padding:8px 10px;border:1px solid var(--line);
+  font:11px/1 var(--mono);color:var(--ink);outline:none}
+.pk-search:focus{border-color:var(--ink)}
+.pk-list{flex:1;min-height:180px;max-height:46vh;overflow:auto;border:1px solid var(--line2);
+  padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;background:#fcfcfd}
+.garm{padding:7px 10px;border:1px solid var(--line);background:#fff;cursor:pointer;
+  font:11px/1 var(--sans);color:var(--ink);text-align:left}
+.garm:hover{border-color:var(--ink);background:#f7f9fc}
+.garm.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pk-none{font:10px/1.8 var(--mono);color:var(--muted);letter-spacing:.6px;padding:8px}
+.pk-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pk-size{font:9px/1 var(--mono);letter-spacing:1.6px;color:var(--muted);
+  display:flex;align-items:center;gap:8px}
+.pk-size select{padding:7px 8px;border:1px solid var(--line);font:10px/1 var(--mono);
+  background:#fff;color:var(--ink)}
+.pk-meta{font:9px/1 var(--mono);letter-spacing:1.2px;color:var(--muted);flex:1}
+
 /* responsive ------------------------------------------------------------ */
 @media (max-width:1180px){
   .app{grid-template-columns:236px minmax(0,1fr)}
