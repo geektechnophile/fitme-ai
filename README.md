@@ -17,6 +17,8 @@ $ fitme check                      # draft all 100 garments, run QA
 
 $ fitme draft --item f-021 --out out/dress     # full artifact set for one garment
 $ python scripts/contact_sheet.py --items f-021,m-010,f-045 --out sheet.png
+
+$ pip install -e '.[ui]' && fitme serve     # studio at http://localhost:8000
 ```
 
 ---
@@ -127,11 +129,57 @@ Body profiles (`pattern/measure.py`) are EN 13402-aligned S/M/L for both genders
 every derived measure written as a documented proportional rule, so a measured table can
 be substituted without touching the blocks.
 
-## 6. Tests
+## 6. The studio (watch every operation)
+
+`fitme serve` runs one FastAPI process that serves a zero-build vanilla-JS studio and
+streams the drafting pipeline over NDJSON, so **every operation is visible while it
+happens** — not a spinner, not a log file to tail:
+
+```console
+$ fitme serve                 # uvicorn on 0.0.0.0:8000
+INFO:  Uvicorn running on http://0.0.0.0:8000
+```
+
+Pick an avatar (6 profiles: M/F × S/M/L) and a garment from the searchable catalog, and
+the Operations tab fills in live:
+
+```
+validate spec            0.07 ms   f-021 A-Line Dress | Female M | ease 8.0 cm
+draft blocks             3.81 ms   6 panels, 8 seam pairs, 29 edges
+seam + shape QA        190.81 ms   seam QA PASS: 8 pass / 0 warn / 0 fail of 8 seams, 6/6 panels ok
+write spec.json          0.35 ms   selector fields + design block
+export SVG              64.14 ms   13 KB
+export PNG preview     160.29 ms   raster of the sheet
+export AAMA DXF        104.01 ms   R12, 6 blocks, mm
+export 1:1 PDF        1487.53 ms   28 A4 tiles plus calibration square
+measurement chart       16.70 ms   6 panels measured
+write QA + seam contract 1.14 ms   8 seams, 6 panels
+finalise job             0.37 ms   10 operations in 2029 ms
+```
+
+The four tabs:
+
+| tab | what it shows |
+|---|---|
+| **Pattern** | the SVG sheet inline (stitch lines solid, cut lines dashed, notches, grainlines) + download links for DXF/PDF/SVG |
+| **Measurements** | body vs finished, ease column, per-panel edges |
+| **Seams** | every pair: panel A/B, tagged edges, both arc lengths, ease, delta, verdict |
+| **Operations** | the timeline above, colour-coded by level, plus any browser-side error captured by `window.onerror` |
+
+Buttons that matter: **QA sweep · all 100** drafts the entire catalog server-side and
+returns pass/fail plus the worst seam error; **Copy logs** puts the full timeline +
+console capture on the clipboard (falls back to `execCommand` inside sandboxed frames,
+then to a toast). Job history is read back from `workspace/jobs/` through
+`GET /api/jobs`, so a reload never loses a run.
+
+Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
+*view* over the same artifacts the CLI writes, never a second source of truth.
+
+## 7. Tests
 
 ```console
 $ pytest -q
-93 passed
+106 passed
 ```
 
 The suite is aimed at the failure modes that matter:
@@ -145,9 +193,11 @@ The suite is aimed at the failure modes that matter:
   ASCII labels;
 * PDF: A4 page size, tile count, **100 mm calibration square** parsed out of the content
   stream, and the true-scale matrix;
-* the whole 100-garment catalog, drafted and QA'd, in one test.
+* the whole 100-garment catalog, drafted and QA'd, in one test;
+* the API surface: catalog filters, job round-trip through files only, artifact
+  downloads, refused paths, and the NDJSON stream's ordering and completeness.
 
-## 7. Limits (read before trusting it)
+## 8. Limits (read before trusting it)
 
 * **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
 * **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
@@ -160,10 +210,11 @@ The suite is aimed at the failure modes that matter:
   therefore not on offer — the catalog names what it actually drafts.
 * **R12/AAMA convention** needs confirming against the CAD system that will receive the
   file. Layer numbers are in one table for exactly that reason.
-* **VLM/front-end/Docker layers** are deliberately absent: a bad `spec.json` is a small
-  problem next to a wrong cut line, so the drafting core got built and proved first.
+* **VLM and Docker layers** are deliberately absent: a bad `spec.json` is a small problem
+  next to a wrong cut line, so the drafting core got built and proved first. The studio
+  ships because it is a pure view over artifacts that already exist.
 
-## 8. Layout
+## 9. Layout
 
 ```
 pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
@@ -173,11 +224,14 @@ pattern/spec.py       pydantic spec: selector fields + design block + coherence 
 pattern/blocks.py     bodice, sleeve, skirt, trouser, bands; seam contract
 pattern/qa.py         independent seam + cut-shape verification
 pattern/exporters.py  SVG, PNG, AAMA DXF R12, 1:1 tiled PDF, measurement chart
-pattern/pipeline.py   one spec -> the full artifact set
+pattern/pipeline.py   one spec -> the full artifact set, logging every operation
+pattern/ops.py        operation timeline (timed, injectable, JSON-serialisable)
+pattern/server.py     FastAPI: catalog, avatars, draft, NDJSON stream, jobs, sweep
+pattern/web/          the studio: index.html, styles.css, app.js (no build step)
 pattern/catalog.py    100 garments
 pattern/cli.py        fitme draft | check | catalog | list | show
 scripts/contact_sheet.py   render several garments into one sheet
-tests/                93 tests
+tests/                106 tests
 ```
 
 MIT licensed.

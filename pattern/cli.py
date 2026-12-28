@@ -88,6 +88,17 @@ def cmd_show(args) -> int:
     return 0
 
 
+def cmd_serve(args) -> int:
+    try:
+        import uvicorn
+    except ImportError:  # pragma: no cover - depends on the optional extra
+        raise SystemExit("the studio needs the ui extra: pip install -e '.[ui]'") from None
+    print(f"fitme studio : http://{'localhost' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}")
+    print("jobs land in: workspace/jobs")
+    uvicorn.run("pattern.server:app", host=args.host, port=args.port, reload=args.reload, log_level="info")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fitme", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -113,6 +124,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("show", help="print one catalog spec")
     p.add_argument("item")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("serve", help="run the studio (FastAPI + the operation timeline)")
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--reload", action="store_true")
+    p.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)

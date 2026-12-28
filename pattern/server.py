@@ -1,0 +1,286 @@
+"""FastAPI app + single-page UI for the drafting engine.
+
+Everything is served from one process with no build step: the page talks to
+relative ``/api`` endpoints, so it works behind any preview proxy.
+
+Endpoints
+    GET  /                     the studio page
+    GET  /api/health           server + catalog stats
+    GET  /api/catalog          the 100 garments
+    GET  /api/avatars          the six body profiles with derived measures
+    POST /api/draft            draft one garment -> job directory + timeline
+    GET  /api/jobs             every job on disk, newest first
+    GET  /api/jobs/{job_id}    one job, read back from its files
+    POST /api/sweep            draft all 100 and report QA
+    GET  /files/{job}/{name}   artifacts (SVG, DXF, PDF, CSV, JSON)
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import catalog as catalog_mod
+from .blocks import draft as draft_blocks
+from .measure import all_avatars
+from .measure import body as load_body
+from .ops import OpLog
+from .pipeline import load_job, run
+from .qa import run_qa
+from .spec import GarmentSpec
+
+WEB_DIR = Path(__file__).parent / "web"
+ROOT = Path(__file__).resolve().parents[1]
+JOBS_DIR = ROOT / "workspace" / "jobs"  # one directory per job, plain files only
+ALLOWED_FILES = {
+    "panels_raw.svg",
+    "pattern_aama.dxf",
+    "pattern_1to1.pdf",
+    "preview.png",
+    "spec.json",
+    "stitch_pairs.json",
+    "measurements_chart.json",
+    "measurements_chart.csv",
+    "qa_report.json",
+    "ops.json",
+    "manifest.json",
+}
+MEDIA_TYPES = {
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".pdf": "application/pdf",
+    ".dxf": "application/dxf",
+    ".json": "application/json",
+    ".csv": "text/csv",
+}
+
+app = FastAPI(title="fitme studio", version="1.0")
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+
+class DraftRequest(BaseModel):
+    item_id: str = Field(..., description="catalog id, e.g. f-021")
+    avatar: str | None = Field(None, description="optional avatar override, e.g. male-l")
+    pdf: bool = True
+
+
+def _safe_job_dir(job_id: str) -> Path:
+    if "/" in job_id or ".." in job_id or not job_id:
+        raise HTTPException(status_code=400, detail="invalid job id")
+    path = JOBS_DIR / job_id
+    if not path.is_dir():
+        raise HTTPException(status_code=404, detail=f"no job {job_id}")
+    return path
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> HTMLResponse:
+    return HTMLResponse((WEB_DIR / "index.html").read_text(encoding="utf-8"))
+
+
+@app.get("/api/health")
+def health() -> dict:
+    jobs = list_jobs()
+    return {
+        "status": "ok",
+        "garments": len(catalog_mod.build_catalog()),
+        "jobs": len(jobs),
+        "avatars": len(all_avatars()),
+        "last_job": jobs[0]["job_id"] if jobs else None,
+        "jobs_dir": str(JOBS_DIR.resolve()),
+    }
+
+
+@app.get("/api/catalog")
+def get_catalog(gender: str | None = None, q: str | None = None) -> dict:
+    items = []
+    for spec in catalog_mod.build_catalog():
+        if gender and spec.gender != gender:
+            continue
+        if q:
+            hay = f"{spec.name} {spec.category} {spec.id}".lower()
+            if q.lower() not in hay:
+                continue
+        items.append(
+            {
+                "id": spec.id,
+                "name": spec.name,
+                "gender": spec.gender,
+                "category": spec.category,
+                "silhouette": spec.design.silhouette,
+                "neckline": spec.neckline,
+                "sleeve": spec.sleeve,
+                "length": spec.length,
+                "ease_cm": spec.ease_cm,
+                "fabric_gsm": spec.fabric_gsm,
+                "stretch_pct": spec.stretch_pct,
+                "avatar": spec.avatar,
+            }
+        )
+    return {"count": len(items), "items": items}
+
+
+@app.get("/api/avatars")
+def get_avatars() -> dict:
+    out = []
+    for b in all_avatars():
+        row = b.as_dict()
+        row["label"] = b.label
+        row["sleeve_underarm"] = round(b.sleeve_underarm, 1)
+        out.append(row)
+    return {"avatars": out}
+
+
+@app.post("/api/draft")
+def post_draft(req: DraftRequest) -> dict:
+    spec = catalog_mod.find(req.item_id)
+    if req.avatar and req.avatar != spec.avatar:
+        if req.avatar.split("-")[0] != spec.gender:
+            raise HTTPException(status_code=400, detail="avatar gender does not match garment gender")
+        spec = GarmentSpec.model_validate({**spec.model_dump(), "avatar": req.avatar})
+    started = time.perf_counter()
+    job_id = time.strftime("%Y%m%d-%H%M%S") + f"-{spec.id}"
+    result = run(spec, JOBS_DIR / job_id, job_id=job_id, pdf=req.pdf)
+    payload = load_job(result.out_dir)
+    payload["wall_ms"] = round((time.perf_counter() - started) * 1000.0, 2)
+    return payload
+
+
+@app.post("/api/draft/stream")
+def post_draft_stream(req: DraftRequest) -> StreamingResponse:
+    """Draft a garment and stream the operation timeline as it happens (NDJSON)."""
+    spec = catalog_mod.find(req.item_id)
+    if req.avatar and req.avatar != spec.avatar:
+        if req.avatar.split("-")[0] != spec.gender:
+            raise HTTPException(status_code=400, detail="avatar gender does not match garment gender")
+        spec = GarmentSpec.model_validate({**spec.model_dump(), "avatar": req.avatar})
+
+    job_id = time.strftime("%Y%m%d-%H%M%S") + f"-{spec.id}"
+    ops = OpLog(job_id)
+    holder: dict[str, object] = {}
+
+    def work() -> None:
+        try:
+            holder["result"] = run(spec, JOBS_DIR / job_id, job_id=job_id, pdf=req.pdf, ops=ops)
+        except Exception as exc:  # noqa: BLE001 - reported to the client
+            holder["error"] = f"{type(exc).__name__}: {exc}"
+
+    def gen():
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        sent = 0
+        started = time.perf_counter()
+        while True:
+            while sent < len(ops.ops):
+                payload = ops.ops[sent].as_dict()
+                sent += 1
+                yield json.dumps({"type": "op", **payload}) + "\n"
+            if not thread.is_alive() and sent >= len(ops.ops):
+                break
+            time.sleep(0.02)
+        if "error" in holder:
+            yield json.dumps({"type": "error", "detail": holder["error"]}) + "\n"
+            return
+        result = holder.get("result")
+        payload = load_job(Path(str(result.out_dir))) if result else {}
+        payload["wall_ms"] = round((time.perf_counter() - started) * 1000.0, 2)
+        yield json.dumps({"type": "done", "job": payload}) + "\n"
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@app.get("/api/jobs")
+def list_jobs() -> list[dict]:
+    if not JOBS_DIR.is_dir():
+        return []
+    jobs = []
+    for path in JOBS_DIR.iterdir():
+        manifest = path / "manifest.json"
+        if not manifest.is_file():
+            continue
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:  # pragma: no cover - half-written job
+            continue
+        jobs.append(
+            {
+                "job_id": data.get("job_id", path.name),
+                "spec_id": data.get("spec_id"),
+                "garment": data.get("garment"),
+                "avatar": data.get("avatar"),
+                "created_at": data.get("created_at", 0),
+                "passed": data.get("passed"),
+                "counts": data.get("counts", {}),
+                "total_ms": data.get("total_ms", 0),
+                "has_pdf": (path / "pattern_1to1.pdf").is_file(),
+            }
+        )
+    return sorted(jobs, key=lambda j: j["created_at"], reverse=True)
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job(job_id: str) -> dict:
+    return load_job(_safe_job_dir(job_id))
+
+
+@app.post("/api/sweep")
+def post_sweep() -> dict:
+    """Draft every catalog garment in-memory and report QA - the coverage proof."""
+    started = time.perf_counter()
+    failures: list[dict] = []
+    worst = 0.0
+    warn = 0
+    for spec in catalog_mod.build_catalog():
+        try:
+            d = draft_blocks(spec, load_body(spec.avatar))
+            report = run_qa(d)
+        except Exception as exc:  # noqa: BLE001
+            failures.append({"id": spec.id, "error": f"{type(exc).__name__}: {exc}"})
+            continue
+        worst = max(worst, max((abs(s.net_mm) for s in report.seams), default=0.0))
+        warn += report.counts()["seams_warn"]
+        if not report.passed:
+            failures.append({"id": spec.id, "error": "; ".join(report.failures[:2])})
+    total = len(catalog_mod.build_catalog())
+    return {
+        "total": total,
+        "passed": total - len(failures),
+        "failed": len(failures),
+        "failures": failures[:10],
+        "worst_net_mm": round(worst, 6),
+        "warn_seams": warn,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 1),
+    }
+
+
+@app.get("/files/{job_id}/{name}")
+def get_file(job_id: str, name: str) -> FileResponse:
+    job_dir = _safe_job_dir(job_id)
+    if name not in ALLOWED_FILES:
+        raise HTTPException(status_code=404, detail=f"{name} is not an artifact of this job")
+    path = job_dir / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="artifact missing")
+    media = MEDIA_TYPES.get(path.suffix, "application/octet-stream")
+    headers = {}
+    if path.suffix != ".pdf":
+        headers["Content-Disposition"] = f'inline; filename="{name}"'
+    return FileResponse(path, media_type=media, headers=headers)
+
+
+@app.exception_handler(500)
+def unhandled(request, exc):  # pragma: no cover - surfaced in the UI log drawer
+    return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
+def main() -> None:  # pragma: no cover - entry point
+    import uvicorn
+
+    uvicorn.run("pattern.server:app", host="0.0.0.0", port=8000, reload=False)
