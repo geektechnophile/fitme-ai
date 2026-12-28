@@ -25,6 +25,13 @@ def make(root: Path, **kwargs) -> SwiftTailorEngine:
 def checkout(tmp_path: Path, *, weights: bool = True) -> Path:
     root = tmp_path / "garment-gen"
     (root / "src" / "swifttailor").mkdir(parents=True)
+    (root / "src" / "torch.py").write_text(
+        "__version__ = '2.6.0+stub'\n"
+        "class cuda:\n"
+        "    @staticmethod\n"
+        "    def is_available(): return False\n"
+        "    @staticmethod\n"
+        "    def get_device_name(index=0): return 'stub card'\n")
     (root / "scripts").mkdir()
     (root / "scripts" / "run_patternmaker_generate.py").write_text("")
     (root / "scripts" / "run_garmentsewer.py").write_text("")
@@ -152,3 +159,47 @@ def test_prompt_is_flattened_before_hydra_sees_it(tmp_path):
     # hydra reads ": " and brackets as structure — the prompt must be plain prose
     assert ":" not in value and "(" not in value and ")" not in value
     assert value.startswith("input_text=a women wrap dress")
+
+
+def test_ready_refuses_when_garmentcode_is_absent(tmp_path):
+    """`pip install -e GarmentCode` never provides a `pygarment` package.
+
+    setup.cfg puts the package root inside pygarment/ (package_dir = =pygarment),
+    so SwiftTailor's `import pygarment.*` only works when the *containing*
+    directory is on PYTHONPATH. Missing it must fail the probe, not stage 2.
+    """
+    root = checkout(tmp_path)
+    ready, reason = make(root, python=sys.executable, device="cpu").ready()
+    assert ready is False
+    assert "GarmentCode" in reason and "SWIFTTAILOR_GC_ROOT" in reason
+
+
+def test_ready_accepts_garmentcode_beside_the_checkout(tmp_path):
+    root = checkout(tmp_path)
+    (root / "GarmentCode" / "pygarment").mkdir(parents=True)
+    (root / "GarmentCode" / "pygarment" / "__init__.py").write_text("")
+    ready, reason = make(root, python=sys.executable, device="cpu").ready()
+    assert ready, reason
+    assert "torch" in reason
+
+
+def test_ready_accepts_garmentcode_elsewhere_via_gc_root(tmp_path):
+    root = checkout(tmp_path)
+    elsewhere = tmp_path / "src" / "GarmentCode"
+    (elsewhere / "pygarment").mkdir(parents=True)
+    (elsewhere / "pygarment" / "__init__.py").write_text("")
+    engine = make(root, python=sys.executable, device="cpu", gc_root=str(elsewhere))
+    ready, reason = engine.ready()
+    assert ready, reason
+    assert engine.garmentcode_root() == elsewhere
+
+
+def test_garmentcode_hint_explains_the_layout(tmp_path):
+    root = checkout(tmp_path)
+    # nothing there yet: clone it, or point SWIFTTAILOR_GC_ROOT at it
+    assert "clone" in make(root).garmentcode_hint()
+
+    # present but importable only if its parent is on PYTHONPATH — the pip trap
+    (root / "GarmentCode" / "pygarment").mkdir(parents=True)
+    (root / "GarmentCode" / "pygarment" / "__init__.py").write_text("")
+    assert "pip install -e" in make(root).garmentcode_hint()

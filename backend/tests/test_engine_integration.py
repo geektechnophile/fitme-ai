@@ -113,6 +113,10 @@ def build_checkout(root: Path) -> Path:
     (root / "weights" / "patternmaker" / "model.safetensors").write_text("stub")
     (root / "weights" / "garmentsewer").mkdir(parents=True)
     (root / "weights" / "garmentsewer" / "dpt.pt").write_text("stub")
+    # GarmentCode's package root sits *inside* pygarment/ — that directory must be
+    # on PYTHONPATH for `import pygarment.*` to resolve, which is the whole point
+    (root / "GarmentCode" / "pygarment").mkdir(parents=True)
+    (root / "GarmentCode" / "pygarment" / "__init__.py").write_text("")
     return root
 
 

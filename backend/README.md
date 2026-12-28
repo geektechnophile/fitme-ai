@@ -114,7 +114,11 @@ Two things that matter on a real box:
   the studio itself was installed into the conda env.
 * **The probe asks that interpreter**, not this one — `ready()` runs a torch snippet in
   the model environment, so "ready on cuda:0" describes the env that will actually run
-  the model.
+  the model. It also checks that `pygarment` resolves, because `pip install -e
+  GarmentCode` installs `garmentcode`/`meshgen`/`pattern` and never a package called
+  `pygarment`; upstream imports `pygarment.*`, so the directory containing `pygarment/`
+  must be on `PYTHONPATH`. The adapter adds `<root>/GarmentCode` (or `SWIFTTAILOR_GC_ROOT`)
+  itself; manual upstream runs need the export.
 
 `python -m app.cli check` (or `make check`) prints the probe and exits non-zero unless
 the real engine is usable: checkout, entry scripts, weights, torch. `docs/GPU-DEPLOY.md`

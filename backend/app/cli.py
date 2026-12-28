@@ -14,12 +14,25 @@ import json
 import sys
 from pathlib import Path
 
-from .engines import build
+from .engines import EngineError, build
 from .settings import BACKEND_ROOT, REPO_ROOT, settings
 
 
 def _probe() -> dict[str, object]:
-    engine, note = build(settings)
+    try:
+        engine, note = build(settings)
+    except EngineError as exc:
+        # FITME_ENGINE=swifttailor and it cannot run: the message *is* the answer
+        reason = str(exc)
+        return {
+            "engine": "swifttailor", "real": False, "real_ready": False,
+            "reason": reason, "root": str(settings.swifttailor_root),
+            "root_exists": Path(settings.swifttailor_root).exists(),
+            "interpreter": None,
+            "garmentcode": "missing" if "GarmentCode" in reason else None,
+            "device": settings.device, "precision": settings.precision,
+            "forced_mock": False, "forced_real": True,
+        }
     real_ready, real_reason = engine.ready()
     forced_mock = settings.engine.lower() == "mock"
     return {
@@ -30,10 +43,21 @@ def _probe() -> dict[str, object]:
         "root": str(settings.swifttailor_root),
         "root_exists": Path(settings.swifttailor_root).exists(),
         "interpreter": getattr(engine, "interpreter_label", lambda: "")() or None,
+        "garmentcode": getattr(engine, "probe_details", {}).get("garmentcode")
+        if engine.name == "swifttailor" else None,
         "device": getattr(engine, "device_in_use", lambda: settings.device)(),
         "precision": settings.precision,
         "forced_mock": forced_mock,
+        "forced_real": settings.engine.lower() == "swifttailor",
     }
+
+
+def _engine_note(state: dict[str, object]) -> str:
+    if state["real"]:
+        return ""
+    if state.get("forced_real"):
+        return "   (requested, but it cannot run here)"
+    return "   (fallback — the real model is not usable here)"
 
 
 def _lines(state: dict[str, object]) -> list[str]:
@@ -41,14 +65,15 @@ def _lines(state: dict[str, object]) -> list[str]:
     lines = [
         "fitme studio · engine check",
         "",
-        f"engine          {state['engine']}"
-        f"{'' if state['real'] else '   (fallback — the real model is not usable here)'}",
+        f"engine          {state['engine']}{_engine_note(state)}",
         f"real engine     {'ready' if ready else 'NOT ready'}",
         f"reason          {state['reason']}",
         "",
         f"checkout        {state['root']}"
         f"{'' if state['root_exists'] else '   (missing)'}",
         f"interpreter     {state['interpreter'] or '(not configured)'}",
+        f"garmentcode     {state['garmentcode'] or 'not probed'}"
+        f"{'' if state['garmentcode'] in (None, 'ok') else '   (stage 2 needs pygarment.*)'}",
         f"device          {state['device']}",
         f"precision       {state['precision']}",
         f"stage timeout   {settings.stage_timeout}s",
@@ -62,6 +87,22 @@ def _lines(state: dict[str, object]) -> list[str]:
     ]
     if ready:
         lines += ["", "Run it:  make run    (or uvicorn app.main:app --host 0.0.0.0 --port 8000)"]
+    elif state["garmentcode"] == "missing":
+        root = Path(str(state["root"])) / "GarmentCode"
+        lines += [
+            "",
+            "GarmentCode is the missing piece — stage 2 imports `pygarment.*`, and",
+            "`pip install -e GarmentCode` alone does not provide that name: its",
+            "setup.cfg puts the package root inside pygarment/, so the install gives",
+            "you garmentcode/meshgen/pattern instead.",
+            "",
+            f"  clone it:  git clone https://github.com/maria-korosteleva/GarmentCode.git {root}",
+            f"  or set:    export SWIFTTAILOR_GC_ROOT=/abs/path/GarmentCode",
+            "",
+            "The studio puts that directory on PYTHONPATH for the model stages;",
+            "manual upstream runs need it too:",
+            f"  export PYTHONPATH=$PWD/src:{root}",
+        ]
     else:
         lines += [
             "",

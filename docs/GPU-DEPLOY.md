@@ -87,8 +87,36 @@ want cloth simulation downstream.
 ```bash
 git clone https://github.com/maria-korosteleva/GarmentCode.git
 pip install -e GarmentCode
-python -c "from pygarment.meshgen.boxmeshgen import BoxMesh; print('GarmentCode OK')"
+export PYTHONPATH=$PWD/GarmentCode          # ← required, see below
+python -c "from pygarment.data_config import Properties; print('GarmentCode OK')"
 ```
+
+**The `pip install -e` alone is not enough, and that is not a broken install.**
+GarmentCode's `setup.cfg` declares
+
+```ini
+[options]
+package_dir = =pygarment
+packages = find:
+[options.packages.find]
+where = pygarment
+```
+
+so the project root is *inside* `pygarment/`: the editable install exposes
+`garmentcode`, `meshgen`, `pattern`, `data_config` as top-level modules and adds
+`<GarmentCode>/pygarment` to `sys.path` — but never a package called `pygarment`.
+SwiftTailor imports `pygarment.*` in 16 places, and the directory *containing*
+`pygarment/` therefore has to be on `PYTHONPATH`:
+
+```bash
+(correct)  export PYTHONPATH=$PWD/src:$PWD/GarmentCode     # from garment-gen/
+(broken)   python -c "import pygarment"                    # ModuleNotFoundError
+```
+
+The studio sets this itself for every stage (it puts `<root>/GarmentCode`, or
+`SWIFTTAILOR_GC_ROOT`, on the child process's `PYTHONPATH`), so `make check` is a
+better test than the copy-paste import: it reports `garmentcode ok|missing` and
+prints the fix.
 
 Warp is optional — skip unless you need simulation:
 
@@ -209,10 +237,11 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 | symptom in `app.cli check` or the run log | cause | fix |
 | --- | --- | --- |
 | `interpreter not found` | `SWIFTTAILOR_ENV`/`PYTHON` wrong | `conda env list`; use `SWIFTTAILOR_PYTHON=$CONDA_PREFIX/bin/python` |
+| `garmentcode missing` in `make check` | stage 2 cannot import `pygarment` | step 3: clone GarmentCode beside the checkout, or set `SWIFTTAILOR_GC_ROOT` |
 | `has no torch · ModuleNotFoundError` | interpreter is the studio venv | set `SWIFTTAILOR_ENV=swifttailor`, reopen the shell |
 | `torch … has no CUDA` | CPU-only wheels installed | reinstall the `+cu124` wheels (step 2) |
 | `weights are not downloaded` | release not fetched | `bash scripts/download_weights.sh` in `garment-gen` |
-| `No module named pygarment` | GarmentCode missing from the path | `pip install -e GarmentCode` inside the conda env; the adapter adds `<root>/GarmentCode` to `PYTHONPATH` automatically |
+| `No module named 'pygarment'` | `pip install -e GarmentCode` never creates that package name (see step 3) | `export PYTHONPATH=$PWD/src:$PWD/GarmentCode`, or `export SWIFTTAILOR_GC_ROOT=/abs/path/GarmentCode` and let the studio wire it |
 | `CUDA out of memory` | 2B VLM + DPT at once on a small card | `SWIFTTAILOR_PRECISION=fp16`, or free the GPU; the adapter adds this hint to the error itself |
 | stage times out at 1800 s | first run + cold cache on a slow disk | raise `FITME_STAGE_TIMEOUT` |
 | `rejected the draft · … panel budget` | the model really made too many panels | it retries with the rejection; raise `FITME_MAX_PANELS` if the garment needs it |

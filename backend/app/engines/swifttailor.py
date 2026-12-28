@@ -50,7 +50,11 @@ SAFE_TEXT = re.compile(r"[^A-Za-z0-9 .,'%/+-]")
 PROBE = ("import torch;"
          "print('torch', torch.__version__);"
          "print('cuda', torch.cuda.is_available());"
-         "print('device', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')")
+         "print('device', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu');"
+         # find_spec, not import: locating GarmentCode must not drag numpy into
+         # a probe that is meant to be instant
+         "import importlib.util as u;"
+         "print('pygarment', 'ok' if u.find_spec('pygarment') else 'missing')")
 
 
 class SwiftTailorEngine:
@@ -69,6 +73,7 @@ class SwiftTailorEngine:
         self.resolution = resolution.strip()
         self.gs_checkpoint = gs_checkpoint.strip()
         self._probe_cache: tuple[bool, str] | None = None
+        self.probe_details: dict[str, str] = {}
 
     # ------------------------------------------------------------ interpreter
     def interpreter(self) -> list[str]:
@@ -117,6 +122,7 @@ class SwiftTailorEngine:
         version = ""
         cuda = False
         name = "cpu"
+        garmentcode = "missing"
         for line in proc.stdout.splitlines():
             if line.startswith("torch "):
                 version = line.split(" ", 1)[1].strip()
@@ -124,6 +130,10 @@ class SwiftTailorEngine:
                 cuda = line.split(" ", 1)[1].strip().lower() == "true"
             elif line.startswith("device "):
                 name = line.split(" ", 1)[1].strip()
+            elif line.startswith("pygarment "):
+                garmentcode = line.split(" ", 1)[1].strip()
+        self.probe_details = {"torch": version, "cuda": str(cuda).lower(),
+                              "device": name, "garmentcode": garmentcode}
         want = self.device.lower()
         if want not in ("", "auto") and want.startswith("cuda") and not cuda:
             self._probe_cache = (False, f"torch {version} has no CUDA, but "
@@ -135,6 +145,28 @@ class SwiftTailorEngine:
             self._probe_cache = (True, f"torch {version} · {name} · "
                                        f"{'cuda' if cuda else 'cpu'} · {self.precision}")
         return self._probe_cache
+
+    def garmentcode_root(self) -> Path:
+        return Path(self.gc_root) if self.gc_root else self.root / "GarmentCode"
+
+    def garmentcode_hint(self) -> str:
+        """What to do when `pygarment` cannot be imported.
+
+        GarmentCode's setup.cfg puts the package root *inside* `pygarment/`
+        (`package_dir = =pygarment`, `packages = find:`), so `pip install -e`
+        installs `garmentcode`, `meshgen`, `pattern` … and never a package called
+        `pygarment`. SwiftTailor imports `pygarment.*`, which only resolves when
+        the directory *containing* `pygarment/` is on PYTHONPATH.
+        """
+        root = self.garmentcode_root()
+        if not (root / "pygarment").exists():
+            return (f"GarmentCode not found at {root} — clone it beside the checkout "
+                    f"(git clone https://github.com/maria-korosteleva/GarmentCode.git) "
+                    f"or point SWIFTTAILOR_GC_ROOT at it · stage 2 needs pygarment.*")
+        return (f"GarmentCode at {root} is not importable — `pip install -e` gives you "
+                f"garmentcode/meshgen, not pygarment; SwiftTailor needs "
+                f"PYTHONPATH to contain {root} (the studio sets this itself, "
+                f"manual runs do not)")
 
     def device_in_use(self) -> str:
         want = self.device.lower()
@@ -156,6 +188,11 @@ class SwiftTailorEngine:
         if not self._weights_present():
             self._probe_cache = (False, "model weights are not downloaded — run "
                                         "`bash scripts/download_weights.sh` in the checkout")
+            return self._probe_cache
+
+        ready, reason = self.probe()
+        if ready and self.probe_details.get("garmentcode") == "missing":
+            self._probe_cache = (False, self.garmentcode_hint())
             return self._probe_cache
         return self.probe()
 
@@ -225,6 +262,8 @@ class SwiftTailorEngine:
             joined = " ".join(tail)
             if "CUDA out of memory" in joined:
                 hint = " — lower the input resolution or close other GPU work"
+            elif "No module named 'pygarment'" in joined:
+                hint = f" — {self.garmentcode_hint()}"
             elif "No module named" in joined:
                 hint = f" — {self.interpreter_label()} is missing a dependency"
             raise EngineError((joined[:500] or f"exit {proc.returncode}") + hint)
