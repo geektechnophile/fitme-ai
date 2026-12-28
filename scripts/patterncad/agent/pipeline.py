@@ -18,7 +18,7 @@ import json
 import os
 
 from .. import flat
-from . import assembly, critic, manifest_node, render
+from . import assembly, critic, manifest_node, render, research
 
 _CACHE = {}
 
@@ -30,13 +30,22 @@ def _graphs(spec, man, hints):
     return out
 
 
-def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None):
-    """Full autonomous run -> dict(front, back, both, report, manifest, score)."""
+def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None,
+        force_research=False, research_doc=None, research_write=True):
+    """Full autonomous run -> dict(front, back, both, report, manifest, score).
+
+    Node 0 runs first: :mod:`research` decides whether this garment type is
+    under-specified locally, looks the missing construction facts up (cited,
+    structured, no images) and hands them to the parser/assembly nodes.
+    """
     stem = stem or meta.get("stem") or "flat"
-    if cache_key is not None and cache_key in _CACHE:
+    if cache_key is not None and not force_research and cache_key in _CACHE:
         return _CACHE[cache_key]
 
     man = manifest_node.build(meta, stem)
+    rdoc = research_doc or research.research(
+        meta, man, stem, force=force_research, write=research_write)
+    man = research.apply(man, rdoc)
     spec = flat.spec_for_meta(meta)
     hints, attempts, best = None, [], None
 
@@ -78,6 +87,7 @@ def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None):
                    for g in graphs if g for l in g["layers"]],
         "verdict": "PASS" if report["pass"] else "PASS-WITH-DEFECTS",
         "mode": {g["view"]: g.get("mode") for g in graphs if g},
+        "research": research.summary(rdoc, man),
     })
 
     both = render.document(views, man, score=rep["score"])
@@ -86,7 +96,7 @@ def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None):
     back = render.single(graphs[1], man, "back", score=rep["score"]) \
         if graphs[1] else both
     result = {"front": front, "back": back, "both": both, "report": rep,
-              "manifest": man, "score": rep["score"]}
+              "manifest": man, "score": rep["score"], "research": rdoc}
     if cache_key is not None:
         _CACHE[cache_key] = result
     return result
@@ -98,14 +108,22 @@ def render_view(meta, view="front", stem=None, cache_key=None):
     return res.get(view) or res["front"]
 
 
-def audit(meta, stem=None, cache_key=None):
-    return run(meta, stem=stem, cache_key=cache_key)["report"]
+def audit(meta, stem=None, cache_key=None, force_research=False):
+    return run(meta, stem=stem, cache_key=cache_key,
+               force_research=force_research)["report"]
 
 
-def export(meta, out_dir, stem=None):
+def research_only(meta, stem=None, force=False, write=True):
+    """Node 0 on its own (CLI / debugging) -> reference-research document."""
+    man = manifest_node.build(meta, stem or meta.get("stem") or "flat")
+    doc = research.research(meta, man, stem, force=force, write=write)
+    return doc, research.apply(man, doc)
+
+
+def export(meta, out_dir, stem=None, force_research=False):
     """Write flat-front-back.svg + qa-audit-report.json; return the paths."""
     stem = stem or meta.get("stem") or "flat"
-    res = run(meta, stem=stem)
+    res = run(meta, stem=stem, force_research=force_research)
     os.makedirs(out_dir, exist_ok=True)
     svg_path = os.path.join(out_dir, f"{stem}.flat-front-back.svg")
     qa_path = os.path.join(out_dir, f"{stem}.qa-audit.json")

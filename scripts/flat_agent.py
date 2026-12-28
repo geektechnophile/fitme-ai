@@ -47,6 +47,10 @@ def main(argv=None):
     ap.add_argument("--manifest", action="store_true", help="print the manifest only")
     ap.add_argument("--json", action="store_true", help="print the QA report")
     ap.add_argument("--no-write", action="store_true", help="do not export files")
+    ap.add_argument("--research", action="store_true",
+                    help="force node 0 (web reference research) for this run")
+    ap.add_argument("--research-json", action="store_true",
+                    help="print the reference-research document")
     args = ap.parse_args(argv)
 
     targets = stems() if args.all else ([args.stem] if args.stem else [])
@@ -64,17 +68,30 @@ def main(argv=None):
             print(manifest_node.dumps(manifest_node.build(meta, stem)))
             continue
         if args.no_write:
-            res = agent.run(meta, stem=stem)
+            res = agent.run(meta, stem=stem, force_research=args.research)
             rep = res["report"]
         else:
-            _svg, _qa, rep = agent.export(meta, PATTERNS, stem=stem)
+            _svg, _qa, rep = agent.export(meta, PATTERNS, stem=stem,
+                                          force_research=args.research)
         worst = min(worst, rep["score"])
         bad += 0 if rep["pass"] else 1
         print(f"{stem}: {rep['verdict']}  QA {round(rep['score'] * 100)}%  "
               f"({rep['passed']}/{rep['total']} checks, "
               f"{rep['retries_used']} retr{'y' if rep['retries_used'] == 1 else 'ies'})")
+        rs = rep.get("research") or {}
+        if rs.get("triggered"):
+            print(f"    research: node 0 {rs['provider']}"
+                  f"{' (cached)' if rs.get('cached') else ''} · "
+                  f"{len(rs.get('sources') or [])} source(s) · "
+                  f"{len(rs.get('filled') or [])} fact(s) filled · "
+                  f"{len(rs.get('details') or [])} detail(s)")
         for d in rep["defects"]:
             print(f"    DEFECT {d['id']}: {d['detail']}")
+        if args.research_json and not args.no_write:
+            with open(os.path.join(PATTERNS, stem + ".reference-research.json"),
+                      "w") as fh:
+                json.dump(res["research"], fh, indent=2)
+            print("    wrote " + stem + ".reference-research.json")
         if args.json:
             print(json.dumps(rep, indent=2))
     if not args.manifest and targets:

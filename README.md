@@ -225,11 +225,74 @@ python3 scripts/preview_flats.py --garment "Wrap Dress" --audience women --view 
 python3 scripts/preview_flats.py --check      # front + back for all 2 293 garments
 ```
 
+## Node 0 — web reference & construction researcher
+
+`scripts/patterncad/agent/research.py` runs before the parser. It asks one
+question: *does the draft in hand already carry what we need to draw this
+garment?* It looks the answer up in
+`agent/default_material_profiles.json` — a local knowledge base of families
+(`pant`, `top`, `dress`) and garment types (jeans, oxford shirt, hoodie, wrap
+dress) with their pieces, construction, stitching, hardware, measurements and
+grading.
+
+**Trigger.** Research runs when the garment type is not in the local profiles
+(`"Double-Breasted Blazer"`, `"Kurta"`, `"Furisode"`, `"Tuxedo Jacket"` …), when
+a known type parses to fewer than three pieces or carries no seam / topstitch /
+hardware cue at all, or when the target size has no baseline measurement.
+
+**Permitted scope — structured apparel facts only**
+
+| group | what is collected |
+| --- | --- |
+| `pieces` | standard piece list + cut quantities |
+| `construction` | yokes, darts, pleats, pockets, fly, plackets, collars, cuffs, vents, linings |
+| `stitching` | topstitch paths, two-row seams, twin needle, bar tacks, hem type |
+| `hardware` | buttons, button columns + size, buttonholes, rivets, zipper stops |
+| `measurements` / `grading` | baseline body sizes (`W32`, `L32`, `M`) and increments |
+
+**Grounding rules, enforced in code**
+
+* every fact is written with `"source": "web_research_baseline"` and the URL it
+  came from; `research_grounded` fails the QA run if a filled fact has no URL;
+* no images, drawings or traced artwork are stored or reused — fetched pages are
+  reduced to text with image/figure tags stripped, and the gate asserts nothing
+  image-shaped can reach a profile;
+* researched numbers never overwrite something the drafter measured — they only
+  fill what is missing, then feed `assembly` (which draws the buttons, lapels,
+  pockets, yokes, darts, vents, slits, overlap parametrically from those
+  millimetres) and the same SVG renderer. Nothing is redrawn from a picture;
+* results are cached per garment type in `reference-research.json`, so the same
+  type is never looked up twice (TTL `FITME_RESEARCH_TTL_DAYS`, default 30).
+
+Providers run in order: live search (`FITME_RESEARCH_ENDPOINT` with `{q}`;
+`FITME_RESEARCH_OFFLINE=1` disables the network entirely), then the versioned
+cited corpus `agent/web_reference_corpus.json` (Minerva Patterns on tailored
+blazers, Dreams & Designs on kurta yokes/plackets/slits, The Garment Atlas on
+kimono panels, Sizeguide.net on jeans sizing), then nothing — and the gaps are
+reported instead of invented.
+
+```bash
+python3 scripts/research_agent.py --garment "Double-Breasted Blazer" --size M
+python3 scripts/research_agent.py --stem 02_mens_5pocket_jeans_W32
+python3 scripts/research_agent.py --cache      # what is cached locally
+python3 scripts/research_agent.py --check      # trigger + grounding gate
+python3 scripts/research_agent.py --garment Kurta --online   # live provider
+```
+
+`--check` is the gate: known types must stay quiet, unfamiliar types must
+trigger and be served by a cited profile, every filled fact must carry a URL, no
+image data may appear, and the second run must come from cache.
+
+The viewer exposes it three ways: `GET /api/research/<stem>[?force=1]` for the
+document itself, the `research` block in `GET /api/agent/<stem>`, and a *node 0*
+row at the top of the flat modal's audit drawer (with the source links) plus a
+`RESEARCHED n FACTS · m SOURCES` line in the modal footer.
+
 ## The flat agent — five nodes, closed loop, any pattern
 
 `scripts/patterncad/agent/` turns a drafted sheet into production flats without
-a human in the loop. It is a graph of five nodes, run as a retrying loop by
-`pipeline.py`:
+a human in the loop. It is a graph of nodes — a researcher, then four drafting/QA nodes —
+run as a retrying loop by `pipeline.py`:
 
 | node | module | job |
 | --- | --- | --- |

@@ -153,6 +153,35 @@ def validate(views, man, doc):
         add("construction_layers", len(layers) >= 3,
             f"{len(layers)} layers rendered")
 
+    # -- node 0: researched construction facts -----------------------------
+    res = man.get("research") or {}
+    if res.get("triggered"):
+        filled = res.get("filled") or {}
+        srcs = [s for s in res.get("sources") or [] if s.get("url")]
+        web = [v for v in filled.values()
+               if v.get("source") == "web_research_baseline"]
+        local = [v for v in filled.values() if v.get("source") == "local_profile"]
+        grounded = all(v.get("url") for v in web)
+        add("research_grounded",
+            grounded and (bool(srcs) or not web) and len(web) + len(local) == len(filled),
+            f"{len(filled)} fact(s): {len(web)} web ({len(srcs)} cited),"
+            f" {len(local)} local profile"
+            + ("" if grounded else " — a web fact has no source URL"))
+        det = man.get("researched_details") or {}
+        btn = det.get("buttons") or {}
+        if btn.get("count"):
+            want = int(btn["count"])
+            got = sum(l["svg"].count('class="btn"') // 2
+                      for l in kinds.get("hardware", []))
+            add("researched_button_count", got >= want,
+                f"{got} buttons drawn, reference says {want}", "front.hardware")
+        pk = det.get("pockets")
+        if pk:
+            want = sum(int(p.get("count") or 1) for p in pk)
+            got = _count(kinds, "pockets")
+            add("researched_pocket_count", got >= want,
+                f"{got} pockets drawn, reference says {want}", "front.pockets")
+
     total = len(items)
     passed = sum(1 for i in items if i["ok"])
     score = (passed / total) if total else 0.0

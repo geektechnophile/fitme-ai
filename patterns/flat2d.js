@@ -126,12 +126,35 @@
   function metaLine(data) {
     const sh = S.sheet || {};
     const pieces = Array.isArray(sh.pieces) ? sh.pieces.length : sh.piece_count;
+    const rs = data.research || {};
+    const research = rs.triggered
+      ? "RESEARCHED " + ((rs.filled || []).length + (rs.details || []).length) +
+        " FACTS · " + (rs.sources || []).length + " SOURCE" +
+        ((rs.sources || []).length === 1 ? "" : "S") +
+        (rs.cached ? " · CACHED" : "")
+      : "";
     return [
       "AGENT FLAT · " + (data.layers || []).length + " LAYERS",
       pieces ? pieces + " PIECES" : "",
       "QA " + Math.round((data.score || 0) * 100) + "%",
-      data.retries ? data.retries + " RETRY" : "0 RETRY"
+      data.retries ? data.retries + " RETRY" : "0 RETRY",
+      research
     ].filter(Boolean).join("  ·  ");
+  }
+
+  function researchRows(data) {
+    const rs = data.research || {};
+    if (!rs.triggered) return "";
+    const facts = (rs.filled || []).length;
+    const details = (rs.details || []).length;
+    const srcs = (rs.sources || []).map((s) =>
+      '<a href="' + s.url + '" target="_blank" rel="noopener">' +
+      (s.title || s.url) + "</a>").join(", ");
+    return '<li class="res"><b>node 0 · web research</b><span>' +
+      (rs.provider || "?") + (rs.cached ? " (cached)" : "") + " · " +
+      (facts + details) + " fact(s) applied" +
+      ((rs.reasons || []).length ? " · " + rs.reasons.join(", ") : "") +
+      (srcs ? "<br>" + srcs : "") + "</span></li>";
   }
 
   function wireAudit() {
@@ -151,7 +174,8 @@
     if (!S.audit) return;
     const box = el("f2dAuditBody");
     if (!box) return;
-    const rows = (S.audit.checks || S.audit.items || []).map((c) =>
+    const rows = researchRows(S.audit) +
+      (S.audit.checks || S.audit.items || []).map((c) =>
       '<li class="' + (c.ok ? "ok" : "bad") + '"><b>' +
       (c.ok ? "✓" : "✗") + " " + c.id + "</b><span>" + c.detail + "</span></li>"
     ).join("");

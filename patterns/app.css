@@ -437,3 +437,6 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
 .f2d-audit-body li span{color:#5b6472}
 .f2d-audit-body li.bad b{color:#b42318}
 .f2d-audit-body li.ok b{color:#0f5c39}
+.f2d-audit-body li.res{background:#f7f9fc;border-bottom:1px solid #e7ebf1}
+.f2d-audit-body li.res b{color:#1b4b8a}
+.f2d-audit-body li.res span a{color:#1b4b8a;text-decoration:underline}

@@ -99,6 +99,21 @@ class Handler(SimpleHTTPRequestHandler):
         with open(path) as fh:
             return stem, json.load(fh), (stem, os.path.getmtime(path))
 
+    def _serve_research(self, stem, query=None):
+        stem, meta, key = self._agent_meta(stem)
+        if meta is None:
+            self._json({"ok": False, "error": f"no sheet named {stem!r}"}, 404)
+            return
+        query = query or parse_qs(urlparse(self.path).query)
+        force = str((query.get("force") or ["0"])[0]).lower() in ("1", "true", "yes")
+        try:
+            doc, _man = agent.research_only(meta, stem, force=force)
+        except Exception as err:                       # noqa: BLE001
+            self._json({"ok": False,
+                        "error": f"{type(err).__name__}: {err}"}, 400)
+            return
+        self._json(dict(doc, ok=True))
+
     def _serve_audit(self, stem):
         stem, meta, key = self._agent_meta(stem)
         if meta is None:
@@ -132,6 +147,8 @@ class Handler(SimpleHTTPRequestHandler):
                        for i in rep["items"]],
             "layers": [l["id"] for l in rep["layers"]],
             "metadata": rep["manifest"]["metadata_line"],
+            "research": rep.get("research"),
+            "research_url": f"/api/research/{stem}",
             "front": f"/api/flat/{stem}?view=front",
             "back": f"/api/flat/{stem}?view=back",
             "export": f"/api/export/{stem}",
@@ -286,6 +303,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if route.startswith("/api/audit/"):
             self._serve_audit(route[len("/api/audit/"):])
+            return
+        if route.startswith("/api/research/"):
+            self._serve_research(route[len("/api/research/"):],
+                                 parse_qs(urlparse(self.path).query))
             return
         if route.startswith("/api/agent/"):
             self._serve_agent(route[len("/api/agent/"):])

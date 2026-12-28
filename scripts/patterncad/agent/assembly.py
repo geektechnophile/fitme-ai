@@ -639,6 +639,169 @@ def _sleeve(body, sleeve, cuff, ax, out_deg=21.0):
     return svg, box
 
 
+# --------------------------------------------------------------------------
+# node 0 output: researched construction details, drawn parametrically
+# --------------------------------------------------------------------------
+def _researched(body, man, view, ax, mirror, bb, feats):
+    """Layers for the facts node 0 filled in — numbers only, never artwork.
+
+    Every position is a proportion of the drafted panel and every dimension is
+    the researched millimetre value, so nothing here can drift from the draft.
+    """
+    d = (man or {}).get("researched_details") or {}
+    if not d:
+        return []
+    x0, y0, x1, y1 = bb
+    h = max(1.0, y1 - y0)
+    w = max(1.0, x1 - ax)
+    layers = []
+
+    def look_url():
+        src = ((man or {}).get("research") or {}).get("sources") or [{}]
+        return src[0].get("url") or ""
+
+    # ---- closure: buttons + buttonholes on the researched columns ---------
+    btn = d.get("buttons")
+    if btn and view != "back":
+        cols = max(1, int(btn.get("columns") or 1))
+        count = max(1, int(btn.get("count") or cols))
+        bm = float(btn.get("button_mm") or 20.0)
+        rows = max(1, int(round(count / float(cols))))
+        top = y0 + h * 0.135
+        pl = float(d.get("placket_length_cm") or 0.0) * 10.0
+        bot = (top + pl) if pl else (y0 + h * 0.66)
+        bot = min(bot, y0 + h * 0.86)
+        step = (bot - top) / max(1, rows - 1)
+        off = w * (0.115 if cols > 1 else 0.06)
+        cols_x = [ax + off] if cols < 2 else [ax - off, ax + off]
+        hw, bh = [], []
+        for cx in cols_x:
+            for i in range(rows):
+                cy = top + step * i
+                hw.append(f'<circle class="btn" cx="{f(cx)}" cy="{f(cy)}" '
+                          f'r="{f(bm / 2.0)}"/>')
+                hw.append(f'<circle class="btn" cx="{f(cx)}" cy="{f(cy)}" '
+                          f'r="{f(max(1.6, bm / 2.0 - 3.0))}"/>')
+                bh.append(f'<rect class="hardware" '
+                          f'x="{f(cx + bm * 0.9)}" y="{f(cy - 4.5)}" '
+                          f'width="26" height="9" rx="4.5"/>')
+        if cols > 1:                                # the overlap edge
+            hw.append(f'<path class="seam" d="M{f(ax - off - bm)} {f(top - 14)}'
+                      f'L{f(ax - off - bm)} {f(bot + 26)}"/>')
+        svg = "".join(hw) + f'<g transform="{mirror}">{ "".join(hw) }</g>'
+        lays = _layer(f"{view}.researched_hardware", "hardware", svg, None,
+                      2 * rows * cols, f"{cols} x {rows} buttons")
+        lays["note"] = lays["note"] + f" · {look_url()}"
+        layers.append(lays)
+        ones = "".join(bh) + f'<g transform="{mirror}">{ "".join(bh) }</g>'
+        layers.append(_layer(f"{view}.researched_buttonholes", "details", ones,
+                              None, 2 * cols * rows, "buttonholes"))
+
+    # ---- pockets ----------------------------------------------------------
+    pockets = d.get("pockets")
+    if pockets and view != "back":
+        pv, n = [], 0
+        for pk in pockets:
+            style = str(pk.get("style") or "patch")
+            cnt = int(pk.get("count") or 1)
+            if style == "chest" or pk.get("note") == "chest":
+                pw, ph = 130.0, 14.0
+                pv.append(f'<rect class="seam" x="{f(ax + w * 0.34)}" '
+                          f'y="{f(y0 + h * 0.30)}" width="{f(pw)}" '
+                          f'height="{f(ph)}"/>')
+                n += 1
+                continue
+            pw = float(pk.get("width_mm") or w * 0.34)
+            ph = float(pk.get("height_mm") or 58.0)
+            for i in range(max(1, cnt)):
+                px = (ax + w * 0.78) if i % 2 == 0 else (ax - w * 0.78 - pw)
+                py = y0 + h * (0.62 + 0.06 * (i // 2))
+                pv.append(f'<rect class="seam" x="{f(px)}" y="{f(py)}" '
+                          f'width="{f(pw)}" height="{f(ph)}"/>')
+                pv.append(f'<path class="stitch" d="M{f(px + 7)} '
+                          f'{f(py + ph - 9)}L{f(px + pw - 7)} '
+                          f'{f(py + ph - 9)}"/>')
+                pv.append(f'<path class="stitch" d="M{f(px + 7)} '
+                          f'{f(py + 9)}L{f(px + pw - 7)} {f(py + 9)}"/>')
+                n += 1
+        if pv:
+            layers.append(_layer(f"{view}.researched_pockets", "pockets",
+                                 "".join(pv), None, n,
+                                 "researched pocket placement"))
+
+    # ---- yoke (front), darts, pleats, vents, slits, overlap, lapel --------
+    det = []
+    n_det = 0
+    if d.get("front_yoke") and view != "back":
+        yk = y0 + float(d.get("yoke_drop_cm") or 8.5) * 10.0
+        det.append(f'<path class="seam" d="M{f(ax)} {f(yk)}L{f(x1)} {f(yk)}"/>')
+        det.append(f'<path class="stitch" d="M{f(ax)} {f(yk + 8)}'
+                   f'L{f(x1)} {f(yk + 8)}"/>')
+        n_det += 1
+    if d.get("darts"):
+        for k in range(int(d["darts"])):
+            dx = ax + w * (0.42 + 0.16 * k)
+            det.append(f'<path class="seam" d="M{f(dx - 7)} {f(y0 + h * 0.86)}'
+                       f'L{f(dx)} {f(y0 + h * 0.46)}L{f(dx + 7)} '
+                       f'{f(y0 + h * 0.86)}Z"/>')
+        n_det += int(d["darts"])
+    if d.get("pleats") and view == "back":
+        for k in range(int(d["pleats"])):
+            px = ax + 22 + 44 * k
+            det.append(f'<path class="seam" d="M{f(px)} {f(y0 + h * 0.18)}'
+                       f'L{f(px)} {f(y1)}"/>')
+            det.append(f'<path class="seam" d="M{f(2 * ax - px)} '
+                       f'{f(y0 + h * 0.18)}L{f(2 * ax - px)} {f(y1)}"/>')
+        n_det += int(d["pleats"])
+    if d.get("vents") and view == "back":
+        vlen = h * 0.26
+        for k in range(int(d["vents"])):
+            vx = ax if k == 0 else (x1 - 6 if k == 1 else (2 * ax - x1 + 6))
+            det.append(f'<path class="seam" d="M{f(vx)} {f(y1 - vlen)}'
+                       f'L{f(vx)} {f(y1)}"/>')
+        n_det += int(d["vents"])
+    if d.get("side_slits"):
+        sl = float(d.get("side_slit_length_cm") or 16.5) * 10.0
+        for sx in (x1 - 4, 2 * ax - x1 + 4):
+            det.append(f'<path class="seam" d="M{f(sx)} {f(y1 - sl)}'
+                       f'L{f(sx)} {f(y1)}"/>')
+            det.append(f'<path class="stitch" d="M{f(sx - 9)} {f(y1 - sl)}'
+                       f'L{f(sx - 9)} {f(y1)}"/>')
+        n_det += 2
+    if d.get("overlap") and view != "back":
+        ow = float(d.get("overlap_width_cm") or 15.0) * 10.0
+        ox = ax - ow
+        det.append(f'<path class="seam" d="M{f(ox)} {f(y0 + h * 0.13)}'
+                   f'L{f(ox)} {f(y1)}"/>')
+        det.append(f'<path class="stitch" d="M{f(ox + 9)} {f(y0 + h * 0.15)}'
+                   f'L{f(ox + 9)} {f(y1 - 12)}"/>')
+        n_det += 1
+    if d.get("lapel") and view != "back":
+        sh = _pts(body, "shoulder") or []
+        neck = _pts(body, "neck") or []
+        sy = min((q[1] for q in sh), default=y0)
+        sx = min(max((q[0] for q in sh), default=ax + w * 0.7), x1 - 6)
+        ny = min((q[1] for q in neck), default=y0)
+        nx = max((q[0] for q in neck), default=ax + w * 0.25)
+        brk = y0 + h * 0.34                    # break point, above the top button
+        gorge = (ax + w * 0.15, ny + 10.0)     # collar meets lapel here
+        wide = (ax + w * 0.55, y0 + h * 0.21)  # lapel's widest point
+        det.append(f'<path class="seam" d="M{f(gorge[0])} {f(gorge[1])}'
+                   f'C{f(gorge[0] + w * 0.26)} {f(gorge[1] + h * 0.03)} '
+                   f'{f(wide[0] - 6)} {f(wide[1] - h * 0.05)} '
+                   f'{f(wide[0])} {f(wide[1])}'
+                   f'L{f(ax + w * 0.30)} {f(brk - h * 0.03)}'
+                   f'L{f(ax + w * 0.22)} {f(brk)}Z"/>')
+        det.append(f'<path class="stitch" d="M{f(gorge[0] + 6)} '
+                   f'{f(gorge[1] + 12)}L{f(ax + w * 0.23)} {f(brk - 9)}"/>')
+        n_det += 1
+    if det:
+        svg = "".join(det) + f'<g transform="{mirror}">{"".join(det)}</g>'
+        layers.append(_layer(f"{view}.researched", "details", svg, None,
+                            max(1, n_det), "researched construction"))
+    return layers
+
+
 def _top_view(pieces, man, view, hints=None):
     want = "BACK" if view == "back" else "FRONT"
     body = _exact(pieces, want)
@@ -876,6 +1039,43 @@ def _top_view(pieces, man, view, hints=None):
                    f'L{f(ax)} {f(bot - (bot - top) * 0.42)}"/>')
             layer.append(_layer(f"{view}.cb_seam", "cb_seam", cbs, None, 2,
                                 "double row 0.6"))
+
+    if feats.get("hem_twin_needle"):
+        hem_layer = next((l for l in layer if l.get("kind") == "hem_stitch"), None)
+        hem_pts = _pts(body, "hem") or []
+        hy = max((q[1] for q in hem_pts), default=bb[3]) - 6
+        lo, hi = bb[0] + 4, bb[2] - 4
+        if hem_layer is None:
+            rows = "".join(
+                f'<path class="stitch" d="M{f(lo)} {f(hy - d)}'
+                f'L{f(hi)} {f(hy - d)}"/>' for d in (14.0, 24.0))
+            layer.append(_layer(f"{view}.hem_stitch", "hem_stitch", rows,
+                                (lo, hy - 24, hi, hy), 2,
+                                "researched twin needle"))
+        elif int(hem_layer.get("count") or 0) < 2:
+            x0, y0b, x1b, y1b = hem_layer.get("bbox") or (lo, hy, hi, hy)
+            second = y1b - 10.0
+            hem_layer["svg"] = (hem_layer.get("svg") or "") + \
+                f'<path class="stitch" d="M{f(x0)} {f(second)}' \
+                f'L{f(x1b)} {f(second)}"/>'
+            hem_layer["count"] = 2
+            hem_layer["bbox"] = (x0, min(y0b, second), x1b, max(y1b, second))
+            hem_layer["note"] = "researched twin needle"
+
+    has_yoke = any(l.get("kind") == "yoke" or "yoke" in (l.get("id") or "")
+                   for l in layer)
+    if not has_yoke and view == "back" and \
+            ((man or {}).get("researched_details") or {}).get("back_yoke"):
+        yk = bb[1] + float((man["researched_details"].get("yoke_drop_cm")
+                            or 8.5)) * 10.0
+        one = (f'<path class="seam" d="M{f(bb[0])} {f(yk)}L{f(bb[2])} {f(yk)}"/>'
+               f'<path class="stitch" d="M{f(bb[0])} {f(yk + 8)}'
+               f'L{f(bb[2])} {f(yk + 8)}"/>')
+        layer.append(_layer(f"{view}.yoke", "yoke", one,
+                            (bb[0], bb[1], bb[2], yk), 1,
+                            "researched yoke drop"))
+    for extra in _researched(body, man, view, ax, mirror, bb, feats):
+        layer.append(extra)
 
     lay = sorted(layer, key=lambda L: L["z"])
     xs = []

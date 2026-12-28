@@ -1,0 +1,236 @@
+{
+  "schema": "fitme.web-corpus/1",
+  "version": 1,
+  "retrieved": "2026-12-28",
+  "note": "Curated, cited apparel facts used by agent/research.py (node 0) when the live web is unavailable. Each entry keeps the source URL, a faithful excerpt of the source text, and the structured facts extracted from it. Images and drawings are never copied: only structured numbers/text are kept, and those are fed into the parametric drafter.",
+  "entries": [
+    {
+      "id": "blazer-double-breasted",
+      "garment_keys": ["double-breasted blazer", "double breasted blazer", "blazer",
+                       "suit jacket", "tailored jacket", "sport coat", "tuxedo jacket"],
+      "family": "top",
+      "title": "Anatomy of a Tailored Blazer: Parts Explained — Minerva Patterns",
+      "url": "https://minervapatterns.com/blog/anatomy-of-a-tailored-blazer",
+      "publisher": "Minerva Patterns",
+      "text": "A blazer has a collar sewn to a lapel, and the lapel is the top of the front folded back along the roll line. The fold starts at the break point, just above the top button. The seam where collar and lapel meet is the gorge. A notched lapel has a V-shaped gap where it meets the collar. A peak lapel points up and out at the same seam. Single-breasted fronts meet at the edge with one column of buttons. Double-breasted fronts overlap and carry two columns. 6073 has a four-button double-breasted front. 6073 is shaped by front darts that run into the hip pockets and by side panels between front and back. The men's double-breasted 6073 has peak lapels with a buttonhole in the left lapel. Front pocket: welt chest pocket; flap double-welt pockets at hip. Back: center seam, shaped side seams, two back vents. A tailored sleeve is cut in two pieces, a wide top sleeve and a narrower under sleeve. Long tailored sleeves with buttoned vents, four buttons on each sleeve cuff. Interfacing is an extra layer bonded or sewn to the cloth. Canvas is a woven layer of wool and hair fibers stitched in; it covers the front from shoulder to hem and is pad-stitched in the lapel. Shoulder pads sit between the outer cloth and the lining. The lining is the last layer, fully lined, bagged lining joined to the facings and hem by machine.",
+      "facts": {
+        "pieces": [
+          {"name": "FRONT", "cut": 2, "note": "double-breasted overlap"},
+          {"name": "SIDE PANEL", "cut": 2},
+          {"name": "BACK", "cut": 2},
+          {"name": "TOP SLEEVE", "cut": 2},
+          {"name": "UNDER SLEEVE", "cut": 2},
+          {"name": "LAPEL FACING", "cut": 2},
+          {"name": "COLLAR", "cut": 2},
+          {"name": "POCKET FLAP", "cut": 2},
+          {"name": "WELT", "cut": 3},
+          {"name": "CANVAS", "cut": 1},
+          {"name": "SHOULDER PAD", "cut": 2},
+          {"name": "LINING FRONT", "cut": 2},
+          {"name": "LINING BACK", "cut": 1},
+          {"name": "SLEEVE LINING", "cut": 2}
+        ],
+        "construction": {
+          "collar": true,
+          "lapel": true,
+          "placket": true,
+          "closure": "double_breasted",
+          "overlap": true,
+          "chest_pocket": 1,
+          "flap_pockets": 2,
+          "vents": 2,
+          "side_panels": true,
+          "darts": 2,
+          "lining": true,
+          "canvas": true,
+          "shoulder_pads": true,
+          "two_piece_sleeve": true
+        },
+        "stitching": {
+          "topstitch_mm": 0.6,
+          "lapel_roll": true,
+          "edge_stitch_mm": 0.6,
+          "bar_tacks": 2,
+          "hem_style": "hand_bagged"
+        },
+        "hardware": {
+          "buttons": 4,
+          "button_columns": 2,
+          "button_mm": 23,
+          "cuff_buttons": 4,
+          "lapel_buttonhole": 1,
+          "buttonhole": 5
+        },
+        "measurements": {
+          "size_system": "letter",
+          "chest_cm": {"M": 102, "L": 110, "XL": 118},
+          "length_cm": {"M": 74},
+          "sleeve_two_piece": true
+        },
+        "grading": {"chest_cm": 5.0, "waist_cm": 5.0, "length_cm": 1.0}
+      }
+    },
+    {
+      "id": "kurta-yoke-placket",
+      "garment_keys": ["kurta", "kurti", "kameez", "tunic", "indian tunic",
+                       "kurta pyjama", "sherwani"],
+      "family": "top",
+      "title": "Yokes, plackets, pockets and openings — Pattern Making Basics, Dreams & Designs",
+      "url": "https://dreamsanddesigns.in/courses/pattern-making-basics/lessons/yokes-plackets-pockets-and-openings/",
+      "publisher": "Dreams & Designs",
+      "text": "For a men's shirt back yoke, about 3-4 in (7.5-10 cm) below the back neck at centre back, square across to the armhole. Indian kurtas sometimes have a front yoke with pintucks or embroidery, and the men's kurta often has a back yoke. Shirt yokes are cut double: an outer yoke and an inner yoke, which encloses the seams. The kurta's centre-front opening is a slit finished with two strips, one lying over the other. A common finished placket is 1-1 1/4 in (2.5-3 cm) wide and 8-12 in (20-30 cm) long. Mark the box base where the two strips are stitched across, often with a decorative square or triangle of stitching. Mark the side slit on the side seam of front and back: start about 1 1/2-3 in (4-7.5 cm) below the waist, and make it about 6-7 in (15-18 cm) long for adults. The right side lies over the left on women's kurtas and the left over the right on men's.",
+      "facts": {
+        "pieces": [
+          {"name": "FRONT", "cut": 1},
+          {"name": "BACK", "cut": 1},
+          {"name": "YOKE", "cut": 2, "note": "outer + inner"},
+          {"name": "SLEEVE", "cut": 2},
+          {"name": "PLACKET STRIP", "cut": 2},
+          {"name": "NECK FACING", "cut": 2},
+          {"name": "KALI SIDE PANEL", "cut": 4},
+          {"name": "GUSSET", "cut": 2}
+        ],
+        "construction": {
+          "front_yoke": true,
+          "back_yoke": true,
+          "yoke_drop_cm": 8.5,
+          "placket": true,
+          "placket_width_cm": 2.75,
+          "placket_length_cm": 25.0,
+          "side_slits": 2,
+          "side_slit_length_cm": 16.5,
+          "side_slit_start_cm": 5.5,
+          "overlap": true,
+          "collar": true,
+          "darts": 0
+        },
+        "stitching": {
+          "topstitch_mm": 0.6,
+          "yoke_rows": 2,
+          "hem_style": "double_turn",
+          "hem_mm": 1.2,
+          "bar_tacks": 2
+        },
+        "hardware": {
+          "buttons": 5,
+          "button_columns": 1,
+          "buttonhole": 5,
+          "button_mm": 11
+        },
+        "measurements": {
+          "size_system": "letter",
+          "neck_drop_front_cm": 15.0,
+          "neck_drop_back_cm": 7.6,
+          "chest_cm": {"M": 104, "L": 112},
+          "length_cm": {"M": 96}
+        },
+        "grading": {"chest_cm": 6.0, "length_cm": 2.0}
+      }
+    },
+    {
+      "id": "kimono-panels",
+      "garment_keys": ["kimono", "furisode", "yukata", "juban", "haori",
+                       "kimono jacket", "happi"],
+      "family": "top",
+      "title": "Kimono Tanmono Zero-Waste Cutting — The Garment Atlas",
+      "url": "https://thegarmentatlas.com/asian-traditions/kimono-tanmono-zero-waste-shitate-sewing-techniques",
+      "publisher": "The Garment Atlas",
+      "text": "The tanmono (bolt) is traditionally about 36 centimetres wide. The cutting technique, chokudan-giri (straight-line cutting), involves slicing the fabric only along the straight grain. A standard kimono requires eight primary rectangular panels: two main body panels (migoro), two sleeve panels (sode), two front overlap panels (okumi), and two collar pieces (eri). Because the fabric is never cut on the bias or curved around the armhole or neckline, the structural integrity of the woven threads remains intact. The primary seam used to join the body panels is the honsan-gake. The hem of the kimono (suso) uses mitsuba-guchi. Collar width is 17 cm, a standard that already considers seam allowances. The okumi is the front overlap panel; okumi-kise keeps the lining from pulling the outer silk.",
+      "source_2": "https://www.modestystudio.com/2024/08/kimono-series-measure-cutting-kimono.html",
+      "facts": {
+        "pieces": [
+          {"name": "MIGORO BODY", "cut": 2, "note": "cut on the fold at the shoulder"},
+          {"name": "SODE SLEEVE", "cut": 2},
+          {"name": "OKUMI OVERLAP", "cut": 2},
+          {"name": "ERI COLLAR", "cut": 2, "finished_cm": [17.0, 160.0]}
+        ],
+        "construction": {
+          "collar": true,
+          "collar_width_cm": 17.0,
+          "overlap": true,
+          "overlap_width_cm": 15.0,
+          "shoulder_seam": false,
+          "side_seams": 2,
+          "darts": 0,
+          "vents": 0,
+          "rectangular_panels": true,
+          "obias": 1
+        },
+        "stitching": {
+          "topstitch_mm": 0.0,
+          "hem_style": "rolled",
+          "hem_mm": 1.0,
+          "seam": "honsan_gake"
+        },
+        "hardware": {"buttons": 0, "buttonhole": 0, "ties": 2},
+        "measurements": {
+          "size_system": "height_cm",
+          "panel_width_cm": 36,
+          "collar_width_cm": 17.0,
+          "neck_opening_half_cm": 9.5
+        },
+        "grading": {"panel_width_cm": 0.0, "body_length_cm": 2.0}
+      }
+    },
+    {
+      "id": "jeans-sizing-baseline",
+      "garment_keys": ["jeans", "5-pocket jeans", "denim jeans", "denim pant",
+                       "denim trousers", "jean"],
+      "family": "pant",
+      "title": "Jeans size charts for men and women — Sizeguide.net",
+      "url": "https://www.sizeguide.net/jeans-sizes.html",
+      "source_2": "https://consensus.pt/shopify/guides/jeans-size-chart/",
+      "text": "A jeans size like W32 L32 or 32x32 has two numbers, both in inches. W is the waist, measured where the jeans sit. L is the length of the inside leg seam (the inseam), from the crotch down to the hem. W32 = 32 in waist = 81 cm; L32 = 32 in inseam = 81 cm. W30 = 76 cm, W34 = 86 cm, W36 = 91 cm, W38 = 97 cm; L30 = 76 cm, L34 = 86 cm. Men's graded measurements for W32: flat waist 42 cm, thigh 31 cm, rise 26.5 cm, inseam 81 cm, leg opening 18 cm. W30: flat waist 39.5 cm, thigh 30, rise 26, leg opening 17.5. W34: flat waist 44.5 cm, thigh 32.5, rise 27, leg opening 18.5. The rise is the distance from the crotch to the top of the waistband: low rise about 8 to 8.5 in, high rise 10 to 10.5 in.",
+      "facts": {
+        "pieces": [
+          {"name": "FRONT LEG", "cut": 2},
+          {"name": "BACK LEG", "cut": 2},
+          {"name": "YOKE", "cut": 2},
+          {"name": "WAISTBAND", "cut": 2},
+          {"name": "FLY", "cut": 1},
+          {"name": "POCKET BAG", "cut": 2},
+          {"name": "BELT LOOP", "cut": 7, "finished_cm": [2.5, 9.0]}
+        ],
+        "construction": {
+          "waistband": true,
+          "back_yoke": true,
+          "fly": true,
+          "pocket_opening": true,
+          "back_pockets": 2,
+          "belt_loops": 7,
+          "cb_seam": true
+        },
+        "stitching": {
+          "topstitch_mm": 0.6,
+          "hem_mm": 1.2,
+          "hem_style": "twin_needle",
+          "two_row": true
+        },
+        "hardware": {
+          "rivets": 6,
+          "shank_button": 1,
+          "buttonhole": 1,
+          "zipper_stops": 2
+        },
+        "measurements": {
+          "size_system": "W/L",
+          "waist_cm_for": {"W28": 71, "W30": 76, "W32": 81, "W34": 86,
+                           "W36": 91, "W38": 97, "W40": 102},
+          "inseam_cm_for": {"L28": 71, "L30": 76, "L32": 81, "L34": 86},
+          "flat_waist_cm_for": {"W30": 39.5, "W32": 42.0, "W34": 44.5},
+          "thigh_cm_for": {"W30": 30.0, "W32": 31.0, "W34": 32.5},
+          "rise_cm_for": {"W30": 26.0, "W32": 26.5, "W34": 27.0},
+          "leg_opening_cm_for": {"W30": 17.5, "W32": 18.0, "W34": 18.5}
+        },
+        "grading": {
+          "waist_cm": 2.5,
+          "flat_waist_cm": 2.5,
+          "thigh_cm": 1.5,
+          "rise_cm": 0.5,
+          "leg_opening_cm": 0.5,
+          "inseam_cm": 0.0
+        }
+      }
+    }
+  ]
+}

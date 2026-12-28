@@ -1,0 +1,267 @@
+{
+  "schema": "fitme.material-profiles/1",
+  "version": 2,
+  "generated": "2026-12-28",
+  "note": "Local construction knowledge base consulted by agent/research.py (node 0) before any network call. A garment type is only researched when it is absent here, or when the parsed manifest is missing the construction facts its family expects. Facts declared here come from our own drafter (source: local_profile) — never from the web.",
+  "families": {
+    "pant": {
+      "expect": ["waistband", "fly", "pocket_opening", "back_pockets", "hem"],
+      "construction": {
+        "waistband": true,
+        "fly": true,
+        "pocket_opening": true,
+        "back_pockets": 2,
+        "yoke": false,
+        "darts": 0,
+        "pleats": 0,
+        "vents": 0
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "hem_mm": 1.2,
+        "hem_style": "twin_needle",
+        "two_row": true,
+        "chainstitch_hem": true,
+        "bar_tacks": 4
+      },
+      "hardware": {
+        "fly": "metal_zip",
+        "zipper_stops": 2,
+        "rivets": 6,
+        "buttons": 1,
+        "buttonhole": 1
+      },
+      "measurements": {
+        "source": "fitme chart",
+        "riserise_ratio": 0.26,
+        "leg_opening_ratio": 0.17
+      },
+      "grading": {
+        "waist_cm": 2.5,
+        "rise_cm": 0.5,
+        "leg_opening_cm": 0.5,
+        "inseam_cm": 0.0
+      }
+    },
+    "top": {
+      "expect": ["neckline", "shoulder", "armhole", "side", "hem"],
+      "construction": {
+        "yoke": false,
+        "back_yoke": false,
+        "darts": 0,
+        "pleats": 0,
+        "placket": true,
+        "collar": true,
+        "cuffs": true,
+        "vents": 0
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "hem_mm": 1.0,
+        "hem_style": "single_needle",
+        "two_row": false
+      },
+      "hardware": {
+        "buttons": 7,
+        "buttonhole": 7,
+        "bar_tacks": 2
+      },
+      "measurements": {
+        "neck_drop_front_ratio": 0.13,
+        "neck_drop_back_ratio": 0.03
+      },
+      "grading": {
+        "chest_cm": 5.0,
+        "waist_cm": 5.0,
+        "length_cm": 1.0
+      }
+    },
+    "dress": {
+      "expect": ["bodice", "skirt", "waist_seam", "hem"],
+      "construction": {
+        "waist_seam": true,
+        "yoke": false,
+        "darts": 2,
+        "pleats": 0,
+        "overlap": true
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "hem_mm": 1.5,
+        "hem_style": "single_needle"
+      },
+      "hardware": {
+        "buttons": 0,
+        "buttonhole": 0,
+        "ties": 1
+      },
+      "measurements": {
+        "waist_drop_ratio": 0.42
+      },
+      "grading": {
+        "bust_cm": 4.0,
+        "waist_cm": 4.0,
+        "hip_cm": 4.0
+      }
+    }
+  },
+  "garments": {
+    "jeans": {
+      "aliases": ["jeans", "5-pocket jeans", "5 pocket jeans", "denim jeans",
+                  "five pocket jeans", "denim pant", "denim trousers"],
+      "family": "pant",
+      "pieces": [
+        {"name": "FRONT LEG", "cut": 2},
+        {"name": "BACK LEG", "cut": 2},
+        {"name": "BACK YOKE", "cut": 2},
+        {"name": "WAISTBAND", "cut": 2},
+        {"name": "FLY PIECE", "cut": 1},
+        {"name": "FLY SHIELD", "cut": 1},
+        {"name": "COIN POCKET", "cut": 1, "finished_cm": [8.0, 7.6]},
+        {"name": "BACK POCKET", "cut": 2, "finished_cm": [15.0, 15.0]},
+        {"name": "BELT LOOP", "cut": 7, "finished_cm": [2.5, 9.0]},
+        {"name": "POCKET FACING", "cut": 2},
+        {"name": "POCKET BAG", "cut": 2}
+      ],
+      "construction": {
+        "waistband": true,
+        "back_yoke": true,
+        "fly": true,
+        "pocket_opening": true,
+        "back_pockets": 2,
+        "belt_loops": 7,
+        "coin_pocket": true,
+        "cb_seam": true,
+        "darts": 0,
+        "pleats": 0
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "back_pocket_rows": 2,
+        "yoke_rows": 2,
+        "hem_mm": 1.2,
+        "hem_style": "twin_needle",
+        "fly_stitch": "j_stitch",
+        "bar_tacks": 4
+      },
+      "hardware": {
+        "rivets": 6,
+        "shank_button": 1,
+        "buttonhole": 1,
+        "zipper_stops": 2
+      },
+      "measurements": {
+        "size_system": "W/L",
+        "waist_cm_for": {"W30": 76, "W32": 81, "W34": 86, "W36": 91},
+        "inseam_cm_for": {"L30": 76, "L32": 81, "L34": 86},
+        "rise_cm_for": {"W30": 26.0, "W32": 26.5, "W34": 27.0},
+        "leg_opening_cm_for": {"W30": 17.5, "W32": 18.0, "W34": 18.5}
+      },
+      "grading": {
+        "waist_cm": 2.5,
+        "rise_cm": 0.5,
+        "leg_opening_cm": 0.5,
+        "inseam_cm": 0.0
+      },
+      "sources": [{"id": "local_profile", "note": "fitme jeans block"}]
+    },
+    "oxford shirt": {
+      "aliases": ["oxford shirt", "shirt", "dress shirt", "button-up shirt",
+                  "button down shirt", "oxford"],
+      "family": "top",
+      "pieces": [
+        {"name": "FRONT", "cut": 2},
+        {"name": "BACK", "cut": 1},
+        {"name": "YOKE", "cut": 2},
+        {"name": "SLEEVE", "cut": 2},
+        {"name": "CUFF", "cut": 2},
+        {"name": "COLLAR", "cut": 2},
+        {"name": "COLLAR STAND", "cut": 2},
+        {"name": "FRONT PLACKET", "cut": 2},
+        {"name": "CHEST POCKET", "cut": 1, "finished_cm": [13.0, 14.0]}
+      ],
+      "construction": {
+        "back_yoke": true,
+        "placket": true,
+        "collar": true,
+        "cuffs": true,
+        "chest_pocket": 1,
+        "darts": 0,
+        "pleats": 1
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "yoke_rows": 1,
+        "placket_rows": 2,
+        "cuff_rows": 1,
+        "hem_mm": 1.0,
+        "hem_style": "single_needle",
+        "bar_tacks": 2
+      },
+      "hardware": {"buttons": 7, "buttonhole": 7, "cuff_buttons": 2},
+      "measurements": {
+        "size_system": "letter",
+        "chest_cm": {"S": 96, "M": 102, "L": 110, "XL": 118},
+        "length_cm": {"M": 76}
+      },
+      "grading": {"chest_cm": 5.0, "length_cm": 1.0},
+      "sources": [{"id": "local_profile", "note": "fitme shirt block"}]
+    },
+    "pullover hoodie": {
+      "aliases": ["pullover hoodie", "hoodie", "hooded sweatshirt", "hoody",
+                  "sweatshirt"],
+      "family": "top",
+      "pieces": [
+        {"name": "FRONT", "cut": 1},
+        {"name": "BACK", "cut": 1},
+        {"name": "SLEEVE", "cut": 2},
+        {"name": "HOOD SIDE", "cut": 2},
+        {"name": "HOOD CENTRE", "cut": 2},
+        {"name": "CUFF (RIB)", "cut": 2},
+        {"name": "HEM BAND (RIB)", "cut": 1},
+        {"name": "KANGAROO POCKET", "cut": 1, "finished_cm": [38.0, 19.0]}
+      ],
+      "construction": {
+        "hood": true,
+        "kangaroo_pocket": true,
+        "rib_cuffs": true,
+        "rib_hem": true,
+        "drawcord": true,
+        "darts": 0
+      },
+      "stitching": {
+        "topstitch_mm": 0.6,
+        "coverstitch_hem": true,
+        "hem_style": "coverstitch"
+      },
+      "hardware": {"drawcord": 1, "eyelets": 2},
+      "measurements": {"size_system": "letter"},
+      "grading": {"chest_cm": 5.0, "length_cm": 1.0},
+      "sources": [{"id": "local_profile", "note": "fitme hoodie block"}]
+    },
+    "wrap dress": {
+      "aliases": ["wrap dress", "wrap-dress", "wrap"],
+      "family": "dress",
+      "pieces": [
+        {"name": "BODICE FRONT", "cut": 2},
+        {"name": "BODICE BACK", "cut": 1},
+        {"name": "BODICE SLEEVE", "cut": 2},
+        {"name": "SKIRT FRONT", "cut": 2},
+        {"name": "SKIRT BACK", "cut": 1},
+        {"name": "SKIRT WAISTBAND", "cut": 1}
+      ],
+      "construction": {
+        "waist_seam": true,
+        "overlap": true,
+        "waistband": true,
+        "darts": 2,
+        "ties": 1
+      },
+      "stitching": {"topstitch_mm": 0.6, "hem_mm": 1.5},
+      "hardware": {"ties": 1},
+      "measurements": {"size_system": "letter"},
+      "grading": {"bust_cm": 4.0, "waist_cm": 4.0, "hip_cm": 4.0},
+      "sources": [{"id": "local_profile", "note": "fitme dress block"}]
+    }
+  }
+}
