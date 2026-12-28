@@ -1,0 +1,31 @@
+# Stage 2 (panels) — Design2GarmentCode / GarmentCode / PyGarment.
+#
+#   conda env create -f envs/env_pygarment.yml
+#   then: conda activate env_pygarment && pip install -e /path/to/Design2GarmentCode
+#
+# fitme: stage = panels
+# fitme: license = academic-nc      <-- non-commercial; see LICENSE_AUDIT.md
+# fitme: install-repo = true
+name: env_pygarment
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip>=24
+  - numpy<2               # pygarment pins numpy 1.x
+  - scipy>=1.10
+  - shapely>=2.0
+  - trimesh>=4.0
+  - svgpathtools>=1.6
+  - pyyaml>=6.0
+  - pytorch>=2.1
+  - cpuonly
+  # GPU instead: comment pytorch/cpuonly above and use:
+  # - pytorch>=2.2
+  # - pytorch-cuda=12.1
+  - pip:
+      - pydantic>=2.5
+      # garment code is not on PyPI: install the checkout you have rights to use
+      # - git+https://github.com/maria-korosteleva/GarmentCode.git

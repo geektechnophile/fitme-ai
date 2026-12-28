@@ -33,8 +33,8 @@ across an environment boundary, and any stage can be re-run in isolation.
 ## Quickstart
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[cad,dev]'          # cad = shapely + ezdxf + reportlab
+bash scripts/bootstrap.sh --dev      # one venv, no conda: pip install -e '.[cad,dev]'
+source .venv/bin/activate
 
 python scripts/doctor.py             # what can this machine run?
 bash scripts/demo.sh                 # prompt -> spec -> panels -> DXF + PDF
@@ -52,6 +52,30 @@ Output for the default shirt prompt (all verified in this repo's test suite):
 seam QA PASS: 4 ok / 4 warn / 0 fail of 8 seams
 stage3: 4 panels -> pattern_aama.dxf ({'1': 4, '8': 4, '4': 50, '7': 20, '11': 16}),
         33 PDF pages, 91 sim triangles
+```
+
+## Environments
+
+Two paths, both scripted:
+
+```bash
+bash scripts/bootstrap.sh --dev            # single pip/venv env (Stages 1-3, CPU, no conda)
+bash scripts/create_envs.sh --list         # per-stage conda envs from envs/*.yml
+bash scripts/create_envs.sh --only env_cad # build one (or omit --only for all)
+bash scripts/create_envs.sh --dry-run      # print the conda commands, change nothing
+```
+
+`envs/` holds one file per task, matching `config/envs.toml`:
+`env_cad` (Stage 3, the only mandatory one), `env_vlm` (Stage 1 VLM),
+`env_blender` (pip `bpy` for headless boxes), and the opt-in academic ones
+`env_pygarment`, `env_sewformer`, `env_neuraltailor`, `env_motion`. No env file
+fetches a model repository — those lines ship commented out, because what you
+install is your licence decision. Details: [`docs/ENVIRONMENTS.md`](docs/ENVIRONMENTS.md).
+
+```toml
+[stages.cad]           # after `create_envs.sh --only env_cad`
+kind = "conda"
+target = "env_cad"
 ```
 
 ## Stages
@@ -146,7 +170,7 @@ at run time and records the decision in `meta/license_audit.json`.
 
 ## What is verified, and what needs a GPU/Blender box
 
-Verified by `pytest` (159 tests) on a plain CPU container:
+Verified by `pytest` (207 tests) on a plain CPU container:
 
 * the data contract, SVG parsing (units, transforms, arcs, edge chaining),
 * the procedural block generator (closed, non-self-intersecting panels, exact or
@@ -155,7 +179,10 @@ Verified by `pytest` (159 tests) on a plain CPU container:
   asserted, PDF produced, tile coverage proven geometrically, sim JSON validated,
 * the orchestrator (stage graph, resume, caching, artifact gates, manifest,
   license audit), the offline spec extractor, the BVH writer, stitch path maths,
-  the tension ramp and the flats composer, plus the no-Blender `validate` stage.
+  the tension ramp and the flats composer, plus the no-Blender `validate` stage,
+* the environment definitions themselves: every `envs/*.yml` parses, pins python,
+  carries its stage/licence marker, ships the packages its stage needs, and never
+  auto-fetches a model repo (see `tests/test_envs.py`).
 
 Requires your own hardware and is therefore **not** executed here: MPFB2 body
 generation, Rigify weights, cloth baking, Cycles renders and Freestyle SVG
@@ -177,8 +204,9 @@ pipeline/
 ├── physics.py           # fabric profile mapping
 ├── cad/                 # svg reader/writer, geometry, QA gate, DXF, PDF, mesh
 └── blender/             # avatar, motion, cloth, stitches, render, flats (headless)
+envs/                    # one conda env file per task (env_cad, env_vlm, ...)
 config/envs.toml         # stage -> environment, licence flags, model adapters
-tests/                   # 159 tests, no mocks for the CAD/orchestrator paths
+tests/                   # 207 tests, no mocks for the CAD/orchestrator paths
 scripts/                 # doctor.py (environment), demo.sh (end-to-end demo)
 docs/ARCHITECTURE.md     # stage-by-stage design notes and extension points
 ```

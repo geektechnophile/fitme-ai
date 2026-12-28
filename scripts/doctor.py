@@ -59,6 +59,45 @@ def check_binary(name: str) -> tuple[str, str | None]:
     return "ready", version
 
 
+def env_inventory() -> list[dict]:
+    """envs/*.yml: which stage each env serves, its licence, whether it exists."""
+    rows: list[dict] = []
+    env_dir = REPO_ROOT / "envs"
+    if not env_dir.is_dir():
+        return rows
+
+    tool = next((name for name in ("conda", "mamba", "micromamba") if shutil.which(name)), None)
+    existing: set[str] = set()
+    if tool:
+        try:
+            completed = subprocess.run(
+                [tool, "env", "list"], capture_output=True, text=True, timeout=20
+            )
+            for line in completed.stdout.splitlines():
+                parts = line.split()
+                if parts and not parts[0].startswith("#"):
+                    existing.add(parts[0])
+        except (subprocess.SubprocessError, OSError):
+            pass
+
+    for path in sorted(env_dir.glob("*.yml")):
+        meta: dict[str, str] = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("# fitme:"):
+                key, _, value = line[len("# fitme:"):].partition("=")
+                meta[key.strip()] = value.strip().split()[0] if value.strip() else ""
+        rows.append(
+            {
+                "name": path.stem,
+                "stage": meta.get("stage", "-"),
+                "license": meta.get("license", "-"),
+                "exists": path.stem in existing,
+                "manager": tool,
+            }
+        )
+    return rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check the pipeline's runtime environment")
     parser.add_argument("--json", action="store_true")
@@ -87,6 +126,8 @@ def main() -> int:
             "hint": "" if blender_ok else "install Blender 4.x and put it on PATH (or set target in config/envs.toml)",
         }
 
+    report["env_files"] = env_inventory()
+
     config_path = REPO_ROOT / "config" / "envs.toml"
     try:
         from pipeline.envs import load_config
@@ -112,6 +153,17 @@ def main() -> int:
     print("\nbinaries:")
     for name, entry in report["binaries"].items():
         print(f"  [{ 'OK  ' if entry['status'] == 'ready' else 'MISS'}] {name:9s} {entry.get('version') or ''}")
+    if report.get("env_files"):
+        print("\nenv files (envs/):")
+        for entry in report["env_files"]:
+            if entry["manager"] is None:
+                state = "not checked (no conda)"
+            else:
+                state = "exists" if entry["exists"] else "missing"
+            licence = "" if entry["license"] == "commercial-safe" else f"  [{entry['license']}]"
+            print(f"  {entry['name']:16s} stage={entry['stage']:8s} {state}{licence}")
+        if any(not entry["exists"] for entry in report["env_files"]):
+            print("  -> build them with: bash scripts/create_envs.sh    (or --list first)")
     if report.get("licenses"):
         print("\nlicense notes:")
         for note in report["licenses"]:

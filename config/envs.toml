@@ -7,36 +7,61 @@
 #
 # Nothing here installs anything; it only decides *where* a stage runs. Model
 # backends are selected separately (stage1_spec / stage2_panels flags).
+#
+# The environments referenced by `target` are defined in envs/*.yml:
+#   bash scripts/create_envs.sh --list        # what exists, for which stage
+#   bash scripts/create_envs.sh               # create the missing ones
+#   bash scripts/create_envs.sh --only env_cad
+# Recommended minimum: env_cad (Stage 3). The offline spec extractor and the
+# procedural panel generator need no model env at all.
 
 [stages.spec]
 kind = "local"
 backend = "offline"          # offline | ollama | openai | transformers
 model = "Qwen/Qwen2.5-VL-7B-Instruct"
 license = "commercial-safe"
+# For the in-process VLM path (envs/env_vlm.yml):
+#   kind = "conda"
+#   target = "env_vlm"
+#   backend = "transformers"
 
 [stages.panels]
 kind = "local"
 backend = "procedural"       # procedural | garmentcode | sewformer | neuraltailor
 license = "commercial-safe"
-# To run Design2GarmentCode in its own env, swap the block above for:
+# To run Design2GarmentCode in its own env (envs/env_pygarment.yml), swap the
+# block above for:
 #   kind = "conda"
 #   target = "env_pygarment"
 #   backend = "garmentcode"
 #   license = "academic-nc"    # the orchestrator then warns and records it
+# Sewformer (photos) and NeuralTailor (scans) follow the same pattern with
+# env_sewformer / env_neuraltailor.
 
 [stages.cad]
 kind = "local"               # svgpathtools + shapely + ezdxf + reportlab
 license = "commercial-safe"
+# Recommended in a multi-env setup (envs/env_cad.yml):
+#   kind = "conda"
+#   target = "env_cad"
 
 [stages.avatar]
 kind = "blender"
 target = "blender"           # resolved on PATH, or an absolute path
 license = "commercial-safe"  # MPFB2 / MakeHuman body, no SMPL
+# Headless box without a Blender install? envs/env_blender.yml provides pip `bpy`
+# (loses MPFB2, the Freestyle SVG addon and the bundled FFmpeg):
+#   kind = "conda"
+#   target = "env_blender"
 
 [stages.motion]
 kind = "blender"
 target = "blender"
 license = "commercial-safe"  # flip to academic-nc if MDM is enabled
+# Generated motion instead of a retargeted BVH (envs/env_motion.yml):
+#   kind = "conda"
+#   target = "env_motion"
+#   license = "academic-nc"
 
 [stages.sim]
 kind = "blender"

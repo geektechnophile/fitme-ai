@@ -1,0 +1,26 @@
+# Stage 3 (CAD) — commercial-safe, CPU only, no models.
+#
+#   conda env create -f envs/env_cad.yml     (or bash scripts/create_envs.sh --only env_cad)
+#
+# fitme: stage = cad
+# fitme: license = commercial-safe
+# fitme: install-repo = true
+name: env_cad
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip>=24
+  - pydantic>=2.5
+  - shapely>=2.0          # mitred seam allowance offset
+  - ezdxf>=1.1           # ASTM/AAMA DXF writer + reader (read_back checks)
+  - reportlab>=4.0       # tiled 1:1 PDF
+  - svgpathtools>=1.6    # optional: external SVG inputs with heavy arc data
+  - numpy>=1.26
+  - pyyaml>=6.0
+  - pytest>=8.0
+  - ruff>=0.6
+  - pip:
+      # the pipeline itself is installed editable by scripts/create_envs.sh
+      # (pip install -e . --no-deps), so nothing else is needed here
+      - svgpathtools>=1.6

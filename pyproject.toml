@@ -19,7 +19,7 @@ dependencies = [
 cad = ["shapely>=2.0", "ezdxf>=1.1", "reportlab>=4.0"]
 # Convenience extras for external SVG inputs (arc-heavy Illustrator exports).
 svg = ["svgpathtools>=1.6"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.6", "pyyaml>=6.0"]
 
 [project.scripts]
 fitme = "pipeline.orchestrator:main"
