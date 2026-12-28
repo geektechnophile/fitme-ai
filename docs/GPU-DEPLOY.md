@@ -173,8 +173,21 @@ cd ~/ai-space/fitme-ai/backend
 source ../.venv-fitme/bin/activate          # or: make install
 pip install -e '.[dev]'
 
-cp .env.example .env                        # then edit the paths
-$EDITOR .env
+python -m app.cli init                      # writes .env from what is on this box
+```
+
+`init` looks for the garment-gen checkout (sibling directory, `~/ai-space/garment-gen`,
+`~/garment-gen`, `SWIFTTAILOR_ROOT`), finds the `swifttailor` conda env through
+`conda env list --json`, asks that interpreter whether it can see a GPU (writing
+`SWIFTTAILOR_DEVICE=cpu` if not), writes `.env` with comments saying what it
+guessed, and immediately runs the probe — so the next thing you read is whether
+the guess worked. An existing `.env` is never overwritten (`--force` does that).
+
+To write it by hand instead:
+
+```bash
+cp .env.example .env
+nano .env                                   # $EDITOR is often unset on a fresh box
 ```
 
 `.env` is read at import (no `source`, no re-exporting in every new shell), and a

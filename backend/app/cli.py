@@ -1,5 +1,6 @@
 """One command that answers "will this box actually run the model?".
 
+    python -m app.cli init           # write backend/.env from what is on this box
     python -m app.cli check          # probe; exit 0 only if the real engine is usable
     python -m app.cli check --json   # the same, machine readable
 
@@ -11,14 +12,19 @@ checkout, entry scripts, weights, and torch inside the *model* interpreter.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 from .engines import EngineError, build
-from .settings import BACKEND_ROOT, REPO_ROOT, settings
+from . import settings as settings_module
+from .settings import BACKEND_ROOT, REPO_ROOT, load_env_file
 
 
 def _probe() -> dict[str, object]:
+    settings = settings_module.reload()
     try:
         engine, note = build(settings)
     except EngineError as exc:
@@ -61,6 +67,7 @@ def _engine_note(state: dict[str, object]) -> str:
 
 
 def _lines(state: dict[str, object]) -> list[str]:
+    settings = settings_module.settings
     ready = bool(state["real_ready"])
     lines = [
         "fitme studio · engine check",
@@ -125,11 +132,160 @@ def _lines(state: dict[str, object]) -> list[str]:
     return lines
 
 
+CHECKOUT_MARKER = Path("scripts") / "run_patternmaker_generate.py"
+
+
+def _checkout_candidates() -> list[Path]:
+    """Places people actually clone garment-gen to, best guess first."""
+    seen: list[Path] = []
+    if os.environ.get("SWIFTTAILOR_ROOT"):
+        seen.append(Path(os.environ["SWIFTTAILOR_ROOT"]).expanduser())
+    home = Path.home()
+    seen += [
+        REPO_ROOT.parent / "garment-gen",          # sibling of this repo
+        home / "ai-space" / "garment-gen",         # the layout in the docs
+        home / "garment-gen",
+        home / "src" / "garment-gen",
+    ]
+    return seen
+
+
+def find_checkout() -> Path | None:
+    for candidate in _checkout_candidates():
+        if (candidate / CHECKOUT_MARKER).is_file():
+            return candidate.resolve()
+    return None
+
+
+def find_conda_python(env_name: str = "swifttailor") -> str | None:
+    """The interpreter of a conda env by name — the thing PATH forgets at runtime."""
+    for frontend in ("conda", "mamba", "micromamba"):
+        if shutil.which(frontend) is None:
+            continue
+        try:
+            result = subprocess.run(
+                [frontend, "env", "list", "--json"],
+                capture_output=True, text=True, timeout=30,
+            )
+            envs = json.loads(result.stdout or "{}").get("envs", [])
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+        for env_path in envs:
+            if Path(env_path).name == env_name:
+                python = Path(env_path) / "bin" / "python"
+                if python.is_file():
+                    return str(python)
+    return None
+
+
+def find_interpreter() -> tuple[str | None, str]:
+    """Best interpreter for the model, plus where the guess came from."""
+    if os.environ.get("SWIFTTAILOR_PYTHON"):
+        return os.environ["SWIFTTAILOR_PYTHON"], "from SWIFTTAILOR_PYTHON"
+    env_name = os.environ.get("SWIFTTAILOR_ENV", "swifttailor")
+    if os.environ.get("CONDA_PREFIX") and Path(os.environ["CONDA_PREFIX"]).name == env_name:
+        python = Path(os.environ["CONDA_PREFIX"]) / "bin" / "python"
+        if python.is_file():
+            return str(python), f"CONDA_PREFIX (env {env_name} is active here)"
+    python = find_conda_python(env_name)
+    if python:
+        return python, f"conda env list → {env_name}"
+    return None, "not found"
+
+
+def detect_device(python: str | None) -> tuple[str, str]:
+    """cuda:0 only if that interpreter can actually see a GPU.
+
+    `init` writing a device the box does not have would be a self-inflicted
+    `no CUDA` failure one line later.
+    """
+    if not python:
+        return "cuda:0", "unverified — no interpreter yet"
+    try:
+        result = subprocess.run(
+            [python, "-c",
+             "import torch; print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu')"],
+            capture_output=True, text=True, timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "cuda:0", "unverified — interpreter did not answer"
+    name = (result.stdout or "").strip().splitlines()[-1:] or [""]
+    found = name[0].strip()
+    if result.returncode == 0 and found and found != "cpu":
+        return "cuda:0", found
+    return "cpu", "no CUDA in that interpreter"
+
+
+def _write_env(path: Path) -> None:
+    root, root_from = None, ""
+    root = find_checkout()
+    if root is not None:
+        root_from = "detected"
+    elif os.environ.get("SWIFTTAILOR_ROOT"):
+        root, root_from = Path(os.environ["SWIFTTAILOR_ROOT"]).expanduser(), "from the environment"
+    python, python_from = find_interpreter()
+    device, device_note = detect_device(python)
+
+    lines = [
+        "# Written by `python -m app.cli init`. Read at import; exports win over this file.",
+        "#",
+        f"# checkout: {root_from or 'NOT FOUND — fix the path below'}",
+        f"# interpreter: {python_from}",
+        f"# device: {device_note}",
+        "",
+        f"SWIFTTAILOR_ROOT={root or '<path to garment-gen>/'}",
+    ]
+    if python:
+        lines.append(f"SWIFTTAILOR_PYTHON={python}")
+    else:
+        lines += [
+            "# no swifttailor conda env found — uncomment and fill in the real path:",
+            "# SWIFTTAILOR_PYTHON=/home/you/miniconda3/envs/swifttailor/bin/python",
+        ]
+    lines += [
+        "",
+        f"SWIFTTAILOR_DEVICE={device}",
+        "SWIFTTAILOR_PRECISION=bf16",
+        "FITME_STAGE_TIMEOUT=1800",
+        "",
+        "# 8 GB card and stage 1 runs out of memory? cut the vision tiles (default 12):",
+        "# SWIFTTAILOR_EXTRA_ARGS=data_wrapper.dataset.max_num_patches=8",
+        "",
+    ]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n")
+
+
+def _init(argv: list[str]) -> int:
+    path = Path(os.environ.get("FITME_ENV_FILE") or settings_module.settings.env_file)
+    if path.exists() and "--force" not in argv:
+        print(f"{path} exists — left alone. (--force rewrites it)")
+    else:
+        _write_env(path)
+        print(f"wrote {path}")
+        load_env_file(path)          # register what we just wrote, then re-read settings
+        settings_module.reload()
+        if find_checkout() is None:
+            print("  ! garment-gen was not found in the usual places — edit SWIFTTAILOR_ROOT")
+        if find_interpreter()[0] is None:
+            print("  ! no swifttailor interpreter found — edit SWIFTTAILOR_PYTHON")
+    print()
+    return None  # fall through to the probe, so init answers "did that work?"
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("init", "configure"):
+        argv = argv[1:]
+        code = _init(argv)
+        if code is not None:
+            return code
+        argv = ["check"] + argv
+    argv = list(argv)
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else "check"
     if command not in ("check", "probe"):
-        print("usage: python -m app.cli check [--json]", file=sys.stderr)
+        print("usage: python -m app.cli init|check [--json] [--force]", file=sys.stderr)
         return 2
 
     state = _probe()

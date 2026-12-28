@@ -103,7 +103,7 @@ git clone https://github.com/Qualcomm-AI-research/garment-gen ../garment-gen
 cd ../garment-gen && bash scripts/download_weights.sh   # release v1.0.0, ~8.6 GB
 
 cd ../fitme-ai/backend
-cp .env.example .env                      # SWIFTTAILOR_ROOT / SWIFTTAILOR_ENV / device
+python -m app.cli init                    # writes .env: checkout, conda python, device
 make check                                # exit 0 only if the real engine is usable
 make run
 ```

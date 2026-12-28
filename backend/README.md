@@ -138,6 +138,9 @@ presented as a model result.
 A deployment is a handful of variables, so `backend/.env` is read at import —
 copy `.env.example`, edit, and every command sees it. Anything already exported
 wins over the file, and `python -m app.cli check` prints which keys it read.
+`python -m app.cli init` writes that file for you: it finds the checkout, resolves
+the conda interpreter, asks it whether it can see a GPU, and then runs the probe
+on the result. It never overwrites an existing file without `--force`.
 
 | variable | default | meaning |
 | --- | --- | --- |

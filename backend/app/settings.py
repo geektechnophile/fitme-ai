@@ -17,6 +17,9 @@ REPO_ROOT = BACKEND_ROOT.parent
 ENV_FILE = Path(os.environ.get("FITME_ENV_FILE", str(BACKEND_ROOT / ".env")))
 
 
+LOADED_ENV_KEYS: list[str] = []
+
+
 def load_env_file(path: Path) -> list[str]:
     """Read `KEY=value` lines into the environment without overriding it.
 
@@ -42,10 +45,12 @@ def load_env_file(path: Path) -> list[str]:
             continue
         os.environ[key] = value
         loaded.append(key)
+        if key not in LOADED_ENV_KEYS:
+            LOADED_ENV_KEYS.append(key)
     return loaded
 
 
-LOADED_ENV_KEYS: list[str] = load_env_file(ENV_FILE)
+load_env_file(ENV_FILE)
 
 
 def _env(name: str, default: str) -> str:
@@ -108,3 +113,14 @@ class Settings:
 
 
 settings = Settings()
+
+
+def reload() -> Settings:
+    """Rebuild from the environment.
+
+    `init` writes .env into a process that has already imported the old values,
+    so the check that follows it has to look again.
+    """
+    global settings
+    settings = Settings()
+    return settings
