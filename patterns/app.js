@@ -26,7 +26,11 @@
     busy: false,
     result: null,
     error: null,
-    zoom: 1
+    zoom: 1,
+    frame: 0,                /* which turntable view is the "front" */
+    jobId: null,
+    pending: null,           /* the report as it fills in, while the agents run */
+    caps: null               /* what the engine can actually produce */
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -460,119 +464,181 @@
     stage.appendChild(box);
   }
 
+  /* --------------------------------------------------------------- result
+     A run now delivers more than a sheet: a sewing pattern, a garment mesh,
+     a geometry image and a turntable. The console shows the three 2D views it
+     always did — pattern, front, back — and adds a strip to scrub the rest.
+     Everything is still a pictogram; the labels live in the hover plaque. */
+  function artifact(name) {
+    var list = (S.result && S.result.artifacts) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name === name) { return list[i]; }
+    }
+    return null;
+  }
+
+  function artifactsOf(kind) {
+    var list = (S.result && S.result.artifacts) || [];
+    return list.filter(function (a) { return a.kind === kind; });
+  }
+
+  function paneShell(cls, has, icon, label, state, alt) {
+    var pane = node("div", "pane " + cls + (has ? "" : " missing"));
+    var frame = node("div", "frame");
+    if (has) {
+      var img = node("img");
+      img.src = alt;
+      img.alt = label;
+      img.style.transform = "scale(" + S.zoom + ")";
+      frame.appendChild(img);
+    } else {
+      frame.innerHTML = I.svg("cross", 44, null);
+    }
+    pane.appendChild(frame);
+    var tag = node("div", "tag");
+    tag.appendChild(lampEl(state, label));
+    tag.appendChild(node("span", "", I.svg(icon, 18, null)));
+    pane.appendChild(tag);
+    return pane;
+  }
+
   function resultStep() {
     var r = S.result;
     if (!r) { return; }
 
-    if (S.error || (!r.sheet && !r.ok)) {
+    var stopped = r.status === "failed" || r.verdict === "fail" || !r.artifacts;
+    if (S.error || stopped) {
       var fail = node("div", "busy");
       fail.innerHTML = I.svg("cross", 72, null);
       stage.appendChild(fail);
-      /* the log of a refused run is the whole point: it says which check bit */
+      /* the log of a refused run is the whole point: it says which gate bit */
       var retry = node("div", "row");
-      retry.appendChild(button("copyLog", "copy", "Copy the validation log",
-        copyLog, ""));
+      retry.appendChild(button("copyLog", "copy", "Copy the run log", copyLog, ""));
       retry.appendChild(button("newRun", "again", "New garment, new parameters",
         reset, ""));
       stage.appendChild(retry);
-      setLamp("fail", (r.blocked || "stopped by a gate") + " — see the log");
+      setLamp("fail", (r.error || "stopped by a gate") + " — see the log");
       return;
     }
 
-    /* the endpoint answers with an envelope: `ok` is the verdict of both
-       gates, `sheet` is the master sheet's filename, `log` is the whole
-       validation log. A run that stopped at Step 2 has neither stem nor sheet. */
-    var passed = !!r.ok && String(r.state || "").indexOf("PASSED") === 0;
-    var s2ok = !!r.sheet;
-    var s3ok = passed;
-    var stem = r.stem || String(r.sheet || "").replace(/\.svg$/, "");
+    var sheet = artifact("pattern.svg");
+    var spec = artifact("pattern.json");
+    var glb = artifact("garment.glb");
+    var zip = artifact("garment-studio.zip");
+    var cutfile = artifact("pattern.dxf");
+    var gim = artifact("garment.gim.png");
+    var frames = artifactsOf("render");
+    var total = Math.max(1, frames.length);
+    var index = ((S.frame % total) + total) % total;
+    var front = frames[index] || null;
+    var back = frames[(index + Math.floor(total / 2)) % total] || null;
 
     var wrap = node("div", "result");
 
-    /* the master pattern sheet */
-    var sheetPane = node("div", "pane sheet" + (s2ok ? "" : " missing"));
-    var sframe = node("div", "frame");
-    if (s2ok) {
-      var img = node("img");
-      img.src = r.sheet || (stem + ".svg");
-      img.alt = "2D pattern sheet";
-      img.style.transform = "scale(" + S.zoom + ")";
-      sframe.appendChild(img);
-    } else {
-      sframe.innerHTML = I.svg("cross", 48, null);
-    }
-    sheetPane.appendChild(sframe);
-    var stag = node("div", "tag");
-    stag.appendChild(lampEl(s2ok ? "pass" : "fail", "STEP 2 · pattern sheet gate"));
-    stag.appendChild(node("span", "", I.svg("sheet", 18, null)));
-    sheetPane.appendChild(stag);
-    wrap.appendChild(sheetPane);
+    /* the sewing pattern: panels, seam allowance, grainline, notches */
+    wrap.appendChild(paneShell("sheet", !!sheet, "sheet",
+      "STEP 2 · sewing pattern · " + panelCount(r) + " panels",
+      r.verdict === "pass" ? "pass" : "run", sheet && sheet.url));
 
-    /* front + back flats */
+    /* front and back, projected from the mesh the sewer actually produced */
     var flats = node("div", "flats");
-    [["front", "flat front"], ["back", "flat back"]].forEach(function (v) {
-      var pane = node("div", "pane" + (s3ok ? "" : " missing"));
-      var frame = node("div", "frame");
-      if (s3ok) {
-        var im = node("img");
-        im.src = "/api/flat/" + encodeURIComponent(stem) + "?view=" + v[0];
-        im.alt = v[1];
-        im.style.transform = "scale(" + S.zoom + ")";
-        frame.appendChild(im);
-      } else {
-        frame.innerHTML = I.svg("cross", 38, null);
-      }
-      pane.appendChild(frame);
-      var tag = node("div", "tag");
-      tag.appendChild(lampEl(s3ok ? "pass" : "fail", "STEP 3 · stitched flats gate"));
-      tag.appendChild(node("span", "", I.svg("flat", 18, null)));
-      pane.appendChild(tag);
-      flats.appendChild(pane);
-    });
+    flats.appendChild(paneShell("", !!front, "flat",
+      "STEP 3 · front view", r.verdict === "pass" ? "pass" : "run", front && front.url));
+    flats.appendChild(paneShell("", !!back, "flat",
+      "STEP 3 · back view", r.verdict === "pass" ? "pass" : "run", back && back.url));
     wrap.appendChild(flats);
+
+    /* the turntable: every view the critic rendered, plus the geometry image */
+    wrap.appendChild(turntableStrip(frames, gim, index));
     stage.appendChild(wrap);
 
-    /* icon bar: copy log · save sheet · save flat · zoom · new run */
     var actions = node("div", "row");
-    var copy = button("copyLog", "copy", "Copy the validation log", copyLog, "");
-    var saveSheet = node("button", "btn", I.svg("sheet", 24, null));
-    saveSheet.type = "button";
-    saveSheet.dataset.label = "Save the pattern sheet (SVG)";
-    saveSheet.setAttribute("aria-label", saveSheet.dataset.label);
-    saveSheet.disabled = !s2ok;
-    saveSheet.addEventListener("click", function () { save(r.sheet || (stem + ".svg")); });
-
-    var saveFlat = node("button", "btn", I.svg("flat", 24, null));
-    saveFlat.type = "button";
-    saveFlat.dataset.label = "Save the front + back flats (SVG)";
-    saveFlat.setAttribute("aria-label", saveFlat.dataset.label);
-    saveFlat.disabled = !s3ok;
-    saveFlat.addEventListener("click", function () {
-      save("/api/export/" + encodeURIComponent(stem));
-    });
-
-    var saveDxf = node("button", "btn", I.svg("download", 24, null));
-    saveDxf.type = "button";
-    saveDxf.dataset.label = "Save the cut file (DXF)";
-    saveDxf.setAttribute("aria-label", saveDxf.dataset.label);
-    saveDxf.disabled = !s2ok;
-    saveDxf.addEventListener("click", function () { save(stem + ".dxf"); });
-
-    var zoomOut = button("zoomOut", "minus", "Zoom out", function () {
-      S.zoom = Math.max(0.5, S.zoom - 0.25); render();
-    }, "small ghost");
-    var zoomIn = button("zoomIn", "plus", "Zoom in", function () {
-      S.zoom = Math.min(3, S.zoom + 0.25); render();
-    }, "small ghost");
-    var again = button("newRun", "again", "New garment, new parameters", reset, "");
-
-    var sep = node("span", "sep");
-    [copy, saveSheet, saveFlat, saveDxf, sep, zoomOut, zoomIn, again]
-      .forEach(function (b) { actions.appendChild(b); });
+    var copy = button("copyLog", "copy", "Copy the run log", copyLog, "");
+    [copy,
+      fileBtn("sheet", sheet, "Save the sewing pattern (SVG)"),
+      fileBtn("flat", front, "Save the front view (SVG)"),
+      fileBtn("play", glb, "Save the garment mesh (GLB)"),
+      fileBtn("search", spec, "Save the pattern data (JSON)"),
+      fileBtn("download", cutfile, "Save the cut file (DXF)"),
+      node("span", "sep"),
+      button("zoomOut", "minus", "Zoom out", function () {
+        S.zoom = Math.max(0.5, S.zoom - 0.25); render();
+      }, "small ghost"),
+      button("zoomIn", "plus", "Zoom in", function () {
+        S.zoom = Math.min(3, S.zoom + 0.25); render();
+      }, "small ghost"),
+      node("span", "sep"),
+      fileBtn("download", zip, "Save everything (ZIP)"),
+      button("newRun", "again", "New garment, new parameters", reset, "")
+    ].forEach(function (b) { actions.appendChild(b); });
     stage.appendChild(actions);
 
-    setLamp(passed ? "pass" : "fail",
-      passed ? "passed both gates" : "stopped by a gate — see the log");
+    setLamp(r.verdict === "pass" ? "pass" : "run", verdictLine(r));
+  }
+
+  function panelCount(r) {
+    var panels = r.spec && r.spec.pattern && r.spec.pattern.panels;
+    return panels ? Object.keys(panels).length : 0;
+  }
+
+  function verdictLine(r) {
+    var bits = [];
+    if (typeof r.score === "number") { bits.push(Math.round(r.score) + "/100"); }
+    if (r.verdict) { bits.push(r.verdict); }
+    if (r.engine) { bits.push(r.engine); }
+    if (r.notes && r.notes.length) { bits.push(r.notes[0]); }
+    return bits.join(" · ");
+  }
+
+  function fileBtn(icon, artifactEntry, label) {
+    var b = node("button", "btn", I.svg(icon, 24, null));
+    b.type = "button";
+    b.dataset.label = label;
+    b.dataset.key = "file:" + (artifactEntry ? artifactEntry.name : label);
+    b.setAttribute("aria-label", label);
+    b.disabled = !artifactEntry;
+    b.addEventListener("click", function () { save(artifactEntry.url); });
+    return b;
+  }
+
+  /* twelve views in a row: tap one to make it the front; the back follows at
+     half a turn. The geometry image sits at the end, dashed, because it is a
+     texture rather than a view. */
+  function turntableStrip(frames, gim, index) {
+    var strip = node("div", "turn");
+    strip.appendChild(button("ttPrev", "chevL", "Previous view", function () {
+      S.frame = index - 1; render();
+    }, "small ghost"));
+
+    var track = node("div", "track");
+    frames.forEach(function (frame, i) {
+      var cell = node("button", "cell");
+      cell.type = "button";
+      cell.dataset.key = "frame:" + i;
+      cell.dataset.label = frame.label || ("view " + (i + 1));
+      cell.setAttribute("aria-label", cell.dataset.label);
+      if (i === index) { cell.setAttribute("aria-current", "true"); }
+      var img = node("img");
+      img.src = frame.url;
+      img.alt = "";
+      cell.appendChild(img);
+      cell.addEventListener("click", function () { S.frame = i; render(); });
+      track.appendChild(cell);
+    });
+    if (gim) {
+      var gcell = node("span", "cell gim");
+      gcell.dataset.label = "geometry image · the UV map the sewer predicted";
+      var gimg = node("img");
+      gimg.src = gim.url;
+      gimg.alt = "geometry image";
+      gcell.appendChild(gimg);
+      track.appendChild(gcell);
+    }
+    strip.appendChild(track);
+    strip.appendChild(button("ttNext", "chevR", "Next view", function () {
+      S.frame = index + 1; render();
+    }, "small ghost"));
+    return strip;
   }
 
   /* ------------------------------------------------------------------ data */
@@ -622,6 +688,7 @@
     S.audience = null; S.category = null; S.garment = null; S.size = null;
     S.page = 0; S.query = ""; S.finding = false;
     S.result = null; S.error = null; S.busy = false; S.zoom = 1;
+    S.frame = 0; S.jobId = null; S.pending = null;
     asked = {};                       /* a new run may ask the agent again */
     setLamp("idle", "idle");
     announce("New run");
@@ -633,30 +700,74 @@
     S.busy = true;
     S.result = null;
     S.error = null;
+    S.jobId = null;
+    S.pending = null;
+    S.frame = 0;
     S.step = 4;
-    setLamp("run", "generating");
+    setLamp("run", "the agents are working");
     render();
 
     var body = {
       audience: S.audience, category: S.category,
       garment: S.garment, size: S.size
     };
-    fetch("/api/generate", {
+    fetch("/api/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    }).then(function (res) { return res.json(); })
-      .then(function (data) {
-        S.busy = false;
-        S.result = data;
-        S.error = null;
-        render();
-      })
-      .catch(function (err) {
-        S.busy = false;
-        S.error = String(err && err.message || err);
-        render();
+    }).then(function (res) {
+      if (!res.ok) { throw new Error("the studio refused the request"); }
+      return res.json();
+    }).then(function (job) {
+      S.jobId = job.id;
+      /* a cached run comes back finished — no polling needed */
+      if (job.status === "done" || job.status === "failed") { finish(job); return; }
+      S.pending = job;
+      announce("queued");
+      poll(job.id);
+    }).catch(function (err) {
+      S.busy = false;
+      S.error = String((err && err.message) || err);
+      render();
+    });
+  }
+
+  /* The run is five agents deep; the report grows as they go, so poll it and
+     read the last stage event out loud. Polling stops the moment `reset` clears
+     the id, which is why the check comes first. */
+  function poll(id) {
+    setTimeout(function () {
+      if (S.jobId !== id) { return; }
+      fetch("/api/jobs/" + encodeURIComponent(id)).then(function (res) {
+        return res.json();
+      }).then(function (job) {
+        if (S.jobId !== id) { return; }
+        if (job.status === "done" || job.status === "failed") { finish(job); return; }
+        S.pending = job;
+        announce(stageLine(job));
+        poll(id);
+      }).catch(function () {
+        if (S.jobId === id) { poll(id); }        /* a blip is not a failure */
       });
+    }, 800);
+  }
+
+  function stageLine(job) {
+    var stages = job.stages || [];
+    var last = stages[stages.length - 1];
+    return last ? (last.stage + " · " + last.message) : "queued";
+  }
+
+  function finish(job) {
+    S.busy = false;
+    S.result = job;
+    S.frame = 0;
+    S.error = job.status === "failed" ? (job.error || "the run stopped") : null;
+    if (S.error) { setLamp("fail", S.error); }
+    else if (job.verdict === "pass") { setLamp("pass", "passed the critic"); }
+    else if (job.verdict === "review") { setLamp("run", "flagged for review"); }
+    else { setLamp("fail", "the critic rejected the run"); }
+    render();
   }
 
   function save(href) {
@@ -672,20 +783,28 @@
   function copyLog() {
     var r = S.result;
     if (!r) { toast("cross", "fail"); return; }
-    /* the generate response already carries the finished log — read it from
-       there, and only ask the server when it is missing */
-    var ready = Promise.resolve(r.detail_log || r.log || "");
-    var need = function (text) {
-      if (text) { return Promise.resolve(text); }
-      if (!r.stem) { return Promise.resolve(""); }
-      return fetch("/api/log/" + encodeURIComponent(r.stem))
-        .then(function (res) { return res.json(); })
-        .then(function (d) { return (d && (d.text || d.log)) || ""; });
-    };
-    ready.then(need)
+    var text = (r.logs || []).join("\n");
+    var published = artifact("run.log");
+    var ready = published
+      ? fetch(published.url).then(function (res) { return res.text(); })
+      : Promise.resolve(joinStages(r));
+    ready.then(function (publishedText) {
+      return publishedText || joinStages(r);
+    })
       .then(copyText)
       .then(function () { toast("check"); announce("log copied"); })
       .catch(function () { toast("cross", "fail"); announce("log copy failed"); });
+  }
+
+  /* fallback: the report already carries every stage event, so the log can be
+     reconstructed even if the file is gone */
+  function joinStages(r) {
+    var lines = [(r.engine || "engine") + " · " + (r.request && r.request.garment || "")];
+    (r.stages || []).forEach(function (ev) {
+      lines.push("[" + ev.stage + ":" + ev.status + "] " + ev.message);
+    });
+    (r.notes || []).forEach(function (note) { lines.push("note · " + note); });
+    return lines.join("\n");
   }
 
   /* clipboard first, then the textarea trick — the same fallback the old
@@ -724,7 +843,9 @@
     stage.innerHTML = "";
     document.getElementById("console").dataset.step = String(S.step);
     document.getElementById("console").dataset.state =
-      S.busy ? "run" : (S.result ? (String(S.result.state || "").indexOf("PASSED") === 0 ? "pass" : "fail") : "idle");
+      S.busy ? "run"
+        : (S.result ? (S.result.status === "failed" || S.result.verdict === "fail"
+            ? "fail" : (S.result.verdict === "pass" ? "pass" : "run")) : "idle");
 
     if (S.loadError) {
       var err = node("div", "busy");
@@ -756,6 +877,14 @@
       .then(function (d) {
         S.catalog = d;
         S.loadError = null;
+        /* the capability probe says whether this is the real model or the
+           stand-in, and why — it goes in the hover plaque, not in the way */
+        return fetch("/api/capabilities").then(function (r) { return r.json(); })
+          .then(function (caps) { S.caps = caps; })
+          .catch(function () { S.caps = null; });
+      })
+      .then(function () {
+        if (S.caps) { announce(S.caps.engine + " · " + S.caps.engine_reason); }
         render();
       })
       .catch(function (e) {

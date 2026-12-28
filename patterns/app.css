@@ -295,6 +295,54 @@ body {
   background: var(--paper);
 }
 .pane.missing { opacity: 0.45; }
+
+/* ----------------------------------------------------------- turntable --
+   Twelve views of the garment, scrubbed left to right. One cell per frame;
+   the geometry image closes the strip, dashed because it is a texture, not
+   a view. Same ink border as every other artefact panel. */
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--shadow);
+  width: 100%;
+  max-width: 900px;
+}
+.turn .track {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.turn .cell {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 62px;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  background: #fffdf6;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.turn .cell:hover { background: var(--panel-2); }
+.turn .cell[aria-current="true"] { background: var(--amber-2); }
+.turn .cell.gim { border-style: dashed; cursor: default; }
+.turn .cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.turn .btn.small { width: 38px; height: 38px; flex: 0 0 auto; }
+
 .pane.missing .frame { min-height: 120px; }
 
 .hint { color: var(--ink-soft); }
