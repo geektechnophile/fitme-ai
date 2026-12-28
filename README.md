@@ -21,7 +21,7 @@ agentic layer, the renderers and the deliverables around the model.
 cd backend
 make install     # venv + dependencies (~10 s, no GPU needed)
 make run         # → http://localhost:8000/   (console)  ·  /docs  (API)
-make test        # 82 tests on the deterministic engine
+make test        # 119 tests on the deterministic engine
 make uitest      # optional: the console itself, in jsdom (needs node)
 ```
 
@@ -160,10 +160,17 @@ the interpreter you point it at. [`docs/GPU-DEPLOY.md`](docs/GPU-DEPLOY.md) is t
 walk-through — conda env, CUDA wheels, GarmentCode, weights, the upstream smoke test, WSL2
 notes and a troubleshooting table.
 
+Removing it again is one command, and the studio keeps working on the mock engine:
+
+```bash
+bash scripts/teardown-model.sh          # what would go, and how big
+bash scripts/teardown-model.sh --yes    # weights, conda env, GarmentCode, caches
+```
+
 ## Tests
 
 ```bash
-cd backend && make test     # or: pytest   — 82 tests, mock engine, no GPU
+cd backend && make test     # or: pytest   — 119 tests, mock engine, no GPU
 ```
 
 The suite runs on the mock engine: it needs neither GPU nor weights, and it still

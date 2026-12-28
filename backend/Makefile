@@ -6,6 +6,7 @@
 #   make test        the test suite (mock engine: no GPU, no weights)
 #   make uitest      drive the console in jsdom (needs node; optional)
 #   make garments    rebuild data/garments.json from the catalog (checked in)
+#   make teardown    remove the model + its conda env (dry run; YES=1 to delete)
 #   make check       is the real engine usable here? (exit 0 = yes)
 #   make engine      what the real engine needs (reads it, installs nothing)
 #   make clean       drop the venv, the job directories and the caches
@@ -20,12 +21,12 @@ PORT   ?= 8000
 PIP    := $(VENV)/bin/pip
 PY     := $(VENV)/bin/python
 
-.PHONY: all venv install run dev test uitest check engine garments clean help
+.PHONY: all venv install run dev test uitest check engine garments teardown clean help
 
 all: install
 
 help:
-	@sed -n '3,13p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '3,14p' Makefile | sed 's/^# \{0,1\}//'
 
 venv:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -53,6 +54,11 @@ uitest:
 # the rules in app/garments.py. `--check` (what the test suite runs) does not write.
 garments: install
 	$(PY) -m app.garments --check || $(PY) -m app.garments --write
+
+# the model and the environment built for it. Dry run unless YES=1; the script
+# is standalone, so it also works with no venv at all.
+teardown:
+	@bash ../scripts/teardown-model.sh $(if $(YES),--yes,)
 
 check: install
 	$(PY) -m app.cli check

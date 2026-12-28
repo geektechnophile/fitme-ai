@@ -285,6 +285,75 @@ the DPT head. The console polls, so watch the lamp; the log stays copyable.
 
 ---
 
+## 8 · Removing the model again
+
+Steps 1–5 can be undone in one command. The studio stays a working application
+afterwards: the console, the catalog, `garments.json` and the whole test suite
+are the repo, not the model — what changes is that runs answer on the **mock
+engine** instead of the GPU.
+
+```bash
+cd ~/ai-space/fitme-ai
+bash scripts/teardown-model.sh              # dry run — what, where, how big
+bash scripts/teardown-model.sh --yes        # delete it
+```
+
+A dry run prints the plan and a total, and deletes nothing:
+
+```
+weights     would delete  weights/                 …/garment-gen/weights · 8.6G
+tokenizer   would delete  cache/InternVL3-2B-Instruct    …/garment-gen/cache · 1.1G
+GarmentCode would delete  GarmentCode/             …/garment-gen/GarmentCode · 60M
+env         would delete  env swifttailor          …/envs/swifttailor · 12G
+caches      would delete  models--OpenGVLab--InternVL3-2B  ~/.cache/huggingface · 4.2G
+this would free 26G  — rerun with --yes to do it
+```
+
+**What it removes by default** — the model and the environment built for it:
+
+| phase | path | why |
+| --- | --- | --- |
+| `weights` | `<root>/weights` | the 8.6 GB checkpoint |
+| `tokenizer` | `<root>/cache/InternVL3-2B-Instruct` | the 2B VLM's tokenizer/source |
+| `gccheckout` | `<root>/GarmentCode` | stage 2 imports `pygarment` from here |
+| `env` | conda env `swifttailor` | `conda env remove -n swifttailor -y`; ≈ 12 GB with CUDA wheels |
+| `residue` | `site-packages/__editable__*` | when the env stays, links into a deleted checkout make imports raise `FileNotFoundError` instead of `ImportError` |
+| `hfcache` | `~/.cache/huggingface/models--*InternVL*`, `~/.cache/torch` | downloads kept outside the checkout |
+
+**What it never touches** without being asked — because you cannot re-download it
+in five minutes:
+
+| phase | path | how to ask |
+| --- | --- | --- |
+| `jobs` | `backend/var/jobs` | `--only jobs` — every pattern, spec, DXF and log you have rendered |
+| `checkout` | the `garment-gen` clone itself | `--only checkout`, or `--all` |
+| `envfile` | `SWIFTTAILOR_*` lines in `backend/.env` | `--only envfile` — comments them out, keeps `.env.bak` |
+
+`--all` means all nine phases: the model, the env, the clone, `.env` and your
+rendered patterns. `--only weights,env` and `--skip hfcache` narrow or widen any
+of the above. Sizes are measured before anything is deleted, so the total is what
+you actually get back, not an estimate.
+
+Two guards are deliberate: paths that look like the studio itself (`backend/app`,
+`backend/data`, the repo root, `$HOME`) are refused, and if the studio is
+serving, the script says so first — a run that is mid-stage will fail when the
+files go.
+
+Afterwards, the expected answers are:
+
+```bash
+cd backend
+python -m app.cli check     # checkout … none · engine mock   ← correct, not broken
+make test                   # 119 passed, still
+make run                    # console works; runs use the mock engine
+```
+
+If you would rather it never looks for the model at all, `FITME_ENGINE=mock` in
+`.env` (or the environment) pins the mock engine and skips the probe.
+
+Getting it back is [step 1](#1--fetch-swifttailor-next-to-this-repo) onwards — the
+download is the slow part, roughly 15 minutes on a fast line.
+
 ## What can go wrong
 
 | symptom in `app.cli check` or the run log | cause | fix |
