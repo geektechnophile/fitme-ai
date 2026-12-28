@@ -23,7 +23,7 @@ PATTERNS = os.path.join(ROOT, "patterns")
 sys.path.insert(0, HERE)
 
 from patterncad import agent                       # noqa: E402
-from patterncad.agent import manifest_node         # noqa: E402
+from patterncad.agent import manifest_node, verify  # noqa: E402
 
 
 def stems():
@@ -51,6 +51,10 @@ def main(argv=None):
                     help="force node 0 (web reference research) for this run")
     ap.add_argument("--research-json", action="store_true",
                     help="print the reference-research document")
+    ap.add_argument("--verify", action="store_true",
+                    help="print the fact-verification table")
+    ap.add_argument("--allow-incomplete", action="store_true",
+                    help="export even when a run misses the 95%% marks")
     args = ap.parse_args(argv)
 
     targets = stems() if args.all else ([args.stem] if args.stem else [])
@@ -67,17 +71,23 @@ def main(argv=None):
         if args.manifest:
             print(manifest_node.dumps(manifest_node.build(meta, stem)))
             continue
-        if args.no_write:
-            res = agent.run(meta, stem=stem, force_research=args.research)
-            rep = res["report"]
-        else:
-            _svg, _qa, rep = agent.export(meta, PATTERNS, stem=stem,
-                                          force_research=args.research)
+        res = agent.run(meta, stem=stem, force_research=args.research)
+        rep = res["report"]
+        svg_path = qa_path = None
+        if not args.no_write:
+            svg_path, qa_path, rep = agent.export(
+                meta, PATTERNS, stem=stem, force_research=args.research,
+                allow_incomplete=args.allow_incomplete)
         worst = min(worst, rep["score"])
-        bad += 0 if rep["pass"] else 1
-        print(f"{stem}: {rep['verdict']}  QA {round(rep['score'] * 100)}%  "
-              f"({rep['passed']}/{rep['total']} checks, "
-              f"{rep['retries_used']} retr{'y' if rep['retries_used'] == 1 else 'ies'})")
+        bad += 0 if rep.get("complete") else 1
+        ver = rep.get("verification") or {}
+        print(f"{stem}: {rep['verdict']}  QA {round(rep['score'] * 100)}% "
+              f"({rep['passed']}/{rep['total']} checks)  ·  "
+              f"VERIFIED {round((rep.get('accuracy') or 0) * 100)}% "
+              f"({ver.get('passed')}/{ver.get('total')} facts)  ·  "
+              f"{rep['retries_used']} retr{'y' if rep['retries_used'] == 1 else 'ies'}")
+        if args.verify:
+            print(verify.dumps(ver))
         rs = rep.get("research") or {}
         if rs.get("triggered"):
             print(f"    research: node 0 {rs['provider']}"
@@ -87,6 +97,11 @@ def main(argv=None):
                   f"{len(rs.get('details') or [])} detail(s)")
         for d in rep["defects"]:
             print(f"    DEFECT {d['id']}: {d['detail']}")
+        for d in (ver.get("failures") or []):
+            print(f"    UNVERIFIED {d['id']}: {d['detail']}")
+        if not args.no_write and svg_path is None:
+            print("    NOT EXPORTED: run did not reach the 95% marks"
+                  " (use --allow-incomplete to write anyway)")
         if args.research_json and not args.no_write:
             with open(os.path.join(PATTERNS, stem + ".reference-research.json"),
                       "w") as fh:
@@ -95,7 +110,8 @@ def main(argv=None):
         if args.json:
             print(json.dumps(rep, indent=2))
     if not args.manifest and targets:
-        print(f"worst score {round(worst * 100)}%  ·  {bad} sheet(s) below pass mark")
+        print(f"worst score {round(worst * 100)}%  ·  "
+              f"{bad} sheet(s) not verified to 95%")
     return 0 if bad == 0 else 1
 
 

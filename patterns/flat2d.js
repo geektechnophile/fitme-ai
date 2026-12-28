@@ -115,12 +115,34 @@
   function paintBadge(data) {
     const badge = el("f2dQa");
     if (!badge) return;
-    badge.dataset.state = data.pass ? "pass" : "warn";
-    badge.textContent = "QA " + Math.round((data.score || 0) * 100) + "%" +
-      (data.pass ? " PASS" : " REVIEW");
-    badge.title = (data.checks || data.items || [])
-      .filter((c) => !c.ok).map((c) => "✗ " + c.id + " — " + c.detail)
-      .join("\n") || "every manifest item verified";
+    const complete = !!data.complete;
+    const acc = Math.round((data.accuracy || 0) * 100);
+    badge.dataset.state = complete ? "pass" : (data.pass ? "warn" : "fail");
+    badge.textContent = "QA " + Math.round((data.score || 0) * 100) + "%  ·  " +
+      "VERIFIED " + acc + "%  ·  " + (complete ? "COMPLETE" : "INCOMPLETE");
+    const bad = (data.checks || data.items || [])
+      .filter((c) => !c.ok).map((c) => "✗ " + c.id + " — " + c.detail);
+    const unver = (data.verification || [])
+      .filter((r) => !r.ok).map((r) => "✗ fact " + r.id + " — " + r.detail);
+    badge.title = (bad.concat(unver).join("\n") ||
+      "every manifest item and every stated fact verified against the drawing");
+  }
+
+  function verificationRows(data) {
+    const rows = data.verification || [];
+    if (!rows.length) return "";
+    const bad = rows.filter((r) => !r.ok);
+    const show = bad.concat(rows.filter((r) => r.ok).slice(0, 8));
+    const head = '<li class="ver"><b>node 4b · facts verified</b><span>' +
+      (data.verified ? (data.verified.passed + "/" + data.verified.total +
+        " facts · " + Math.round((data.accuracy || 0) * 100) + "%") : "") +
+      ((data.unverifiable || []).length
+        ? " · " + data.unverifiable.length + " unverifiable" : "") +
+      "</span></li>";
+    return head + show.map((r) =>
+      '<li class="' + (r.ok ? "ok" : "bad") + '"><b>' +
+      (r.ok ? "✓" : "✗") + " " + r.id + "</b><span>" + r.detail +
+      "</span></li>").join("");
   }
 
   function metaLine(data) {
@@ -137,6 +159,8 @@
       "AGENT FLAT · " + (data.layers || []).length + " LAYERS",
       pieces ? pieces + " PIECES" : "",
       "QA " + Math.round((data.score || 0) * 100) + "%",
+      "VERIFIED " + Math.round((data.accuracy || 0) * 100) + "%",
+      data.complete ? "COMPLETE" : "INCOMPLETE",
       data.retries ? data.retries + " RETRY" : "0 RETRY",
       research
     ].filter(Boolean).join("  ·  ");
@@ -174,7 +198,7 @@
     if (!S.audit) return;
     const box = el("f2dAuditBody");
     if (!box) return;
-    const rows = researchRows(S.audit) +
+    const rows = researchRows(S.audit) + verificationRows(S.audit) +
       (S.audit.checks || S.audit.items || []).map((c) =>
       '<li class="' + (c.ok ? "ok" : "bad") + '"><b>' +
       (c.ok ? "✓" : "✗") + " " + c.id + "</b><span>" + c.detail + "</span></li>"

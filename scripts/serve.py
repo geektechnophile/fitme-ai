@@ -147,6 +147,16 @@ class Handler(SimpleHTTPRequestHandler):
                        for i in rep["items"]],
             "layers": [l["id"] for l in rep["layers"]],
             "metadata": rep["manifest"]["metadata_line"],
+            "complete": rep.get("complete"),
+            "accuracy": rep.get("accuracy"),
+            "verified": rep.get("verified"),
+            "verification": [
+                {"id": r["id"], "kind": r["kind"], "ok": r["ok"],
+                 "detail": r["detail"], "expected": r["expected"],
+                 "measured": r["measured"], "unit": r["unit"]}
+                for r in (rep.get("verification") or {}).get("rows") or []],
+            "unverifiable": [u["id"] for u in
+                             (rep.get("verification") or {}).get("unverifiable") or []],
             "research": rep.get("research"),
             "research_url": f"/api/research/{stem}",
             "front": f"/api/flat/{stem}?view=front",
@@ -164,6 +174,19 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as err:                       # noqa: BLE001
             self._json({"ok": False,
                         "error": f"{type(err).__name__}: {err}"}, 400)
+            return
+        rep = res["report"]
+        if not rep.get("complete") and "force=1" not in (self.path or ""):
+            self._json({
+                "ok": False, "complete": False, "verdict": rep["verdict"],
+                "score": rep["score"], "accuracy": rep.get("accuracy"),
+                "error": ("run is not verified to 95%: "
+                          + (rep.get("verdict") or "INCOMPLETE")),
+                "unverified": [f["id"] for f in
+                               (rep.get("verification") or {}).get("failures") or []],
+                "defects": [d["id"] for d in rep.get("defects") or []],
+                "hint": "add ?force=1 to download an unverified draft",
+            }, 409)
             return
         body = res["both"].encode()
         self.send_response(200)

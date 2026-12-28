@@ -15,12 +15,15 @@ Five nodes, run as a closed loop by :mod:`patterncad.agent.pipeline`:
    CAD stroke hierarchy.
 4. ``critic``         deterministic checklist validator against the manifest;
    defects are looped back into node 2/3 up to ``MAX_RETRIES``.
-5. ``pipeline``       export ``flat-front-back.svg`` + ``qa-audit-report.json``
-   once the score is >= 0.95 (or the retry budget is spent).
+4b. ``verify``        measures the drawing back against every stated fact
+   (dimensions, counts, construction, provenance) and scores its accuracy.
+5. ``pipeline``       export ``flat-front-back.svg`` + ``qa-audit.json`` only
+   when the checklist **and** the fact verification both clear 95 %; anything
+   less is reported INCOMPLETE and writes nothing.
 """
-from . import research                                # noqa: F401
+from . import research, verify                        # noqa: F401
 from .pipeline import (run, render_view, audit, export,     # noqa: F401
                        research_only)
 
 __all__ = ["run", "render_view", "audit", "export", "research_only",
-           "research"]
+           "research", "verify"]

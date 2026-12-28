@@ -440,3 +440,6 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
 .f2d-audit-body li.res{background:#f7f9fc;border-bottom:1px solid #e7ebf1}
 .f2d-audit-body li.res b{color:#1b4b8a}
 .f2d-audit-body li.res span a{color:#1b4b8a;text-decoration:underline}
+.f2d-audit-body li.ver{background:#eef5ee;border-bottom:1px solid #dbe7db}
+.f2d-audit-body li.ver b{color:#2f6b3a}
+.f2d-qa[data-state="fail"]{background:#fdecec;color:#a12b2b;border-color:#f0c4c4}

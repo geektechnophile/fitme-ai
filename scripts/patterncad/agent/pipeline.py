@@ -18,7 +18,7 @@ import json
 import os
 
 from .. import flat
-from . import assembly, critic, manifest_node, render, research
+from . import assembly, critic, manifest_node, render, research, verify
 
 _CACHE = {}
 
@@ -53,23 +53,35 @@ def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None,
         graphs = _graphs(spec, man, hints)
         if not any(graphs):
             break
+        live = [g for g in graphs if g]
+        ver = verify.check(live, man, spec)
         views = [render.view_svg(g, man, v)
                  for g, v in zip(graphs, ("front", "back")) if g]
         doc = render.document(views, man)
         report = critic.validate(graphs, man, doc)
+        done = bool(report["pass"] and ver["complete"])
         attempts.append({"attempt": attempt, "score": report["score"],
+                         "accuracy": ver["accuracy"],
                          "defects": [d["id"] for d in report["defects"]],
+                         "unverified": [f["id"] for f in ver["failures"]],
+                         "complete": done,
                          "hints": (hints or {}).get("force", [])})
-        if best is None or report["score"] >= best[0]["score"]:
-            best = (report, graphs, views, doc)
-        if report["pass"] or attempt == retries:
+        key = (1 if done else 0, ver["accuracy"], report["score"])
+        if best is None or key >= best[0]:
+            best = (key, report, graphs, views, doc, ver)
+        if done or attempt == retries:
+            break
+        if report["pass"]:
+            # the checklist is clean and only a fact disagrees with the
+            # drawing: redrawing the same numbers cannot fix that, so stop
+            # instead of burning retries on an identical result
             break
         hints = critic.repair(report, attempt)
 
     if best is None:
         raise RuntimeError(f"{stem}: no draftable panel")
 
-    report, graphs, views, _doc = best
+    _key, report, graphs, views, _doc, ver = best
     rep = dict(report)
     rep.update({
         "schema": "fitme.qa-audit/1",
@@ -85,7 +97,12 @@ def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None,
                     "count": l["count"], "note": l["note"],
                     "bbox": l["bbox"]}
                    for g in graphs if g for l in g["layers"]],
-        "verdict": "PASS" if report["pass"] else "PASS-WITH-DEFECTS",
+        "verdict": ("PASS" if (report["pass"] and ver["complete"]) else
+                    "INCOMPLETE" if report["pass"] else "PASS-WITH-DEFECTS"),
+        "complete": bool(report["pass"] and ver["complete"]),
+        "accuracy": ver["accuracy"],
+        "verification": ver,
+        "verified": verify.summary(ver),
         "mode": {g["view"]: g.get("mode") for g in graphs if g},
         "research": research.summary(rdoc, man),
     })
@@ -96,7 +113,8 @@ def run(meta, stem=None, retries=critic.MAX_RETRIES, cache_key=None,
     back = render.single(graphs[1], man, "back", score=rep["score"]) \
         if graphs[1] else both
     result = {"front": front, "back": back, "both": both, "report": rep,
-              "manifest": man, "score": rep["score"], "research": rdoc}
+              "manifest": man, "score": rep["score"], "research": rdoc,
+              "verification": ver, "complete": rep["complete"]}
     if cache_key is not None:
         _CACHE[cache_key] = result
     return result
@@ -120,10 +138,18 @@ def research_only(meta, stem=None, force=False, write=True):
     return doc, research.apply(man, doc)
 
 
-def export(meta, out_dir, stem=None, force_research=False):
-    """Write flat-front-back.svg + qa-audit-report.json; return the paths."""
+def export(meta, out_dir, stem=None, force_research=False,
+           allow_incomplete=False):
+    """Write flat-front-back.svg + qa-audit.json — only for a complete run.
+
+    A run that misses the checklist mark or the 95 % fact-verification mark is
+    *not* exported: it returns (None, None, report) and the caller decides what
+    to tell the user.  ``allow_incomplete`` writes anyway, for debugging.
+    """
     stem = stem or meta.get("stem") or "flat"
     res = run(meta, stem=stem, force_research=force_research)
+    if not res["report"]["complete"] and not allow_incomplete:
+        return None, None, res["report"]
     os.makedirs(out_dir, exist_ok=True)
     svg_path = os.path.join(out_dir, f"{stem}.flat-front-back.svg")
     qa_path = os.path.join(out_dir, f"{stem}.qa-audit.json")

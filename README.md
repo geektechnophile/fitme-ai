@@ -288,7 +288,7 @@ document itself, the `research` block in `GET /api/agent/<stem>`, and a *node 0*
 row at the top of the flat modal's audit drawer (with the source links) plus a
 `RESEARCHED n FACTS · m SOURCES` line in the modal footer.
 
-## The flat agent — five nodes, closed loop, any pattern
+## The flat agent — six gates, closed loop, any pattern
 
 `scripts/patterncad/agent/` turns a drafted sheet into production flats without
 a human in the loop. It is a graph of nodes — a researcher, then four drafting/QA nodes —
@@ -300,7 +300,8 @@ run as a retrying loop by `pipeline.py`:
 | 2 | `assembly.py` | map the manifest onto a **Front / Back layer graph** in real-world millimetres — silhouette, seams, topstitch, collar, placket, pockets, fly, hardware — each layer with an id, a kind and a documented z-order |
 | 3 | `render.py` | draw the layer graph as orthographic SVG: silhouette / structural seam solid 1.45 px, topstitch dashed 0.7 px offset from the seam, vector glyphs for buttons, buttonholes, rivets and bar tacks; nothing is scaled, so every sub-component keeps its drafted proportion |
 | 4 | `critic.py` | deterministic checklist against the manifest (`back_yoke_present`, `coin_pocket_size`, `belt_loop_count == 7`, `back_pockets_count`, `hem_twin_needle_present`, `metadata_matches_header`, …); defects come back as structured hints and the loop re-renders, 3–5 attempts |
-| 5 | `pipeline.py` | at ≥ 95 % pass (or when the retry budget is spent) export `<stem>.flat-front-back.svg` plus `<stem>.qa-audit.json` — every piece, layer id, pass/fail and the attempt log |
+| 4b | `verify.py` | **measures the drawing back against the facts** — see below; a run is only complete when this clears 95 % too |
+| 5 | `pipeline.py` | on a verified run export `<stem>.flat-front-back.svg` plus `<stem>.qa-audit.json` — every piece, layer id, pass/fail, fact row and the attempt log |
 
 Trousers assemble from the sheet's own legs, yoke and waistband; tops from the
 drafted body panels, sleeves, cuffs, collar, placket and trims; a dress joins
@@ -319,12 +320,66 @@ The viewer runs the same loop:
 | endpoint | returns |
 | --- | --- |
 | `GET /api/flat/<stem>?view=front\|back` | the agent's elevation for the live preview card |
-| `GET /api/agent/<stem>` | verdict, score, retries, checklist, layers, metadata |
+| `GET /api/agent/<stem>` | verdict, score, accuracy, `complete`, fact rows, retries, checklist, layers, metadata, research |
 | `GET /api/audit/<stem>` | the full QA report |
-| `GET /api/export/<stem>` | `flat-front-back.svg` (both views, one document) |
+| `GET /api/export/<stem>` | `flat-front-back.svg` — **409** unless the run is verified to 95 % (`?force=1` overrides) |
 
 The flat modal shows a QA badge (score + pass/review) and a drawer listing every
 check, green or red, straight from the audit.
+
+## Nothing is "done" under 95 % — Node 4b, fact verification
+
+`critic.py` asks *is the checklist satisfied*; `verify.py` asks the harder
+question: **is every number we claim actually in the drawing, and is every
+number we drew actually sourced?** It re-measures the finished layer graph in
+millimetres and reconciles it against the manifest.
+
+| family | what is checked | example rows |
+| --- | --- | --- |
+| `baseline` | the body measurements used to draft came from the size chart, not invented | `baseline_waist: body 840 == size chart 840 (mm)` |
+| `piece` | every piece is named and carries a cut quantity; `piece_count` matches the list | `pieces_cut_qty 11/11` |
+| `dimension` | a stated value equals the drawn bbox, ±6 % or 3 mm | `waistband_height 65.0 mm vs drawn 65.0 mm` · `yoke_drop 100.0 vs 103.0` · `back_pocket_w 150.0 vs 148.0` |
+| `count` | counts drawn vs counts stated | `belt loop_count 7 vs 7` · `sleeves cut 2 vs 2 drawn` |
+| `construction` | the layer a cue implies exists | `fly_drawn`, `yoke_drawn`, `hem_twin_needle_rows 2` |
+| `provenance` | every researched fact is tagged and carries its URL | `source_back_yoke · local_profile` |
+
+Facts with no measurable counterpart are listed as **unverifiable** and excluded
+from the score — never counted as a pass — so a garment cannot buy its 95 % with
+facts nothing can check. The run is complete only when
+
+```
+critic score >= 95 %   AND   fact accuracy >= 95 %   AND   >= 3 measurable facts
+```
+
+Anything else is reported as `INCOMPLETE`: `export()` writes no SVG and no audit,
+`flat_agent.py` exits non-zero, and `GET /api/export/<stem>` answers **409** with
+the unverified fact ids (`?force=1` downloads an unverified draft anyway).
+
+```bash
+python3 scripts/verify_gate.py --check                                   # the gate
+python3 scripts/verify_gate.py --stem 02_mens_5pocket_jeans_W32          # 22 facts
+python3 scripts/flat_agent.py --stem 02_mens_5pocket_jeans_W32 --verify  # same, via the agent
+```
+
+`verify_gate.py --check` proves the gate can bite: it corrupts a manifest
+(waistband 9.5 cm, nine belt loops), asserts the accuracy drops under the mark
+with those two rows failing, asserts `export()` then writes nothing, and asserts
+a garment the drafter cannot satisfy (a space suit) comes out INCOMPLETE.
+
+Current run, all six sheets:
+
+```
+01_mens_oxford_shirt_M            score 100%  facts 100%  (11/11)  PASS
+02_mens_5pocket_jeans_W32         score 100%  facts 100%  (22/22)  PASS
+03_mens_pullover_hoodie_M         score 100%  facts 100%  ( 9/9)   PASS
+cat_men_outerwear_oxford-shirt_M  score 100%  facts 100%  (18/18)  PASS
+cat_women_outerwear_furisode_M    score 100%  facts 100%  (11/11)  PASS
+cat_women_outerwear_wrap-dress_M  score 100%  facts 100%  (10/10)  PASS
+```
+
+The badge in the viewer shows both marks (`QA 100% · VERIFIED 100% · COMPLETE`,
+red `INCOMPLETE` when either mark is missed) and the drawer lists the fact rows
+under a *node 4b* heading, unverified ones first.
 
 ## Fit checks — pieces that agree with each other
 
