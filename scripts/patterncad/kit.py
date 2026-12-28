@@ -171,6 +171,7 @@ def emit(sheet, out_dir, stem, title, pieces, meta=None):
                      round(pc.bbox()[2] - pc.bbox()[0], 1),
                      round(pc.bbox()[3] - pc.bbox()[1], 1)],
         } for pc in pieces],
+        "geometry": [pc.geometry() for pc in pieces],
     }
     if meta:
         record.update(meta)

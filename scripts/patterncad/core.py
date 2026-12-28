@@ -278,6 +278,44 @@ class Piece:
             first = False
         return " ".join(out)
 
+
+    # -- geometry export (flat elevation renderer) -------------------------
+    def _mark(self, svg):
+        """Keep the construction marks a garment elevation should show."""
+        m = re.match(r"<([a-z]+)", svg)
+        if not m or m.group(1) not in ("path", "rect", "circle", "line"):
+            return None
+        col = re.search(r'stroke="([^"]+)"', svg)
+        col = (col.group(1) if col else INK).lower()
+        if col in (GRAIN.lower(), NOTCH.lower(), SA.lower(), LIGHT.lower(),
+                   MUTED.lower(), DIM.lower()):
+            return None
+        nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", svg)]
+        if len(nums) >= 4:
+            xs, ys = nums[0::2], nums[1::2]
+            x0, y0, x1, y1 = self.bbox()
+            pad = 12.0
+            if (max(xs) < x0 - pad or min(xs) > x1 + pad
+                    or max(ys) < y0 - pad or min(ys) > y1 + pad):
+                return None                  # caption rules / dimension leaders
+        return svg
+
+    def geometry(self):
+        """Outline + named edges + construction marks, piece-local millimetres."""
+        return {
+            "name": self.name,
+            "spec": self.spec,
+            "material": self.material,
+            "mirror_x": round(self.mirror_x, 3),
+            "bbox": [round(v, 2) for v in self.bbox()],
+            "outline": self.cut_path(),
+            "edges": [{"name": e.name,
+                       "pts": [[round(q[0], 2), round(q[1], 2)]
+                               for q in e.samples()]}
+                      for e in self.edges],
+            "marks": [m for m in (self._mark(sv) for sv in self.features) if m],
+        }
+
     # -- offsetting --------------------------------------------------------
     def offset_nodes(self, dist, inward=True):
         ns = self.nodes()

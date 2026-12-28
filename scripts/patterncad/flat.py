@@ -14,6 +14,7 @@ Everything is monochrome line art (ink outline, muted construction lines,
 dashed topstitch) so it prints next to the sheet.
 """
 import math
+import re
 
 from .core import INK, MUTED, LIGHT, STITCH, f
 
@@ -862,22 +863,42 @@ def assemble(spec, pieces, view="front"):
     want = "BACK" if view == "back" else "FRONT"
     skip = ("SLEEVE", "COLLAR", "CUFF", "BAND", "POCKET", "YOKE", "HOOD",
             "FACING", "PLACKET", "WAISTBAND", "TIE", "BELT")
-    panels = [p for p in pieces if want in p.name.upper()
-              and not any(k in p.name.upper() for k in skip)]
+    def _is_panel(p_):
+        n = p_.name.upper()
+        if "WAISTBAND" in n:                         # spans the centre seam
+            return True
+        if want not in n:
+            return False
+        if "YOKE" in n:
+            return True
+        return not any(k in n for k in skip)
+
+    panels = [p for p in pieces if _is_panel(p)]
     if not panels:
         return None
-    panels.sort(key=lambda p: p.bbox()[1])           # topmost panel first
-    body = panels[0]
+
+    def _order(p_):
+        n = p_.name.upper()
+        if "WAISTBAND" in n:
+            return 0                                  # sits on the waist seam
+        if "YOKE" in n:
+            return 1
+        return 2
+
+    panels.sort(key=lambda p_: (_order(p_), p_.bbox()[1]))
+    body = panels[-1]                                # the big panel drives it
 
     bx0, by0, bx1, by1 = body.bbox()
     mx = getattr(body, "mirror_x", 0.0) or 0.0      # centre-front line
-    stack, y_prev = [], by1
+    stack, y_prev = [], None
     for i, p_ in enumerate(panels):
         px0, py0, px1, py1 = p_.bbox()
-        dy = 0.0 if i == 0 else y_prev - py0
+        dy = -py0 if y_prev is None else y_prev - py0
         stack.append((p_, dy))
         y_prev = py1 + dy
-    by1 = max(y_prev, by1)
+    if y_prev is not None:
+        by1 = max(y_prev, by1)
+    by0 = 0.0
     hw = max([max(abs(p_.bbox()[2] - (getattr(p_, "mirror_x", 0.0) or 0.0)),
                   abs(p_.bbox()[0] - (getattr(p_, "mirror_x", 0.0) or 0.0)))
               for p_ in panels] + [abs(bx1 - mx), abs(bx0 - mx)])
@@ -954,11 +975,28 @@ def assemble(spec, pieces, view="front"):
     for p_, dy in stack:
         pmx = getattr(p_, "mirror_x", 0.0) or 0.0
         d = p_.cut_path()
+        mk = _markup(getattr(p_, "marks", []) or [])
+        sx = 1.0
+        if "WAISTBAND" in p_.name.upper() and panels and len(panels) > 1:
+            below = panels[1] if panels[0] is p_ else panels[-1]
+            pb = below.bbox()
+            top = [q for q in (q for e in below.edges for q in e.pts)
+                   if q[1] <= pb[1] + 8]
+            wtarget = ((max(q[0] for q in top) - min(q[0] for q in top))
+                       if top else pb[2] - pb[0])
+            pw = p_.bbox()[2] - p_.bbox()[0]
+            if pw > 1 and wtarget > 1:
+                sx = wtarget / pw
+        tf = ""
         if dy:
-            inner.append(f'<g transform="translate(0 {f(dy)})"><path d="{d}" '
-                         f'class="o"/></g>')
+            tf += f"translate(0 {f(dy)}) "
+        if abs(sx - 1.0) > 1e-6:
+            tf += f"scale({f(sx, 4)} 1) "
+        piece_svg = f'<path d="{d}" class="t"/>{mk}'
+        if tf:
+            inner.append(f'<g transform="{tf.strip()}">{piece_svg}</g>')
         else:
-            inner.append(f'<path d="{d}" class="o"/>')
+            inner.append(piece_svg)
         if pmx != mx:                                # align centre lines
             inner[-1] = (f'<g transform="translate({f(mx - pmx)} 0)">'
                          f'{inner[-1]}</g>')
@@ -1038,12 +1076,173 @@ def assemble(spec, pieces, view="front"):
             ext += [(ax, ay), (ax + pw + 20, ay + ph + 20)]
 
     if spec.get("family") == "pant":
-        _denim(spec, view, out, ext, bx0, bx1, mx, by0, by1, pieces, body)
+        if spec.get("_geometry"):
+            _sheet_pants(out, ext, pieces, panels, view, mx, by0, by1, bx0, bx1)
+        else:
+            _denim(spec, view, out, ext, bx0, bx1, mx, by0, by1, pieces, body)
 
     if mx:
         out = [f'<g transform="translate({f(-mx)} 0)">'] + out + ["</g>"]
         ext = [(x - mx, y) for x, y in ext]
     return out, ext
+
+
+class RawEdge:
+    """A drafted edge flattened to a polyline (from the sheet's geometry)."""
+
+    def __init__(self, name, pts):
+        self.name = name
+        self.pts = pts
+
+    def path(self, move=True):
+        if not self.pts:
+            return ""
+        d = [("M" if move else "L") + f"{f(self.pts[0][0])} {f(self.pts[0][1])}"]
+        d += [f"L{f(p[0])} {f(p[1])}" for p in self.pts[1:]]
+        return " ".join(d)
+
+
+class RawPiece:
+    """A pattern piece as exported by the sheet builder (piece-local mm)."""
+
+    def __init__(self, g):
+        self.name = str(g.get("name") or "PIECE")
+        self.spec = str(g.get("spec") or "")
+        self.mirror_x = float(g.get("mirror_x") or 0.0)
+        self.marks = list(g.get("marks") or [])
+        self._d = str(g.get("outline") or "")
+        self.edges = []
+        for e in g.get("edges") or []:
+            pts = [(float(q[0]), float(q[1])) for q in e.get("pts") or []]
+            if pts:
+                self.edges.append(RawEdge(str(e.get("name") or ""), pts))
+        pts = [q for e in self.edges for q in e.pts]
+        self._bb = ((min(q[0] for q in pts), min(q[1] for q in pts),
+                     max(q[0] for q in pts), max(q[1] for q in pts))
+                    if pts else (0.0, 0.0, 0.0, 0.0))
+
+    def bbox(self):
+        return self._bb
+
+    def cut_path(self):
+        return self._d
+
+    def edge_points(self, name):
+        out = []
+        for e in self.edges:
+            if e.name == name:
+                out += e.pts
+        return out
+
+    def edge_length(self, name):
+        pts = self.edge_points(name)
+        return sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
+                   for i in range(len(pts) - 1))
+
+    def edge_path(self, names, move_first=True):
+        keep = [e for e in self.edges if e.name in names]
+        if not keep:
+            return ""
+        out, first = [], True
+        for e in keep:
+            out.append(e.path(move=(first and move_first)))
+            first = False
+        return " ".join(out)
+
+    def x_at_y(self, name, y):
+        pts = self.edge_points(name)
+        best = None
+        for i in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            if (y0 - y) * (y1 - y) <= 0 and abs(y1 - y0) > 1e-6:
+                t = (y - y0) / (y1 - y0)
+                x = x0 + (x1 - x0) * t
+                if best is None or abs(x - best) < 1e9:
+                    best = x
+        if best is None:
+            best = min(pts, key=lambda q: abs(q[1] - y))[0] if pts else 0.0
+        return best
+
+
+def _markup(marks):
+    """Sheet construction marks restyled as elevation lines."""
+    out = []
+    for m in marks:
+        if 'class="' in m:
+            out.append(re.sub(r'class="[^"]*"', 'class="t"', m, count=1))
+            continue
+        head = m[:m.find(" ") + 1] if " " in m else m
+        out.append(m.replace(head, head[:-1] + ' class="t" ', 1))
+    return "".join(out)
+
+
+
+def _sheet_pants(out, ext, pieces, panels, view, mx, by0, by1, bx0, bx1):
+    """Waistband loops + patch pockets placed off the sheet's own pieces."""
+    side = bx1 if abs(bx1 - mx) >= abs(bx0 - mx) else bx0
+    half = abs(mx - side)
+    if half < 10:
+        return
+
+    waist = half
+    if panels and "WAISTBAND" in panels[0].name.upper() and len(panels) > 1:
+        below = panels[1]
+        pb = below.bbox()
+        top = [q for e in below.edges for q in e.pts if q[1] <= pb[1] + 8]
+        if top:
+            waist = max(q[0] for q in top) - min(q[0] for q in top)
+
+    def at(t):                                   # 0 at the centre seam, 1 at side
+        return mx + math.copysign(waist * t, side - mx)
+
+    loop = _pick(pieces, "BELT LOOP", exclude=())
+    lw, lh = 25.0, 90.0
+    if loop is not None:
+        lb = loop.bbox()
+        lw, lh = lb[2] - lb[0], lb[3] - lb[1]
+    spots = (0.30, 0.93) if view != "back" else (0.55,)
+    for t in spots:
+        for x in (at(t), 2 * mx - at(t)):
+            out.append(f'<rect x="{f(x - lw / 2)}" y="{f(by0 + 2)}" '
+                       f'width="{f(lw)}" height="{f(lh)}" class="t"/>')
+            out.append(f'<path d="M{f(x)} {f(by0 + 10)}L{f(x)} {f(by0 + lh - 8)}" '
+                       f'class="st"/>')
+    if view == "back":                           # centre-back loop
+        out.append(f'<rect x="{f(mx - lw / 2)}" y="{f(by0 + 2)}" width="{f(lw)}" '
+                   f'height="{f(lh)}" class="t"/>')
+        out.append(f'<path d="M{f(mx)} {f(by0 + 10)}L{f(mx)} {f(by0 + lh - 8)}" '
+                   f'class="st"/>')
+
+    # ---- back patch pockets, dropped into the drafted placement outline --
+    bpack = _pick(pieces, "BACK POCKET", exclude=())
+    body = panels[-1]
+    spot = None
+    if bpack is not None:
+        for m in getattr(body, "marks", []):
+            if not m.lstrip().startswith("<path") or "Z" not in m:
+                continue
+            nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?",
+                                                 m.split('d="')[1].split('"')[0])]
+            if len(nums) < 6:
+                continue
+            xs_, ys_ = nums[0::2], nums[1::2]
+            w, h = max(xs_) - min(xs_), max(ys_) - min(ys_)
+            if 100 < w < 220 and 100 < h < 220:
+                spot = (min(xs_), min(ys_), w, h)
+                break
+    if bpack is not None and spot is not None:
+        bb = bpack.bbox()
+        pw, ph = bb[2] - bb[0], bb[3] - bb[1]
+        if pw > 1 and ph > 1:
+            k = min(spot[2] / pw, spot[3] / ph)
+            inner = (f'<g transform="translate({f(spot[0])} {f(spot[1])}) '
+                     f'scale({f(k, 4)}) translate({f(-bb[0])} {f(-bb[1])})">'
+                     f'<path d="{bpack.cut_path()}" class="t"/>'
+                     f'{_markup(getattr(bpack, "marks", []))}</g>')
+            out.append(inner)
+            out.append(f'<g transform="translate({f(2 * mx)} 0) scale(-1 1)">'
+                       f'{inner}</g>')
+            ext += [(spot[0], spot[1]), (spot[0] + spot[2], spot[1] + spot[3])]
 
 
 def _dbl(out, x0, y0, x1, y1, dx=0.0, dy=6.0):
@@ -1215,8 +1414,13 @@ def _denim(spec, view, out, ext, bx0, bx1, mx, by0, by1, pieces, body=None):
 
 
 def _pieces_for(spec):
-    """Draft the garment's pieces (cached on the spec dict)."""
+    """The garment's pieces: the sheet's own draft when we have it."""
     if spec.get("_pieces") is not None:
+        return spec["_pieces"]
+    geo = spec.get("_geometry")
+    if geo and spec.get("family") == "pant":
+        # trousers assemble cleanly from the sheet's own legs + band + yoke
+        spec["_pieces"] = [RawPiece(g) for g in geo]
         return spec["_pieces"]
     try:
         from . import blocks
@@ -1315,6 +1519,8 @@ def spec_for_meta(meta):
             sp = dict(sp, size=str(meta["size"]))
         if meta.get("fabric"):
             sp = dict(sp, fabric=str(meta["fabric"]))
+        if meta.get("geometry"):
+            sp = dict(sp, _geometry=meta["geometry"])
         return sp
 
     try:
