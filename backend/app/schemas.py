@@ -105,3 +105,6 @@ class Capabilities(BaseModel):
     outputs: list[str]
     stages: list[str]
     commit: str = ""          # which build is answering — "did I restart?"
+    # where the garment list came from and how much of it the model can draft:
+    # {"count": 1648, "source": "garments.json", "error": null, "undraftable": 200}
+    garments: dict[str, Any] = Field(default_factory=dict)

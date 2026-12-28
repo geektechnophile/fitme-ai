@@ -5,6 +5,7 @@
 #   make dev         same, reloading on every edit
 #   make test        the test suite (mock engine: no GPU, no weights)
 #   make uitest      drive the console in jsdom (needs node; optional)
+#   make garments    rebuild data/garments.json from the catalog (checked in)
 #   make check       is the real engine usable here? (exit 0 = yes)
 #   make engine      what the real engine needs (reads it, installs nothing)
 #   make clean       drop the venv, the job directories and the caches
@@ -19,12 +20,12 @@ PORT   ?= 8000
 PIP    := $(VENV)/bin/pip
 PY     := $(VENV)/bin/python
 
-.PHONY: all venv install run dev test uitest check engine clean help
+.PHONY: all venv install run dev test uitest check engine garments clean help
 
 all: install
 
 help:
-	@sed -n '3,12p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '3,13p' Makefile | sed 's/^# \{0,1\}//'
 
 venv:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -47,6 +48,11 @@ test: install
 # starting one, which is how the live-state checks run against a slow engine.
 uitest:
 	@../scripts/uitest.sh
+
+# the garment list the app loads at start-up: every catalog name expanded over
+# the rules in app/garments.py. `--check` (what the test suite runs) does not write.
+garments: install
+	$(PY) -m app.garments --check || $(PY) -m app.garments --write
 
 check: install
 	$(PY) -m app.cli check

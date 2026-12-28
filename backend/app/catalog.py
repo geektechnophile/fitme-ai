@@ -83,10 +83,9 @@ def menu() -> dict[str, Any]:
         "fabrics": list(cat["fabrics"]),
         "total": sum(len(c["garments"]) for a in cat["audiences"] for c in a["categories"]),
         # the console marks these before you choose them: the model has no panel
-        # class for cups or a gusset, so a bra cannot be drafted from text at all
-        "undraftable": sorted({name
-                               for a in cat["audiences"] for c in a["categories"]
-                               for name in c["garments"] if garments.no_class_for(name)}),
+        # class for cups or a gusset, so a bra cannot be drafted from text at all.
+        # The list comes from the garment index loaded at start-up.
+        "undraftable": garments.undraftable(),
     }
 
 

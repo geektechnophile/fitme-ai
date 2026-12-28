@@ -14,12 +14,29 @@ safer than a guess, and a false refusal costs a garment.
 The second rule is size. A bra is a small thing: a panel taller than 70 cm is not
 a bra no matter what it is called, and an accessory-sized request with 4 700 cm²
 of cloth is a different garment wearing the wrong title.
+
+The rule tables below are the knowledge; `data/garments.json` is that knowledge
+expanded over every garment in the catalog, one entry per name, and it is read
+once when the application loads. Lookups read the file and fall back to the rules
+for a name it does not have, so a garment added to the catalog without
+regenerating still gets a sane answer. Regenerate it with:
+
+    python -m app.garments --write
+
+`--check` compares the file with the catalog and exits non-zero when they differ,
+which is what the test suite runs.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import sys
+from pathlib import Path
 from typing import Any, Iterable
+
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
+DATA_PATH = BACKEND_ROOT / "data" / "garments.json"
 
 # --------------------------------------------------------------- vocabulary
 # ordered: a name is filed under the first family that matches, so the cuff of a
@@ -108,13 +125,158 @@ NO_CLASS_RULES: list[tuple[str, str]] = [
 VOCABULARY = ("torso, sleeve, collar, hood, skirt, waistband and trouser panels")
 
 
-def no_class_for(garment: str) -> str | None:
-    """What the vocabulary is missing for this garment, or None if it has it."""
+# ------------------------------------------------------------- rule readings
+def _rule_missing(garment: str) -> str | None:
     name = str(garment or "").lower()
     for pattern, missing in NO_CLASS_RULES:
         if re.search(pattern, name):
             return missing
     return None
+
+
+def _rule_row(garment: str) -> tuple[frozenset[str], str] | None:
+    name = str(garment or "").strip().lower()
+    for pattern, families, parts_ in GARMENT_RULES:
+        if re.search(pattern, name):
+            return families, parts_
+    return None
+
+
+def _rule_small(garment: str) -> bool:
+    return bool(re.search(SMALL_RULES, str(garment or "").lower()))
+
+
+# ------------------------------------------------------------- the index ----
+# {name: {name, audiences, categories, families, parts, draftable, missing,
+#         size_limited}} — read once, at import.
+INDEX: dict[str, dict[str, Any]] = {}
+LOAD_ERROR: str | None = None
+
+
+def _entry(name: str, audiences: list[str] | None = None,
+           categories: list[str] | None = None) -> dict[str, Any]:
+    """One garment, expanded from the rules."""
+    row = _rule_row(name)
+    families, parts_ = row if row else (None, DEFAULT_PARTS)
+    missing = _rule_missing(name)
+    return {
+        "name": name,
+        "audiences": audiences or [],
+        "categories": categories or [],
+        "families": sorted(families) if families else [],
+        "parts": parts_,
+        "draftable": missing is None,
+        "missing": missing,
+        "size_limited": _rule_small(name),
+    }
+
+
+def build_entries() -> list[dict[str, Any]]:
+    """Every garment in the catalog, expanded. The file is this, written down."""
+    from . import catalog          # local: catalog.menu() reads this module
+
+    cat = catalog.catalog()
+    seen: dict[str, dict[str, list[str]]] = {}
+    for audience in cat["audiences"]:
+        for group in audience["categories"]:
+            for name in group["garments"]:
+                slot = seen.setdefault(name, {"audiences": [], "categories": []})
+                if audience["id"] not in slot["audiences"]:
+                    slot["audiences"].append(audience["id"])
+                if group["id"] not in slot["categories"]:
+                    slot["categories"].append(group["id"])
+    return [_entry(name, seen[name]["audiences"], seen[name]["categories"])
+            for name in sorted(seen)]
+
+
+def load(path: Path | None = None) -> dict[str, dict[str, Any]]:
+    """Read `data/garments.json`. Missing or broken is survivable, not silent."""
+    global INDEX, LOAD_ERROR
+    target = Path(path) if path else DATA_PATH
+    try:
+        payload = json.loads(target.read_text())
+        entries = payload.get("garments") or []
+        INDEX = {str(row["name"]): row for row in entries if isinstance(row, dict)
+                 and row.get("name")}
+        LOAD_ERROR = None if INDEX else "no garments in the file"
+    except FileNotFoundError:
+        INDEX, LOAD_ERROR = {}, f"{target.name} is missing"
+    except (ValueError, KeyError, TypeError) as exc:
+        INDEX, LOAD_ERROR = {}, f"{target.name} is unreadable: {exc}"
+    return INDEX
+
+
+def write(path: Path | None = None) -> Path:
+    """Expand the catalog over the rules and write the file the app loads."""
+    target = Path(path) if path else DATA_PATH
+    entries = build_entries()
+    payload = {
+        "version": 1,
+        "note": ("every garment in data/catalog.json, expanded over the rules in "
+                 "app/garments.py: the families a draft may be made of, the pieces "
+                 "it is described by, and whether PatternMaker has a class for it. "
+                 "Regenerate with `python -m app.garments --write`."),
+        "count": len(entries),
+        "garments": entries,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(_dumps(payload))
+    load(target)
+    return target
+
+
+def _dumps(payload: dict[str, Any]) -> str:
+    """One garment per line.
+
+    Pretty-printed, this file was 13 000 lines and 460 kB, and finding one
+    garment in it meant scrolling. One line per garment is 1 648 lines, greps
+    cleanly, and diffs a single entry when a rule changes.
+    """
+    head = {key: value for key, value in payload.items() if key != "garments"}
+    lines = ["{"]
+    for key, value in head.items():
+        lines.append(f" {json.dumps(key)}: {json.dumps(value)},")
+    lines.append(' "garments": [')
+    rows = payload.get("garments") or []
+    for index, row in enumerate(rows):
+        comma = "," if index < len(rows) - 1 else ""
+        lines.append("  " + json.dumps(row, ensure_ascii=False) + comma)
+    lines.append(" ]")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def info() -> dict[str, Any]:
+    """What the loaded index says about itself — surfaced in /api/capabilities."""
+    return {
+        "count": len(INDEX),
+        "source": DATA_PATH.name,
+        "error": LOAD_ERROR,
+        "undraftable": sum(1 for row in INDEX.values() if row.get("draftable") is False),
+    }
+
+
+def undraftable() -> list[str]:
+    """The garment names PatternMaker has no class for, sorted."""
+    if INDEX:
+        return sorted(name for name, row in INDEX.items() if row.get("draftable") is False)
+    return sorted(name for name in _catalog_names() if _rule_missing(name))
+
+
+def _catalog_names() -> list[str]:
+    from . import catalog
+
+    return [name for audience in catalog.catalog()["audiences"]
+            for group in audience["categories"] for name in group["garments"]]
+
+
+# ------------------------------------------------------------- public lookups
+def no_class_for(garment: str) -> str | None:
+    """What the vocabulary is missing for this garment, or None if it has it."""
+    row = INDEX.get(str(garment or ""))
+    if row is not None:
+        return None if row.get("draftable", True) else row.get("missing") or ""
+    return _rule_missing(garment)
 
 
 def family_of(panel_name: str) -> str | None:
@@ -126,18 +288,14 @@ def family_of(panel_name: str) -> str | None:
     return None
 
 
-def _row(garment: str) -> tuple[frozenset[str], str] | None:
-    name = str(garment or "").strip().lower()
-    for pattern, families, parts in GARMENT_RULES:
-        if re.search(pattern, name):
-            return families, parts
-    return None
-
-
 def expected_families(garment: str) -> frozenset[str] | None:
     """The families a draft of `garment` may be made of. None = do not judge."""
-    row = _row(garment)
-    return row[0] if row else None
+    row = INDEX.get(str(garment or ""))
+    if row is not None:
+        families = row.get("families") or []
+        return frozenset(families) if families else None
+    rule = _rule_row(garment)
+    return rule[0] if rule else None
 
 
 def parts(garment: str) -> str:
@@ -148,12 +306,40 @@ def parts(garment: str) -> str:
     model accepts. Unknown garments get the plain two-panel answer rather than a
     guess.
     """
-    row = _row(garment)
-    return row[1] if row else DEFAULT_PARTS
+    row = INDEX.get(str(garment or ""))
+    if row is not None:
+        return row.get("parts") or DEFAULT_PARTS
+    rule = _rule_row(garment)
+    return rule[1] if rule else DEFAULT_PARTS
 
 
 def is_small(garment: str) -> bool:
-    return bool(re.search(SMALL_RULES, str(garment or "").lower()))
+    row = INDEX.get(str(garment or ""))
+    if row is not None:
+        return bool(row.get("size_limited"))
+    return _rule_small(garment)
+
+
+# read at import: the application loads the garment list once, not per request
+load()
+
+
+if __name__ == "__main__":                              # pragma: no cover - CLI
+    if "--check" in sys.argv:
+        fresh = {row["name"]: row for row in build_entries()}
+        stale = sorted(set(fresh) - set(INDEX)) or sorted(set(INDEX) - set(fresh))
+        drift = [name for name in fresh if name in INDEX and
+                 {k: v for k, v in fresh[name].items() if k != "audiences" and k != "categories"} !=
+                 {k: v for k, v in INDEX[name].items() if k != "audiences" and k != "categories"}]
+        if stale or drift or LOAD_ERROR:
+            print(f"garments.json is stale: {len(stale)} missing, {len(drift)} changed "
+                  f"{LOAD_ERROR or ''}".strip())
+            raise SystemExit(1)
+        print(f"garments.json is current: {len(INDEX)} garments")
+        raise SystemExit(0)
+    written = write()
+    print(f"wrote {written} · {len(INDEX)} garments · "
+          f"{info()['undraftable']} not draftable")
 
 
 # ------------------------------------------------------------------- spans

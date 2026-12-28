@@ -179,3 +179,60 @@ def test_the_critic_will_not_grade_a_skirt_100_as_a_bra(tmp_path):
     right = grade("Pleated Skirt")
     assert right["verdict"] != "fail", right
     assert right["score"] > wrong["score"]
+
+
+# ------------------------------------------------------- the file, not the rules
+def test_the_garment_list_is_a_file_that_is_loaded_at_import():
+    """The rules are the knowledge; data/garments.json is every garment in the
+    catalog expanded over them, read once when the app loads."""
+    assert garments.INDEX, garments.LOAD_ERROR
+    assert garments.LOAD_ERROR is None
+    assert len(garments.INDEX) >= 1600
+    info = garments.info()
+    assert info["count"] == len(garments.INDEX)
+    assert info["source"] == "garments.json"
+    assert info["undraftable"] == 200
+
+    row = garments.INDEX["Padded Bra"]
+    assert row["families"] == ["sleeve", "torso"]
+    assert row["draftable"] is False and "cups" in row["missing"]
+    assert row["parts"] == "two cups, an underband and two shoulder straps"
+    assert row["size_limited"] is True
+    assert "innerwear" in row["categories"] and "women" in row["audiences"]
+
+
+def test_the_file_covers_every_garment_in_the_catalog():
+    from app import catalog
+
+    rows = [name for audience in catalog.catalog()["audiences"]
+            for group in audience["categories"] for name in group["garments"]]
+    assert set(rows) <= set(garments.INDEX), sorted(set(rows) - set(garments.INDEX))[:5]
+
+
+def test_the_file_is_not_stale():
+    """`python -m app.garments --check`, from inside the test suite."""
+    fresh = {row["name"]: row for row in garments.build_entries()}
+    assert set(fresh) == set(garments.INDEX)
+    for name, row in fresh.items():
+        loaded = garments.INDEX[name]
+        for key in ("families", "parts", "draftable", "missing", "size_limited"):
+            assert row[key] == loaded[key], (name, key, row[key], loaded[key])
+
+
+def test_a_garment_the_file_has_never_seen_falls_back_to_the_rules():
+    assert garments.expected_families("Imaginary Maxi Dress") == frozenset(
+        {"torso", "skirt", "sleeve"})
+    assert garments.parts("Imaginary Maxi Dress").startswith("a bodice and a skirt")
+    assert garments.no_class_for("Imaginary Underwire Bra") == "cups, an underband or straps"
+    assert garments.parts("Completely Unknown Garment") == garments.DEFAULT_PARTS
+
+
+def test_the_file_can_be_regenerated_from_the_catalog(tmp_path):
+    target = garments.write(tmp_path / "garments.json")
+    reloaded = garments.load(target)
+    try:
+        assert len(reloaded) == len(garments.INDEX)
+        assert reloaded["Padded Bra"]["draftable"] is False
+    finally:
+        garments.load()                      # put the real index back
+    assert garments.INDEX, "the real index has to survive a round trip"

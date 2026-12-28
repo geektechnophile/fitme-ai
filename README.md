@@ -73,6 +73,10 @@ who → which group → which garment → which size, then ▶.
   model made them
 * the finished sheet is stamped with its own duration, engine and panel count
   (`0:38 · swifttailor · 8 panels`)
+* **the garment list is a file** — `backend/data/garments.json`, every one of the
+  1 648 catalog names with the families it may be drafted from, the pieces it is
+  described by, and whether the model has a class for it. Read once at start-up,
+  regenerated with `make garments`.
 * **a bra is refused before it costs a GPU minute.** The model's vocabulary is
   torso, sleeve, collar, hood, skirt, waistband and trouser panels — no cups, no
   band, no gusset — so a bra always comes back as a skirt, however the prompt is

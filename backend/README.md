@@ -180,6 +180,35 @@ No possessives, no em dashes and no superscripts: the sentence goes out as one
 quoted hydra `input_text=` value, is flattened to ASCII on the way, and it should
 reach the model exactly as it reads in the report.
 
+## The garment list (`data/garments.json`)
+
+Every garment in the catalog, expanded over the rules in `app/garments.py` — one
+line per name, 1 648 of them, read **once at import**:
+
+```json
+{"name": "Padded Bra", "audiences": ["women"], "categories": ["innerwear"],
+ "families": ["sleeve", "torso"], "parts": "two cups, an underband and two shoulder straps",
+ "draftable": false, "missing": "cups, an underband or straps", "size_limited": true}
+```
+
+| field | used by |
+| --- | --- |
+| `families` | the pattern gate and the critic — a draft outside these is the wrong garment |
+| `parts` | the prompt: *made of two cups, an underband and two shoulder straps* |
+| `draftable` / `missing` | intake refuses in 0.0 s instead of 112 s of GPU; the console marks the tile |
+| `size_limited` | small innerwear may not come back 64 cm across |
+| `audiences` / `categories` | so the file stands on its own as the garment list |
+
+The rule tables stay in code (they are the knowledge, and the file is generated
+from them); lookups read the file first and fall back to the rules for a name it
+does not have, so a new catalog entry never hard-fails. Regenerate with
+`make garments` (`python -m app.garments --write`); `--check` compares the file
+with the catalog and is what the test suite runs, so a stale file is a test
+failure rather than a mystery.
+
+`/api/healthz` and `/api/capabilities` report what was loaded —
+`{"count": 1648, "source": "garments.json", "error": null, "undraftable": 200}`.
+
 ## What the model cannot draft at all
 
 PatternMaker's vocabulary is a fixed list of 77 classes from GarmentCodeData:
