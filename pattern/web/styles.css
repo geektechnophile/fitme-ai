@@ -276,3 +276,19 @@ tbody tr:hover { background: #1a212b; }
 }
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.bad { border-color: rgba(226,86,74,.5); color: #f3b3ad; }
+
+/* logs */
+.logbox {
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.55;
+  max-height: 320px; overflow: auto; background: #0b0f14; border: 1px solid #1d2530;
+  border-radius: 8px; padding: 8px 10px;
+}
+.logline { display: grid; grid-template-columns: 68px 58px minmax(90px, 150px) 1fr; gap: 8px; }
+.logline .lt { color: #5d6b7d; }
+.logline .lv { font-weight: 600; }
+.logline .lp { color: #7f8fa6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logline .lm { color: #cdd8e6; overflow-wrap: anywhere; }
+.logline.INFO .lv { color: #4c8dff; }
+.logline.WARNING .lv, .logline.WARN .lv { color: #d29922; }
+.logline.ERROR .lv, .logline.CRITICAL .lv { color: #f85149; }
+.logline.ERROR .lm { color: #ffb4ae; }

@@ -142,3 +142,34 @@ def test_sweep_reports_every_garment(client):
     assert data["total"] == 100
     assert data["failed"] == 0
     assert data["worst_net_mm"] < 1e-6
+
+
+def test_logs_for_the_api_process(client):
+    client.get("/api/health")
+    data = client.get("/api/logs/api").json()
+    assert data["process"] == "api"
+    assert isinstance(data["lines"], list)
+
+
+def test_logs_for_a_job_replay_its_operations(client):
+    job = client.post("/api/draft", json={"item_id": "m-002"}).json()
+    data = client.get(f"/api/logs/{job['job_id']}").json()
+    assert data["count"] == len(job["ops"]["ops"])
+    assert data["lines"][0]["process"] == f"job:{job['job_id']}"
+    assert data["lines"][0]["message"].startswith("validate spec")
+    assert client.get("/api/logs/does-not-exist").status_code == 404
+
+
+def test_log_bundle_is_a_zip_with_every_source(client):
+    import io
+    import zipfile
+
+    job = client.post("/api/draft", json={"item_id": "f-045"}).json()
+    res = client.get("/api/logs/bundle")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(res.content)) as bundle:
+        names = set(bundle.namelist())
+        assert "api.ndjson" in names
+        assert "index.json" in names
+        assert f"jobs/{job['job_id']}.ndjson" in names

@@ -12,18 +12,30 @@ Endpoints
     GET  /api/jobs             every job on disk, newest first
     GET  /api/jobs/{job_id}    one job, read back from its files
     POST /api/sweep            draft all 100 and report QA
+    GET  /api/logs/{process}   structured log lines for one source ("api" or a job id)
+    GET  /api/logs/bundle      every source as one NDJSON bundle, zipped
     GET  /files/{job}/{name}   artifacts (SVG, DXF, PDF, CSV, JSON)
 """
 
 from __future__ import annotations
 
+import io
 import json
+import logging
 import threading
 import time
+import zipfile
+from collections import deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -62,6 +74,47 @@ MEDIA_TYPES = {
 }
 
 app = FastAPI(title="fitme studio", version="1.0")
+
+# --- log aggregator -------------------------------------------------------
+# One ring buffer per process, exactly like the multi-container design, except that
+# here the "processes" are this API and each job's stage timeline. The UI reads
+# them through /api/logs/{process} and downloads all of them at once as a bundle.
+LOG_LIMIT = 4000
+LOG_RING: deque[dict] = deque(maxlen=LOG_LIMIT)
+_LOG_ON = False
+
+
+class _RingHandler(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            message = record.getMessage()
+        except Exception:  # pragma: no cover - malformed record
+            message = str(record.msg)
+        LOG_RING.append(
+            {
+                "t": round(record.created, 3),
+                "level": record.levelname,
+                "process": record.name,
+                "message": message,
+            }
+        )
+
+
+def attach_logs() -> None:
+    """Capture API + access logs once (safe to call repeatedly)."""
+    global _LOG_ON
+    if _LOG_ON:
+        return
+    handler = _RingHandler(logging.INFO)
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access", "fitme"):
+        logger = logging.getLogger(name)
+        logger.addHandler(handler)
+        if logger.level == logging.NOTSET or logger.level > logging.INFO:
+            logger.setLevel(logging.INFO)
+    _LOG_ON = True
+
+
+attach_logs()
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 
@@ -258,6 +311,69 @@ def post_sweep() -> dict:
         "warn_seams": warn,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 1),
     }
+
+
+def _ndjson(lines: list[dict]) -> str:
+    return "".join(json.dumps(line, default=str) + "\n" for line in lines)
+
+
+def _job_ops_lines(job_dir: Path) -> list[dict]:
+    path = job_dir / "ops.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    lines = []
+    for op in data.get("ops", []):
+        lines.append(
+            {
+                "t": round(op.get("started_at") or 0.0, 3),
+                "level": op.get("level", "INFO"),
+                "process": f"job:{job_dir.name}",
+                "message": f"{op.get('name')} · {op.get('status', 'OK')} · "
+                f"{op.get('duration_ms', 0):.2f} ms · {op.get('detail', '')}".strip(" ·"),
+                "op": op,
+            }
+        )
+    return lines
+
+
+def _log_sources() -> list[str]:
+    names = ["api"]
+    if JOBS_DIR.is_dir():
+        names += sorted(p.name for p in JOBS_DIR.iterdir() if (p / "ops.json").is_file())
+    return names
+
+
+@app.get("/api/logs/bundle")
+def get_log_bundle() -> Response:
+    """Every source in one download: api.ndjson + jobs/<id>.ndjson."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("api.ndjson", _ndjson(list(LOG_RING)))
+        for name in _log_sources():
+            if name == "api":
+                continue
+            bundle.writestr(f"jobs/{name}.ndjson", _ndjson(_job_ops_lines(JOBS_DIR / name)))
+        bundle.writestr(
+            "index.json",
+            json.dumps({"sources": _log_sources(), "generated": time.time()}, indent=2),
+        )
+    headers = {"Content-Disposition": 'attachment; filename="fitme-logs.zip"'}
+    return Response(buffer.getvalue(), media_type="application/zip", headers=headers)
+
+
+@app.get("/api/logs/{process}")
+def get_logs(process: str, limit: int = 400) -> dict:
+    """One source: ``api`` for the server ring buffer, a job id for that job's stages."""
+    if process == "api":
+        lines = list(LOG_RING)
+    elif process == "jobs":
+        lines = [ln for name in _log_sources() if name != "api" for ln in _job_ops_lines(JOBS_DIR / name)]
+    else:
+        job_dir = _safe_job_dir(process)
+        lines = _job_ops_lines(job_dir)
+    limit = max(1, min(limit, LOG_LIMIT))
+    return {"process": process, "count": len(lines), "lines": lines[-limit:]}
 
 
 @app.get("/files/{job_id}/{name}")

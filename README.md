@@ -157,7 +157,7 @@ write QA + seam contract 1.14 ms   8 seams, 6 panels
 finalise job             0.37 ms   10 operations in 2029 ms
 ```
 
-The four tabs:
+The five tabs:
 
 | tab | what it shows |
 |---|---|
@@ -165,12 +165,19 @@ The four tabs:
 | **Measurements** | body vs finished, ease column, per-panel edges |
 | **Seams** | every pair: panel A/B, tagged edges, both arc lengths, ease, delta, verdict |
 | **Operations** | the timeline above, colour-coded by level, plus any browser-side error captured by `window.onerror` |
+| **Logs** | the server's structured log ring (API + access lines) and every job's stage records, each with its own copy button |
 
 Buttons that matter: **QA sweep · all 100** drafts the entire catalog server-side and
 returns pass/fail plus the worst seam error; **Copy logs** puts the full timeline +
 console capture on the clipboard (falls back to `execCommand` inside sandboxed frames,
 then to a toast). Job history is read back from `workspace/jobs/` through
 `GET /api/jobs`, so a reload never loses a run.
+
+Logs are aggregated the same way the containerised design would do it, minus Docker:
+`GET /api/logs/api` (this process' ring buffer), `GET /api/logs/{job_id}` (that job's
+stages replayed from `ops.json`) and `GET /api/logs/bundle` (both, zipped as NDJSON +
+an `index.json`). That is the requirement document's log-aggregator contract, satisfied
+by one process instead of five.
 
 Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
 *view* over the same artifacts the CLI writes, never a second source of truth.
@@ -179,7 +186,7 @@ Every job is a directory of plain files (`ops.json`, `manifest.json`) — the st
 
 ```console
 $ pytest -q
-106 passed
+109 passed
 ```
 
 The suite is aimed at the failure modes that matter:
@@ -195,7 +202,8 @@ The suite is aimed at the failure modes that matter:
   stream, and the true-scale matrix;
 * the whole 100-garment catalog, drafted and QA'd, in one test;
 * the API surface: catalog filters, job round-trip through files only, artifact
-  downloads, refused paths, and the NDJSON stream's ordering and completeness.
+  downloads, refused paths, the NDJSON stream's ordering and completeness, and the log
+  endpoints (per-source replay, refused job ids, zip bundle contents).
 
 ## 8. Limits (read before trusting it)
 
@@ -231,7 +239,7 @@ pattern/web/          the studio: index.html, styles.css, app.js (no build step)
 pattern/catalog.py    100 garments
 pattern/cli.py        fitme draft | check | catalog | list | show
 scripts/contact_sheet.py   render several garments into one sheet
-tests/                106 tests
+tests/                109 tests
 ```
 
 MIT licensed.

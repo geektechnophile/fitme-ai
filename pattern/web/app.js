@@ -13,6 +13,7 @@ const state = {
   job: null,
   tab: "pattern",
   live: [],
+  ui_console: [],
   busy: false,
   sweep: null,
 };
@@ -267,6 +268,7 @@ function renderPane() {
   const pane = $("#pane");
   const job = state.job;
   if (state.tab === "operations") return renderOperations(pane);
+  if (state.tab === "logs") return renderLogs(pane);
   if (!job) {
     pane.innerHTML = `<div class="empty"><p class="muted">Draft a garment to see ${
       state.tab === "pattern" ? "its pattern" : state.tab === "seams" ? "seam QA" : "measurements"
@@ -496,8 +498,72 @@ function renderOperations(pane) {
   );
 }
 
+/* ------------------------------------------------------------------- logs */
+
+const LEVEL_ORDER = { ERROR: 0, CRITICAL: 0, WARNING: 1, WARN: 1, INFO: 2, DEBUG: 3 };
+
+function logRows(lines) {
+  if (!lines.length) return `<div class="empty"><p class="muted">Nothing logged yet.</p></div>`;
+  return `<div class="logbox">${lines
+    .map(
+      (l) => `<div class="logline ${esc(l.level)}">
+        <span class="lt">${new Date((l.t || 0) * 1000).toLocaleTimeString()}</span>
+        <span class="lv">${esc(l.level)}</span>
+        <span class="lp">${esc(l.process)}</span>
+        <span class="lm">${esc(l.message)}</span>
+      </div>`
+    )
+    .join("")}</div>`;
+}
+
+async function renderLogs(pane) {
+  pane.innerHTML = `<div class="empty"><p class="muted">reading logs…</p></div>`;
+  let apiLog = { lines: [], count: 0 };
+  let jobLog = { lines: [], count: 0 };
+  try {
+    [apiLog, jobLog] = await Promise.all([
+      api("/api/logs/api?limit=300"),
+      api("/api/logs/jobs?limit=400"),
+    ]);
+  } catch (err) {
+    pane.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`;
+    return;
+  }
+  if (state.tab !== "logs") return; // user moved on while we were fetching
+  const apiLines = [...apiLog.lines].sort((x, y) => (LEVEL_ORDER[x.level] ?? 9) - (LEVEL_ORDER[y.level] ?? 9));
+  const sources = [
+    ...new Set(jobLog.lines.map((l) => l.process)),
+  ];
+  pane.innerHTML = `
+    <div class="card">
+      <div class="section-title">server · ${apiLog.count} lines captured</div>
+      ${logRows(apiLines.slice(-300))}
+      <div class="timeline-foot">
+        <span>${apiLines.length} lines shown · ring buffer keeps the last 4000</span>
+        <span>
+          <button class="btn ghost" id="copy-api-log">Copy server log</button>
+          <a class="btn ghost" href="/api/logs/bundle" download>Download all logs (.zip)</a>
+        </span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="section-title">jobs · ${sources.length} source${sources.length === 1 ? "" : "s"}</div>
+      ${logRows(jobLog.lines.slice(-400))}
+      <div class="timeline-foot">
+        <span>${jobLog.count} stage records across every job directory</span>
+        <span><button class="btn ghost" id="copy-job-log">Copy job log</button></span>
+      </div>
+    </div>`;
+  $("#copy-api-log").addEventListener("click", () =>
+    copyText(apiLines.map((l) => `${l.level} ${l.process} ${l.message}`).join("\n"), "server log copied")
+  );
+  $("#copy-job-log").addEventListener("click", () =>
+    copyText(jobLog.lines.map((l) => `${l.process} · ${l.message}`).join("\n"), "job log copied")
+  );
+}
+
 function renderJobsIfVisible() {
-  if (state.tab === "operations") renderPane();
+  if (state.tab === "operations" || state.tab === "logs") renderPane();
 }
 
 /* ----------------------------------------------------------------- sweep */
@@ -549,7 +615,13 @@ function wire() {
     })
   );
   $("#sweep").addEventListener("click", sweep);
-  $("#copy-all").addEventListener("click", () =>
+  $("#copy-all").addEventListener("click", async () => {
+    let server = { lines: [] };
+    try {
+      server = await api("/api/logs/api?limit=200");
+    } catch {
+      /* the server log is a bonus; the client capture must still be copyable */
+    }
     copyText(
       JSON.stringify(
         {
@@ -558,19 +630,32 @@ function wire() {
           ops: state.job?.ops?.ops ?? state.live,
           jobs: state.jobs,
           sweep: state.sweep,
+          server_log: server.lines,
+          ui_console: state.ui_console,
         },
         null,
         2
       ),
       "log bundle copied"
-    )
-  );
-  window.addEventListener("error", (e) =>
-    state.live.push({ name: "ui error", status: "ERROR", detail: e.message, duration_ms: 0 })
-  );
-  window.addEventListener("unhandledrejection", (e) =>
-    state.live.push({ name: "ui rejection", status: "ERROR", detail: String(e.reason), duration_ms: 0 })
-  );
+    );
+  });
+  const capture = (name, detail) => {
+    const line = { t: Date.now() / 1000, level: "ERROR", process: "ui", message: `${name} · ${detail}` };
+    state.live.push({ name, status: "ERROR", detail, duration_ms: 0 });
+    state.ui_console.push(line);
+    if (state.ui_console.length > 200) state.ui_console.shift();
+    if (state.tab === "logs") renderPane();
+  };
+  window.addEventListener("error", (e) => capture("ui error", e.message));
+  window.addEventListener("unhandledrejection", (e) => capture("ui rejection", String(e.reason)));
+  const nativeWarn = console.warn.bind(console);
+  console.warn = (...args) => {
+    state.ui_console.push({
+      t: Date.now() / 1000, level: "WARNING", process: "ui", message: args.map(String).join(" "),
+    });
+    if (state.ui_console.length > 200) state.ui_console.shift();
+    nativeWarn(...args);
+  };
 }
 
 wire();
