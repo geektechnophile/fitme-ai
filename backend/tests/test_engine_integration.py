@@ -44,7 +44,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 def panel(w, h):
     verts = [[0, 0], [w / 2, 0], [w, 0], [w, h / 2], [w, h], [w / 2, h], [0, h], [0, h / 2]]
-    edges = [{"endpoints": [[i, i], [(i + 1) % len(verts), (i + 1) % len(verts)]]}
+    edges = [{"endpoints": [i, (i + 1) % len(verts)]}
              for i in range(len(verts))]
     return {"translation": [0, 0, 0], "rotation": [0, 0, 0], "vertices": verts, "edges": edges}
 

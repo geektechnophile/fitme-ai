@@ -70,7 +70,8 @@ class Panel:
         edges = []
         count = len(vertices)
         for i in range(count):
-            edges.append({"endpoints": [[i, i], [(i + 1) % count, (i + 1) % count]]})
+            # GarmentCode's own shape: flat index pairs, the last edge closing to 0
+            edges.append({"endpoints": [i, (i + 1) % count]})
         return {
             "translation": [round(v, 2) for v in self.translation],
             "rotation": [0, 0, 0],

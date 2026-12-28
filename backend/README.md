@@ -112,6 +112,13 @@ Two things that matter on a real box:
   So the interpreter is a separate decision: `SWIFTTAILOR_PYTHON` (path or full command)
   or `SWIFTTAILOR_ENV=<conda env>`. It defaults to this process, which is correct when
   the studio itself was installed into the conda env.
+* **The spec checker speaks GarmentCode's schema, not the mock's.** Panels are closed
+  edge loops with flat endpoints — `[0,1], [1,2], … [n,0]` — and stitches name a panel
+  *and* an edge index. The mock originally modelled endpoints as indexed point pairs,
+  which the first real specification (8 panels, 18 stitches) disproved by crashing the
+  checker; both shapes are now accepted, and anything unrecognised becomes a retry hint
+  rather than a traceback. `tests/data/upstream_shirt_specification.json` is a real
+  upstream file guarding that.
 * **Overrides are quoted, because hydra's grammar is not the shell's.** Stage 1 is
   invoked hydra-style (`input_text=… precision=…`), and hydra reads an unquoted comma
   as a *sweep*: a prompt like `a men oxford shirt, size S` fails with

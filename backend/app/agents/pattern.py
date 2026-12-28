@@ -20,6 +20,18 @@ from ..schemas import Brief
 from .base import Agent, AgentFailed
 
 
+def _points(verts: list[Any]) -> list[tuple[float, float]]:
+    """2D points from whatever the spec holds: 3D vertices, strings, gaps."""
+    out: list[tuple[float, float]] = []
+    for v in verts if isinstance(verts, list) else []:
+        if isinstance(v, list) and len(v) >= 2:
+            try:
+                out.append((float(v[0]), float(v[1])))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
 def _area(points: list[tuple[float, float]]) -> float:
     total = 0.0
     for i, (x, y) in enumerate(points):
@@ -28,53 +40,126 @@ def _area(points: list[tuple[float, float]]) -> float:
     return abs(total) / 2
 
 
+def _endpoints(edge: Any) -> tuple[int, int] | None:
+    """Read an edge's endpoints in any shape we have seen.
+
+    GarmentCode stores them flat — `[3, 4]` — with the last edge closing the loop
+    as `[n, 0]`. The mock engine originally modelled them as pairs of indexed
+    points, `[[3, 3], [4, 4]]`, so both are accepted; anything else is a problem
+    for the agent to report, never an exception.
+    """
+    if not isinstance(edge, dict):
+        return None
+    ends = edge.get("endpoints")
+    if not isinstance(ends, list) or len(ends) != 2:
+        return None
+    if all(isinstance(x, int) and not isinstance(x, bool) for x in ends):
+        return ends[0], ends[1]
+    if all(isinstance(x, list) and x and isinstance(x[0], int) for x in ends):
+        return ends[0][0], ends[1][0]
+    return None
+
+
 def inspect(spec: dict[str, Any], *, max_panels: int) -> tuple[list[str], dict[str, Any]]:
-    """Return (problems, metrics) for a pattern spec. Empty problems = usable."""
+    """Return (problems, metrics) for a pattern spec. Empty problems = usable.
+
+    The rules mirror what GarmentCode will accept when it reloads the file:
+    every panel is a closed loop of edges (`[0,1], [1,2], … [n,0]`), every endpoint
+    indexes a real vertex, stitches point at real panels *and* real edge indices.
+    A spec that breaks them fails in stage 2 with a far less readable error, so
+    the agent catches it here and can retry with the reason as a hint.
+    """
     problems: list[str] = []
-    pattern = spec.get("pattern") or {}
+    pattern = spec.get("pattern") if isinstance(spec, dict) else None
+    pattern = pattern if isinstance(pattern, dict) else {}
     panels = pattern.get("panels") or {}
     stitches = pattern.get("stitches") or []
 
-    if not panels:
+    if not isinstance(panels, dict) or not panels:
         return ["no panels in the spec"], {"panels": 0}
     if len(panels) > max_panels:
         problems.append(f"{len(panels)} panels exceeds the {max_panels} panel budget")
 
     total_area = 0.0
-    degenerate = []
-    open_loops = []
+    total_vertices = 0
+    degenerate: list[str] = []
+    unclosed: list[str] = []
+    broken: list[str] = []
+
     for name, panel in panels.items():
-        verts = panel.get("vertices") or []
-        edges = panel.get("edges") or []
-        if len(verts) < 3:
-            degenerate.append(name)
+        if not isinstance(panel, dict):
+            broken.append(f"{name} (not an object)")
             continue
-        total_area += _area([tuple(v) for v in verts])
-        if len(edges) != len(verts):
-            open_loops.append(name)
-        bad = [e for e in edges
-               if not isinstance(e.get("endpoints"), list) or len(e["endpoints"]) != 2
-               or any(not (0 <= int(i) < len(verts)) for pair in e["endpoints"] for i in pair)]
-        if bad:
-            problems.append(f"panel {name!r} has {len(bad)} edges with out-of-range endpoints")
+        verts = panel.get("vertices")
+        edges = panel.get("edges")
+        if not isinstance(verts, list) or len(verts) < 3:
+            degenerate.append(str(name))
+            continue
+        if not isinstance(edges, list):
+            broken.append(f"{name} (edges is {type(edges).__name__})")
+            continue
+        if not edges:
+            broken.append(f"{name} (no edges)")
+            continue
+
+        total_vertices += len(verts)
+        total_area += _area(_points(verts))
+
+        ends = [_endpoints(edge) for edge in edges]
+        unusable = sum(1 for pair in ends if pair is None)
+        out_of_range = sum(
+            1 for pair in ends if pair and any(not (0 <= i < len(verts)) for i in pair)
+        )
+        if unusable:
+            problems.append(f"panel {name!r} has {unusable} edges without usable endpoints")
+            continue
+        if out_of_range:
+            problems.append(f"panel {name!r} has {out_of_range} edges with out-of-range endpoints")
+            continue
+        # a panel is a single loop: edge k starts at vertex k, the last one returns to 0
+        if [pair[0] for pair in ends] != list(range(len(ends))) or ends[-1][1] != 0:
+            unclosed.append(str(name))
 
     if degenerate:
         problems.append(f"panels with fewer than 3 vertices: {', '.join(sorted(degenerate))}")
-    if open_loops:
-        problems.append(f"edge loops are not closed on: {', '.join(sorted(open_loops))}")
+    if broken:
+        problems.append(f"panels without a usable edge list: {', '.join(sorted(broken))}")
+    if unclosed:
+        problems.append(f"edge loops are not closed on: {', '.join(sorted(unclosed))}")
 
-    orphan = [pair for pair in stitches
-              if any(str(side.get("panel")) not in panels for side in pair)]
+    panel_edge_counts = {
+        str(name): len(panel["edges"]) if isinstance(panel.get("edges"), list) else 0
+        for name, panel in panels.items() if isinstance(panel, dict)
+    }
+    orphan = []
+    dangling = []
+    for pair in stitches if isinstance(stitches, list) else []:
+        if not isinstance(pair, list) or len(pair) != 2:
+            orphan.append(pair)
+            continue
+        for side in pair:
+            if not isinstance(side, dict) or str(side.get("panel")) not in panels:
+                orphan.append(pair)
+                break
+            edge_index = side.get("edge")
+            if isinstance(edge_index, int) and edge_index >= panel_edge_counts.get(
+                    str(side.get("panel")), 0):
+                dangling.append(pair)
+                break
     if orphan:
         problems.append(f"{len(orphan)} stitches reference panels that do not exist")
+    if dangling:
+        problems.append(f"{len(dangling)} stitches reference edge indices a panel does not have")
 
-    if (sum(len(p.get('vertices') or []) for p in panels.values()) < 12) or total_area < 400:
-        problems.append(f"pattern area {total_area:.0f} cm² is too small for a real garment")
+    # a g-string is legitimately small; this floor only catches garbage, the critic
+    # is what comments on whether the size suits the garment
+    if total_area < 40:
+        problems.append(f"pattern area {total_area:.0f} cm² is too small to be a garment")
 
     metrics = {
         "panels": len(panels),
-        "stitches": len(stitches),
-        "vertices": sum(len(p.get("vertices") or []) for p in panels.values()),
+        "stitches": len(stitches) if isinstance(stitches, list) else 0,
+        "vertices": total_vertices,
         "area_cm2": round(total_area, 1),
     }
     return problems, metrics
