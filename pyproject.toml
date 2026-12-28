@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fitme-pipeline"
+version = "0.1.0"
+description = "Open-source, file-driven 2D/3D garment generation pipeline (CLO 3D replacement)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+  "pydantic>=2.5",
+]
+
+[project.optional-dependencies]
+# Stage 3 (CAD) and the Stage 4 mesh bridge. Required for any real run.
+cad = ["shapely>=2.0", "ezdxf>=1.1", "reportlab>=4.0"]
+# Convenience extras for external SVG inputs (arc-heavy Illustrator exports).
+svg = ["svgpathtools>=1.6"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+fitme = "pipeline.orchestrator:main"
+
+[tool.setuptools]
+packages = ["pipeline", "pipeline.cad", "pipeline.blender"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501", "B008", "B905"]  # zip() truncation is intentional for polylines
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
