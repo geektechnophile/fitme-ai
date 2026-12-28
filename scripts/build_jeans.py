@@ -378,14 +378,14 @@ kit.schedule_panel(sheet, 1560, 440, 394, 310, [
     ("H—H", "BELT LOOP", "WAISTBAND", "7 POSITIONS"),
 ])
 
-kit.spec_panel(sheet, 1560, 766, 394, 186, [
+kit.spec_panel(sheet, 1560, 766, 394, 202, [
     ("WAIST (BODY)", "82.0"), ("SEAT", "104.0"), ("THIGH", "62.0"),
     ("KNEE", "44.0"), ("HEM", "38.0"), ("FRONT RISE", "26.8"),
     ("BACK RISE", "36.0"), ("INSEAM", "76.0"), ("OUTSEAM", "106.0"),
     ("WAISTBAND", "4.5"), ("YOKE DROP", "10.0"), ("EASE SEAT", "+2.0"),
 ], title="MEASUREMENT SUMMARY  ·  W32 / L32")
 
-kit.notes_panel(sheet, 1560, 968, 394, 352, [
+kit.notes_panel(sheet, 1560, 984, 394, 320, [
     "01  SEAM ALLOWANCE 1.0 CM; HEM 1.2 CM; WAISTBAND 1.0 CM.",
     "02  STITCH 301 LOCK, SPI 10 (2.5 MM), TKT 80/3 CORD.",
     "03  TOPSTITCH 0.6 CM TWIN NEEDLE; TWO ROWS ON YOKE,",

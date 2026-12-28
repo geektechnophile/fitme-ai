@@ -16,20 +16,20 @@ class Panel:
             f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" '
             f'fill="#ffffff" stroke="{LIGHT}" stroke-width="0.6"/>')
         sheet.parts.append(
-            f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="20" '
+            f'<rect x="{f(x)}" y="{f(y)}" width="{f(w)}" height="26" '
             f'fill="#f2f4f7" stroke="{LIGHT}" stroke-width="0.6"/>')
-        sheet.text(x + 8, y + 13.5, title, 8.2, weight=700, spacing=1.5,
+        sheet.text(x + 9, y + 18, title, 8.6, weight=700, spacing=1.5,
                    family=MONO, fill=INK)
 
     def text(self, dx, dy, s, size=8, **kw):
         kw.setdefault("family", MONO)
-        self.s.text(self.x + self.pad + dx, self.y + 20 + self.pad + dy, s,
+        self.s.text(self.x + self.pad + dx, self.y + 26 + self.pad + dy, s,
                     size, **kw)
 
     def rule(self, dy, w=0.5, color=LIGHT):
         self.s.parts.append(
-            f'<line x1="{f(self.x + 1)}" y1="{f(self.y + 20 + dy)}" '
-            f'x2="{f(self.x + self.w - 1)}" y2="{f(self.y + 20 + dy)}" '
+            f'<line x1="{f(self.x + 1)}" y1="{f(self.y + 26 + dy)}" '
+            f'x2="{f(self.x + self.w - 1)}" y2="{f(self.y + 26 + dy)}" '
             f'stroke="{color}" stroke-width="{f(w)}"/>')
 
 
@@ -120,7 +120,7 @@ class Sheet:
 
     def scale_bar(self, x, y, blocks=5, unit=100):
         for i in range(blocks):
-            self.box(x + i * unit, y, unit, 8,
+            self.box(x + i * unit, y, unit, 9,
                      "#101418" if i % 2 == 0 else "#ffffff", INK, 0.5)
         for i in range(blocks + 1):
             if i % 1 == 0:
@@ -182,7 +182,7 @@ class Sheet:
     # -- legend ------------------------------------------------------------
     def legend_row(self, panel, dy, kind, label, extra=""):
         px = panel.x + panel.pad
-        py = panel.y + 20 + panel.pad + dy
+        py = panel.y + 26 + panel.pad + dy
         yc = py - 3
         if kind == "cut":
             self.line((px, yc), (px + 42, yc), INK, 1.2)

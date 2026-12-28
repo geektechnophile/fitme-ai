@@ -304,7 +304,7 @@ kit.schedule_panel(sheet, 1560, 440, 394, 300, [
     ("I—I", "SLEEVE UNDERARM", "SELF MATCH", "1 NOTCH"),
 ])
 
-kit.spec_panel(sheet, 1560, 756, 394, 186, [
+kit.spec_panel(sheet, 1560, 756, 394, 200, [
     ("CHEST (BODY)", "116.0"), ("LENGTH HPS", "70.0"),
     ("SHOULDER", "48.0"), ("SLEEVE", "62.0"),
     ("BICEP", "46.0"), ("CUFF OPENING", "22.0"),
@@ -313,7 +313,7 @@ kit.spec_panel(sheet, 1560, 756, 394, 186, [
     ("ARMHOLE DEPTH", "26.5"), ("EASE CHEST", "+12.0"),
 ], title="MEASUREMENT SUMMARY  ·  SIZE M")
 
-kit.notes_panel(sheet, 1560, 958, 394, 202, [
+kit.notes_panel(sheet, 1560, 972, 394, 200, [
     "01  SEAM ALLOWANCE 1.0 CM ALL EDGES; RIB SEAMS 1.0 CM.",
     "02  STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.",
     "03  HEMS AND CUFF JOINTS: 3-THREAD COVERSTITCH, 6 MM.",

@@ -53,7 +53,12 @@ patterns/
 * Landscape blueprint on white, faint 100 mm measurement grid, 1:1 true-size
   scale bar, cm rulers along the frame, registration marks.
 * Every piece carries `NAME / CUT QTY / MATERIAL` plus draft data
-  (length, quarter chest, finished width, fusing).
+  (length, quarter chest, finished width, fusing) and a **W × H callout in
+  cm *and* inches** — dimension arrows on large pieces, an inline
+  `× CM / IN` line on strips too thin to carry arrows.
+* Type is set at ~1.4× the original drafting size (name 12.5 pt, spec 7.8 pt,
+  body 6.6–7.2 pt) and every panel sizes its rows to its own box, so nothing
+  overflows its frame.
 * Matched seam pairs are coded **A—A … I—I** on the pieces *and* in the
   seam-schedule panel (with notch counts and ease).
 * Real dimension arrows: shoulder, armhole depth, chest/hem flats, body length,
@@ -62,6 +67,14 @@ patterns/
 * Panels: LEGEND · LINE CONVENTIONS, SEAM SCHEDULE — MATCH & EASE,
   MEASUREMENT SUMMARY, NOTES — CONSTRUCTION (seam allowance, stitch type,
   SPI/density, ease, fusing, trims), title block.
+* **The sheet is the tailor's single source of truth.** Below the layout it
+  carries, on every sheet: a **CUT LIST** (id · piece · cut × · S/A · width ·
+  height · cut length · material, totalled), a **STITCH ORDER** (numbered,
+  family-specific sequence from lay-out to final press) and a
+  **FABRIC & CUTTING** panel (fabric, width, yardage in m and yd, pieces,
+  fusing, wadding, seam allowance, block). The right column adds body+garment
+  measurements as `cm / in` pairs. Nothing says "see elsewhere" — cut, stitch
+  and deliver from this one page.
 
 ## Viewer UI
 

@@ -21,6 +21,7 @@ Conventions (mm):
 """
 
 import math
+import re
 
 # --------------------------------------------------------------------------
 # palette
@@ -36,6 +37,8 @@ GRID = "#e8ebf0"     # measurement grid
 MUTED = "#6d7682"    # secondary type
 LIGHT = "#c9ced6"    # hairlines
 ACCENT = "#1f4ed8"
+
+TEXT_SCALE = 1.42          # one knob for every label on the sheet
 
 FONT = ("-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', "
         "Helvetica, Arial, 'DejaVu Sans', sans-serif")
@@ -221,6 +224,7 @@ class Piece:
         self.edges = []
         self.features = []          # list of svg strings in piece-local space
         self._nodes = None
+        self.auto_size = False     # catalog blocks: print W×H in the caption
 
     # -- outline -----------------------------------------------------------
     def outline(self, *edges):
@@ -393,6 +397,8 @@ class Piece:
 
     def text(self, x, y, s, size=9, cls="", anchor="start", weight=400,
              fill=INK, spacing=0.0, family=FONT, rotate=None, opacity=None):
+        size = size * TEXT_SCALE
+        spacing = spacing * 1.18 if spacing else 0.0
         tr = f' transform="rotate({f(rotate)} {f(x)} {f(y)})"' if rotate else ""
         sp = f' letter-spacing="{f(spacing)}"' if spacing else ""
         op = f' opacity="{f(opacity)}"' if opacity is not None else ""
@@ -523,19 +529,26 @@ def _piece_abs_edge(self, name, frac=0.5):
 
 
 def _piece_label(self, x, y, name, spec, mat=None, extra=None, anchor="start",
-                 size=13.5):
-    lines = []
-    self.text(x, y, name, size, weight=700, spacing=2.6, anchor=anchor)
+                 size=12.5):
+    self.text(x, y, name, size, weight=700, spacing=2.2, anchor=anchor)
     y2 = y + 12
     self.add(f'<line x1="{f(x if anchor == "start" else x - 150)}" y1="{f(y2)}" '
              f'x2="{f(x + 150 if anchor == "start" else x)}" y2="{f(y2)}" '
              f'stroke="{INK}" stroke-width="0.7"/>')
-    spec = spec if mat is None else f"{spec} / {mat}"
-    self.text(x, y2 + 11, spec, 8.4, weight=700, anchor=anchor, family=MONO,
-              spacing=1.2, fill=INK)
+    bx0, by0, bx1, by1 = self.bbox()
+    w, h = bx1 - bx0, by1 - by0
+    if mat and w >= 300:
+        short = " ".join(str(mat).split("(")[0].split()[:3]).upper()
+        short = re.sub(r"[^A-Z0-9)]+$", "", short)
+        spec = f"{spec} / {short}"
+    if getattr(self, "auto_size", False) and (w < 80 or h < 40):
+        spec = (f"{spec}  ·  {w / 10:.1f} × {h / 10:.1f} CM / "
+                f"{w / 25.4:.1f} × {h / 25.4:.1f} IN")
+    self.text(x, y2 + 11, spec, 7.8, weight=700, anchor=anchor, family=MONO,
+              spacing=1.0, fill=INK)
     if extra:
         for i, e in enumerate(extra):
-            self.text(x, y2 + 23 + i * 10, e, 7.2, anchor=anchor, family=MONO,
+            self.text(x, y2 + 23 + i * 13, e, 7.2, anchor=anchor, family=MONO,
                       fill=MUTED, spacing=0.5)
 
 

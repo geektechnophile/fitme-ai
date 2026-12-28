@@ -62,6 +62,7 @@ def _finish(p, extra=None, grain=True, notches=(), stitches=(), fold=None,
         fx, fy1, fy2, name = fold
         p.fold(fx, fy1, fx, fy2, name, fx + 10, (fy1 + fy2) / 2, rotate=-90)
     if label:
+        p.auto_size = True
         p.label(x0 + 4, y1 + 26, p.name, p.spec, p.material, extra,
                 size=label_size)
     return p

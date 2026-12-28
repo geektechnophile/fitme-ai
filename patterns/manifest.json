@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-28",
   "sheet_count": 5,
-  "piece_count": 43,
+  "piece_count": 39,
   "sheets": [
     {
       "stem": "01_mens_oxford_shirt_M",
@@ -400,12 +400,94 @@
       "notes": "Pullover, three-panel hood, rib trims"
     },
     {
+      "stem": "cat_men_outerwear_oxford-shirt_M",
+      "title": "Oxford Shirt \u2014 Men 2D Pattern Sheet",
+      "file": "cat_men_outerwear_oxford-shirt_M.svg",
+      "dxf": "cat_men_outerwear_oxford-shirt_M.dxf",
+      "width_mm": 2000,
+      "height_mm": 1776,
+      "generated": "2026-12-28",
+      "pieces": [
+        {
+          "name": "FRONT",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Cotton poplin 120 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            550.2,
+            152.0,
+            266.4,
+            608.0
+          ]
+        },
+        {
+          "name": "BACK",
+          "spec": "CUT 1 ON FOLD",
+          "material": "Cotton poplin 120 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            912.6,
+            152.0,
+            266.4,
+            602.8
+          ]
+        },
+        {
+          "name": "SLEEVE",
+          "spec": "CUT 2 (MIRROR)",
+          "material": "Cotton poplin 120 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            62.0,
+            152.0,
+            392.2,
+            624.5
+          ]
+        },
+        {
+          "name": "COLLAR",
+          "spec": "CUT 2 + FUSE",
+          "material": "Cotton poplin 120 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            62.0,
+            896.5,
+            242.8,
+            98.3
+          ]
+        },
+        {
+          "name": "POCKET",
+          "spec": "CUT 2",
+          "material": "Cotton poplin 120 g/m\u00b2",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1275.0,
+            152.0,
+            130,
+            140
+          ]
+        }
+      ],
+      "garment": "Oxford Shirt",
+      "audience": "men",
+      "category": "outerwear",
+      "family": "top",
+      "sheet_no": "CATALOG",
+      "size": "M",
+      "fabric": "Cotton poplin 120 g/m\u00b2",
+      "closure": "button",
+      "notes": "SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED.; STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.; NOTCHES: MATCH SAME LETTER \u2014 A/B ARMHOLE, C SHOULDER, D SIDE.",
+      "catalog": true,
+      "stem_key": "cat_men_outerwear_oxford-shirt_M"
+    },
+    {
       "stem": "cat_women_outerwear_furisode_M",
       "title": "Furisode \u2014 Women 2D Pattern Sheet",
       "file": "cat_women_outerwear_furisode_M.svg",
       "dxf": "cat_women_outerwear_furisode_M.dxf",
       "width_mm": 2000,
-      "height_mm": 1595,
+      "height_mm": 2161,
       "generated": "2026-12-28",
       "pieces": [
         {
@@ -414,7 +496,7 @@
           "material": "Silk crepe (chirimen) / cotton",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            391.0,
+            413.0,
             152.0,
             255.0,
             741.8
@@ -438,7 +520,7 @@
           "material": "Silk crepe (chirimen) / cotton",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            720.0,
+            764.0,
             152.0,
             370.0,
             589.5
@@ -450,8 +532,8 @@
           "material": "RIB 2\u00d72",
           "seam_allowance_mm": 10.0,
           "bbox": [
-            1046.0,
-            985.8,
+            1068.0,
+            1019.8,
             315.0,
             34
           ]
@@ -463,7 +545,7 @@
           "seam_allowance_mm": 10.0,
           "bbox": [
             62.0,
-            985.8,
+            1019.8,
             910.0,
             360
           ]
@@ -480,136 +562,6 @@
       "notes": "SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED.; STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.; NOTCHES: MATCH SAME LETTER \u2014 A/B ARMHOLE, C SHOULDER, D SIDE.",
       "catalog": true,
       "stem_key": "cat_women_outerwear_furisode_M"
-    },
-    {
-      "stem": "cat_women_outerwear_hanbok_M",
-      "title": "Hanbok \u2014 Women 2D Pattern Sheet",
-      "file": "cat_women_outerwear_hanbok_M.svg",
-      "dxf": "cat_women_outerwear_hanbok_M.dxf",
-      "width_mm": 2000,
-      "height_mm": 1532,
-      "generated": "2026-12-28",
-      "pieces": [
-        {
-          "name": "JEOGORI FRONT",
-          "spec": "CUT 1 ON FOLD",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            382.8,
-            827.5,
-            246.8,
-            322.7
-          ]
-        },
-        {
-          "name": "JEOGORI BACK",
-          "spec": "CUT 1 ON FOLD",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            62.0,
-            827.5,
-            246.8,
-            328.7
-          ]
-        },
-        {
-          "name": "JEOGORI SLEEVE",
-          "spec": "CUT 2 (MIRROR)",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            62.0,
-            152.0,
-            347.8,
-            589.5
-          ]
-        },
-        {
-          "name": "JEOGORI NECK BAND",
-          "spec": "CUT 1 ON FOLD",
-          "material": "RIB 2\u00d72",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            512.0,
-            1242.2,
-            315.0,
-            34
-          ]
-        },
-        {
-          "name": "JEOGORI HEM BAND",
-          "spec": "CUT 1 ON FOLD",
-          "material": "RIB 2\u00d72",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            703.5,
-            827.5,
-            499.5,
-            86
-          ]
-        },
-        {
-          "name": "JEOGORI CUFF",
-          "spec": "CUT 2",
-          "material": "RIB 2\u00d72",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            1277.0,
-            827.5,
-            208.7,
-            78
-          ]
-        },
-        {
-          "name": "CHIMA FRONT",
-          "spec": "CUT 1 ON FOLD",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            483.8,
-            152.0,
-            479.7,
-            557.2
-          ]
-        },
-        {
-          "name": "CHIMA BACK",
-          "spec": "CUT 1 ON FOLD",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            1037.5,
-            152.0,
-            479.7,
-            557.2
-          ]
-        },
-        {
-          "name": "CHIMA WAISTBAND",
-          "spec": "CUT 1 ON FOLD",
-          "material": "Silk / ramie (mosi)",
-          "seam_allowance_mm": 10.0,
-          "bbox": [
-            62.0,
-            1242.2,
-            376.0,
-            40
-          ]
-        }
-      ],
-      "garment": "Hanbok",
-      "audience": "women",
-      "category": "outerwear",
-      "family": "top",
-      "sheet_no": "CATALOG",
-      "size": "M",
-      "fabric": "Silk / ramie (mosi)",
-      "closure": "none",
-      "notes": "SEAM ALLOWANCE 1.0 CM ALL EDGES UNLESS NOTED.; STITCH 301 LOCK, SPI 12 (2.1 MM), TKT 120/2.; NOTCHES: MATCH SAME LETTER \u2014 A/B ARMHOLE, C SHOULDER, D SIDE.",
-      "catalog": true,
-      "stem_key": "cat_women_outerwear_hanbok_M"
     }
   ]
 }
