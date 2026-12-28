@@ -411,8 +411,12 @@ async function copyText(text) {
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
     ta.style.top = "-1000px";
+    ta.style.left = "0";
+    ta.style.opacity = "0";
     document.body.appendChild(ta);
+    try { ta.focus(); } catch (e) { /* no-op */ }
     ta.select();
+    try { ta.setSelectionRange(0, body.length); } catch (e) { /* no-op */ }
     const ok = document.execCommand && document.execCommand("copy");
     document.body.removeChild(ta);
     return !!ok;
