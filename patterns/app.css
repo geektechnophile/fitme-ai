@@ -443,3 +443,33 @@ button.btn[disabled],button.btn:disabled{opacity:.4;cursor:not-allowed;transform
 .f2d-audit-body li.ver{background:#eef5ee;border-bottom:1px solid #dbe7db}
 .f2d-audit-body li.ver b{color:#2f6b3a}
 .f2d-qa[data-state="fail"]{background:#fdecec;color:#a12b2b;border-color:#f0c4c4}
+
+
+/* -------- generation state (Step 2 gate -> Step 3 gate) ----------------- */
+.gen-state {
+  margin-left: auto;
+  padding: 5px 11px;
+  border: 1px solid #d2d7de;
+  border-radius: 999px;
+  font: 600 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .09em;
+  color: #5d6672;
+  background: #f4f6f8;
+  white-space: nowrap;
+}
+.gen-state[data-state="run"]   { color: #8a5a00; background: #fdf6e7; border-color: #ecd9a8; }
+.gen-state[data-state="retry"] { color: #8a3b00; background: #fdf0e7; border-color: #efc9ab; }
+.gen-state[data-state="pass"]  { color: #0b6b47; background: #e9f7ef; border-color: #b7e2c9; }
+.gen-state[data-state="fail"]  { color: #a11124; background: #fdecef; border-color: #f0bbc5; }
+.gen-detail {
+  font: 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #8a929d;
+  letter-spacing: .05em;
+  margin-left: 10px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.empty.idle b, .empty.idle span { display: block; }
+.empty.idle b { letter-spacing: .14em; }

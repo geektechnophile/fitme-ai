@@ -15,6 +15,9 @@ and adds two tiny JSON endpoints used by the page:
     GET    /api/agent/<stem>  -> agent run summary (score, layers, retries)
     GET    /api/export/<stem> -> combined flat-front-back.svg
     GET    /api/targets       -> what /api/build can create
+    POST   /api/generate      -> on-demand run: Step 2 gate (>=95) then Step 3
+                                 gate (>=95); body {audience, category, garment,
+                                 size, fabric}. Nothing is cached or automatic.
     POST   /api/build         -> runs the builders (body: {"target": "shirt"})
     DELETE /api/sheets/<stem> -> removes one sheet (svg + dxf + metadata)
     DELETE /api/sheets        -> removes every sheet
@@ -42,6 +45,16 @@ from patterncad import manifest as manifest_mod    # noqa: E402
 from patterncad import measure                     # noqa: E402
 
 BUILD_TARGETS = ("all", "shirt", "jeans", "hoodie", "catalog")
+# on-demand generation goes through /api/generate only
+GENERATE_ROUTE = "/api/generate"
+
+# what a user can choose as the fabric for an on-demand run (label -> sheet)
+FABRICS = (
+    "Denim 12 oz", "Cotton poplin 120 g/m²", "Wool worsted 280 g/m²",
+    "Linen 190 g/m²", "Jersey 180 g/m²", "Brushed flannel 180 g/m²",
+    "Technical shell 2.5L", "Satin 19 mm", "Power mesh + microfibre",
+    "Cotton drill 220 g/m²", "Seersucker cotton", "Quilted shell + wadding",
+)
 
 MIME_EXTRA = {
     ".svg": "image/svg+xml",
@@ -225,12 +238,15 @@ class Handler(SimpleHTTPRequestHandler):
         import re
         return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "sheet"
 
-    def _run_catalog(self, payload):
+    def _run_generate(self, payload):
+        """On-demand run: Step 2 gate -> Step 3 gate. Nothing is cached."""
         started = time.time()
         aud = str(payload.get("audience") or "men").lower()
         cat = str(payload.get("category") or "outerwear").lower()
         garment = str(payload.get("garment") or "").strip()
-        size = payload.get("size")
+        if not garment:
+            return {"ok": False, "state": "IDLE — AWAITING GARMENT SELECTION",
+                    "error": "select a garment, a size and a fabric first"}
         if aud not in catalog_mod.DATA:
             return {"ok": False, "error": f"unknown audience {aud!r}",
                     "audiences": catalog_mod.audiences()}
@@ -239,14 +255,42 @@ class Handler(SimpleHTTPRequestHandler):
                     "categories": catalog_mod.categories(aud)}
         if not catalog_mod.has(aud, cat, garment):
             return {"ok": False, "error": f"{garment!r} is not in {aud}/{cat}"}
-        size_label = measure.nearest_size(aud, size)
-        args = [sys.executable, os.path.join(ROOT, "scripts", "build_catalog.py"),
-                "--audience", aud, "--category", cat,
-                "--garment", garment, "--size", str(size_label)]
-        proc = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
-        ok = proc.returncode == 0
-        log = ((proc.stdout or "") + (proc.stderr or "")).strip()
-        stem = f"cat_{aud}_{cat}_{self._slug(garment)}_{size_label}"
+        size_label = measure.nearest_size(aud, payload.get("size"))
+        fabric = payload.get("fabric")
+        try:
+            from patterncad.agent import master as master_mod
+            res = master_mod.generate(aud, cat, garment, size_label,
+                                      fabric=fabric,
+                                      force_research=bool(payload.get("research")))
+        except Exception as err:                        # noqa: BLE001
+            return {"ok": False, "state": "FAILED VALIDATION",
+                    "error": f"{type(err).__name__}: {err}",
+                    "seconds": round(time.time() - started, 2)}
+
+        state = res.get("state")
+        ok = state == "PASSED (>=95%)"
+        p_rep = res.get("pattern_report") or {}
+        f_rep = res.get("flat_report") or {}
+        stem = res.get("stem") or ""
+        lines = [f"STEP 2  master 2D sheet   {p_rep.get('score')}/100 "
+                 f"{'PASS' if p_rep.get('pass') else 'REJECTED'}"
+                 f"  ·  {p_rep.get('retries_used', 0)} retries"]
+        for d in (p_rep.get("defects") or [])[:6]:
+            lines.append(f"    defect {d['id']}: {d['detail']}")
+        if f_rep:
+            lines.append(f"STEP 3  stitched flats    {f_rep.get('score')}/100 "
+                         f"{'PASS' if f_rep.get('pass') else 'REJECTED'}"
+                         f"  ·  {f_rep.get('retries_used', 0)} retries")
+            for d in (f_rep.get("defects") or [])[:6]:
+                lines.append(f"    defect {d['id']}: {d['detail']}")
+        srcs = (f_rep.get("sources") or p_rep.get("sources") or [])
+        if srcs:
+            lines.append(f"WEB REFERENCES  {len(srcs)} source(s) · "
+                         f"{'live' if (p_rep.get('web_validated') or f_rep.get('web_validated')) else 'cited'}")
+        if not ok and state:
+            lines.append(f"STATE  {state} — step {res.get('step')} did not reach 95"
+                         + (f" · {res['blocked']}" if res.get("blocked") else ""))
+
         data = {"sheets": [], "sheet_count": 0, "piece_count": 0}
         if os.path.exists(MANIFEST):
             try:
@@ -254,9 +298,22 @@ class Handler(SimpleHTTPRequestHandler):
                     data = json.load(fh)
             except ValueError:
                 pass
-        return {"ok": ok, "target": "catalog", "stem": stem if ok else "",
-                "garment": garment, "audience": aud, "category": cat,
-                "size": size_label, "log": log,
+        return {"ok": ok, "target": "generate", "state": state, "step": res.get("step"),
+                "stem": stem if ok else "", "garment": garment, "audience": aud,
+                "category": cat, "size": size_label, "fabric": fabric,
+                "score": f_rep.get("score") if f_rep else p_rep.get("score"),
+                "blocked": res.get("blocked"),
+                "step2_score": p_rep.get("score"), "step3_score": f_rep.get("score"),
+                "retries": {"step2": p_rep.get("retries_used", 0),
+                            "step3": f_rep.get("retries_used", 0)},
+                "pattern_report": (f"patterns/{stem}.pattern-validation-report.json"
+                                   if stem else None),
+                "flat_report": (f"patterns/{stem}.flat-validation-report.json"
+                                if (stem and f_rep) else None),
+                "flat": res.get("flat"), "sheet": res.get("sheet"),
+                "defects": [d["id"] for d in (f_rep.get("defects")
+                                              or p_rep.get("defects") or [])][:12],
+                "log": "\n".join(lines),
                 "seconds": round(time.time() - started, 2),
                 "sheet_count": data.get("sheet_count", 0),
                 "piece_count": data.get("piece_count", 0),
@@ -322,6 +379,8 @@ class Handler(SimpleHTTPRequestHandler):
             payload["sizes"] = {a: measure.sizes(a)
                                 for a in catalog_mod.audiences()}
             payload["default_size"] = measure.DEFAULT_SIZE
+            payload["fabrics"] = FABRICS
+            payload["blocked"] = ["no sheet is drafted until you generate one"]
             self._json(payload)
             return
         if route.startswith("/api/audit/"):
@@ -358,17 +417,22 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         route = unquote(urlparse(self.path).path)
-        if route not in ("/api/build", "/api/create"):
+        if route not in ("/api/build", "/api/create", GENERATE_ROUTE):
             self._json({"ok": False, "error": "unknown endpoint"}, 404)
             return
         payload = self._body_json()
+        if route == GENERATE_ROUTE:
+            result = self._run_generate(payload)
+            self._json(result, 200 if result.get("ok") else 400)
+            return
         target = str(payload.get("target") or "all").strip().lower()
         if target not in BUILD_TARGETS:
             self._json({"ok": False, "error": f"unknown target {target!r}",
                         "targets": list(BUILD_TARGETS)}, 400)
             return
         if target == "catalog":
-            result = self._run_catalog(payload)
+            # legacy path: the same gated, strictly on-demand run
+            result = self._run_generate(payload)
             self._json(result, 200 if result.get("ok") else 400)
             return
         self._json(self._run_build(target))

@@ -4,23 +4,6 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const FALLBACK = {
-  sheets: [
-    { stem: "01_mens_oxford_shirt_M", title: "Men's Classic Oxford Shirt",
-      file: "01_mens_oxford_shirt_M.svg", dxf: "01_mens_oxford_shirt_M.dxf",
-      width_mm: 1900, height_mm: 1350, sheet_no: "01 / 03", size: "M / EU 50",
-      pieces: [] },
-    { stem: "02_mens_5pocket_jeans_W32", title: "Men's 5-Pocket Denim Jeans",
-      file: "02_mens_5pocket_jeans_W32.svg", dxf: "02_mens_5pocket_jeans_W32.dxf",
-      width_mm: 2000, height_mm: 1450, sheet_no: "02 / 03", size: "W32 / L32",
-      pieces: [] },
-    { stem: "03_mens_pullover_hoodie_M", title: "Men's Pullover Hoodie",
-      file: "03_mens_pullover_hoodie_M.svg", dxf: "03_mens_pullover_hoodie_M.dxf",
-      width_mm: 2000, height_mm: 1300, sheet_no: "03 / 03", size: "M / EU 50",
-      pieces: [] }
-  ]
-};
-
 const LAYERS = [
   { id: "cut",    label: "Cut",    color: "#101418" },
   { id: "sa",     label: "S/A",    color: "#8a929d" },
@@ -46,9 +29,35 @@ const state = {
   w: 1900, h: 1350, api: false, loaded: false, busy: false
 };
 
+/* generation state — nothing runs until the user picks garment + size + fabric */
+const GEN = {
+  IDLE:  "IDLE — AWAITING GARMENT SELECTION",
+  RUN:   "GENERATING & VALIDATING",
+  RETRY: "RETRYING",
+  PASS:  "PASSED (>=95%)",
+  FAIL:  "FAILED VALIDATION",
+  idle:  "IDLE — AWAITING GARMENT SELECTION",
+  run:   "GENERATING & VALIDATING",
+  retry: "RETRYING",
+  pass:  "PASSED (>=95%)",
+  fail:  "FAILED VALIDATION"
+};
+
+function setGenState(kind, detail) {
+  const el = $("#genState");
+  const text = GEN[kind] || kind;
+  if (el) {
+    el.dataset.state = kind.toLowerCase();
+    el.textContent = text;
+  }
+  const sub = $("#genDetail");
+  if (sub) sub.textContent = detail || "";
+  state.genState = kind;
+}
+
 /* catalog picker state (filled from /api/catalog) */
 const picker = { data: null, audience: "men", category: "outerwear",
-                 garment: null, size: null, coll: "" };
+                 garment: null, size: null, fabric: "", coll: "" };
 
 /* ---------------------------------------------------------------- data -- */
 async function loadManifest() {
@@ -61,10 +70,8 @@ async function loadManifest() {
     paintHead();
     return true;
   } catch (e) {
-    if (!state.sheets.length) {
-      state.sheets = FALLBACK.sheets;
-      paintHead(true);
-    }
+    state.sheets = [];
+    paintHead();
     return false;
   }
 }
@@ -74,7 +81,7 @@ function paintHead(offline) {
   const pieces = state.sheets.reduce((n, s) => n + (s.pieces ? s.pieces.length : 0), 0);
   $("#headSub").textContent = sheets
     ? `${sheets} SHEET${sheets === 1 ? "" : "S"} · ${pieces} PIECES · 1:1 VECTOR · SVG + DXF`
-    : "NO SHEETS · USE THE + CREATE MENU";
+    : "NO SHEET IN MEMORY · NOTHING IS GENERATED UNTIL YOU ASK";
   if (offline) $("#headSub").textContent += " (STATIC)";
 }
 
@@ -165,10 +172,14 @@ async function selectSheet(i) {
 
 function showEmpty() {
   state.loaded = false;
-  $("#canvas").innerHTML =
-    `<div class="empty"><b>no pattern sheets</b>
-      <span>everything in <code>patterns/</code> was deleted</span>
-      <span>use <b>Rebuild all</b> (or <b>+ Create</b>) to build them again</span></div>`;
+  const idle = state.genState === "fail"
+    ? `<b>FAILED VALIDATION</b>
+       <span>nothing was emitted — the sheet did not reach 95 / 100</span>
+       <span>open the log for the defect report, then generate again</span>`
+    : `<b>IDLE — AWAITING GARMENT SELECTION</b>
+       <span>no sheet is drafted on load: pick a garment, a size and a fabric</span>
+       <span>then press <b>+ Create → Generate</b> (Step 2 gate, then Step 3)</span>`;
+  $("#canvas").innerHTML = `<div class="empty idle">${idle}</div>`;
   $("#pTitle").textContent = "—";
   $("#pSub").textContent = "—";
   $("#kv").innerHTML = "";
@@ -365,7 +376,7 @@ function wireChrome() {
 /* front & back technical flats of the sheet on screen */
 function open2d() {
   const s = state.sheets[state.index];
-  if (!s) { toast("NO SHEET SELECTED"); return; }
+  if (!s) { toast(GEN.IDLE); return; }
   if (!window.flat2d) { toast("FLAT VIEWER NOT LOADED"); return; }
   window.flat2d.open(s);
 }
@@ -445,6 +456,59 @@ async function runBuild(target, extra) {
   }
 }
 
+/* ------------------------------------- on-demand generation (both gates) -- */
+async function runGenerate(req) {
+  if (state.busy) return;
+  if (!req || !req.garment) { toast(GEN.IDLE); return; }
+  const label = `${String(req.garment).toUpperCase()} · ${req.size || "—"}` +
+    (req.fabric ? ` · ${String(req.fabric).toUpperCase()}` : "");
+  setBusy(true, req.garment);
+  setGenState("run", label);
+  openLog(GEN.RUN, `step 2  drafting a fresh master 2D sheet for ${label}\n` +
+    "        then the web-referenced accuracy validator scores it 0-100…", "");
+  const slow = setTimeout(() => {
+    if (state.busy) setGenState("retry", label + " · defect loop running");
+  }, 1200);
+  try {
+    const res = await fetch("/api/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req)
+    });
+    const data = await res.json().catch(() => ({}));
+    const body = (data.log || data.error || "").trim() || "(no output)";
+    if (data.ok && data.stem) {
+      setGenState("pass", `${label} · ${data.score}/100`);
+      openLog(GEN.PASS + "  ·  " + data.seconds + " S", body,
+        `step 2 ${data.step2_score}/100 · step 3 ${data.step3_score}/100`);
+      await loadManifest();
+      const want = state.sheets.findIndex((s) => s.stem === data.stem);
+      if (want >= 0) await selectSheet(want);
+      toast(`${String(data.garment || "").toUpperCase()} · ${data.size} · ` +
+        `PASSED ${data.score}/100`);
+      if (data.flat) toast2dReady(data);
+    } else {
+      setGenState("fail", `${label} · ${data.score || 0}/100`);
+      openLog(GEN.FAIL + "  ·  " + (data.seconds || 0) + " S", body, "");
+      await loadManifest();
+      if (!state.sheets.length) showEmpty();
+      toast(`${GEN.FAIL} — SEE LOG`);
+    }
+  } catch (err) {
+    setGenState("fail", String((err && err.message) || err));
+    openLog(GEN.FAIL, STATIC_HELP + "\n(" + ((err && err.message) || err) + ")", "");
+    toast("GENERATION NEEDS THE DEV SERVER — python3 scripts/serve.py");
+  } finally {
+    clearTimeout(slow);
+    setBusy(false);
+  }
+}
+
+function toast2dReady(data) {
+  const s = state.sheets[state.index];
+  if (s && data.flat) s.flat = data.flat;
+}
+
 /* -------------------------------------------------- catalog picker ----- */
 async function loadCatalog() {
   try {
@@ -467,6 +531,29 @@ const audOf = () => (picker.data.audiences || []).find((a) => a.id === picker.au
   { id: "", label: "", categories: [] };
 const catOf = () => (audOf().categories || []).find((c) => c.id === picker.category) ||
   { id: "", label: "", garments: [] };
+
+/* quick-pick chips only *select* a garment — generation needs size + Generate */
+const QUICK = { shirt: "Oxford Shirt", jeans: "Jeans", hoodie: "Pullover Hoodie" };
+
+function preselect(garment) {
+  const d = picker.data;
+  if (!d) return false;
+  for (const a of d.audiences || []) {
+    for (const c of a.categories || []) {
+      if ((c.garments || []).indexOf(garment) >= 0) {
+        picker.audience = a.id;
+        picker.category = c.id;
+        picker.garment = garment;
+        const sizes = (d.sizes || {})[a.id] || [];
+        if (sizes.indexOf(picker.size) < 0) {
+          picker.size = (d.default_size || {})[a.id] || sizes[0] || null;
+        }
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 function openCatalog() {
   if (!picker.data) { toast("CATALOG NEEDS THE DEV SERVER"); return; }
@@ -521,6 +608,14 @@ function renderPicker() {
   $("#catSize").innerHTML = sizes.map((sz) =>
     `<option${sz === picker.size ? " selected" : ""}>${sz}</option>`).join("");
 
+  const fabrics = d.fabrics || [];
+  if (typeof picker.fabric !== "string") picker.fabric = "";
+  $("#catFabric").innerHTML =
+    [`<option value="">AUTO — garment default</option>`].concat(
+      fabrics.map((f) =>
+        `<option value="${f}"${f === picker.fabric ? " selected" : ""}>${f}</option>`)
+    ).join("");
+
   renderGarments();
 }
 
@@ -552,15 +647,17 @@ function renderGarments() {
 }
 
 async function generateFromCatalog() {
-  if (!picker.garment) return;
+  if (!picker.garment) { toast(GEN.IDLE); return; }
+  if (!picker.size) { toast("PICK A SIZE FIRST"); return; }
   const req = {
     garment: picker.garment,
     audience: picker.audience,
     category: picker.category,
-    size: picker.size
+    size: picker.size,
+    fabric: picker.fabric || undefined
   };
   closeCatalog();
-  await runBuild("catalog", req);
+  await runGenerate(req);
 }
 
 function wireCatalog() {
@@ -573,11 +670,17 @@ function wireCatalog() {
     picker.size = e.target.value;
     renderGarments();
   });
+  $("#catFabric").addEventListener("change", (e) => {
+    picker.fabric = e.target.value;
+  });
   $("#catGenerate").addEventListener("click", generateFromCatalog);
   document.querySelectorAll("#catQuick .pk-q").forEach((b) =>
     b.addEventListener("click", () => {
-      closeCatalog();
-      runBuild(b.dataset.target);
+      const want = QUICK[b.dataset.target];
+      if (!want) { openCatalog(); return; }
+      preselect(want);
+      openCatalog();
+      renderPicker();
     }));
 }
 
@@ -607,7 +710,7 @@ function confirmDialog(text) {
 function askDelete(index) {
   const i = (index === undefined) ? state.index : index;
   const s = state.sheets[i];
-  if (!s) { toast("NO SHEET SELECTED"); return; }
+  if (!s) { toast(GEN.IDLE); return; }
   confirmDialog(`“${title(s)}” will be removed from patterns/ — ${s.file}, ` +
     `${s.dxf} and its metadata. It can be rebuilt at any time from the Create menu.`)
     .then((yes) => { if (yes) deleteSheet(i); });
@@ -689,10 +792,14 @@ async function boot() {
     $("#createBtn").title = "Static mode — build with: python3 scripts/build_all.py";
   }
 
+  // nothing is drafted on load: no manifest replay, no cached sheet, no
+  // default pattern — the board stays idle until a garment is chosen
+  setGenState("idle", "pick garment · size · fabric, then Generate");
   await loadCatalog();
-  await loadManifest();
-  if (state.sheets.length) await selectSheet(0);
-  else showEmpty();
+  state.sheets = [];
+  state.index = 0;
+  paintHead();
+  showEmpty();
   apply();
 }
 

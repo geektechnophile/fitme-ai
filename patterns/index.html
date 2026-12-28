@@ -14,6 +14,11 @@
   <div>
     <div class="head-title">Pattern Sheet Viewer</div>
     <div class="head-sub" id="headSub">LOADING…</div>
+    <div class="gen-state" id="genState" data-state="idle"
+         title="Step 2 sheet gate, then Step 3 flat gate — both must reach 95 / 100">
+      IDLE — AWAITING GARMENT SELECTION
+    </div>
+    <div class="gen-detail" id="genDetail">pick garment · size · fabric, then Generate</div>
   </div>
   <div class="head-actions">
     <button class="btn ghost" id="view2dBtn" title="Front &amp; back flats of the current sheet (V)">
@@ -111,11 +116,10 @@
       <button class="pk-x" id="catClose" aria-label="Close">✕</button>
     </div>
     <div class="pk-quick" id="catQuick">
-      <span class="pk-q-h">Quick</span>
-      <button class="pk-q" data-target="shirt">Men's Oxford Shirt</button>
-      <button class="pk-q" data-target="jeans">Men's 5-Pocket Jeans</button>
-      <button class="pk-q" data-target="hoodie">Men's Pullover Hoodie</button>
-      <button class="pk-q" data-target="all">All sheets</button>
+      <span class="pk-q-h">Pick a garment</span>
+      <button class="pk-q" data-target="shirt">Oxford Shirt</button>
+      <button class="pk-q" data-target="jeans">Jeans</button>
+      <button class="pk-q" data-target="hoodie">Pullover Hoodie</button>
     </div>
     <div class="seg" id="catAudience"></div>
     <div class="pk-row">
@@ -127,6 +131,7 @@
     <div class="pk-list" id="catList"></div>
     <div class="pk-foot">
       <label class="pk-size">SIZE<select id="catSize"></select></label>
+      <label class="pk-size">FABRIC<select id="catFabric"></select></label>
       <span class="pk-meta" id="catMeta">—</span>
       <button class="btn primary" id="catGenerate" disabled>Generate sheet</button>
     </div>

@@ -12,6 +12,15 @@ Thumbs.db
 # local preview scratch
 node_modules/
 
+# on-demand generated sheets (Step 2 gate -> Step 3 gate, created from the UI)
+patterns/gen_*.svg
+patterns/gen_*.dxf
+patterns/gen_*.meta.json
+patterns/gen_*.flat-front-back.svg
+patterns/gen_*.qa-audit.json
+patterns/gen_*.pattern-validation-report.json
+patterns/gen_*.flat-validation-report.json
+
 # catalog-generated sheets (created on demand from the UI / CLI)
 patterns/cat_*.svg
 patterns/cat_*.dxf

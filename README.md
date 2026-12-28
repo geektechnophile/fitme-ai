@@ -95,11 +95,16 @@ What the page does:
 * zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
 * right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
   allowance, bounding box); **click a piece to zoom to it**
+* **nothing is drafted on load** — the stage sits at
+  `IDLE — AWAITING GARMENT SELECTION`; there is no cached sheet, no manifest
+  replay and no default 2D pattern (the header chip tracks the run:
+  `IDLE → GENERATING & VALIDATING → RETRYING → PASSED (>=95%) / FAILED VALIDATION`)
 * **+ Create** — opens **CREATE FROM CATALOG straight away** (no drop-down
   menu): audience → category → *origin* chip (all / Korean / Japanese) →
-  search → garment → size, then *Generate sheet*. A **Quick** row at the top of
-  the dialog still rebuilds the presets (Oxford Shirt, 5-Pocket Jeans, Pullover
-  Hoodie, All sheets) and **Rebuild all** (`B`) lives in the header
+  search → garment → **size** → **fabric**, then *Generate sheet*. The **Quick**
+  row only *selects* a garment (Oxford Shirt / Jeans / Pullover Hoodie) — the
+  run still needs a size + fabric + Generate, and **Rebuild all** (`B`) stays in
+  the header for the checked-in example sheets
 * **Front / Back** (`V`, the header button or *FRONT / BACK · 2D FLATS* in the
   panel) — two side-by-side **2D technical flats** of the garment on screen:
   `Both / Front / Back`, zoom, **Save SVG**. The flats are drawn server-side from
@@ -129,13 +134,52 @@ Endpoints (only available through `serve.py`):
 | `GET /api/targets` | what `/api/build` can create |
 | `GET /api/catalog` | the garment catalog (audiences, categories, garments, size runs) |
 | `POST /api/build` | body `{"target": "all" \| "shirt" \| "jeans" \| "hoodie"}` → `{ok, log, seconds, sheets}` |
-| `POST /api/build` | body `{"target": "catalog", "audience": "women", "category": "outerwear", "garment": "Wrap Dress", "size": "M"}` → drafts that garment, returns its `stem` |
+| `POST /api/generate` | body `{"audience": "men", "category": "outerwear", "garment": "Jeans", "size": "32", "fabric": "Denim 12 oz"}` → strictly on-demand run: Step 2 master sheet must score ≥ 95, then Step 3 flats must score ≥ 95. Returns `{ok, state, stem, score, step2_score, retries, log, pattern_report, flat_report}`; nothing is emitted for a rejected run |
 | `GET /api/flat/<stem>?view=front\|back` | 2D technical flat (SVG) of one sheet, front or back elevation |
 | `DELETE /api/sheets/<stem>` | removes `<stem>.svg/.dxf/.meta.json`, rewrites the manifest |
 | `DELETE /api/sheets` | removes **every** sheet (returns the deleted file list) |
 
 Served by any plain static server the page still works read-only — Create and
 Delete then explain the CLI command instead of running.
+
+## Generation workflow — two hard gates
+
+Every sheet in the viewer is either a checked-in example or the result of an
+explicit run. A run exists only because a user picked **garment + size + fabric**
+and pressed *Generate sheet*: `POST /api/generate` →
+
+1. **Step 2 — master 2D pattern** (`scripts/patterncad/agent/master.py`):
+   the drafting node draws a fresh parametric sheet, then
+   `agent/standards.lookup()` assembles the web-cited reference for that garment
+   (piece list with cut quantities, construction, stitching, hardware, parity
+   pairs, size baseline) and `agent/pattern_validator.py` scores the sheet 0–100
+   over **completeness 35 / conventions 20 / dimensions 30 / callouts 15**.
+   Below 95 the defect report (missing piece, wrong cut qty, missing grainline or
+   notch, seam-length mismatch, missing callout) is fed back:
+   `agent/augment.py` drafts the missing trim from the same body chart, the
+   validator's `patch()` fixes what is honestly fixable, and the sheet is
+   re-scored — up to 3 attempts. Still under 95 → `FAILED VALIDATION`, no master
+   sheet and no DXF is written, and **Step 3 never runs**.
+2. **Step 3 — stitched flats**: only after Step 2 passes, the flat node reads the
+   approved manifest (same stem, size, fabric, style id) and renders the front /
+   back technical flats; `agent/flat_validator.py` re-audits **1:1 piece parity
+   with Step 2** plus the web flat standards (silhouette, CF/CB, yokes, darts and
+   pleats, topstitch schedule, bar tacks / rivets / buttons / buttonholes /
+   zipper stops, size + fabric + style labels) on the same 95 mark, patching
+   missing marks into a legend band instead of over the artwork.
+
+Both steps leave an audit trail next to the sheet:
+
+```
+patterns/gen_<audience>_<category>_<garment>_<size>.pattern-validation-report.json
+patterns/gen_<audience>_<category>_<garment>_<size>.flat-validation-report.json
+```
+
+Each report carries the web reference sources (title + URL, with a live
+reachability probe when the network allows it), the itemised pass/fail checks,
+the retry count and the final score. `python3 scripts/check_gates.py` proves the
+gates bite (a doctored standards list is rejected and Step 3 is blocked) and
+that a normal run passes honestly.
 
 ## Catalog generator — any garment, any size
 
