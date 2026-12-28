@@ -3,85 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fitme-ai · 2D Pattern CAD — Sheet Index</title>
-<style>
-  :root { --ink:#101418; --muted:#6d7682; --line:#e4e7ec; --accent:#1f4ed8; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:#fff; color:var(--ink);
-         font:14px/1.5 'Helvetica Neue',Helvetica,Arial,'DejaVu Sans',sans-serif; }
-  header { padding:26px 32px 18px; border-bottom:1px solid var(--line);
-           display:flex; align-items:flex-end; justify-content:space-between;
-           gap:24px; flex-wrap:wrap; }
-  .brand { font:700 13px/1 'DejaVu Sans Mono',monospace; letter-spacing:4px; }
-  .brand small { display:block; margin-top:8px; font-size:10px; letter-spacing:2px;
-                 color:var(--muted); font-weight:400; }
-  h1 { margin:0; font-size:26px; letter-spacing:.4px; }
-  header p { margin:4px 0 0; color:var(--muted);
-             font:11px/1.5 'DejaVu Sans Mono',monospace; letter-spacing:1px; }
-  main { padding:24px 32px 48px; display:grid; gap:20px;
-         grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
-  a.card { display:block; text-decoration:none; color:inherit;
-           border:1px solid var(--line); background:#fff; overflow:hidden;
-           transition:border-color .15s, box-shadow .15s, transform .15s; }
-  a.card:hover { border-color:var(--ink); box-shadow:0 6px 24px rgba(16,20,24,.10);
-                 transform:translateY(-2px); }
-  .thumb { aspect-ratio:1.45; background:#f7f8fa; border-bottom:1px solid var(--line);
-           overflow:hidden; }
-  .thumb img { width:100%; height:100%; object-fit:cover; object-position:top center;
-               display:block; }
-  .meta { padding:14px 16px 16px; }
-  .meta b { display:block; font-size:15px; letter-spacing:.2px; }
-  .meta span { display:block; margin-top:6px; color:var(--muted);
-               font:10.5px/1.6 'DejaVu Sans Mono',monospace; letter-spacing:.8px; }
-  .dl { margin-top:10px; display:flex; gap:14px; }
-  .dl a { font:700 10.5px/1 'DejaVu Sans Mono',monospace; letter-spacing:1px;
-          color:var(--accent); text-decoration:none; }
-  .dl a:hover { text-decoration:underline; }
-  footer { padding:16px 32px 40px; color:var(--muted);
-           font:10.5px/1.6 'DejaVu Sans Mono',monospace; letter-spacing:.7px;
-           border-top:1px solid var(--line); }
-</style>
+<title>fitme-ai · 2D Pattern CAD — Sheet Viewer</title>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
+
 <header>
+  <div class="brand">FITME AI<small>2D PATTERN CAD</small></div>
+  <div class="divider"></div>
   <div>
-    <div class="brand">FITME AI<small>2D PATTERN CAD · VECTOR DRAFT</small></div>
+    <div class="head-title">Pattern Sheet Viewer</div>
+    <div class="head-sub" id="headSub">LOADING…</div>
   </div>
-  <div>
-    <h1>Pattern Sheet Index</h1>
-    <p>3 GARMENTS · 29 PIECES · 1:1 TRUE SIZE · SVG + DXF</p>
+  <div class="head-actions">
+    <button class="btn ghost" id="printBtn" title="Print / export PDF">Print</button>
+    <button class="btn primary" id="buildBtn" title="Re-run scripts/build_all.py">Generate all</button>
   </div>
 </header>
 
-<main>
-  <a class="card" href="01_mens_oxford_shirt_M.svg">
-    <div class="thumb"><img src="01_mens_oxford_shirt_M.svg" alt="Oxford shirt sheet"></div>
-    <div class="meta"><b>01 — Men's Classic Oxford Shirt</b>
-      <span>10 PIECES · M / EU 50 · 1900 × 1350 MM</span></div>
-  </a>
-  <a class="card" href="02_mens_5pocket_jeans_W32.svg">
-    <div class="thumb"><img src="02_mens_5pocket_jeans_W32.svg" alt="Jeans sheet"></div>
-    <div class="meta"><b>02 — Men's 5-Pocket Denim Jeans</b>
-      <span>11 PIECES · W32 / L32 · 2000 × 1450 MM</span></div>
-  </a>
-  <a class="card" href="03_mens_pullover_hoodie_M.svg">
-    <div class="thumb"><img src="03_mens_pullover_hoodie_M.svg" alt="Hoodie sheet"></div>
-    <div class="meta"><b>03 — Men's Pullover Hoodie</b>
-      <span>8 PIECES · M / EU 50 · 2000 × 1300 MM</span></div>
-  </a>
-</main>
+<div class="app">
+  <aside class="rail">
+    <div class="rail-h">SHEETS</div>
+    <div id="sheetList"></div>
+  </aside>
 
-<div style="padding:0 32px 8px">
-  <div class="dl">
-    <a href="01_mens_oxford_shirt_M.dxf">SHIRT.DXF</a>
-    <a href="02_mens_5pocket_jeans_W32.dxf">JEANS.DXF</a>
-    <a href="03_mens_pullover_hoodie_M.dxf">HOODIE.DXF</a>
-  </div>
+  <main class="stage" id="stage">
+    <div class="toolbar">
+      <div class="zoomgrp">
+        <button id="zoomOut" title="Zoom out (−)">−</button>
+        <span class="pct" id="zoomPct">100%</span>
+        <button id="zoomIn" title="Zoom in (+)">+</button>
+        <button id="zoomFit" title="Fit sheet (0)">⤢</button>
+      </div>
+      <div class="tsep"></div>
+      <div class="layers" id="layers"></div>
+    </div>
+    <div id="viewport"><div id="canvas"></div></div>
+    <div class="hud">
+      <span id="hudDim">—</span>
+      <span>SCALE 1:1</span>
+      <span id="hudPieces">—</span>
+    </div>
+    <div class="hint">DRAG TO PAN · SCROLL TO ZOOM<br>0 FIT · +/- ZOOM · B BUILD</div>
+  </main>
+
+  <aside class="panel">
+    <h2 class="p-h">SHEET</h2>
+    <div class="p-title" id="pTitle">—</div>
+    <div class="p-sub" id="pSub">—</div>
+    <table class="kv" id="kv"></table>
+
+    <h2 class="p-h">PIECES</h2>
+    <table class="pieces" id="pieces"></table>
+
+    <h2 class="p-h">EXPORT</h2>
+    <div class="dl">
+      <a id="dlSvg" href="#" download>DOWNLOAD SVG</a>
+      <a id="dlDxf" href="#" download>DOWNLOAD DXF</a>
+    </div>
+  </aside>
 </div>
 
-<footer>
-  CUT · SEAM ALLOWANCE · GRAIN · FOLD · NOTCH · STITCH &nbsp;|&nbsp;
-  REGENERATE: python3 scripts/build_all.py
-</footer>
+<div class="log" id="log">
+  <div class="log-h">
+    <span id="logState">BUILD</span>
+    <span id="logTime"></span>
+    <button id="logClose">CLOSE</button>
+  </div>
+  <pre id="logBody"></pre>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
 </body>
 </html>

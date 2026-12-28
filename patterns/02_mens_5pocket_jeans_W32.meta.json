@@ -1,0 +1,148 @@
+{
+  "stem": "02_mens_5pocket_jeans_W32",
+  "title": "Men's 5-Pocket Denim Jeans \u2014 2D Pattern Sheet",
+  "file": "02_mens_5pocket_jeans_W32.svg",
+  "dxf": "02_mens_5pocket_jeans_W32.dxf",
+  "width_mm": 2000,
+  "height_mm": 1450,
+  "generated": "2026-12-28T01:46:02Z",
+  "pieces": [
+    {
+      "name": "FRONT LEG",
+      "spec": "CUT 2 (MIRROR)",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        70.0,
+        150.0,
+        252.0,
+        1066.8
+      ]
+    },
+    {
+      "name": "BACK LEG",
+      "spec": "CUT 2 (MIRROR)",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        390.0,
+        150.0,
+        274.0,
+        986.5
+      ]
+    },
+    {
+      "name": "BACK YOKE",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        740.0,
+        170.0,
+        238.0,
+        103.0
+      ]
+    },
+    {
+      "name": "WAISTBAND",
+      "spec": "CUT 2 (PAIR)",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        740,
+        372,
+        240,
+        65
+      ]
+    },
+    {
+      "name": "FLY PIECE",
+      "spec": "CUT 2",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        740,
+        540,
+        63.2,
+        196.0
+      ]
+    },
+    {
+      "name": "FLY SHIELD",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        920,
+        540,
+        52.3,
+        186.0
+      ]
+    },
+    {
+      "name": "FRONT POCKET BAG",
+      "spec": "CUT 2",
+      "material": "SELF + 2 POCKETING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1070,
+        540,
+        160,
+        208.7
+      ]
+    },
+    {
+      "name": "COIN POCKET",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1260,
+        540,
+        80,
+        76
+      ]
+    },
+    {
+      "name": "BACK POCKET",
+      "spec": "CUT 2",
+      "material": "SELF + 2 LINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        740,
+        870,
+        150,
+        150
+      ]
+    },
+    {
+      "name": "BELT LOOP",
+      "spec": "CUT 7",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        990,
+        870,
+        25,
+        90
+      ]
+    },
+    {
+      "name": "POCKET FACING",
+      "spec": "CUT 2",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1200,
+        860,
+        45,
+        180
+      ]
+    }
+  ],
+  "garment": "Jeans",
+  "sheet_no": "02 / 03",
+  "size": "W32 / L32",
+  "fabric": "14 oz RHT denim",
+  "notes": "Straight leg, zip fly, yoked back"
+}

@@ -1,0 +1,136 @@
+{
+  "stem": "01_mens_oxford_shirt_M",
+  "title": "Men's Classic Oxford Shirt \u2014 2D Pattern Sheet",
+  "file": "01_mens_oxford_shirt_M.svg",
+  "dxf": "01_mens_oxford_shirt_M.dxf",
+  "width_mm": 1900,
+  "height_mm": 1350,
+  "generated": "2026-12-28T01:46:02Z",
+  "pieces": [
+    {
+      "name": "BACK",
+      "spec": "CUT 1 ON FOLD",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        80.0,
+        150.0,
+        283.0,
+        778.0
+      ]
+    },
+    {
+      "name": "FRONT",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        520,
+        150,
+        305.4,
+        758.0
+      ]
+    },
+    {
+      "name": "SLEEVE",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        880.0,
+        150.0,
+        430.0,
+        659.5
+      ]
+    },
+    {
+      "name": "YOKE",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        860.0,
+        840,
+        551.0,
+        126.8
+      ]
+    },
+    {
+      "name": "COLLAR",
+      "spec": "CUT 2 (PAIR)",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        860.0,
+        1030.0,
+        241.0,
+        87.5
+      ]
+    },
+    {
+      "name": "COLLAR STAND",
+      "spec": "CUT 2 (PAIR)",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1120,
+        1030,
+        212.0,
+        32.3
+      ]
+    },
+    {
+      "name": "CUFF",
+      "spec": "CUT 4 (2 PAIRS)",
+      "material": "SELF + 2 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        70,
+        1010,
+        256.0,
+        68.0
+      ]
+    },
+    {
+      "name": "SLEEVE PLACKET",
+      "spec": "CUT 2",
+      "material": "SELF + 2 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        620,
+        1010,
+        220,
+        50
+      ]
+    },
+    {
+      "name": "FRONT PLACKET",
+      "spec": "CUT 2",
+      "material": "SELF + 1 INTERLINING",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        405,
+        150,
+        70,
+        760
+      ]
+    },
+    {
+      "name": "CHEST POCKET",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        400,
+        1005,
+        130,
+        140
+      ]
+    }
+  ],
+  "garment": "Shirt",
+  "sheet_no": "01 / 03",
+  "size": "M / EU 50",
+  "fabric": "Oxford cotton 140 g/m\u00b2",
+  "notes": "Button-front, 7 buttons, shaped hem"
+}

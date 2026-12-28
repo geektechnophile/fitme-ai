@@ -103,7 +103,10 @@ def notes_panel(sheet, x, y, w, h, notes, title="NOTES  ·  CONSTRUCTION"):
 
 
 # --------------------------------------------------------------------------
-def emit(sheet, out_dir, stem, title, pieces):
+def emit(sheet, out_dir, stem, title, pieces, meta=None):
+    import json
+    import time
+
     os.makedirs(out_dir, exist_ok=True)
     svg_path = os.path.join(out_dir, stem + ".svg")
     with open(svg_path, "w") as fh:
@@ -112,4 +115,28 @@ def emit(sheet, out_dir, stem, title, pieces):
     write_dxf(dxf_path, pieces)
     print("wrote", svg_path)
     print("wrote", dxf_path)
+
+    # sidecar metadata consumed by the viewer UI / build manifest
+    record = {
+        "stem": stem,
+        "title": title,
+        "file": stem + ".svg",
+        "dxf": stem + ".dxf",
+        "width_mm": round(sheet.w, 1),
+        "height_mm": round(sheet.h, 1),
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "pieces": [{
+            "name": pc.name,
+            "spec": pc.spec,
+            "material": pc.material,
+            "seam_allowance_mm": pc.sa,
+            "bbox": [round(pc.bbox()[0] + pc.ox, 1), round(pc.bbox()[1] + pc.oy, 1),
+                     round(pc.bbox()[2] - pc.bbox()[0], 1),
+                     round(pc.bbox()[3] - pc.bbox()[1], 1)],
+        } for pc in pieces],
+    }
+    if meta:
+        record.update(meta)
+    with open(os.path.join(out_dir, stem + ".meta.json"), "w") as fh:
+        json.dump(record, fh, indent=2)
     return svg_path, dxf_path

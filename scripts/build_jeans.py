@@ -409,4 +409,7 @@ out_dir = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "patterns")
 kit.emit(sheet, out_dir, "02_mens_5pocket_jeans_W32",
          "Men's 5-Pocket Denim Jeans — 2D Pattern Sheet",
-         [front, back, yoke, band, fly, shield, bag, coin, bpack, loop, facing])
+         [front, back, yoke, band, fly, shield, bag, coin, bpack, loop, facing],
+         meta={"garment": "Jeans", "sheet_no": "02 / 03", "size": "W32 / L32",
+               "fabric": "14 oz RHT denim",
+               "notes": "Straight leg, zip fly, yoked back"})

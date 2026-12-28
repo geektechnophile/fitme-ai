@@ -333,4 +333,7 @@ out_dir = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "patterns")
 kit.emit(sheet, out_dir, "03_mens_pullover_hoodie_M",
          "Men's Pullover Hoodie — 2D Pattern Sheet",
-         [front, back, sleeve, hood, hcentre, cuff, band, pocket])
+         [front, back, sleeve, hood, hcentre, cuff, band, pocket],
+         meta={"garment": "Hoodie", "sheet_no": "03 / 03", "size": "M / EU 50",
+               "fabric": "Brushed fleece 320 g/m²",
+               "notes": "Pullover, three-panel hood, rib trims"})

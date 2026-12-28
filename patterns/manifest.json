@@ -1,0 +1,403 @@
+{
+  "generated": "2026-12-28T01:46:03Z",
+  "sheet_count": 3,
+  "piece_count": 29,
+  "sheets": [
+    {
+      "stem": "01_mens_oxford_shirt_M",
+      "title": "Men's Classic Oxford Shirt \u2014 2D Pattern Sheet",
+      "file": "01_mens_oxford_shirt_M.svg",
+      "dxf": "01_mens_oxford_shirt_M.dxf",
+      "width_mm": 1900,
+      "height_mm": 1350,
+      "generated": "2026-12-28T01:46:02Z",
+      "pieces": [
+        {
+          "name": "BACK",
+          "spec": "CUT 1 ON FOLD",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            80.0,
+            150.0,
+            283.0,
+            778.0
+          ]
+        },
+        {
+          "name": "FRONT",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            520,
+            150,
+            305.4,
+            758.0
+          ]
+        },
+        {
+          "name": "SLEEVE",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            880.0,
+            150.0,
+            430.0,
+            659.5
+          ]
+        },
+        {
+          "name": "YOKE",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            860.0,
+            840,
+            551.0,
+            126.8
+          ]
+        },
+        {
+          "name": "COLLAR",
+          "spec": "CUT 2 (PAIR)",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            860.0,
+            1030.0,
+            241.0,
+            87.5
+          ]
+        },
+        {
+          "name": "COLLAR STAND",
+          "spec": "CUT 2 (PAIR)",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1120,
+            1030,
+            212.0,
+            32.3
+          ]
+        },
+        {
+          "name": "CUFF",
+          "spec": "CUT 4 (2 PAIRS)",
+          "material": "SELF + 2 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            70,
+            1010,
+            256.0,
+            68.0
+          ]
+        },
+        {
+          "name": "SLEEVE PLACKET",
+          "spec": "CUT 2",
+          "material": "SELF + 2 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            620,
+            1010,
+            220,
+            50
+          ]
+        },
+        {
+          "name": "FRONT PLACKET",
+          "spec": "CUT 2",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            405,
+            150,
+            70,
+            760
+          ]
+        },
+        {
+          "name": "CHEST POCKET",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            400,
+            1005,
+            130,
+            140
+          ]
+        }
+      ],
+      "garment": "Shirt",
+      "sheet_no": "01 / 03",
+      "size": "M / EU 50",
+      "fabric": "Oxford cotton 140 g/m\u00b2",
+      "notes": "Button-front, 7 buttons, shaped hem"
+    },
+    {
+      "stem": "02_mens_5pocket_jeans_W32",
+      "title": "Men's 5-Pocket Denim Jeans \u2014 2D Pattern Sheet",
+      "file": "02_mens_5pocket_jeans_W32.svg",
+      "dxf": "02_mens_5pocket_jeans_W32.dxf",
+      "width_mm": 2000,
+      "height_mm": 1450,
+      "generated": "2026-12-28T01:46:02Z",
+      "pieces": [
+        {
+          "name": "FRONT LEG",
+          "spec": "CUT 2 (MIRROR)",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            70.0,
+            150.0,
+            252.0,
+            1066.8
+          ]
+        },
+        {
+          "name": "BACK LEG",
+          "spec": "CUT 2 (MIRROR)",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            390.0,
+            150.0,
+            274.0,
+            986.5
+          ]
+        },
+        {
+          "name": "BACK YOKE",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            740.0,
+            170.0,
+            238.0,
+            103.0
+          ]
+        },
+        {
+          "name": "WAISTBAND",
+          "spec": "CUT 2 (PAIR)",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            740,
+            372,
+            240,
+            65
+          ]
+        },
+        {
+          "name": "FLY PIECE",
+          "spec": "CUT 2",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            740,
+            540,
+            63.2,
+            196.0
+          ]
+        },
+        {
+          "name": "FLY SHIELD",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            920,
+            540,
+            52.3,
+            186.0
+          ]
+        },
+        {
+          "name": "FRONT POCKET BAG",
+          "spec": "CUT 2",
+          "material": "SELF + 2 POCKETING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1070,
+            540,
+            160,
+            208.7
+          ]
+        },
+        {
+          "name": "COIN POCKET",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1260,
+            540,
+            80,
+            76
+          ]
+        },
+        {
+          "name": "BACK POCKET",
+          "spec": "CUT 2",
+          "material": "SELF + 2 LINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            740,
+            870,
+            150,
+            150
+          ]
+        },
+        {
+          "name": "BELT LOOP",
+          "spec": "CUT 7",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            990,
+            870,
+            25,
+            90
+          ]
+        },
+        {
+          "name": "POCKET FACING",
+          "spec": "CUT 2",
+          "material": "SELF + 1 INTERLINING",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1200,
+            860,
+            45,
+            180
+          ]
+        }
+      ],
+      "garment": "Jeans",
+      "sheet_no": "02 / 03",
+      "size": "W32 / L32",
+      "fabric": "14 oz RHT denim",
+      "notes": "Straight leg, zip fly, yoked back"
+    },
+    {
+      "stem": "03_mens_pullover_hoodie_M",
+      "title": "Men's Pullover Hoodie \u2014 2D Pattern Sheet",
+      "file": "03_mens_pullover_hoodie_M.svg",
+      "dxf": "03_mens_pullover_hoodie_M.dxf",
+      "width_mm": 2000,
+      "height_mm": 1300,
+      "generated": "2026-12-28T01:46:03Z",
+      "pieces": [
+        {
+          "name": "FRONT",
+          "spec": "CUT 1 ON FOLD",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            70.0,
+            150.0,
+            305.0,
+            704.5
+          ]
+        },
+        {
+          "name": "BACK",
+          "spec": "CUT 1 ON FOLD",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            430.0,
+            150.0,
+            305.0,
+            720.5
+          ]
+        },
+        {
+          "name": "SLEEVE",
+          "spec": "CUT 2",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            790.0,
+            150.0,
+            460.0,
+            624.5
+          ]
+        },
+        {
+          "name": "HOOD SIDE",
+          "spec": "CUT 2 (MIRROR)",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1300.0,
+            200.0,
+            207.4,
+            262.2
+          ]
+        },
+        {
+          "name": "HOOD CENTRE",
+          "spec": "CUT 1 ON FOLD",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            1300.0,
+            560.0,
+            66.0,
+            188.8
+          ]
+        },
+        {
+          "name": "CUFF (RIB)",
+          "spec": "CUT 2",
+          "material": "RIB 2\u00d72",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            70,
+            930,
+            242.0,
+            81.0
+          ]
+        },
+        {
+          "name": "HEM BAND (RIB)",
+          "spec": "CUT 1 ON FOLD",
+          "material": "RIB 2\u00d72",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            350,
+            930,
+            312,
+            94
+          ]
+        },
+        {
+          "name": "KANGAROO POCKET",
+          "spec": "CUT 1",
+          "material": "SELF",
+          "seam_allowance_mm": 10.0,
+          "bbox": [
+            740,
+            880,
+            380,
+            190
+          ]
+        }
+      ],
+      "garment": "Hoodie",
+      "sheet_no": "03 / 03",
+      "size": "M / EU 50",
+      "fabric": "Brushed fleece 320 g/m\u00b2",
+      "notes": "Pullover, three-panel hood, rib trims"
+    }
+  ]
+}

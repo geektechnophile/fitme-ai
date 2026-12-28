@@ -434,4 +434,7 @@ out_dir = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "patterns")
 kit.emit(sheet, out_dir, "01_mens_oxford_shirt_M",
          "Men's Classic Oxford Shirt — 2D Pattern Sheet",
-         [back, front, sleeve, yoke, collar, stand, cuff, splk, fplk, pocket])
+         [back, front, sleeve, yoke, collar, stand, cuff, splk, fplk, pocket],
+         meta={"garment": "Shirt", "sheet_no": "01 / 03", "size": "M / EU 50",
+               "fabric": "Oxford cotton 140 g/m²",
+               "notes": "Button-front, 7 buttons, shaped hem"})

@@ -19,6 +19,8 @@ scripts/
   build_hoodie.py    # Men's Pullover Hoodie         (SHEET 03 / 03)
   build_all.py
 patterns/
+  index.html · app.css · app.js      # viewer UI
+  manifest.json                     # sheet + piece metadata (generated)
   01_mens_oxford_shirt_M.svg / .dxf
   02_mens_5pocket_jeans_W32.svg / .dxf
   03_mens_pullover_hoodie_M.svg / .dxf
@@ -59,10 +61,44 @@ patterns/
   MEASUREMENT SUMMARY, NOTES — CONSTRUCTION (seam allowance, stitch type,
   SPI/density, ease, fusing, trims), title block.
 
+## Viewer UI
+
+A browser front-end for the generated sheets lives in `patterns/` and is served
+by a tiny stdlib dev server (static files + two JSON endpoints).
+
+```bash
+python3 scripts/serve.py                 # → http://localhost:8000/
+python3 scripts/serve.py --port 9000     # custom port
+```
+
+What the page does:
+
+* left rail — every sheet with thumbnail, piece count and size
+* stage — the real SVG inlined, so line conventions can be **toggled live**:
+  cut · seam allowance · grain · fold · notch · stitch · dims · grid · text
+* zoom (scroll / ± / `0` to fit), drag to pan, double-click to zoom in
+* right panel — sheet spec, full piece list (`NAME / CUT / MATERIAL`, seam
+  allowance, bounding box); **click a piece to zoom to it**
+* **Generate all** — POSTs `/api/build`, runs `scripts/build_all.py` on the
+  server, streams the build log and reloads the fresh SVGs
+* Print → A3 landscape PDF of the current sheet; SVG / DXF download buttons
+
+Endpoints (only available through `serve.py`):
+
+| | |
+|---|---|
+| `GET /api/health` | server alive |
+| `GET /api/sheets` | `patterns/manifest.json` (sheets, pieces, bboxes) |
+| `POST /api/build` | runs the builders, returns `{ok, log, seconds, sheets}` |
+
+Served by any plain static server the page still works read-only — the Build
+button then explains the CLI command instead.
+
 ## Regenerate
 
 ```bash
-python3 scripts/build_all.py        # or an individual builder
+python3 scripts/build_all.py        # all three sheets + patterns/manifest.json
+python3 scripts/build_shirt.py      # or one at a time
 ```
 
 No third-party dependencies — plain Python 3, standard library only.

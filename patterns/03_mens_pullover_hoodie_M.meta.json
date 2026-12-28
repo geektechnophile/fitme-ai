@@ -1,0 +1,112 @@
+{
+  "stem": "03_mens_pullover_hoodie_M",
+  "title": "Men's Pullover Hoodie \u2014 2D Pattern Sheet",
+  "file": "03_mens_pullover_hoodie_M.svg",
+  "dxf": "03_mens_pullover_hoodie_M.dxf",
+  "width_mm": 2000,
+  "height_mm": 1300,
+  "generated": "2026-12-28T01:46:03Z",
+  "pieces": [
+    {
+      "name": "FRONT",
+      "spec": "CUT 1 ON FOLD",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        70.0,
+        150.0,
+        305.0,
+        704.5
+      ]
+    },
+    {
+      "name": "BACK",
+      "spec": "CUT 1 ON FOLD",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        430.0,
+        150.0,
+        305.0,
+        720.5
+      ]
+    },
+    {
+      "name": "SLEEVE",
+      "spec": "CUT 2",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        790.0,
+        150.0,
+        460.0,
+        624.5
+      ]
+    },
+    {
+      "name": "HOOD SIDE",
+      "spec": "CUT 2 (MIRROR)",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1300.0,
+        200.0,
+        207.4,
+        262.2
+      ]
+    },
+    {
+      "name": "HOOD CENTRE",
+      "spec": "CUT 1 ON FOLD",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        1300.0,
+        560.0,
+        66.0,
+        188.8
+      ]
+    },
+    {
+      "name": "CUFF (RIB)",
+      "spec": "CUT 2",
+      "material": "RIB 2\u00d72",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        70,
+        930,
+        242.0,
+        81.0
+      ]
+    },
+    {
+      "name": "HEM BAND (RIB)",
+      "spec": "CUT 1 ON FOLD",
+      "material": "RIB 2\u00d72",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        350,
+        930,
+        312,
+        94
+      ]
+    },
+    {
+      "name": "KANGAROO POCKET",
+      "spec": "CUT 1",
+      "material": "SELF",
+      "seam_allowance_mm": 10.0,
+      "bbox": [
+        740,
+        880,
+        380,
+        190
+      ]
+    }
+  ],
+  "garment": "Hoodie",
+  "sheet_no": "03 / 03",
+  "size": "M / EU 50",
+  "fabric": "Brushed fleece 320 g/m\u00b2",
+  "notes": "Pullover, three-panel hood, rib trims"
+}
