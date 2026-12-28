@@ -291,7 +291,8 @@ collar.add(f'<path d="{cr_open_path(roll)}" fill="none" stroke="{INK}" '
            f'stroke-width="1.0" stroke-dasharray="14 3 2.5 3"/>')
 collar.text(26, 22, "ROLL LINE — FOLD", 6.8, family=MONO, fill=MUTED,
             weight=700, rotate=4)
-collar.grain(150, 46, 74, "GRAIN")
+collar.grain(142, 26, 96, "")
+collar.text(30, 24, "GRAIN", 6.6, family=MONO, fill=GRAIN, spacing=1.4)
 collar.notch("neck", 0.04, "F")
 collar.notch("neck", 0.52, "F")
 collar.notch("fall", 0.5)
@@ -299,7 +300,7 @@ collar.label(104, 130, "COLLAR", "CUT 2 (PAIR)", "SELF + FUSE",
              ["HALF PATTERN · CB SEAM", "EDGE STITCH 0.2 / 0.6"])
 
 # ---------------------------------------------------------- COLLAR STAND ----
-stand.grain(100, 10, 24, "GRAIN")
+stand.grain(62, 8, 26, "GRAIN")
 stand.notch("bottom", 0.03, "G")
 stand.notch("bottom", 0.5, "G")
 stand.notch("top", 0.5, "F", txt_side=-1)
