@@ -36,37 +36,95 @@
   var AUDIENCE_ICON = { men: "man", women: "woman", boy: "boy", girl: "girl" };
   var CATEGORY_ICON = { outerwear: "coat", innerwear: "bra" };
 
-  /* garment name → silhouette. First match wins, so specific comes first. */
+  /* ------------------------------------------------- garment name → plate
+     One drawing per family, chosen here. The catalog carries 2 293 names —
+     Korean court dress, Japanese formal wear, South Asian wraps, every bra
+     cut — so the rules are ordered specific → general and deliberately broad:
+     a name that matches nothing would fall back to an abstract glyph, and an
+     uncovered family looks like a missing icon. */
   var GARMENT_RULES = [
-    [/hanbok|kimono|yukata|furisode|haori|uchikake|uchigi|kosode|kappogi|robe|kaftan|caftan|sari|saree|dhoti|chiton|toga|po\b|chima|jeogori|baeja|dangui|wonsam|hwarot|gasa|durumagi|cheollik|jikryeong|dopo/, "robe"],
-    [/trench|overcoat|greatcoat|parka|pea ?coat|duffle|raincoat|topcoat|\bcoat\b|anorak/, "coat"],
-    [/blazer|tuxedo|suit|sport ?coat|jacket|bomber|windbreaker|gilet|\bvest\b|waistcoat|cardigan|bolero/, "blazer"],
-    [/hoodie|sweatshirt|pullover|sweater|jumper|knitwear/, "hoodie"],
-    [/t-?shirt|tee\b|\btees\b|polo|henley|rugby|sweats/, "tee"],
-    [/shirt|blouse|chemise|tunic|kurta|kurti|sherwani|dashiki|guayabera/, "shirt"],
-    [/gown|dress|frock|qipao|cheongsam|ao dai/, "dress"],
-    [/skirt|kilt|petticoat|tutu|lehenga|tiered/, "skirt"],
-    [/jeans|denim/, "jeans"],
-    [/short/, "shorts"],
-    [/trouser|pant|chino|cargo|slack|jogger|sweatpant|legging|tights|breeches/, "trousers"],
-    [/jumpsuit|overall|dungaree|romper|playsuit|bodysuit|unitard/, "jumpsuit"],
-    [/balconette|bralette|bandeau|bustier|corset|\bbra\b|\bbras\b/, "bra"],
-    [/brief|bikini|boxer|trunk|thong|panty|panties|underwear|knicker|hipster/, "brief"],
-    [/\bslip\b|camisole|teddy|chemisette/, "slip"],
-    [/poncho|ruana|cape|cloak|shawl/, "poncho"],
-    [/apron/, "apron"],
-    [/sash|\bobi\b|belt|cummerbund/, "sash"],
-    [/sock|stocking|hose|anklet/, "sock"],
-    [/swim|bathing|one-?piece|maillot|board/, "swim"],
-    [/hat|cap\b|beret|bonnet|headband|veil/, "hat"]
+    /* accessories and small goods come first: "sock" must not meet "dock" */
+    [/sock|stocking|hose\b|anklet|tights|pantyhose/, "sock"],
+    [/sash|\bobi\b|cumberbund|belt\b|noshi|band(?:eau)?\s*waist/, "sash"],
+    [/\bhat\b|cap\b|beret|bonnet|headband|veil|turban|fez\b|topi\b|hijab/, "hat"],
+    [/swim|bathing|maillot|board ?short|jammer|rash ?guard|bikini|monokini|tankini/, "swim"],
+    [/apron|pinafore/, "apron"],
+
+    /* innerwear, before anything that could swallow "brief" or "band" */
+    [/balconette|bralette|bandeau|bustier|corset|\bbra\b|\bbras\b|brazil/, "bra"],
+    [/brief|boxer|trunk|thong|panty|panties|pants?\b.*under|underwear|knicker|hipster|boyshort/, "brief"],
+    [/\bslip\b|camisole|teddy|chemisette|chemise|negligee|nightdress/, "slip"],
+
+    /* long, wrapped, ceremonial — everything robe-like */
+    [/hanbok|kimono|yukata|furisode|haori|uchikake|uchigi|kosode|kappogi|robe|kaftan|caftan|sari|saree|dhoti|chiton|toga|\bpo\b|chima|jeogori|baeja|dangui|wonsam|hwarot|gasa|durumagi|cheollik|jikryeong|dopo|agbada|boubou|thobe|jellabiya|djellaba|burnous|bisht|jubba|kandura|dishdasha|happi|noragi|samue|jinbei|hakama|tabard|chapan|barong|abaya|kaftan|caftan|duster|monk|tunic|surcoat|dallyeong|gwanbok|aekjureum|changgwanbok|simui|hyeongyeong|gokryeong|hakchangui|sogeui|danryeong|seojangbok|jeonbok|gwaeja|jangot|hwalot|yebok|jobok|myeonbok|chiljangbok|jangsam|kasa|seungbok|nubiduru|seonbi|suryeongbok|gunsang|mubok|changu|jangui|montsuki|kamishimo|\bsuo\b|hitatare|kariginu|sokutai|achkan|angarkha|kameez/, "robe"],
+
+    /* outerwear */
+    [/trench|overcoat|greatcoat|parka|pea ?coat|duffle|raincoat|topcoat|\bcoat\b|anorak|puffer|puffa|cagoule|\bmac\b|mackintosh|chesterfield|inverness|ulster|tailcoat|softshell|hardshell|shell\b|windbreak|quilted/, "coat"],
+    [/blazer|tuxedo|suit\b|sport ?coat|jacket|bomber|gilet|\bvest\b|waistcoat|cardigan|bolero|shacket|bandhgala|bundi|sadri|koti|jerkin|doublet|pourpoint|gambeson|bodywarmer|blouson|varsity|letterman|sukajan|cafe racer|baracuta|chore/, "blazer"],
+
+    /* knitwear and sweats */
+    [/hoodie|sweatshirt|pullover|sweater|jumper|knitwear|fleece|cardigan|sweat ?set|co-?ord|tracksuit|half-?zip|full-?zip/, "hoodie"],
+
+    /* tops */
+    [/t-?shirt|\btee\b|\btees\b|polo|henley|rugby|sweats|tank\b|stringer|racerback|training top|drill top|compression|base ?layer|smock/, "tee"],
+    [/shirt|blouse|tunic|kurta|kurti|sherwani|dashiki|guayabera|overshirt|work ?shirt/, "shirt"],
+
+    /* dresses and skirts */
+    [/gown|dress|frock|qipao|cheongsam|ao dai|jumper ?dress|sundress|maxi|midi/, "dress"],
+    [/skirt|kilt|petticoat|tutu|lehenga|tiered|sarong|pareo|lungi|mundu|veshti|wrap|\bpo\b/, "skirt"],
+
+    /* legs */
+    [/jeans|denim|jeggings/, "jeans"],
+    [/short|culotte|skort/, "shorts"],
+    [/trouser|\bpants?\b|\bpant(?!ies)|chino|cargo|slack|jogger|sweatpant|legging|breeches|pajama|pyjama|palazzo|jodhpur|churidar|salwar|harem|baji|dongdari|salopette|wader|chaps|culotte|hakama|track ?pant/, "trousers"],
+    [/jumpsuit|overall|dungaree|romper|playsuit|bodysuit|unitard|boiler ?suit|jumper ?suit/, "jumpsuit"],
+
+    /* the wrap-over and the bib */
+    [/poncho|ruana|cape|cloak|shawl|stole|muff|serape|serape|pelerine/, "poncho"]
   ];
+
+  /* The catalog keeps inventing names — "Bishop-Sleeve Top", "Half-Tight",
+     "Chanchanko". Rather than grow the rule table forever, a second pass reads
+     the noun off the end and files it under the nearest family we draw. */
+  function familyHint(n) {
+    if (/\btop\b|singlet|bodice|base ?layer|thermal top|shrug|cami\b/.test(n)) { return "tee"; }
+    if (/bottom|liner|thermal bottom|half-?tight|tight\b/.test(n)) { return "trousers"; }
+    if (/fundoshi|jockstrap|g-?string|tanga|whitey|mankini|loincloth|suspensor/.test(n)) { return "brief"; }
+    if (/juban|shitagi|hadagi|jeoksam|hanten|dotera|chanchanko|michiyuki|katabira|hitoe|awase|kesagake|shozoku|tanzen|magoja|myeongju|mosi|\bho\b/.test(n)) { return "robe"; }
+    if (/zukin|balaclava|gwandae|hood\b/.test(n)) { return "hat"; }
+    if (/tekko|kyahan|sutateko|suteteko|sarashi|momohiki|koshimaki|hansam/.test(n)) { return "sock"; }
+    if (/mompe|daenim|sokgot|baji|dickies|salopette/.test(n)) { return "trousers"; }
+
+    /* the long tail: kimono ranks, court dress, regional wraps, lingerie cuts */
+    if (/tomesode|homongi|tsukesage|komon|iromuji|tsumugi|shiromuku|hikizuri|susohiki|mofuku|karaginu|sode-kuchi|kake-shita|nen-neko|yutake|soeui|dapja|\bsang\b|\bgun\b|\bmo\b|\basu\b|geta/.test(n)) { return "robe"; }
+    if (/dirndl|anarkali|choli|leotard|bodysuit|jumpsuit/.test(n)) { return "dress"; }
+    if (/sharara|gharara|patiala|hareem|jegging|long john|thermal|bakama|sogeot|gojengi|mujigi|knee-?high/.test(n)) { return "trousers"; }
+    if (/daisy dukes|mini micro|micro short/.test(n)) { return "shorts"; }
+    if (/slicker|pashmina|blanket scarf/.test(n)) { return "coat"; }
+    if (/turtleneck|cable-?knit|knit\b/.test(n)) { return "hoodie"; }
+    if (/cincher|basque|torsolette|mune-ate|koshita/.test(n)) { return "bra"; }
+    if (/\bset\b/.test(n)) { return "jumpsuit"; }
+
+    if (/sport|impact|crop\b|jersey|button-?down|tee\b/.test(n)) { return "tee"; }
+    if (/shaper|control|slimmer|belly|strapper|waist|datejime|koshihimo|v-?string/.test(n)) { return "brief"; }
+    if (/pasties|covers?\b|tape|merry widow|babydoll|peignoir|bustier/.test(n)) { return "bra"; }
+    if (/one-?piece/.test(n)) { return "swim"; }
+    if (/two-?piece|twinset|uniform|\bkit\b|bib\b/.test(n)) { return "jumpsuit"; }
+    if (/cover-?up|housecoat|peignoir|crinoline/.test(n)) { return "robe"; }
+    if (/capri/.test(n)) { return "trousers"; }
+    if (/hifu|ubugi|mujeung|hyeondaesok|gaseum|heori-malgi|susoyoke|gwangmok/.test(n)) { return "robe"; }
+    if (/\bgi\b|dobok|martial/.test(n)) { return "robe"; }
+    if (/rollneck|mockneck|three-quarter base/.test(n)) { return "hoodie"; }
+    if (/footie|-sok\b|nubi|\bsom-|\bbae-/.test(n)) { return "sock"; }
+    return null;
+  }
 
   function garmentIcon(name) {
     var n = String(name || "").toLowerCase();
     for (var i = 0; i < GARMENT_RULES.length; i++) {
       if (GARMENT_RULES[i][0].test(n)) { return GARMENT_RULES[i][1]; }
     }
-    return "generic";
+    return familyHint(n) || "generic";
   }
 
   /* ----------------------------------------------------------- dom helpers */

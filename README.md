@@ -112,14 +112,28 @@ What the page does — **one centred console, four pictogram steps, no words**:
   the header and the log button — never a stale or invented sheet
 
 The pictograms are **real drawings, not abstractions**: each person and each
-garment is a black-and-white ink plate (`patterns/icons/<key>.jpg`, 320 px,
-grayscale, trimmed and squared). The plates are `mix-blend-mode: multiply` on
-cream, so the white paper disappears and only the line work sits on the
-console — a man reads as a man, a blazer reads as a blazer. Choosing one
-inverts the plate, which turns it into a paper-on-ink negative. A key with no
-drawing yet falls back to its 16 × 16 bit glyph, so the set grows one plate at a
-time (`man · woman · boy · girl · tee · shirt · hoodie · blazer · coat · dress`
-today, the rest of the garment families next).
+garment is a black-and-white ink plate in `patterns/icons/<key>.webp` — 256 px,
+greyscale, trimmed to the ink and re-squared on white, **under 5 KB each**
+(1.9–4.9 KB; the whole set is ~70 KB). `scripts/icon_plates.py` produces them
+from the raw drawings: it forces the paper to pure white, squares the plate and
+walks the quality ladder until the file fits the byte budget, so nothing can
+ship oversized.
+
+The plates are `mix-blend-mode: multiply` on cream, so the white paper
+disappears and only the line work sits on the console — a man reads as a man, a
+blazer reads as a blazer. Choosing one inverts the plate into a paper-on-ink
+negative.
+
+Twenty plates are drawn: `man · woman · boy · girl` and `tee · shirt · hoodie ·
+blazer · coat · dress · skirt · jeans · trousers · shorts · jumpsuit · bra ·
+brief · slip · robe · poncho`. Every one of the 2 293 catalog garments resolves
+to one of them — the rule table plus a suffix pass (`"Bishop-Sleeve Top"` → tee,
+`"Half-Tight"` → trousers, `"Chunri"`/kimono ranks → robe …) leaves **zero**
+garments on the abstract fallback. Variants of a family deliberately share the
+family plate (all 75 bra cuts show the bra); hovering names the exact one. The
+last five keys — `apron · sash · sock · swim · hat` — still use their bit glyph
+until their drawings land, and the tile swaps itself over the moment the file
+appears.
 
 **Names arrive on demand.** Hover or keyboard-focus any tile, button or gate
 lamp and a letterpress plaque drops out underneath it with the name — below the
@@ -274,6 +288,7 @@ python3 scripts/build_catalog.py --audience women --category outerwear \
     --garment "Wrap Dress" --size M          # -> patterns/cat_women_outerwear_wrap-dress_M.svg
 python3 scripts/build_catalog.py --check     # draft all 2 293 garments, report failures
 python3 scripts/preview_flats.py --check     # ... and their front/back flats (0 failed)
+python3 scripts/icon_plates.py --check       # verify every pictogram is under 5 KB
 ```
 
 Sizes: men `S–XL` · women `XS–XL` · girls/boys `4Y–14Y` (nearest size on a miss).

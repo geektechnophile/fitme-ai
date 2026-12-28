@@ -871,14 +871,14 @@
      line work sits straight on the console. A missing file falls through to
      the glyph, so the set can grow one drawing at a time. */
   var PLATES = {
-    man: "man.jpg", woman: "woman.jpg", boy: "boy.jpg", girl: "girl.jpg",
-    tee: "tee.jpg", shirt: "shirt.jpg", hoodie: "hoodie.jpg",
-    blazer: "blazer.jpg", coat: "coat.jpg", dress: "dress.jpg",
-    skirt: "skirt.jpg", jeans: "jeans.jpg", trousers: "trousers.jpg",
-    shorts: "shorts.jpg", jumpsuit: "jumpsuit.jpg", bra: "bra.jpg",
-    brief: "brief.jpg", slip: "slip.jpg", robe: "robe.jpg",
-    poncho: "poncho.jpg", apron: "apron.jpg", sash: "sash.jpg",
-    sock: "sock.jpg", swim: "swim.jpg", hat: "hat.jpg"
+    man: "man.webp", woman: "woman.webp", boy: "boy.webp", girl: "girl.webp",
+    tee: "tee.webp", shirt: "shirt.webp", hoodie: "hoodie.webp",
+    blazer: "blazer.webp", coat: "coat.webp", dress: "dress.webp",
+    skirt: "skirt.webp", jeans: "jeans.webp", trousers: "trousers.webp",
+    shorts: "shorts.webp", jumpsuit: "jumpsuit.webp", bra: "bra.webp",
+    brief: "brief.webp", slip: "slip.webp", robe: "robe.webp",
+    poncho: "poncho.webp", apron: "apron.webp", sash: "sash.webp",
+    sock: "sock.webp", swim: "swim.webp", hat: "hat.webp"
   };
 
   function plate(name) {
