@@ -30,8 +30,10 @@ from patterncad.agent import (assembly, manifest_node, pipeline,  # noqa: E402
 
 
 def stems():
+    """Every checked-in / catalog sheet.  On-demand gen_* sheets are gated by
+    the dual-engine gate (scripts/check_gates.py), not by this audit."""
     return sorted(n[:-len(".meta.json")] for n in os.listdir(PATTERNS)
-                  if n.endswith(".meta.json"))
+                  if n.endswith(".meta.json") and not n.startswith("gen_"))
 
 
 def load(stem):

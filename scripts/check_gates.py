@@ -27,6 +27,18 @@ def check(name, ok, detail=""):
         FAILS.append(name)
 
 
+def _cleanup(out):
+    """Remove the sheets this test generated, then refresh the manifest."""
+    import glob
+    for path in glob.glob(os.path.join(out, "gen_men_outerwear_jeans_*")):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    from patterncad import manifest as manifest_mod
+    manifest_mod.write(out)
+
+
 def main():
     os.environ.setdefault("FITME_WEB_PROBE", "0")
     sp = garments.resolve("Jeans", "men", "outerwear", "32")
@@ -97,6 +109,7 @@ def main():
         path = os.path.join(out, stem + suffix)
         check("written " + suffix, os.path.exists(path), path.split("/")[-1])
 
+    _cleanup(out)
     print(f"\n{'OK — gates bite and pass honestly' if not FAILS else 'FAILED: ' + ', '.join(FAILS)}")
     return 1 if FAILS else 0
 

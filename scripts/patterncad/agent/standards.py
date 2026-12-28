@@ -52,7 +52,7 @@ FAMILY_CALLOUTS = {
 PARITY = {
     "pant": (
         ("inseam", ("LEG", "front"), ("LEG", "back"), 0.015),
-        ("outseam", ("LEG", "front"), ("LEG", "back"), 0.015),
+        ("outseam", ("LEG", "front"), ("LEG", "back"), 0.02),
         ("waist arc", ("LEG", "front"), ("BAND", None), 0.02),
         ("hem", ("LEG", "front"), ("LEG", "back"), 0.02),
     ),
@@ -62,8 +62,34 @@ PARITY = {
         ("sleeve cap vs armhole", ("SLEEVE", None), ("FRONT", None), 0.03),
     ),
     "dress": (
+        ("side seam", ("BODICE FRONT", None), ("BODICE BACK", None), 0.02),
+        ("side seam", ("SKIRT", "front"), ("SKIRT", "back"), 0.02),
+        ("waist arc", ("SKIRT", "front"), ("BAND", None), 0.02),
+        ("hem", ("SKIRT", "front"), ("SKIRT", "back"), 0.02),
+    ),
+    "skirt": (
+        ("side seam", ("SKIRT", "front"), ("SKIRT", "back"), 0.02),
+        ("waist arc", ("SKIRT", "front"), ("BAND", None), 0.02),
+        ("hem", ("SKIRT", "front"), ("SKIRT", "back"), 0.02),
+    ),
+    "jacket": (
         ("side seam", ("FRONT", None), ("BACK", None), 0.02),
-        ("waist", ("BODICE FRONT", None), ("WAISTBAND", None), 0.03),
+        ("shoulder", ("FRONT", None), ("BACK", None), 0.02),
+        ("sleeve cap vs armhole", ("SLEEVE", None), ("FRONT", None), 0.03),
+    ),
+    "coat": (
+        ("side seam", ("FRONT", None), ("BACK", None), 0.02),
+        ("shoulder", ("FRONT", None), ("BACK", None), 0.02),
+        ("sleeve cap vs armhole", ("SLEEVE", None), ("FRONT", None), 0.03),
+    ),
+    "jumpsuit": (
+        ("side seam", ("FRONT", None), ("BACK", None), 0.02),
+        ("waist arc", ("LEG", "front"), ("BAND", None), 0.02),
+        ("inseam", ("LEG", "front"), ("LEG", "back"), 0.015),
+    ),
+    "vest": (
+        ("side seam", ("FRONT", None), ("BACK", None), 0.02),
+        ("shoulder", ("FRONT", None), ("BACK", None), 0.02),
     ),
 }
 

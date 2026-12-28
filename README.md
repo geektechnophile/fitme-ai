@@ -142,7 +142,7 @@ Endpoints (only available through `serve.py`):
 Served by any plain static server the page still works read-only — Create and
 Delete then explain the CLI command instead of running.
 
-## Generation workflow — two hard gates
+## Generation workflow — two hard gates, two engines each
 
 Every sheet in the viewer is either a checked-in example or the result of an
 explicit run. A run exists only because a user picked **garment + size + fabric**
@@ -152,8 +152,9 @@ and pressed *Generate sheet*: `POST /api/generate` →
    the drafting node draws a fresh parametric sheet, then
    `agent/standards.lookup()` assembles the web-cited reference for that garment
    (piece list with cut quantities, construction, stitching, hardware, parity
-   pairs, size baseline) and `agent/pattern_validator.py` scores the sheet 0–100
-   over **completeness 35 / conventions 20 / dimensions 30 / callouts 15**.
+   pairs, size baseline) and the deterministic rubric
+   (`agent/pattern_validator.py`) scores the sheet 0–100 over
+   **completeness 35 / conventions 20 / dimensions 30 / callouts 15**.
    Below 95 the defect report (missing piece, wrong cut qty, missing grainline or
    notch, seam-length mismatch, missing callout) is fed back:
    `agent/augment.py` drafts the missing trim from the same body chart, the
@@ -165,21 +166,80 @@ and pressed *Generate sheet*: `POST /api/generate` →
    back technical flats; `agent/flat_validator.py` re-audits **1:1 piece parity
    with Step 2** plus the web flat standards (silhouette, CF/CB, yokes, darts and
    pleats, topstitch schedule, bar tacks / rivets / buttons / buttonholes /
-   zipper stops, size + fabric + style labels) on the same 95 mark, patching
-   missing marks into a legend band instead of over the artwork.
+   zipper stops, size + fabric + style labels) on the same 95 mark, drawing any
+   repair as real ink — a missing pocket as a pocket in the view it belongs to,
+   hardware as glyphs on the garment, callouts captioned in the legend band.
+
+### Dual-engine validation — deterministic math, then the designer brain
+
+A gate verdict is `min()` over two independent engines: the deterministic maths
+and the multimodal **brain** (`agent/brain.py`, `agent/snapshot.py`,
+`agent/precheck.py`). Both must reach 95; the report keeps all three numbers, so
+a sheet that scrapes through one engine and is rejected by the other is visible
+rather than rounded away.
+
+| engine | proves |
+|---|---|
+| deterministic pre-check (binary) | SVG well formed + viewBox + ink; DXF `ENTITIES` + geometry; piece count > 0 and named pieces present; 1.0 cm seam allowance on every closed cut path; grainline vector inside the piece; notch pairs matching the seams they mark; header/footer metadata in sync with the manifest (size, fabric, style id); family conventions (yokes, waistband button extension, sleeve cap ≈ armhole + ease, outseam/side naming) |
+| deterministic rubric | completeness / conventions / dimensions / callouts (Step 2) and piece parity / silhouette / stitching / hardware / labels (Step 3) |
+| brain critic | the rendered PNG **plus** the vector snapshot, the manifest and the web-cited standards, judged as a senior technical designer |
+
+**What the brain is given.** Not SVG path soup — `agent/snapshot.py` renders the
+sheet with resvg (`FITME_RESVG`, `scripts/rasterize.js`) to a PNG data URL and
+summarises the vector side in JSON: path count, mesh/dense-chain flags relative
+to the viewBox diagonal, notch / stitch / hardware counts, ink coverage by band,
+front-vs-back silhouette scale parity, panel geometry, and the ink each report
+line refers to. The payload is `{image, snapshot, manifest, standard, sources}`.
+
+**The rubric** is strict JSON, four families of 25: `piece_completeness`,
+`geometric_and_visual_accuracy`, `stitching_and_construction_fidelity`
+(grainlines, folds, notches, seam allowance on the sheet; J-stitch, twin-needle
+hem, double-row topstitch, bar tacks, rivets, buttonholes on the flat),
+`clo3d_and_enterprise_compliance` (Step 2: this is the sole master cutting
+sheet; Step 3: 1:1 parity with Step 2).
+
+**The loop.** `{total_score, subscores, passed, defects[{severity,
+piece_or_view, issue, fix_instruction}], web_sources_used}` comes back;
+`brain.fixes()` maps each `fix_instruction` onto a concrete patch kind
+(`add_piece`, `seam_allowance`, `grain`, `notch`, `seam_notch`, `callout`,
+`hardware`, `stitch`, `label`, `missing_feature`), the deterministic patch layer
+draws it, and the brain re-runs — up to three rounds. A defect with no honest
+repair blocks the gate; nothing is scored up by writing a claim on the sheet.
+
+```
+FITME_LLM_ENDPOINT   OpenAI-compatible /chat/completions URL
+FITME_LLM_API_KEY    bearer token for it
+FITME_LLM_MODEL      model id (default gpt-4o)
+FITME_RESVG          path to the node resvg rasteriser (optional)
+```
+
+Without an endpoint — or if the call fails — the brain falls back to the local
+vision engine and marks itself `engine: "local-vision"`. It measures structure
+(piece ink, view parity, panel scale, mesh detection, ink coverage, callouts),
+not taste, and the report never presents it as an LLM verdict that did not
+happen. `python3 scripts/check_brain.py` stands up a stub OpenAI-compatible
+server and proves the contract end to end: vision payload, tool round-trip,
+rubric clamp, pass/block gating, snapshot file, cited sources, the local-vision
+fallback, and the precheck rejections.
 
 Both steps leave an audit trail next to the sheet:
 
 ```
 patterns/gen_<audience>_<category>_<garment>_<size>.pattern-validation-report.json
 patterns/gen_<audience>_<category>_<garment>_<size>.flat-validation-report.json
+patterns/gen_<audience>_<category>_<garment>_<size>.brain-step2.png
+patterns/gen_<audience>_<category>_<garment>_<size>.brain-step3.png
 ```
 
 Each report carries the web reference sources (title + URL, with a live
-reachability probe when the network allows it), the itemised pass/fail checks,
-the retry count and the final score. `python3 scripts/check_gates.py` proves the
-gates bite (a doctored standards list is rejected and Step 3 is blocked) and
-that a normal run passes honestly.
+reachability probe when the network allows it), the per-engine scores
+(`deterministic`, `precheck`, `brain`), the itemised pass/fail checks, every
+attempt with the brain's defects, and the retry count. The viewer reads them
+through `GET /api/brain/<stem>`; `POST /api/generate` returns the same numbers
+plus the brain snapshot path. `python3 scripts/check_gates.py` proves the gates
+bite (a doctored standards list is rejected, Step 3 is blocked when Step 2
+fails, no master sheet is emitted for a rejected run) and that a normal run
+passes honestly.
 
 ## Catalog generator — any garment, any size
 
@@ -447,7 +507,24 @@ python3 scripts/build_all.py        # all three sheets + patterns/manifest.json
 python3 scripts/build_shirt.py      # or one at a time
 ```
 
-No third-party dependencies — plain Python 3, standard library only.
+The checkers, in the order the CI runs them:
+
+```bash
+python3 scripts/check_gates.py          # Step 2 -> Step 3 gates bite, and pass honestly
+python3 scripts/check_brain.py          # dual-engine contract, against a stub model
+python3 scripts/verify_gate.py --check  # every sheet complete, facts verified
+python3 scripts/flat_agent.py --all     # every sheet's flat passes its own audit
+python3 scripts/preview_flats.py --check  # all 2 293 catalog flats render and agree
+python3 scripts/build_catalog.py --check  # all 2 293 catalog garments draft
+```
+
+`flat_agent.py --all` audits the checked-in and catalog sheets; on-demand `gen_*`
+sheets are gated by the dual engine, so pass `--include-generated` to audit those
+too.
+
+No third-party dependencies — plain Python 3, standard library only. The brain
+needs an OpenAI-compatible endpoint (or it falls back to local vision), and the
+PNG snapshot needs `node` with `@resvg/resvg-js` (`scripts/rasterize.js`).
 
 ## DXF
 

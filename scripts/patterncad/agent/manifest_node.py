@@ -199,7 +199,8 @@ def build(meta, stem=None):
     man = {
         "schema": SCHEMA,
         "stem": stem,
-        "style_id": str(meta.get("sheet_no") or stem).replace(" ", ""),
+        "style_id": str(meta.get("style_id") or meta.get("sheet_no") or stem)
+                    .replace(" ", ""),
         "garment": spec.get("garment") or meta.get("garment") or "Garment",
         "audience": spec.get("audience") or meta.get("audience") or "",
         "category": spec.get("category") or meta.get("category") or "",
@@ -217,7 +218,7 @@ def build(meta, stem=None):
         "geometry": bool(meta.get("geometry")),
     }
     man["metadata_line"] = " · ".join(
-        x for x in (man["size"], man["fabric"].upper()) if x)
+        x for x in (man["size"], man["fabric"].upper(), man["style_id"]) if x)
     return man
 
 

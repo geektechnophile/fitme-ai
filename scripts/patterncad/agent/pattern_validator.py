@@ -58,6 +58,20 @@ def _brief(name):
             if len(t) > 2 and t not in GENERIC]
 
 
+def name_present(name, names):
+    """True when one of *names* carries the wanted piece (generic words ignored)."""
+    want = str(name).upper()
+    toks = [t for t in want.replace("-", " ").split()
+            if len(t) > 2 and t not in GENERIC]
+    for h in names or []:
+        up = str(h).upper()
+        if up == want or want in up:
+            return True
+        if toks and all(t in up.replace("-", " ").split() for t in toks):
+            return True
+    return False
+
+
 def _find(pieces, token, side=None, exclude=()):
     """Resolve a piece by name.
 
@@ -211,8 +225,9 @@ def validate(draft, standards):
             ca = _edge_len(pa, "shoulder") or 0.0
             ab = _edge_len(pb, "shoulder") or 0.0
         elif label in ("inseam", "outseam", "hem"):
-            ca = _sum_edges(pa, (label,)) or 0.0
-            ab = _sum_edges(pb, (label,)) or 0.0
+            names = ("outseam", "side") if label == "outseam" else (label,)
+            ca = _sum_edges(pa, names) or 0.0
+            ab = _sum_edges(pb, names) or 0.0
         else:
             ca = ab = 0.0
         if not ca or not ab:
@@ -333,6 +348,26 @@ def patch(draft, defects):
             if want and target is not None and _cut(target) != want:
                 target.spec = f"CUT {want}"
                 applied.append(f"{target.name}: cut quantity set to {want}")
+        elif kind == "seam_notch":
+            code = str(fix.get("code") or "A").upper()
+            hit = 0
+            for key in ("a", "b"):
+                q = by_name.get(str(fix.get(key) or "").upper())
+                if q is None:
+                    q = _find(pieces, str(fix.get(key) or ""))
+                if q is None:
+                    continue
+                have = " ".join(str(f) for f in getattr(q, "features", []) or [])
+                if f">{code}<" in have:
+                    hit += 1
+                    continue
+                edges = [e.name for e in getattr(q, "edges", []) if e.name]
+                if edges:
+                    q.notch(edges[0], 0.5 if key == "a" else 0.32, code)
+                    hit += 1
+            if hit:
+                applied.append(f"match notch {code} on {fix.get('a')} / "
+                               f"{fix.get('b')}")
         elif kind == "callout":
             token = str(fix.get("token") or "").upper()
             notes = list(spec.get("notes") or [])

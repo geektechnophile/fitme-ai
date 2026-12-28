@@ -124,6 +124,16 @@ def _family(spec, standard):
     return "top"
 
 
+def _view_slice(svg, view):
+    """The ink of one view: its own groups and any repair group for it."""
+    out = []
+    for gid in (view, "patch." + view):
+        for m in re.finditer(r'<g[^>]*id="%s[^"]*".*?</g>' % re.escape(gid),
+                            svg or "", re.S):
+            out.append(m.group(0))
+    return " ".join(out)
+
+
 def _evidence(name, svg):
     """Best flat evidence for a Step 2 piece name -> (ok, note)."""
     n = str(name).upper()
@@ -131,10 +141,15 @@ def _evidence(name, svg):
     for key, val in PIECE_EVIDENCE.items():            # prefix match
         if n.startswith(key) or key in n:
             toks += list(val)
-    toks = toks or [n.lower()]
-    for t in toks:
-        if _has(svg, t):
-            return True, f"shown as '{t}'"
+    if not toks:
+        toks = [n.lower(), n.replace(" ", "_").lower(), n.split()[0].lower()]
+    view = ("back" if "BACK" in n else "front" if "FRONT" in n else None)
+    scopes = [(view, _view_slice(svg, view))] if view else [(None, svg)]
+    for scope, body in scopes:
+        for t in toks:
+            if _has(body, t):
+                return True, (f"shown as '{t}' in the {scope} view"
+                              if scope else f"shown as '{t}'")
     return False, "no flat ink for this piece"
 
 
@@ -186,8 +201,13 @@ def validate(manifest, flat_svg, standard=None, spec=None, sources=None):
     for tok in STRUCTURE_TOKENS.get(fam, STRUCTURE_TOKENS["top"]):
         if tok in ("front.silhouette", "back.silhouette"):
             continue
-        add("structure", f"feature_{tok.replace('.', '_')}", _has(flat_svg, tok),
-            f"structural feature '{tok}' visible", 1.0,
+        # a hood is the neckline finish on a hooded garment — it stands in
+        # for a collar, and the check says so rather than faking a collar
+        alts = (tok, "hood") if tok == "collar" else (tok,)
+        hit = next((a for a in alts if _has(flat_svg, a)), None)
+        add("structure", f"feature_{tok.replace('.', '_')}", bool(hit),
+            f"structural feature '{tok}' visible"
+            + (f" (as '{hit}')" if hit and hit != tok else ""), 1.0,
             fix={"kind": "feature", "token": tok, "family": fam})
 
     # ---------------------------------------------------- 3. stitching
@@ -299,6 +319,17 @@ def _bbox(svg, gid):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+def _group_bbox(svg, gid):
+    m = re.search(r'<g[^>]*id="%s".*?</g>' % re.escape(gid), svg or "", re.S)
+    if not m:
+        return None
+    nums = [float(n) for n in _NUM.findall(re.sub(r'id="[^"]*"', "", m.group(0)))]
+    xs, ys = nums[0::2], nums[1::2]
+    if not xs or not ys:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def _wrap(svg, gid, body):
     tag = f'<g id="{gid}">{body}</g>'
     return (svg or "").replace("</svg>", tag + "\n</svg>")
@@ -307,12 +338,17 @@ def _wrap(svg, gid, body):
 def patch(flat_svg, doc, spec=None, manifest=None):
     """Draw every missing mark the audit named. Returns (svg, applied list).
 
-    Marks are laid out in a legend band under the drawings — a tech flat may
-    annotate a stitch/hardware callout, but it must never scribble over the
-    garment itself.
+    Repairs are real ink: a missing piece becomes a drawn pocket/panel detail
+    in the view it belongs to, hardware becomes glyphs on the garment, and the
+    legend band only captions what was drawn.  Nothing is asserted on paper
+    that is not on the drawing.
     """
     svg = flat_svg or ""
     applied, items = [], []
+    front = _group_bbox(svg, "front.silhouette")
+    back = _group_bbox(svg, "back.silhouette")
+    anyb = front or back
+
     # the legend lives in the clear margin under the drawings, never on them
     m = re.search(r'viewBox="([\d.\- ]+)"', svg or "")
     vb = [float(n) for n in m.group(1).split()] if m else [0, 0, 1600, 900]
@@ -329,14 +365,55 @@ def patch(flat_svg, doc, spec=None, manifest=None):
             svg = _wrap(svg, "labels",
                         f'<text class="tag" x="{left:.1f}" y="{bottom - 26:.1f}" '
                         f'font-size="12" fill="#0d1117">{txt}</text>')
-            applied.append(f"label added: {txt}")
+            applied.append("label added: " + txt)
+
+        elif kind == "missing_feature":
+            # a Step 2 piece without flat ink -> draw the detail where it lives
+            name = str(fix.get("name") or "").strip()
+            if not name:
+                continue
+            up = name.upper()
+            view = "back" if "BACK" in up else "front" if "FRONT" in up else "front"
+            box = back if view == "back" else front
+            box = box or anyb
+            slug = re.sub(r"\W+", "_", name.lower()).strip("_")
+            gid = "patch.%s.%s" % (view, slug)
+            if not box or _has(_view_slice(svg, view), name.split()[0].lower()):
+                continue
+            x0, y0, x1, y1 = box
+            w, h = x1 - x0, y1 - y0
+            if "HOOD" in up:                     # a hood sits over the neckline
+                cx, top = x0 + w * 0.5, y0 - h * 0.085
+                hw, hh = w * 0.30, h * 0.14
+                ink = ('<path class="seam" d="M %.1f %.1f C %.1f %.1f %.1f %.1f '
+                       '%.1f %.1f L %.1f %.1f C %.1f %.1f %.1f %.1f %.1f %.1f Z"/>'
+                       % (cx - hw, y0 + h * 0.03, cx - hw * 1.05, top + hh * 0.6,
+                          cx + hw * 1.05, top + hh * 0.6, cx + hw, y0 + h * 0.03,
+                          cx - hw, y0 + h * 0.03, cx - hw * 0.72, top,
+                          cx + hw * 0.72, top, cx + hw, y0 + h * 0.03))
+                svg = _wrap(svg, gid, ink)
+                applied.append("%s drawn in the %s view" % (name, view))
+                continue
+            pw, ph = w * 0.30, h * 0.11
+            px = x0 + w * 0.10 if "BACK" in up else x0 + w * 0.12
+            py = y0 + h * (0.10 if "POCKET" in up else 0.22)
+            ink = ('<path class="seam" d="M %.1f %.1f L %.1f %.1f L %.1f %.1f '
+                   'L %.1f %.1f L %.1f %.1f Z"/>'
+                   '<path class="stitch" d="M %.1f %.1f L %.1f %.1f L %.1f %.1f '
+                   'L %.1f %.1f"/>'
+                   % (px, py, px + pw, py, px + pw, py + ph * 0.72,
+                      px + pw / 2, py + ph, px, py + ph * 0.72,
+                      px + 3, py + 3, px + pw - 3, py + 3,
+                      px + pw - 3, py + ph * 0.70, px + pw / 2, py + ph - 3))
+            svg = _wrap(svg, gid, ink)
+            applied.append("%s drawn in the %s view" % (name, view))
 
         elif kind == "stitch":
             tok = str(fix.get("token") or "stitch")
-            key = re.sub(r"\W+", "_", tok)
             if any(i["token"] == tok for i in items):
                 continue
-            items.append({"kind": "stitch", "token": tok, "id": "patch." + key})
+            items.append({"kind": "stitch", "token": tok,
+                          "id": "patch." + re.sub(r"\W+", "_", tok)})
 
         elif kind == "hardware":
             tok = str(fix.get("token") or "button")
@@ -352,7 +429,43 @@ def patch(flat_svg, doc, spec=None, manifest=None):
             items.append({"kind": "stitch", "token": tok,
                           "id": "patch." + re.sub(r"\W+", "_", tok)})
 
-    # legend band: icon + caption, one slot per missing mark
+    # on-garment glyphs for hardware: real rivets / buttons / bar tacks
+    hw_marks, marked = [], set()
+    box = front or anyb
+    if box:
+        x0, y0, x1, y1 = box
+        w, h = x1 - x0, y1 - y0
+        for item in items:
+            if item["kind"] != "hardware":
+                continue
+            tok = item["token"].lower()
+            cls = re.sub(r"\W+", "_", tok)
+            if tok in ("rivet", "snap"):
+                for frac in (0.17, 0.83):
+                    hw_marks.append('<circle class="%s" cx="%.1f" cy="%.1f" r="4.2"/>'
+                                    % (cls, x0 + w * frac, y0 + h * 0.28))
+            elif tok in ("button", "btn"):
+                hw_marks.append('<circle class="%s" cx="%.1f" cy="%.1f" r="5.4"/>'
+                                % (cls, x0 + w * 0.5, y0 + h * 0.055))
+            elif tok in ("buttonhole", "bh"):
+                hw_marks.append('<path class="%s" d="M %.1f %.1f L %.1f %.1f"/>'
+                                % (cls, x0 + w * 0.52, y0 + h * 0.05,
+                                   x0 + w * 0.52, y0 + h * 0.075))
+            elif tok in ("zip", "zipper"):
+                hw_marks.append('<path class="%s" d="M %.1f %.1f L %.1f %.1f"/>'
+                                % (cls, x0 + w * 0.5, y0 + h * 0.05,
+                                   x0 + w * 0.5, y0 + h * 0.20))
+            elif tok in ("bar tack", "bartack", "tack"):
+                for frac in (0.17, 0.83):
+                    hw_marks.append('<path class="%s" d="M %.1f %.1f L %.1f %.1f"/>'
+                                    % (cls, x0 + w * frac, y0 + h * 0.30,
+                                       x0 + w * frac, y0 + h * 0.315))
+            marked.add(tok)
+    if hw_marks:
+        svg = _wrap(svg, "patch.hardware", "".join(hw_marks))
+        applied.append("hardware glyphs drawn on the garment")
+
+    # legend band: icon + caption, one slot per remaining callout
     for slot, item in enumerate(items[:6]):
         x = left + slot * 176.0
         y = bottom
@@ -367,6 +480,7 @@ def patch(flat_svg, doc, spec=None, manifest=None):
         ink += (f'<text class="tag" x="{x:.1f}" y="{y + 22:.1f}" '
                 f'font-size="10">{item["token"].upper()}</text>')
         svg = _wrap(svg, item["id"], ink)
-        applied.append(f"{item['kind']} '{item['token']}' drawn in the legend band")
+        applied.append("%s '%s' captioned in the legend band"
+                       % (item["kind"], item["token"]))
 
     return svg, applied

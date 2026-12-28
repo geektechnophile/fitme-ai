@@ -24,8 +24,11 @@ import os
 import re
 import time
 
+import tempfile
+
 from .. import garments, blocks, kit
-from . import standards, pattern_validator, augment, flat_validator
+from . import (standards, pattern_validator, augment, flat_validator,
+               precheck, snapshot, brain as brain_mod)
 
 PASS_MARK = 95.0
 MAX_RETRIES = 3
@@ -53,10 +56,28 @@ def _fresh(out_dir, stem):
     """Delete any earlier artefact for this stem — never reuse a cached sheet."""
     for suffix in (".svg", ".dxf", ".meta.json", ".flat-front-back.svg",
                    ".qa-audit.json", ".pattern-validation-report.json",
-                   ".flat-validation-report.json"):
+                   ".flat-validation-report.json", ".brain-step2.png",
+                   ".brain-step3.png"):
         path = os.path.join(out_dir, stem + suffix)
         if os.path.exists(path):
             os.remove(path)
+
+
+def _apply_fixes(draft, fixes):
+    """Feed deterministic + brain fixes through the same repair channel."""
+    if not fixes:
+        return []
+    rows = [{"fix": f} if "fix" not in f else f for f in fixes]
+    applied = augment.apply(draft, rows, draft.get("standards"))
+    applied += pattern_validator.patch(draft, rows)
+    return applied
+
+
+def _tmp_dxf(pieces):
+    handle, path = tempfile.mkstemp(prefix="fitme-", suffix=".dxf")
+    os.close(handle)
+    kit.write_dxf(path, pieces)
+    return path
 
 
 def _draft(spec):
@@ -79,53 +100,125 @@ def _sheet_face(spec, pieces, style_id):
 # --------------------------------------------------------------------------
 def build_step2(audience, category, garment, size=None, out_dir=None,
                 max_retries=MAX_RETRIES, style_id=None, standard=None,
-                fabric=None):
-    """Draft + validate the master 2D sheet. Returns (result dict, sheet, pieces)."""
+                fabric=None, brain=None, use_brain=True):
+    """Draft, pre-check, then let the Brain look at the sheet — both must pass."""
     out_dir = out_dir or PATTERNS
     spec = garments.resolve(garment, audience, category, size)   # fresh resolve
     if fabric:
         spec["fabric"] = fabric        # the user's fabric choice drives labels
     style_id = style_id or f"FM-{spec['audience'][:2].upper()}-{slug(spec['garment'])[:12].upper()}"
+    spec["style_id"] = style_id
+    # never reuse a cached artefact: clear this stem before the gate starts
+    _fresh(out_dir, f"gen_{spec['audience']}_{spec['category']}_"
+                    f"{slug(spec['garment'])}_{slug(spec['size'])}")
     st = standard or standards.lookup(spec, spec["garment"])
     pieces = _draft(spec)
+    br = brain if brain is not None else (brain_mod.Brain() if use_brain else None)
 
-    attempts, doc, sheet = [], None, None
+    attempts, doc, pre, crit, sheet, text = [], None, None, None, None, None
+    png_path = os.path.join(out_dir, f"gen_{spec['audience']}_{spec['category']}_"
+                                    f"{slug(spec['garment'])}_{slug(spec['size'])}"
+                                    f".brain-step2.png")
     for i in range(1, max_retries + 1):
         sheet, text = _sheet_face(spec, pieces, style_id)
-        doc = pattern_validator.validate(
-            {"spec": spec, "pieces": pieces, "text": text, "style_id": style_id},
-            st)
-        attempts.append({"attempt": i, "score": doc["score"],
-                         "pass": doc["pass"],
-                         "defects": [d["id"] for d in doc["defects"]]})
-        if doc["pass"]:
+        manifest = {"pieces": [{"name": p.name, "spec": p.spec,
+                                "material": p.material} for p in pieces],
+                    "meta": {"size": str(spec["size"]), "fabric": spec["fabric"],
+                             "style_id": style_id, "garment": spec["garment"]}}
+        draft = {"spec": spec, "pieces": pieces, "text": text,
+                 "style_id": style_id, "standards": st}
+        doc = pattern_validator.validate(draft, st)
+        dxf = _tmp_dxf(pieces)
+        try:
+            pre = precheck.run("pattern", svg=text, standard=st, pieces=pieces,
+                               manifest=manifest, spec=spec, dxf_path=dxf)
+        finally:
+            if os.path.exists(dxf):
+                os.remove(dxf)
+
+        det_ok = bool(doc["pass"] and pre["pass"])
+        if not det_ok:
+            crit = None
+            fixes = [c["fix"] for c in pre.get("blocking") or [] if "fix" in c]
+            applied = _apply_fixes(draft, fixes)
+            applied += augment.apply(draft, doc["defects"], st)
+            applied += pattern_validator.patch(draft, doc["defects"])
+            attempts.append({"attempt": i, "deterministic": doc["score"],
+                             "precheck": pre["score"], "brain": None,
+                             "score": round(min(doc["score"], pre["score"]), 2),
+                             "pass": False, "stage": "deterministic",
+                             "defects": [d["id"] for d in doc["defects"]] +
+                                        [c["id"] for c in pre["blocking"]],
+                             "fixes": len(applied)})
+            if not applied:
+                break
+            continue
+
+        snap = snapshot.snapshot(text, png_path, width=1400)
+        crit = br.critique("pattern", svg=text, png_path=png_path,
+                           manifest=manifest, standard=st, spec=spec,
+                           deterministic=doc, snap=snap, attempt=i) \
+            if br is not None else None
+        brain_score = crit["total_score"] if crit else doc["score"]
+        score = round(min(doc["score"], pre["score"], brain_score), 2)
+        passed = det_ok and (crit is None or crit["passed"])
+        attempts.append({"attempt": i, "deterministic": doc["score"],
+                         "precheck": pre["score"], "brain": brain_score,
+                         "score": score, "pass": passed,
+                         "stage": "brain" if crit else "deterministic",
+                         "defects": [_defect_id(d) for d in
+                                     (crit or {}).get("defects") or []],
+                         "engine": (crit or {}).get("engine")})
+        if passed:
             break
-        fixed = augment.apply({"spec": spec, "pieces": pieces},
-                              doc["defects"], st)
-        fixed += pattern_validator.patch({"spec": spec, "pieces": pieces},
-                                         doc["defects"])
-        if not fixed:
+        fixes = brain_mod.fixes(crit, standards=st, pieces=pieces,
+                                kind="pattern") if crit else []
+        fixes += [c["fix"] for c in pre.get("blocking") or [] if "fix" in c]
+        applied = _apply_fixes(draft | {"standards": st}, fixes)
+        applied += augment.apply(draft, doc["defects"], st)
+        applied += pattern_validator.patch(draft, doc["defects"])
+        if not applied:
             break
 
+    score = attempts[-1]["score"] if attempts else 0.0
+    passed = bool(attempts and attempts[-1]["pass"])
     report = {
         "schema": pattern_validator.SCHEMA,
         "step": 2,
-        "state": STATE_PASS if doc["pass"] else STATE_FAIL,
+        "state": STATE_PASS if passed else STATE_FAIL,
         "garment": spec["garment"],
         "audience": spec["audience"],
         "category": spec["category"],
         "size": str(spec["size"]),
         "fabric": spec["fabric"],
         "style_id": style_id,
-        "family": doc.get("family"),
-        "score": doc["score"],
+        "family": (doc or {}).get("family"),
+        "score": score,
+        "deterministic_score": (doc or {}).get("score"),
+        "precheck_score": (pre or {}).get("score"),
+        "brain_score": (crit or {}).get("total_score"),
+        "engines": {"deterministic": (doc or {}).get("score"),
+                    "precheck": (pre or {}).get("score"),
+                    "brain": (crit or {}).get("total_score"),
+                    "brain_engine": (crit or {}).get("engine"),
+                    "brain_model": (crit or {}).get("model")},
         "mark": pattern_validator.PASS_MARK,
-        "pass": doc["pass"],
+        "pass": passed,
         "retries_used": max(0, len(attempts) - 1),
         "attempts": attempts,
-        "families": doc["families"],
-        "checks": doc["checks"],
-        "defects": doc["defects"],
+        "deterministic": {"schema": pattern_validator.SCHEMA,
+                          "score": (doc or {}).get("score"),
+                          "mark": pattern_validator.PASS_MARK,
+                          "pass": (doc or {}).get("pass"),
+                          "families": (doc or {}).get("families"),
+                          "checks": (doc or {}).get("checks")},
+        "precheck": pre,
+        "brain": _brain_block(crit, png_path),
+        "families": (doc or {}).get("families"),
+        "checks": (doc or {}).get("checks"),
+        "defects": [d for d in ((crit or {}).get("defects") or [])] +
+                   [d for d in (doc or {}).get("defects") or []][:12],
+        "blocking": (pre or {}).get("blocking") or [],
         "pieces": [{"name": p.name, "spec": p.spec, "material": p.material}
                    for p in pieces],
         "sources": st.get("sources") or [],
@@ -133,13 +226,16 @@ def build_step2(audience, category, garment, size=None, out_dir=None,
         "web_validated": bool(st.get("web_validated")),
         "generated": _now(),
     }
+    if not passed:
+        report["state_stage"] = attempts[-1]["stage"] if attempts else "deterministic"
     return {"spec": spec, "pieces": pieces, "report": report, "standards": st,
-            "style_id": style_id, "sheet": sheet, "sheet_text": text}
+            "style_id": style_id, "sheet": sheet, "sheet_text": text,
+            "brain": crit, "snapshot": png_path if os.path.exists(png_path) else None}
 
 
 def build_step3(step2, out_dir=None, max_retries=MAX_RETRIES,
-                force_research=False):
-    """Render + validate the stitched flat from the approved Step 2 manifest."""
+                force_research=False, brain=None, use_brain=True):
+    """Render + audit the stitched flat from the approved Step 2 manifest."""
     from . import pipeline as agent_pipeline
 
     out_dir = out_dir or PATTERNS
@@ -151,21 +247,67 @@ def build_step3(step2, out_dir=None, max_retries=MAX_RETRIES,
 
     base = agent_pipeline.run(meta, stem=stem, force_research=force_research)
     svg = base["both"]
-    attempts, doc = [], None
+    br = brain if brain is not None else (brain_mod.Brain() if use_brain else None)
+    png_path = os.path.join(out_dir, stem + ".brain-step3.png")
+    attempts, doc, pre, crit = [], None, None, None
     sources = list(st.get("sources") or [])
     for i in range(1, max_retries + 1):
         doc = flat_validator.validate(meta, svg, st, spec, sources=sources)
-        attempts.append({"attempt": i, "score": doc["score"],
-                         "pass": doc["pass"],
-                         "defects": [d["id"] for d in doc["defects"]]})
-        if doc["pass"]:
+        pre = precheck.run("flat", svg=svg, manifest=meta, standard=st, spec=spec,
+                           step2=step2)
+        det_ok = bool(doc["pass"] and pre["pass"])
+        if not det_ok:
+            crit = None
+            svg, applied = flat_validator.patch(svg, doc, spec, meta)
+            pre_fixes = [c["fix"] for c in pre.get("blocking") or [] if "fix" in c]
+            if pre_fixes:
+                svg, more = flat_validator.patch(
+                    svg, {"defects": [{"fix": f} for f in pre_fixes]}, spec, meta)
+                applied += more
+            applied += [f"precheck: {c['id']}" for c in pre["blocking"]]
+            attempts.append({"attempt": i, "deterministic": doc["score"],
+                             "precheck": pre["score"], "brain": None,
+                             "score": round(min(doc["score"], pre["score"]), 2),
+                             "pass": False, "stage": "deterministic",
+                             "defects": [d["id"] for d in doc["defects"]] +
+                                        [c["id"] for c in pre["blocking"]],
+                             "fixes": len(applied)})
+            if not applied:
+                break
+            continue
+
+        snap = snapshot.snapshot(svg, png_path, width=1400)
+        crit = br.critique("flat", svg=svg, png_path=png_path, manifest=meta,
+                           standard=st, spec=spec, deterministic=doc, snap=snap,
+                           step2=step2, attempt=i) if br is not None else None
+        brain_score = crit["total_score"] if crit else doc["score"]
+        score = round(min(doc["score"], pre["score"], brain_score), 2)
+        passed = det_ok and (crit is None or crit["passed"])
+        attempts.append({"attempt": i, "deterministic": doc["score"],
+                         "precheck": pre["score"], "brain": brain_score,
+                         "score": score, "pass": passed,
+                         "stage": "brain" if crit else "deterministic",
+                         "defects": [_defect_id(d) for d in
+                                     (crit or {}).get("defects") or []],
+                         "engine": (crit or {}).get("engine")})
+        if passed:
             break
-        svg, applied = flat_validator.patch(svg, doc, spec, meta)
+        fixes = brain_mod.fixes(crit, standards=st, pieces=pieces,
+                                kind="flat") if crit else []
+        applied = []
+        if fixes:
+            svg, applied = flat_validator.patch(
+                svg, {"defects": [{"fix": f} for f in fixes]}, spec, meta)
+        svg, more = flat_validator.patch(svg, doc, spec, meta)
+        applied += more
         if not applied:
             break
 
+    score = attempts[-1]["score"] if attempts else 0.0
+    passed = bool(attempts and attempts[-1]["pass"])
+
     svg_path = qa_path = None
-    if doc["pass"]:
+    if passed:
         svg_path = os.path.join(out_dir, stem + ".flat-front-back.svg")
         with open(svg_path, "w") as fh:
             fh.write(svg)
@@ -176,22 +318,40 @@ def build_step3(step2, out_dir=None, max_retries=MAX_RETRIES,
     report = {
         "schema": flat_validator.SCHEMA,
         "step": 3,
-        "state": STATE_PASS if doc["pass"] else STATE_FAIL,
+        "state": STATE_PASS if passed else STATE_FAIL,
         "garment": spec["garment"],
         "size": str(spec["size"]),
         "fabric": spec["fabric"],
         "style_id": step2["style_id"],
-        "family": doc.get("family"),
-        "score": doc["score"],
+        "family": (doc or {}).get("family"),
+        "score": score,
+        "deterministic_score": (doc or {}).get("score"),
+        "precheck_score": (pre or {}).get("score"),
+        "brain_score": (crit or {}).get("total_score"),
+        "engines": {"deterministic": (doc or {}).get("score"),
+                    "precheck": (pre or {}).get("score"),
+                    "brain": (crit or {}).get("total_score"),
+                    "brain_engine": (crit or {}).get("engine"),
+                    "brain_model": (crit or {}).get("model")},
         "mark": flat_validator.PASS_MARK,
-        "pass": doc["pass"],
+        "pass": passed,
         "step2_score": step2["report"]["score"],
         "step2_stem": stem,
         "retries_used": max(0, len(attempts) - 1),
         "attempts": attempts,
-        "families": doc["families"],
-        "checks": doc["checks"],
-        "defects": doc["defects"],
+        "deterministic": {"schema": flat_validator.SCHEMA,
+                          "score": (doc or {}).get("score"),
+                          "mark": flat_validator.PASS_MARK,
+                          "pass": (doc or {}).get("pass"),
+                          "families": (doc or {}).get("families"),
+                          "checks": (doc or {}).get("checks")},
+        "precheck": pre,
+        "brain": _brain_block(crit, png_path),
+        "families": (doc or {}).get("families"),
+        "checks": (doc or {}).get("checks"),
+        "defects": [d for d in ((crit or {}).get("defects") or [])] +
+                   [d for d in (doc or {}).get("defects") or []][:12],
+        "blocking": (pre or {}).get("blocking") or [],
         "pieces": doc.get("pieces"),
         "sources": sources,
         "provider": st.get("provider"),
@@ -199,8 +359,39 @@ def build_step3(step2, out_dir=None, max_retries=MAX_RETRIES,
         "flat": os.path.basename(svg_path) if svg_path else None,
         "generated": _now(),
     }
+    if not passed:
+        report["state_stage"] = attempts[-1]["stage"] if attempts else "deterministic"
     return {"report": report, "svg": svg, "svg_path": svg_path,
-            "qa_path": qa_path, "base": base}
+            "qa_path": qa_path, "base": base, "brain": crit,
+            "snapshot": png_path if os.path.exists(png_path) else None}
+
+
+def _defect_id(d):
+    return str(d.get("id") or d.get("piece_or_view") or d.get("issue") or "defect")
+
+
+def _brain_block(crit, png_path):
+    if not crit:
+        return None
+    return {
+        "schema": crit.get("schema"),
+        "engine": crit.get("engine"),
+        "model": crit.get("model"),
+        "model_note": crit.get("model_note"),
+        "llm_error": crit.get("llm_error"),
+        "total_score": crit.get("total_score"),
+        "subscores": crit.get("subscores"),
+        "passed": crit.get("passed"),
+        "mark": crit.get("mark"),
+        "defects": crit.get("defects"),
+        "web_sources_used": crit.get("web_sources_used"),
+        "rounds": crit.get("rounds"),
+        "usage": crit.get("usage"),
+        "snapshot": os.path.basename(png_path) if png_path
+                    and os.path.exists(png_path) else None,
+        "image_state": crit.get("image_state"),
+        "checked": crit.get("checked"),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -219,7 +410,6 @@ def generate(audience="men", category="outerwear", garment=None, size=None,
     stem = (f"gen_{spec['audience']}_{spec['category']}_{slug(spec['garment'])}"
             f"_{slug(spec['size'])}")
     step2["stem"] = stem
-    _fresh(out_dir, stem)
 
     # ---- Step 2 gate -----------------------------------------------------
     if not step2["report"]["pass"]:

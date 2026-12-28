@@ -53,11 +53,17 @@ def main(argv=None):
                     help="print the reference-research document")
     ap.add_argument("--verify", action="store_true",
                     help="print the fact-verification table")
+    ap.add_argument("--include-generated", action="store_true",
+                    help="also audit on-demand gen_* sheets (gated by the "
+                         "dual-engine gate in scripts/check_gates.py)")
     ap.add_argument("--allow-incomplete", action="store_true",
                     help="export even when a run misses the 95%% marks")
     args = ap.parse_args(argv)
 
     targets = stems() if args.all else ([args.stem] if args.stem else [])
+    if args.all and not args.include_generated:
+        # on-demand sheets are gated by the dual-engine gate, not by this audit
+        targets = [t for t in targets if not t.startswith("gen_")]
     if not targets:
         ap.error("pass --stem <stem> or --all")
 

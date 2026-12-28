@@ -478,9 +478,18 @@ async function runGenerate(req) {
     const data = await res.json().catch(() => ({}));
     const body = (data.log || data.error || "").trim() || "(no output)";
     if (data.ok && data.stem) {
-      setGenState("pass", `${label} · ${data.score}/100`);
+      const detail = [
+        `S2 ${data.step2_score}/100`,
+        `S3 ${data.step3_score}/100`,
+        `brain ${(data.brain_score !== undefined && data.brain_score !== null)
+          ? data.brain_score + "/100" : "—"}`,
+        data.brain_engine || ""
+      ].filter(Boolean).join(" · ");
+      setGenState("pass", detail);
       openLog(GEN.PASS + "  ·  " + data.seconds + " S", body,
-        `step 2 ${data.step2_score}/100 · step 3 ${data.step3_score}/100`);
+        `deterministic ${data.deterministic_score}/100 · pre-check ` +
+        `${data.precheck_score}/100 · brain ${data.brain_score}/100` +
+        (data.brain_engine ? ` (${data.brain_engine})` : ""));
       await loadManifest();
       const want = state.sheets.findIndex((s) => s.stem === data.stem);
       if (want >= 0) await selectSheet(want);
@@ -488,7 +497,8 @@ async function runGenerate(req) {
         `PASSED ${data.score}/100`);
       if (data.flat) toast2dReady(data);
     } else {
-      setGenState("fail", `${label} · ${data.score || 0}/100`);
+      setGenState("fail", `${label} · ${data.score || 0}/100 · `
+        + `${(data.brain_defects || []).length} brain defect(s)`);
       openLog(GEN.FAIL + "  ·  " + (data.seconds || 0) + " S", body, "");
       await loadManifest();
       if (!state.sheets.length) showEmpty();

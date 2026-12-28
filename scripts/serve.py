@@ -12,6 +12,8 @@ and adds two tiny JSON endpoints used by the page:
     GET    /api/flat/<stem>   -> front / back technical flat (?view=front|back),
                                  produced by the autonomous flat agent
     GET    /api/audit/<stem>  -> the agent's QA audit report (JSON)
+    GET    /api/brain/<stem>  -> dual-engine verdict: deterministic score,
+                                 pre-check score and the Brain's rubric JSON
     GET    /api/agent/<stem>  -> agent run summary (score, layers, retries)
     GET    /api/export/<stem> -> combined flat-front-back.svg
     GET    /api/targets       -> what /api/build can create
@@ -36,6 +38,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATTERNS = os.path.join(ROOT, "patterns")
 MANIFEST = os.path.join(PATTERNS, "manifest.json")
+
+
+def _fmt_defect(d):
+    """One log line for either engine's defect shape."""
+    d = d or {}
+    if d.get("id"):
+        return "defect %s: %s" % (d["id"], d.get("detail") or "")
+    return "%s %s: %s" % (str(d.get("severity") or "note").upper(),
+                          d.get("piece_or_view") or "sheet",
+                          d.get("issue") or "")
+
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from patterncad import catalog as catalog_mod      # noqa: E402
@@ -197,7 +210,8 @@ class Handler(SimpleHTTPRequestHandler):
                           + (rep.get("verdict") or "INCOMPLETE")),
                 "unverified": [f["id"] for f in
                                (rep.get("verification") or {}).get("failures") or []],
-                "defects": [d["id"] for d in rep.get("defects") or []],
+                "defects": [d.get("id") for d in rep.get("defects") or []
+                            if d.get("id")],
                 "hint": "add ?force=1 to download an unverified draft",
             }, 409)
             return
@@ -238,6 +252,34 @@ class Handler(SimpleHTTPRequestHandler):
         import re
         return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "sheet"
 
+    def _serve_brain(self, stem):
+        """Dual-engine critique of one sheet: both steps, both engines."""
+        stem = unquote(stem).strip("/")
+        out = {"ok": False, "stem": stem}
+        for step, suffix in ((2, ".pattern-validation-report.json"),
+                             (3, ".flat-validation-report.json")):
+            path = os.path.join(PATTERNS, stem + suffix)
+            if not os.path.exists(path):
+                continue
+            try:
+                with open(path) as fh:
+                    rep = json.load(fh)
+            except ValueError:
+                continue
+            out["ok"] = True
+            out[f"step{step}"] = {
+                "score": rep.get("score"),
+                "state": rep.get("state"),
+                "engines": rep.get("engines"),
+                "deterministic": rep.get("deterministic_score"),
+                "precheck": rep.get("precheck_score"),
+                "brain": rep.get("brain"),
+                "attempts": rep.get("attempts"),
+                "retries_used": rep.get("retries_used"),
+                "sources": rep.get("sources"),
+            }
+        self._json(out, 200 if out["ok"] else 404)
+
     def _run_generate(self, payload):
         """On-demand run: Step 2 gate -> Step 3 gate. Nothing is cached."""
         started = time.time()
@@ -271,18 +313,36 @@ class Handler(SimpleHTTPRequestHandler):
         ok = state == "PASSED (>=95%)"
         p_rep = res.get("pattern_report") or {}
         f_rep = res.get("flat_report") or {}
+        b2 = p_rep.get("brain") or {}
+        b3 = f_rep.get("brain") or {}
         stem = res.get("stem") or ""
         lines = [f"STEP 2  master 2D sheet   {p_rep.get('score')}/100 "
                  f"{'PASS' if p_rep.get('pass') else 'REJECTED'}"
                  f"  ·  {p_rep.get('retries_used', 0)} retries"]
         for d in (p_rep.get("defects") or [])[:6]:
-            lines.append(f"    defect {d['id']}: {d['detail']}")
+            lines.append("    " + _fmt_defect(d))
         if f_rep:
             lines.append(f"STEP 3  stitched flats    {f_rep.get('score')}/100 "
                          f"{'PASS' if f_rep.get('pass') else 'REJECTED'}"
                          f"  ·  {f_rep.get('retries_used', 0)} retries")
             for d in (f_rep.get("defects") or [])[:6]:
-                lines.append(f"    defect {d['id']}: {d['detail']}")
+                lines.append("    " + _fmt_defect(d))
+        for tag, rep, b in (("STEP 2", p_rep, b2), ("STEP 3", f_rep, b3)):
+            if not b:
+                continue
+            lines.append(f"{tag}  brain critic      {b.get('total_score')}/100 "
+                         f"{'PASS' if b.get('passed') else 'REJECTED'}  ·  "
+                         f"engine {b.get('engine')}"
+                         + (f" ({b.get('model')})" if b.get("model") else ""))
+            subs = b.get("subscores") or {}
+            if subs:
+                lines.append("    rubric " + " · ".join(
+                    f"{k.replace('_', ' ')} {v}/25" for k, v in subs.items()))
+            for d in (b.get("defects") or [])[:4]:
+                lines.append(f"    {str(d.get('severity')).upper()} "
+                             f"{d.get('piece_or_view')}: {d.get('issue')}"
+                             + (f" → {d.get('fix_instruction')}"
+                                if d.get("fix_instruction") else ""))
         srcs = (f_rep.get("sources") or p_rep.get("sources") or [])
         if srcs:
             lines.append(f"WEB REFERENCES  {len(srcs)} source(s) · "
@@ -302,6 +362,14 @@ class Handler(SimpleHTTPRequestHandler):
                 "stem": stem if ok else "", "garment": garment, "audience": aud,
                 "category": cat, "size": size_label, "fabric": fabric,
                 "score": f_rep.get("score") if f_rep else p_rep.get("score"),
+                "deterministic_score": (f_rep or p_rep).get("deterministic_score"),
+                "precheck_score": (f_rep or p_rep).get("precheck_score"),
+                "brain_score": (f_rep or p_rep).get("brain_score"),
+                "brain_engine": (b3 or b2).get("engine"),
+                "brain_model": (b3 or b2).get("model"),
+                "brain_subscores": (b3 or b2).get("subscores"),
+                "brain_defects": ((b3 or b2).get("defects") or [])[:8],
+                "brain_snapshot": (b3 or b2).get("snapshot"),
                 "blocked": res.get("blocked"),
                 "step2_score": p_rep.get("score"), "step3_score": f_rep.get("score"),
                 "retries": {"step2": p_rep.get("retries_used", 0),
@@ -311,8 +379,9 @@ class Handler(SimpleHTTPRequestHandler):
                 "flat_report": (f"patterns/{stem}.flat-validation-report.json"
                                 if (stem and f_rep) else None),
                 "flat": res.get("flat"), "sheet": res.get("sheet"),
-                "defects": [d["id"] for d in (f_rep.get("defects")
-                                              or p_rep.get("defects") or [])][:12],
+                "defects": [d.get("id") for d in (f_rep.get("defects")
+                                                  or p_rep.get("defects") or [])
+                            if d.get("id")][:12],
                 "log": "\n".join(lines),
                 "seconds": round(time.time() - started, 2),
                 "sheet_count": data.get("sheet_count", 0),
@@ -382,6 +451,9 @@ class Handler(SimpleHTTPRequestHandler):
             payload["fabrics"] = FABRICS
             payload["blocked"] = ["no sheet is drafted until you generate one"]
             self._json(payload)
+            return
+        if route.startswith("/api/brain/"):
+            self._serve_brain(route[len("/api/brain/"):])
             return
         if route.startswith("/api/audit/"):
             self._serve_audit(route[len("/api/audit/"):])
