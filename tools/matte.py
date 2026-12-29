@@ -108,29 +108,53 @@ def matte(path, out, size=640, pad=0.04, tol=14):
     print(f"{out}: tones={len(tones)}, subject {covered:.0%}, patched {int(holes.sum())} px, {len(open(out, 'rb').read()) // 1024} KB")
 
 
-def matte_dark(path, out, size=640, pad=0.04, thresh=46):
+def matte_dark(path, out, size=640, pad=0.04, tol=11):
     """
-    For renders asked to sit on a *solid black* background: alpha is simply luminance.
-    Much cleaner than the checkerboard key, so new icons are requested this way.
+    For renders asked to sit on a *solid black* background. The key is a colour
+    distance from the background sampled at the border, so a navy robe or a charcoal
+    vest survives - only pixels that really match the ground are removed. Anything that
+    still shows the ground *inside* the silhouette (dark folds, shadow gaps) is repainted
+    from the nearest real cloth pixel.
     """
     img = Image.open(path).convert("RGB")
     a = np.asarray(img).astype(np.int16)
-    dark = a.max(axis=2) < thresh
-    dark = ndimage.binary_closing(dark, np.ones((5, 5)), iterations=2)
+    h, w = a.shape[:2]
+    band = max(4, min(h, w) // 90)
+    ring = np.concatenate(
+        [a[:band].reshape(-1, 3), a[-band:].reshape(-1, 3), a[:, :band].reshape(-1, 3), a[:, -band:].reshape(-1, 3)]
+    )
+    ground = np.median(ring, axis=0)
+    near = np.abs(a - ground).max(axis=2) <= tol
 
-    subject = ~dark
-    labels, count = ndimage.label(subject)
+    labels, count = ndimage.label(near)
+    if count:
+        border = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+        background = np.isin(labels, border[border > 0])
+    else:
+        background = near
+    # deep shadows inside folds look like the ground; closing the *subject* back over
+    # them and filling holes is much safer than deleting every big dark patch.
+    background = ndimage.binary_opening(background, np.ones((3, 3)))
+
+    free = ~background
+    labels, count = ndimage.label(free)
     if not count:
-        raise SystemExit(f"{path}: nothing lit against the black")
-    sizes = ndimage.sum(subject, labels, range(1, count + 1))
-    silhouette = labels == (int(np.argmax(sizes)) + 1)
-    silhouette = ndimage.binary_fill_holes(silhouette)
+        raise SystemExit(f"{path}: nothing lit against the ground")
+    sizes = ndimage.sum(free, labels, range(1, count + 1))
+    silhouette = ndimage.binary_fill_holes(labels == (int(np.argmax(sizes)) + 1))
     silhouette = ndimage.binary_dilation(silhouette, np.ones((3, 3)), iterations=1)
 
-    alpha = np.where(silhouette, 255, 0).astype(np.uint8)
-    alpha_img = Image.fromarray(alpha, "L").filter(ImageFilter.GaussianBlur(0.9))
+    rgb = a.astype(np.float32)
+    holes = silhouette & background
+    if holes.any():
+        _, (iy, ix) = ndimage.distance_transform_edt(background, return_indices=True)
+        rgb[holes] = rgb[iy[holes], ix[holes]]
+        for c in range(3):
+            rgb[:, :, c] = ndimage.gaussian_filter(rgb[:, :, c], 1.6)
 
-    rgba = Image.merge("RGBA", (*img.split(), alpha_img))
+    alpha = np.where(silhouette, 255, 0).astype(np.uint8)
+    alpha_img = Image.fromarray(alpha, "L").filter(ImageFilter.GaussianBlur(0.8))
+    rgba = Image.merge("RGBA", (*Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").split(), alpha_img))
     bbox = rgba.split()[-1].getbbox()
     if bbox:
         rgba = rgba.crop(bbox)
@@ -140,7 +164,7 @@ def matte_dark(path, out, size=640, pad=0.04, thresh=46):
     canvas = canvas.resize((size, size), Image.LANCZOS)
     canvas.save(out, optimize=True)
     covered = (np.asarray(canvas)[:, :, 3] > 8).mean()
-    print(f"{out}: black key, subject {covered:.0%}, {len(open(out, 'rb').read()) // 1024} KB")
+    print(f"{out}: black key, ground {tuple(int(v) for v in ground)}, subject {covered:.0%}, patched {int(holes.sum())} px")
 
 
 if __name__ == "__main__":

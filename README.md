@@ -10,12 +10,17 @@ One board fills the screen, every choice is a photo-real 3D render on a transpar
 background, every action is a glyph, and going back is a single HUD arrow. Text survives only
 where it is data (the copied debug bundle) or accessibility metadata (`aria-label`).
 
-The skin is an arcade cabinet: a dark violet CRT with scanlines and a rolling flicker, panels
-with hard pixel borders and corner brackets, halftone dithering behind each render, neon
-accents per body, and motion eased in six visible steps so cards land like a cartridge game
-instead of gliding. Everything is sized from the viewport — the four figures, the two layers,
-the ten garments, the drafting sheet and the three plates all fit inside one screen with no
-page scrolling.
+The skin is a **typewritten sheet**: aged paper, one mono face, hairline and dashed rules
+holding the columns like a typed specification, and nothing painted behind anything — no
+panels, no plates, no fills, no shadows. Motion is a carriage: every screen is typed on from
+the left in six mechanical steps behind a clip mask, and each option exhales three blinking
+caret dots when you hover it. Accents are ribbon inks — red, violet, bottle green, carbon blue
+— one per body.
+
+Everything is sized from the viewport, so the four figures, the two layers, the ten garments,
+the drafting sheet and its three plates all fit on one screen. A **size bar** — a printer's
+rule in the bottom-left corner — scales every render on the page at once, and pushing it past
+the fold is the only thing that makes the board scroll.
 
 There is no server. Every garment, measurement and pattern panel on the page is dummy data
 produced in the browser from a fixed seed, so the app runs offline and the same body + layer
@@ -37,10 +42,11 @@ npm run preview      # serve the build on 0.0.0.0:4173
 | 1 | **Body** | Four photo-real mannequin renders: man, woman, boy, girl, four across the screen. Choosing one clears the board and advances. |
 | 2 | **Layer** | Inner vs outer, as a folded stack of base layers and a hooded mantle. The choice changes the block rules downstream. |
 | 3 | **Garment** | Ten garments for that body + layer in a five-by-two board, one render each. A row of blinking cells covers the mocked fetch. |
-| 4 | **Draft** | The blueprint pattern sheet beside three plates — pattern block, front view, back view — each opening its own popup, with the copy seal underneath. |
+| 4 | **Draft** | The 2D pattern window beside three plates — pattern, front view, back view — each opening its own popup, with the copy seal underneath. |
 
-Going back is one arrow in the top-left corner (hidden on step 1); it walks the flow
-backwards, so the whole app can be driven without a menu. Nothing in steps 1–4 is captioned.
+Going back is the carriage-return lever at the left of the bottom rule (hidden on step 1); it
+walks the flow backwards, so the whole app can be driven without a menu. Nothing in steps 1–4
+is captioned — the pattern sheet speaks in numbers, because a measurement is data.
 
 ## Requirements → where they live
 
@@ -52,7 +58,11 @@ backwards, so the whole app can be driven without a menu. Nothing in steps 1–4
 | 4 | 2D pattern plus front/back views, each in its own popup | `src/components/StepPattern.jsx`, `art/PatternSheet.jsx`, `art/GarmentSketch.jsx`, `src/components/Modal.jsx` |
 | 5 | Copy the complete debug log (UI + backend) | the copy seal in `StepPattern.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
 | 6 | Dummy data in steps 3 and 4, no backend | `src/data/catalog.js` + the mock resolver in `src/lib/atelier.js` |
-| 7 | Retro-fantasy look and motion throughout | `src/theme.css` (parchment plates, gold rules, grain, embers) and Motion variants in every component |
+| 7 | Retro look and motion throughout | `src/theme.css` (paper, ink rules, ribbon accents, typed-on clip reveal) and Motion variants in every component |
+| 9 | Typewriter skin, nothing behind anything | `src/theme.css` — one paper ground, `background: none` on every element, structure from rules only |
+| 10 | Size bar that rescales the renders | `src/components/SizeBar.jsx` drives a single `--zoom` variable on `.atelier` |
+| 11 | Real back poses, not a mirrored front | `assets/icons/back-*.png` via `BACK_ICONS` / `garmentBackIcon()` in `src/data/icons.js` |
+| 12 | CLO3D-standard 2D pattern with measurements | `src/components/art/PatternSheet.jsx` — cut line, inset seam line, grain arrows, notches, drill holes, fold marks, per-piece dimensions and a cm spec block |
 | 8 | React JS with Motion | React 18 + `framer-motion` 11; no other animation library |
 
 ## The icons
@@ -61,8 +71,10 @@ Every icon is a rendered 3D object with a real alpha channel, matted from the mo
 
 - four wooden artist's mannequins — man, woman, boy, girl (`figure-*.png`)
 - a folded stack of base layers and a hooded mantle (`layer-*.png`)
-- eleven garments on an invisible ghost mannequin (`tee`, `robe`, `dress`, `vest`,
+- eleven garments on an invisible ghost mannequin, front pose (`tee`, `robe`, `dress`, `vest`,
   `trousers`, `skirt`, `jumpsuit`, `shorts`, `hoodie`, `coat`, `cape`)
+- ten of those garments shot again **from behind** (`back-tee`, `back-robe`, …) with the
+  construction the back actually has: centre-back seams, yokes, half-belts, vents, hoods
 
 They live in `src/assets/icons/` and are imported through `src/data/icons.js`, so Vite bundles
 them and nothing is fetched at runtime. `tools/matte.py` turns a render into an icon: it finds
@@ -72,17 +84,34 @@ erodes and feathers the edge, crops, pads and writes a 640 × 640 RGBA PNG. Newe
 asked for on **solid black** instead, which the `--key=black` mode keys by luminance — that is
 how `tee` came out pixel-clean.
 
-> One garment render is still queued: `shirt` came back with the checkerboard bleeding through
-> the cloth, so it is being re-rendered on black. Until it lands the shirt falls back to the
-> vector drawing.
+> Three renders are still queued, and the harnesses print them: the `shirt` front (its first
+> attempt had the checkerboard bleeding through the cloth) and the `shirt` / `shorts` backs.
+> Until they land those three plates fall back to the vector drawings, which is why the smoke
+> run ends with a `NOTE` instead of a `FAIL`.
 
-Patterns are the exception, and deliberately so: a pattern block, a drafting sheet and the
-front/back construction drawings stay as vector geometry (`art/PatternSheet.jsx`,
-`art/GarmentSketch.jsx`) because they are measurements, not photographs — and the sheet has no
-labels either.
+Patterns are the exception, and deliberately so: the drafting sheet and the small front/back
+construction drawings stay as vector geometry (`art/PatternSheet.jsx`, `art/GarmentSketch.jsx`)
+because they are measurements, not photographs.
 
-> Nine garment renders are still queued (the image tool allows ten per turn). Until they land,
-> those kinds fall back to the vector drawing; the app is otherwise complete.
+## The 2D pattern
+
+`art/PatternSheet.jsx` draws the sheet the way a CAD system prints its 2D window, because that
+is the standard a cutter reads:
+
+| Mark | Meaning |
+| --- | --- |
+| solid outline | **cut line** — the edge that goes under the shears, allowance included |
+| dashed line inside it | **seam line**, inset by the block's allowance (1.0 cm inner, 1.5 cm outer) |
+| double-headed arrow, `GRAIN` | **straight grain**, always along the piece's longest axis |
+| ticks at the side seams | **notches**, so front and back line up when sewn |
+| circle with a cross | **drill hole** at the dart / bust point |
+| dashed rule at the edge, `ON FOLD` | the piece is **cut on the fold**, so the edge is the centre line |
+| dimension lines | the piece's **cut width and height in centimetres** |
+| right-hand block | the **size spec**: bust, waist, hip, ease, length, sleeve, shoulder, hem, plus pieces, cut parts, fabric weight and allowance |
+
+Drafting scale is derived once per garment: the longest piece spans the garment's length, so
+every number on the sheet agrees with the spec block instead of being decorative. All of it is
+dummy data from the fixed seed in `catalog.js`.
 
 ## The mock backend and the debug bundle
 
@@ -113,13 +142,15 @@ npm run art     # rasterises the vector drawings to .smoke/svg/*.png
 
 `npm run smoke` fails on a thrown component, a missing garment (`10` per body + layer), a
 duplicate id, degenerate panel geometry, a debug bundle missing its UI/backend sections, any
-**visible word** in a rendered step / the app shell / the pattern sheet, or any `<header>`,
-`<footer>` or `<nav>` element.
+**visible word** outside the pattern sheet, a pattern sheet that has lost its legend, piece
+names or centimetres, a shell without the size bar, or any `<header>`, `<footer>` or `<nav>`.
 
 `npm run flow` additionally asserts that each of the four steps and each of the three popups
-renders wordless once mounted, that the figure, layer and garment tiles all resolve to image
-elements, that the HUD arrow is absent on step 1 and walks the flow back afterwards, and that
-the copy seal puts a complete bundle on the clipboard.
+renders wordless once mounted (SVG stripped, since the sheet is data), that the figure, layer
+and garment tiles all resolve to image elements, that the size bar really drives `--zoom`, that
+the front and back popups load **different** renders, that the HUD lever is absent on step 1
+and walks the flow back afterwards, and that the copy seal puts a complete bundle on the
+clipboard.
 `npm run flow` mounts `App` in jsdom, clicks a figure, a layer and a garment, opens all
 three popups, presses the copy button (with a stubbed clipboard) and asserts that the bundle
 really contains the UI log, the backend log and both mock routes.
@@ -136,7 +167,7 @@ src/App.jsx             state machine, popups, copy, HUD back
 src/theme.css           the whole look
 src/data/catalog.js     figures, layers, 12 kinds, 10-per-set catalogue, panel geometry
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
-src/components/         StepFigure · StepLayer · StepGarments · StepPattern · Modal · motion
+src/components/         StepFigure · StepLayer · StepGarments · StepPattern · Modal · SizeBar · motion
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom
 src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)
@@ -155,8 +186,8 @@ scripts/raster.mjs      SVG → PNG contact sheets
 - Measurements are illustrative, not graded: the sheet is a sketch, and no block is solved.
 - The ten garments per set are deterministic, so the catalogue is small on purpose — it is
   test data, not a wardrobe.
-- Without labels the page leans on hover (brackets, glow, blinking chevrons) and the single
-  HUD arrow; screen readers get names through `aria-label` on every control.
+- Without labels the page leans on hover (solid rule, ribbon underline, blinking caret) and the
+  single carriage lever; screen readers get names through `aria-label` on every control.
 - The board fits the viewport down to about 900 × 560; below that it deliberately starts to
   scroll rather than shrink the renders past legibility.
 - `raw-icons/` holds the untouched 1536 px renders and is git-ignored; only the matted

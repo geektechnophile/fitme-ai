@@ -23,7 +23,6 @@ export default function StepLayer({ figure, layers, onPick }) {
           >
             <span className="card-glow" />
             <span className="stage-icon">
-              <span className="dither" aria-hidden="true" />
               <img src={LAYER_ICONS[layer.id]} alt="" draggable="false" />
             </span>
             <span className="pick-mark" aria-hidden="true">

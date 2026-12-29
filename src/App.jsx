@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { FIGURES, LAYERS, garmentsFor } from "./data/catalog.js";
-import { garmentIcon } from "./data/icons.js";
+import { garmentBackIcon, garmentIcon } from "./data/icons.js";
 import { apiGetGarments, apiGetPattern, buildDebugReport, copyText, createSession, record, state, ui } from "./lib/atelier.js";
 import StepFigure from "./components/StepFigure.jsx";
 import StepLayer from "./components/StepLayer.jsx";
 import StepGarments from "./components/StepGarments.jsx";
 import StepPattern from "./components/StepPattern.jsx";
 import Modal from "./components/Modal.jsx";
+import SizeBar from "./components/SizeBar.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
 import GarmentSketch from "./components/art/GarmentSketch.jsx";
 import { IconBack, IconCheck } from "./components/Icons.jsx";
@@ -27,6 +28,7 @@ export default function App() {
   const [popup, setPopup] = useState(null);
   const [popupSide, setPopupSide] = useState("front");
   const [copyState, setCopyState] = useState("idle");
+  const [zoom, setZoom] = useState(1);
 
   const booted = useRef(false);
 
@@ -146,18 +148,20 @@ export default function App() {
     state(s, `step → ${Math.max(1, step - 1)}`);
   }, [step]);
 
-  const ambientAccent = figure?.accent || "#ffd23f";
-  const popupGarmentIcon = garment ? garmentIcon(garment.kind) : null;
+  const changeZoom = useCallback((next) => {
+    setZoom(next);
+    ui(session.current, `image size → ${Math.round(next * 100)}%`, { zoom: next });
+  }, []);
+
+  const ambientAccent = figure?.accent || "#a33427";
+  const popupGarmentIcon = garment
+    ? popupSide === "back"
+      ? garmentBackIcon(garment.kind)
+      : garmentIcon(garment.kind)
+    : null;
 
   return (
-    <div className={`atelier step-${step}`} style={{ "--accent": ambientAccent, "--ink": figure?.ink || "#241b12" }}>
-      <div className="crt" aria-hidden="true">
-        <div className="crt-scan" />
-        <div className="crt-grid" />
-        <div className="crt-flicker" />
-        <div className="crt-vignette" />
-      </div>
-
+    <div className={`atelier step-${step}`} style={{ "--accent": ambientAccent, "--ink": figure?.ink || "#241b12", "--zoom": zoom }}>
       <main className="stage">
         <AnimatePresence mode="wait">
           {step === 1 && <StepFigure key="step-1" figures={FIGURES} onPick={pickFigure} />}
@@ -171,24 +175,28 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <AnimatePresence>
-        {step > 1 && (
-          <motion.button
-            key="back"
-            type="button"
-            className="hud-back"
-            onClick={goBack}
-            aria-label="Go back one step"
-            title="Back"
-            initial={{ opacity: 0, x: -14 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -14 }}
-            whileTap={{ scale: 0.9 }}
-          >
-            <IconBack />
-          </motion.button>
-        )}
-      </AnimatePresence>
+      {/* the platen: carriage-return lever on the left, size rule on the right */}
+      <div className="hud">
+        <AnimatePresence>
+          {step > 1 && (
+            <motion.button
+              key="back"
+              type="button"
+              className="hud-back"
+              onClick={goBack}
+              aria-label="Go back one step"
+              title="Back"
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              whileTap={{ scale: 0.9 }}
+            >
+              <IconBack />
+            </motion.button>
+          )}
+        </AnimatePresence>
+        <SizeBar value={zoom} onChange={changeZoom} />
+      </div>
 
       {/* ------------------------------------------------------------ popups */}
       <Modal
@@ -215,7 +223,7 @@ export default function App() {
           <div className={`popup-view side-${popupSide}`}>
             <div className="popup-figure" style={{ "--accent": garment.accent }}>
               {popupGarmentIcon ? (
-                <img src={popupGarmentIcon} alt="" draggable="false" className={popupSide === "back" ? "mirrored" : undefined} />
+                <img src={popupGarmentIcon} alt="" draggable="false" />
               ) : (
                 <GarmentSketch kind={garment.kind} side={popupSide} accent={garment.accent} ink={garment.ink} ghost />
               )}

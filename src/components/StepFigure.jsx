@@ -26,7 +26,6 @@ export default function StepFigure({ figures, onPick }) {
           >
             <span className="card-glow" />
             <span className="stage-icon">
-              <span className="dither" aria-hidden="true" />
               <img src={FIGURE_ICONS[figure.id]} alt="" draggable="false" />
             </span>
             <span className="pick-mark" aria-hidden="true">

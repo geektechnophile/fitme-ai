@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import PatternSheet from "./art/PatternSheet.jsx";
 import GarmentSketch from "./art/GarmentSketch.jsx";
 import { IconCheck, IconCopy, IconZoom } from "./Icons.jsx";
-import { garmentIcon } from "../data/icons.js";
+import { garmentBackIcon, garmentIcon } from "../data/icons.js";
 import { stepMotion } from "./motion.js";
 
 /**
@@ -12,19 +12,24 @@ import { stepMotion } from "./motion.js";
  */
 export default function StepPattern({ garment, onOpen, onCopy, copyState }) {
   const icon = garmentIcon(garment.kind);
+  const backIcon = garmentBackIcon(garment.kind);
 
   const plates = [
     { id: "pattern", caption: "Pattern block", body: <PatternSheet garment={garment} /> },
     {
       id: "front",
       caption: "Front view",
-      body: icon ? <img src={icon} alt="" draggable="false" /> : <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost animate={false} />,
+      body: icon ? (
+        <img src={icon} alt="" draggable="false" />
+      ) : (
+        <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost animate={false} />
+      ),
     },
     {
       id: "back",
       caption: "Back view",
-      body: icon ? (
-        <img src={icon} alt="" draggable="false" className="mirrored" />
+      body: backIcon ? (
+        <img src={backIcon} alt="" draggable="false" />
       ) : (
         <GarmentSketch kind={garment.kind} side="back" accent={garment.accent} ink={garment.ink} ghost animate={false} />
       ),

@@ -16,7 +16,7 @@ export const FIGURES = [
     kind: "man",
     rank: "Sovereign",
     blurb: "Broad shoulder, long line. The tailor's classic block.",
-    accent: "#ffd23f",
+    accent: "#a33427",
     ink: "#2a2017",
   },
   {
@@ -25,7 +25,7 @@ export const FIGURES = [
     kind: "woman",
     rank: "Enchantress",
     blurb: "Shaped waist, curved hip. Darts do the work here.",
-    accent: "#ff3ea5",
+    accent: "#7b3f6b",
     ink: "#2a1720",
   },
   {
@@ -34,7 +34,7 @@ export const FIGURES = [
     kind: "boy",
     rank: "Apprentice",
     blurb: "Growing fast: cut with room in the shoulder and hem.",
-    accent: "#7dff8a",
+    accent: "#3f6b4a",
     ink: "#17241f",
   },
   {
@@ -43,7 +43,7 @@ export const FIGURES = [
     kind: "girl",
     rank: "Runekeeper",
     blurb: "Small frame, generous swing. Skirts that can run.",
-    accent: "#38f0ff",
+    accent: "#2c4a6b",
     ink: "#1d1a2c",
   },
 ];
@@ -324,14 +324,26 @@ function patternFor(kind, layer) {
 
 /* ------------------------------------------------------------- measurements */
 
+/**
+ * Body measurements for the drafted block. These are the numbers printed on the
+ * pattern sheet, so they have to be plausible per kind: a vest is short, a cape has
+ * no sleeve, a skirt's hem sweeps far wider than its hip.
+ */
 function measurements(kind, figure) {
   const base = { man: 102, woman: 92, boy: 68, girl: 66 }[figure.kind];
   const add = { dress: 0, coat: 14, cape: 26, robe: 10, tee: 8, shirt: 6, vest: 2, trousers: 0, skirt: 0, jumpsuit: 2, shorts: 0, hoodie: 12 }[kind] ?? 4;
+  const bust = base + add;
+  const length = { dress: 118, coat: 112, cape: 96, robe: 132, tee: 66, shirt: 74, vest: 62, trousers: 102, skirt: 72, jumpsuit: 142, shorts: 46, hoodie: 70 }[kind] ?? 80;
+  const sleeve = { tee: 22, shirt: 60, robe: 58, dress: 14, vest: 6, trousers: 0, skirt: 0, jumpsuit: 60, shorts: 0, hoodie: 60, coat: 62, cape: 0 }[kind] ?? 32;
+  const hemSweep = { skirt: 1.62, dress: 1.48, cape: 2.1, robe: 1.5, coat: 1.2, hoodie: 1.08 }[kind] ?? 1.04;
   return {
-    bust_cm: base + add,
+    bust_cm: bust,
     waist_cm: Math.round(base * 0.78 + add),
     hip_cm: Math.round(base * 1.04 + add),
-    length_cm: { dress: 118, coat: 112, cape: 96, robe: 132, tee: 66, shirt: 74, vest: 62, trousers: 102, skirt: 72, jumpsuit: 142, shorts: 46, hoodie: 70 }[kind] ?? 80,
+    length_cm: length,
+    sleeve_cm: sleeve,
+    shoulder_cm: Math.round(base * 0.44),
+    hem_cm: Math.round(bust * hemSweep),
   };
 }
 
@@ -385,7 +397,7 @@ export function garmentsFor(figureId, layerId) {
         layerId === "outer" ? "interfaced front edge, 1.5 cm allowance" : "soft finish, 1.0 cm allowance",
         `${fabric.gsm} gsm ${fabric.name}${fabric.stretch ? `, ${fabric.stretch}% stretch` : ""}`,
       ],
-      measurements: { ...measure, ease_cm: layerId === "outer" ? 12 : 6 },
+      measurements: { ...measure, ease_cm: layerId === "outer" ? 12 : 6, sa_cm: layerId === "outer" ? 1.5 : 1.0 },
       pattern,
     };
   });

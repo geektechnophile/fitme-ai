@@ -7,7 +7,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIGURES, LAYERS, garmentsFor } from "../src/data/catalog.js";
-import { FIGURE_ICONS, LAYER_ICONS, garmentIcon } from "../src/data/icons.js";
+import { FIGURE_ICONS, LAYER_ICONS, garmentBackIcon, garmentIcon } from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
 import StepGarments from "../src/components/StepGarments.jsx";
@@ -35,6 +35,14 @@ const visibleText = (html) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Visible words outside the drafting sheet — the sheet is data, and may speak. */
+const noWordsOutsideSheet = (label, markup) => {
+  const stripped = markup.replace(/<svg[\s\S]*?<\/svg>/g, " ");
+  const text = visibleText(stripped);
+  if (text) fail(`${label} still shows words outside the sheet: "${text.slice(0, 80)}"`);
+  else out.push(`PASS  ${label} is wordless outside the sheet`);
+};
+
 const noWords = (label, html) => {
   const text = visibleText(html);
   if (text) fail(`${label} still shows words: "${text.slice(0, 80)}"`);
@@ -51,6 +59,7 @@ FIGURES.forEach((f) => (FIGURE_ICONS[f.id] ? out.push(`PASS  figure icon ${f.id}
 LAYERS.forEach((l) => (LAYER_ICONS[l.id] ? out.push(`PASS  layer icon ${l.id}`) : fail(`no photo icon for ${l.id}`)));
 
 const missingGarments = [];
+const missingBacks = [];
 for (const figure of FIGURES) {
   const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
   noWords("step 1", step1);
@@ -80,14 +89,23 @@ for (const figure of FIGURES) {
         fail(`panel geometry ${garment.id}`);
       }
       const sheet = html(<PatternSheet garment={garment} instant />);
-      if (sheet.includes("<text")) fail(`pattern sheet for ${garment.kind} carries text`);
-      if (visibleText(sheet)) fail(`pattern sheet for ${garment.kind} carries words`);
+      const sheetText = visibleText(sheet);
+      if (!sheet.includes("<text")) fail(`pattern sheet for ${garment.kind} carries no annotation`);
+      for (const needle of ["CUT LINE", "SEAM", "GRAIN", "NOTCH", "MEASUREMENTS", "BUST", "WAIST", "LENGTH"]) {
+        if (!sheetText.includes(needle)) fail(`pattern sheet for ${garment.kind} is missing "${needle}"`);
+      }
+      if (!/\d+ CM/.test(sheetText)) fail(`pattern sheet for ${garment.kind} carries no centimetres`);
+      if (garment.pattern.panels.some((p) => !sheetText.includes(p.label))) {
+        fail(`pattern sheet for ${garment.kind} does not name every piece`);
+      }
+      const back = garmentBackIcon(garment.kind);
+      if (!back && !missingBacks.includes(garment.kind)) missingBacks.push(garment.kind);
     });
     const loading = html(<StepGarments figure={figure} layer={layer} garments={[]} loading onPick={() => {}} onBack={() => {}} />);
     if (!loading.includes("load-cell")) fail(`loading state for ${figure.id}/${layer.id}`);
   }
 }
-noWords("step 4", html(
+noWordsOutsideSheet("step 4", html(
   <StepPattern
     figure={FIGURES[0]}
     layer={LAYERS[0]}
@@ -101,7 +119,8 @@ noWords("step 4", html(
 
 const shell = html(<App />);
 noWords("app shell", shell);
-ok("app shell mounts", shell, ["atelier", "stage", "crt"]);
+ok("app shell mounts", shell, ["atelier", "stage", "size-bar", "--zoom"]);
+if (!/class="size-bar[^"]*"/.test(shell) || !shell.includes('type="range"')) fail("no size bar in the shell");
 for (const banned of ["<header", "<footer", "<nav", "masthead", "trail", "title="]) {
   if (banned === "title=") continue; // title attributes are accessibility tooltips, not visible text
   if (shell.includes(banned)) fail(`app shell still contains ${banned}`);
@@ -118,6 +137,9 @@ async function main() {
 
   if (missingGarments.length) {
     console.log(`NOTE  garment photos still to render: ${missingGarments.join(", ")} (these fall back to the drawn sketch)`);
+  }
+  if (missingBacks.length) {
+    console.log(`NOTE  back poses still to render: ${missingBacks.join(", ")} (these fall back to the drawn back)`);
   }
   console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");
   console.log(`\n${out.filter((l) => l.startsWith("PASS")).length} checks passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);

@@ -52,8 +52,7 @@ export default function StepGarments({ figure, layer, garments, loading, onPick 
                 >
                   <span className="card-glow" />
                   <span className="stage-icon">
-                    <span className="dither" aria-hidden="true" />
-                    {icon ? <img src={icon} alt="" draggable="false" /> : <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost={false} animate={false} />}
+                          {icon ? <img src={icon} alt="" draggable="false" /> : <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost={false} animate={false} />}
                   </span>
                   <span className="pick-mark" aria-hidden="true">
                     <i />

@@ -34,9 +34,13 @@ const click = async (el) => {
   if (el) await act(async () => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
 };
 
+/**
+ * Visible words. SVG is stripped before reading: the drafting sheet carries the
+ * measurements, which are data, and it is the only place a word may appear.
+ */
 const words = (root) => {
   const clone = root.cloneNode(true);
-  clone.querySelectorAll('[role="dialog"], .drawer, .atmos').forEach((node) => node.remove());
+  clone.querySelectorAll('[role="dialog"], .drawer, .atmos, svg').forEach((node) => node.remove());
   return (clone.textContent || "").replace(/\s+/g, " ").trim();
 };
 
@@ -48,6 +52,19 @@ export async function run() {
   check("figure icons are images", document.querySelectorAll(".figure-card img").length === 4);
   check("step 1 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
   check("no back control on step 1", !document.querySelector(".hud-back"));
+  check("size bar is on screen", !!document.querySelector(".size-bar input[type=range]"));
+  const bar = document.querySelector(".size-bar input[type=range]");
+  const setNativeValue = (el, value) => {
+    // React keeps its own value tracker on the node: bypass it the way a real drag would
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(el, value);
+    el.dispatchEvent(new window.Event("input", { bubbles: true }));
+    el.dispatchEvent(new window.Event("change", { bubbles: true }));
+  };
+  await act(async () => setNativeValue(bar, "1.6"));
+  const zoomed = document.querySelector(".atelier").style.getPropertyValue("--zoom");
+  check("size bar drives the render scale", zoomed === "1.6", zoomed || "none");
+  await act(async () => setNativeValue(bar, "1"));
 
   await click(document.querySelectorAll(".figure-card")[1]);
   await wait(() => document.querySelector(".layer-card"));
@@ -67,16 +84,31 @@ export async function run() {
   check("step 4 drafting sheet", !!document.querySelector(".sheet-card .pattern-sheet"));
   check("three plates", document.querySelectorAll(".tile").length === 3, `${document.querySelectorAll(".tile").length}`);
   check("copy seal present", !!document.querySelector(".copy-seal"));
-  check("step 4 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
+  check("step 4 is wordless outside the sheet", words(document.body) === "", words(document.body).slice(0, 60));
+  const sheetText = document.querySelector(".sheet-card .pattern-sheet").textContent.replace(/\s+/g, " ");
+  check("the sheet carries measurements", /BUST/.test(sheetText) && /CM/.test(sheetText), sheetText.slice(0, 60));
 
+  let frontSrc = "";
+  let backSrc = "";
   for (const [index, label] of [[0, "pattern"], [1, "front"], [2, "back"]]) {
     await click(document.querySelectorAll(".tile")[index]);
     const modal = await wait(() => document.querySelector('[role="dialog"]'));
     check(`popup ${label} opens`, !!modal);
-    check(`popup ${label} is wordless`, !!modal && words(modal) === "", modal ? words(modal).slice(0, 60) : "no modal");
+    if (label === "pattern") {
+      const text = modal?.querySelector(".pattern-sheet")?.textContent.replace(/\s+/g, " ") || "";
+      check("pattern popup prints the spec", /BUST/.test(text) && /GRAIN/.test(text), text.slice(0, 60));
+      check("pattern popup is wordless outside the sheet", !!modal && words(modal) === "");
+    }
+    if (label === "front") frontSrc = modal?.querySelector(".popup-figure img")?.getAttribute("src") || "";
+    if (label === "back") backSrc = modal?.querySelector(".popup-figure img")?.getAttribute("src") || "";
+    if (label !== "pattern") {
+      const plot = modal?.querySelector(".popup-plot svg");
+      check(`${label} plate draws a technical view`, !!plot && !!plot.getAttribute("aria-label")?.includes(label), plot?.getAttribute("aria-label") || "none");
+    }
     await click(modal?.querySelector(".seal"));
     await wait(() => !document.querySelector('[role="dialog"]'));
   }
+  check("front and back poses are different renders", !!frontSrc && !!backSrc && frontSrc !== backSrc, `${frontSrc} / ${backSrc}`);
   check("popups closed again", !document.querySelector('[role="dialog"]'));
 
   let copied = "";

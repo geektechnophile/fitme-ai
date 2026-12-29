@@ -1,23 +1,32 @@
-/* =====================================================================
-   Loomspire — arcade cabinet skin
-   A dark violet CRT, hard-edged panels, dither, neon accents per body.
-   No header, no footer, no menus: the screen holds one board at a time and
-   every render is scaled to fit inside it (no page scrolling on desktop).
-   ===================================================================== */
+/* ============================================================================
+   Loomspire — typewriter skin
+   ----------------------------------------------------------------------------
+   A sheet of aged typing paper, and nothing behind anything: no panels, no
+   plates, no fills, no shadows. Structure comes from hairline rules and dashed
+   leader lines, the way a typed specification separates its columns. Motion is
+   a carriage: content is typed on from the left in six mechanical steps.
+   ========================================================================== */
 
 :root {
-  --bg: #07050f;
-  --panel: #19123a;
-  --panel-2: #120c26;
-  --edge: #3b2a6b;
-  --edge-lit: #6a4fd0;
-  --cyan: #38f0ff;
-  --pink: #ff3ea5;
-  --amber: #ffd23f;
-  --lime: #7dff8a;
-  --accent: #ffd23f;
-  --hard: 6px 6px 0 rgba(0, 0, 0, 0.72);
-  --font-mono: "SFMono-Regular", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --paper: #f3eee1;
+  --paper-deep: #e9e2d1;
+  --ink: #1c1b17;
+  --ink-90: rgba(28, 27, 23, 0.9);
+  --ink-60: rgba(28, 27, 23, 0.6);
+  --ink-38: rgba(28, 27, 23, 0.38);
+  --ink-20: rgba(28, 27, 23, 0.2);
+  --ink-12: rgba(28, 27, 23, 0.12);
+  --ribbon: #a33427; /* red half of the ribbon */
+  --carbon: #2c3f52; /* blue-black half */
+  --accent: #a33427;
+
+  /* one knob for the whole page: the size bar */
+  --zoom: 1;
+  --cell: clamp(84px, 19vmin, 220px);
+
+  --mono: ui-monospace, "SFMono-Regular", "Courier New", Courier, monospace;
+  --rule: 1px solid var(--ink-20);
+  --dash: 1px dashed var(--ink-20);
 }
 
 * {
@@ -32,60 +41,48 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: #e9e4ff;
-  font-family: var(--font-mono);
-  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
-}
-
-img {
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-
-kbd,
-code {
-  font-family: var(--font-mono);
+  overflow: hidden;
 }
 
 ::selection {
-  background: var(--pink);
-  color: #0b0713;
+  background: var(--ink);
+  color: var(--paper);
 }
 
-/* ------------------------------------------------------------------- shell */
+/* ------------------------------------------------------------------ shell */
 
 .atelier {
   position: relative;
   height: 100dvh;
-  padding: clamp(10px, 1.3vw, 18px);
   display: flex;
   flex-direction: column;
+  padding: clamp(10px, 2.2vmin, 26px);
+  /* the board scrolls only when the size bar is pushed past the fold */
   overflow: hidden;
-  isolation: isolate;
-  background:
-    radial-gradient(60% 50% at 50% 0%, rgba(106, 79, 208, 0.28), transparent 70%),
-    radial-gradient(50% 45% at 100% 100%, rgba(255, 62, 165, 0.16), transparent 72%),
-    radial-gradient(50% 45% at 0% 90%, rgba(56, 240, 255, 0.14), transparent 72%),
-    linear-gradient(180deg, #0b0819 0%, #07050f 60%, #0a0713 100%);
 }
 
-/* the board itself */
 .stage {
-  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-38) transparent;
+}
+
+.stage::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.stage::-webkit-scrollbar-thumb {
+  background: var(--ink-38);
 }
 
 .step {
@@ -94,171 +91,139 @@ code {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  width: 100%;
 }
 
-/* --------------------------------------------------------------------- CRT */
+/* -------------------------------------------------------------------- back */
 
-.crt {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
+.hud {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.2vmin, 16px);
+  padding-top: clamp(2px, 0.8vmin, 10px);
 }
 
-.crt-scan {
+.hud-back {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-60);
+  cursor: pointer;
+  transition: color 0.12s steps(2), transform 0.12s steps(2);
+}
+
+.hud-back svg {
+  width: 19px;
+  height: 19px;
+}
+
+.hud-back::after {
+  content: "";
   position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 3px);
-  opacity: 0.55;
-  mix-blend-mode: multiply;
+  left: 50%;
+  bottom: 1px;
+  width: 16px;
+  height: 1px;
+  transform: translateX(-50%);
+  border-bottom: 1px dashed var(--ink-38);
 }
 
-.crt-grid {
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(90deg, rgba(56, 240, 255, 0.05) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(0deg, rgba(255, 62, 165, 0.04) 0 1px, transparent 1px 4px);
+.hud-back:hover,
+.hud-back:focus-visible {
+  color: var(--ink);
+  transform: translateX(-2px);
+  outline: none;
 }
 
-.crt-flicker {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 26%;
-  background: linear-gradient(180deg, transparent, rgba(180, 220, 255, 0.05), transparent);
-  animation: sweep 7s linear infinite;
+.hud-back:hover::after,
+.hud-back:focus-visible::after {
+  border-bottom-style: solid;
+  border-bottom-color: var(--ribbon);
 }
 
-.crt-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(120% 100% at 50% 50%, transparent 52%, rgba(0, 0, 0, 0.82) 100%);
-}
-
-@keyframes sweep {
-  from {
-    top: -30%;
-  }
-  to {
-    top: 110%;
-  }
-}
-
-/* ------------------------------------------------------------------- cards */
+/* ------------------------------------------------------------------- grids */
 
 .grid {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: clamp(8px, 1.1vw, 16px);
+  gap: clamp(4px, 1.1vmin, 14px);
+  /* the size bar moves this: rows never shrink below the cell, so a big setting
+     makes the board scroll rather than crop the renders */
+  grid-auto-rows: minmax(calc(var(--cell) * var(--zoom)), 1fr);
+  align-items: stretch;
 }
 
 .grid-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  --cell: clamp(96px, 26vmin, 260px);
 }
 
 .grid-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: min(1100px, 100%);
-  margin: 0 auto;
-  width: 100%;
+  --cell: clamp(120px, 34vmin, 320px);
 }
 
 .grid-rack {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  --cell: clamp(74px, 17vmin, 190px);
 }
+
+/* ------------------------------------------------------------------- cards */
 
 .card {
   position: relative;
-  min-height: 0;
   min-width: 0;
-  display: flex;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 45%),
-    linear-gradient(160deg, #1e1643 0%, #140e2c 62%, #100a22 100%);
-  border: 3px solid var(--edge);
-  box-shadow: 0 0 0 3px #04030a, var(--hard), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-  transition: border-color 0.16s steps(2), box-shadow 0.16s steps(2), transform 0.16s steps(2);
-}
-
-/* corner brackets, drawn as eight gradient bars */
-.card::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  pointer-events: none;
-  z-index: 3;
-  background-repeat: no-repeat;
-  background-image:
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent)),
-    linear-gradient(var(--accent), var(--accent));
-  background-size:
-    14px 2px,
-    2px 14px,
-    14px 2px,
-    2px 14px,
-    14px 2px,
-    2px 14px,
-    14px 2px,
-    2px 14px;
-  background-position:
-    left top,
-    left top,
-    right top,
-    right top,
-    left bottom,
-    left bottom,
-    right bottom,
-    right bottom;
-  opacity: 0.55;
-  transition: opacity 0.16s steps(2);
-}
-
-.card:hover,
-.card:focus-visible {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 3px #04030a,
-    0 0 22px color-mix(in srgb, var(--accent) 55%, transparent),
-    8px 8px 0 rgba(0, 0, 0, 0.72),
-    inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(4px, 1vmin, 12px) clamp(4px, 1vmin, 12px) 14px;
+  border: none;
+  border-bottom: 1px dashed var(--ink-20);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
   outline: none;
-}
-
-.card:hover::after,
-.card:focus-visible::after {
-  opacity: 1;
+  transition: border-color 0.12s steps(2);
 }
 
 .card-glow {
   position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: radial-gradient(70% 60% at 50% 42%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 72%);
-  opacity: 0.9;
-  pointer-events: none;
+  left: 50%;
+  bottom: 5px;
+  width: 0;
+  height: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+  transition: width 0.18s steps(3);
 }
 
-/* the object, always inside the tile */
+.card:hover .card-glow,
+.card:focus-visible .card-glow {
+  width: min(64%, 150px);
+}
+
+.card:hover,
+.card:focus-visible {
+  border-bottom-style: solid;
+  border-bottom-color: var(--ink);
+}
+
 .stage-icon {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 0;
   min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
   display: grid;
   place-items: center;
-  padding: clamp(6px, 1vw, 14px);
 }
 
 .stage-icon img,
@@ -268,60 +233,47 @@ code {
   width: auto;
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 40%, transparent));
-  transition: transform 0.18s steps(3);
+  /* photographs are printed onto the paper, not pasted on it */
+  filter: grayscale(0.14) sepia(0.05) contrast(1.03);
+  transition: filter 0.16s steps(2);
 }
 
 .card:hover .stage-icon img,
-.card:hover .stage-icon svg {
-  transform: scale(1.04) translateY(-2px);
+.card:hover .stage-icon svg,
+.card:focus-visible .stage-icon img,
+.card:focus-visible .stage-icon svg {
+  filter: none;
 }
 
-/* halftone dot field behind the render */
-.dither {
-  position: absolute;
-  inset: 12% 8%;
-  border-radius: 50%;
-  background-image: radial-gradient(color-mix(in srgb, var(--accent) 70%, transparent) 1px, transparent 1.6px);
-  background-size: 6px 6px;
-  opacity: 0.22;
-  pointer-events: none;
-}
-
-/* blinking "select" chevrons */
+/* the caret: three typed bars that blink while you hover an option */
 .pick-mark {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 4;
-  display: grid;
+  bottom: 4px;
+  left: 50%;
+  display: flex;
   gap: 2px;
+  transform: translateX(-50%);
   opacity: 0;
-  transition: opacity 0.16s steps(2);
 }
 
 .pick-mark i {
-  display: block;
-  width: 9px;
-  height: 9px;
-  border-top: 2px solid var(--accent);
-  border-right: 2px solid var(--accent);
-  transform: rotate(45deg);
+  width: 3px;
+  height: 3px;
+  background: var(--accent);
 }
 
 .card:hover .pick-mark,
 .card:focus-visible .pick-mark {
   opacity: 1;
-  animation: blink 0.7s steps(1) infinite;
+  animation: caret 1s steps(2) infinite;
 }
 
-@keyframes blink {
+@keyframes caret {
   0%,
-  49% {
+  100% {
     opacity: 1;
   }
-  50%,
-  100% {
+  50% {
     opacity: 0.25;
   }
 }
@@ -334,26 +286,107 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  border: 3px solid var(--edge);
-  box-shadow: 0 0 0 3px #04030a, inset 0 0 60px color-mix(in srgb, var(--accent) 18%, transparent);
+  gap: clamp(8px, 2vmin, 20px);
 }
 
 .load-cell {
-  width: 18px;
-  height: 18px;
-  background: var(--accent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 80%, transparent);
+  width: clamp(26px, 6vmin, 54px);
+  height: clamp(26px, 6vmin, 54px);
+  border: 1px dashed var(--ink-38);
 }
 
-/* ------------------------------------------------------------ draft layout */
+/* -------------------------------------------------------------------- size */
+
+.size-bar {
+  position: relative;
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+
+.size-track {
+  position: relative;
+  width: min(44vw, 330px);
+  height: 26px;
+  display: flex;
+  align-items: center;
+}
+
+.size-track .ruler {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 26px;
+  pointer-events: none;
+}
+
+.size-track .ruler-mark {
+  stroke: var(--ink-38);
+  stroke-width: 1;
+}
+
+.size-track .ruler-mark.is-mid {
+  stroke: var(--ink-60);
+}
+
+.size-track .ruler-line {
+  stroke: var(--ink-20);
+  stroke-width: 1;
+}
+
+.size-track input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  background: none;
+  cursor: ew-resize;
+}
+
+.size-track input[type="range"]:focus-visible {
+  outline: 1px dashed var(--ink-38);
+  outline-offset: 2px;
+}
+
+.size-track input[type="range"]::-webkit-slider-runnable-track {
+  height: 26px;
+  background: none;
+}
+
+.size-track input[type="range"]::-moz-range-track {
+  height: 26px;
+  background: none;
+}
+
+/* the thumb is a typed caret riding the rule */
+.size-track input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px;
+  height: 22px;
+  margin-top: 2px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ribbon);
+}
+
+.size-track input[type="range"]::-moz-range-thumb {
+  width: 8px;
+  height: 20px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ribbon);
+}
+
+/* ------------------------------------------------------------ step 4 layout */
 
 .draft-layout {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: clamp(8px, 1.1vw, 16px);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: clamp(8px, 1.4vmin, 20px);
 }
 
 .sheet-card {
@@ -361,52 +394,65 @@ code {
   min-height: 0;
   display: grid;
   place-items: center;
-  padding: 10px;
-  background: linear-gradient(160deg, #0d0a1e, #080614);
-  border: 3px solid var(--edge);
-  box-shadow: 0 0 0 3px #04030a, 0 0 30px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 0 40px rgba(56, 240, 255, 0.06);
-  cursor: zoom-in;
-  overflow: hidden;
-  transition: border-color 0.16s steps(2), box-shadow 0.16s steps(2);
+  padding: 8px;
+  border: var(--rule);
+  background: none;
+  cursor: pointer;
+  transition: border-color 0.12s steps(2);
 }
 
-.sheet-card:hover {
-  border-color: var(--accent);
+.sheet-card:hover,
+.sheet-card:focus-visible {
+  border-color: var(--ink-60);
+  outline: none;
 }
 
 .pattern-sheet {
   width: 100%;
   height: 100%;
+  min-height: 0;
   display: block;
+  overflow: visible;
 }
 
-.sheet-zoom {
+.sheet-zoom,
+.tile-zoom {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 20px;
-  height: 20px;
-  color: color-mix(in srgb, var(--accent) 80%, #ffffff);
-  opacity: 0.72;
+  right: 6px;
+  bottom: 6px;
+  width: 13px;
+  height: 13px;
+  color: var(--ink-38);
+  opacity: 0;
+  transition: opacity 0.12s steps(2);
 }
 
-.sheet-zoom svg {
+.sheet-card:hover .sheet-zoom,
+.sheet-card:focus-visible .sheet-zoom,
+.tile:hover .tile-zoom,
+.tile:focus-visible .tile-zoom {
+  opacity: 1;
+}
+
+.sheet-zoom svg,
+.tile-zoom svg {
   width: 100%;
   height: 100%;
 }
 
 .draft-side {
   min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: clamp(8px, 1.1vw, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.4vmin, 18px);
 }
 
 .tiles {
+  flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(6px, 0.8vw, 12px);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vmin, 12px);
 }
 
 .tile {
@@ -415,19 +461,19 @@ code {
   min-width: 0;
   display: grid;
   place-items: center;
-  padding: 8px;
-  background: linear-gradient(160deg, #181139, #0d0a1e);
-  border: 3px solid var(--edge);
-  box-shadow: 0 0 0 3px #04030a, var(--hard);
-  overflow: hidden;
-  transition: border-color 0.16s steps(2), box-shadow 0.16s steps(2);
+  padding: 6px;
+  border: var(--rule);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.12s steps(2);
 }
 
 .tile:hover,
 .tile:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px #04030a, 0 0 20px color-mix(in srgb, var(--accent) 50%, transparent), var(--hard);
-  outline: none;
+  border-color: var(--ink-60);
 }
 
 .tile-glyph {
@@ -445,73 +491,45 @@ code {
   width: auto;
   height: auto;
   object-fit: contain;
+  filter: grayscale(0.14) sepia(0.05) contrast(1.03);
 }
 
-.tile-glyph .pattern-sheet {
-  width: 100%;
-  height: 100%;
-}
-
-/* the vector drawings read as pale blueprints on the dark panel */
-.tile-glyph svg:not(.pattern-sheet),
-.popup-plot svg {
-  filter: invert(0.94) hue-rotate(180deg) saturate(1.6) brightness(1.05);
-}
-
-.tile-zoom {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 13px;
-  height: 13px;
-  color: var(--accent);
-  opacity: 0;
-  transition: opacity 0.16s steps(2);
-}
-
-.tile:hover .tile-zoom,
-.tile:focus-visible .tile-zoom {
-  opacity: 1;
-}
-
-.tile-zoom svg {
-  width: 100%;
-  height: 100%;
-}
-
-/* --------------------------------------------------------------- copy seal */
+/* ---------------------------------------------------------------- copy seal */
 
 .copy-seal {
-  justify-self: center;
   position: relative;
+  align-self: flex-end;
+  width: clamp(46px, 7vmin, 62px);
+  height: clamp(46px, 7vmin, 62px);
   display: grid;
   place-items: center;
-  width: clamp(56px, 8.4vh, 84px);
-  height: clamp(56px, 8.4vh, 84px);
+  padding: 0;
+  border: 1px dashed var(--ink-60);
   border-radius: 50%;
-  border: 3px solid var(--amber);
-  background: radial-gradient(circle at 50% 38%, rgba(255, 210, 63, 0.3), rgba(10, 7, 20, 0.9) 72%);
-  color: #fff3c4;
-  box-shadow: 0 0 0 3px #04030a, 0 0 22px rgba(255, 210, 63, 0.45);
-  transition: transform 0.14s steps(3), box-shadow 0.16s steps(2), border-color 0.16s steps(2);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.12s steps(2), color 0.12s steps(2), transform 0.12s steps(2);
 }
 
 .copy-seal:hover,
 .copy-seal:focus-visible {
-  transform: scale(1.06);
-  box-shadow: 0 0 0 3px #04030a, 0 0 30px rgba(255, 210, 63, 0.75);
+  border-style: solid;
+  border-color: var(--ribbon);
+  color: var(--ribbon);
   outline: none;
+  transform: rotate(-6deg);
 }
 
 .copy-seal.is-done {
-  border-color: var(--lime);
-  color: #e6fff0;
-  box-shadow: 0 0 0 3px #04030a, 0 0 28px rgba(125, 255, 138, 0.7);
+  border-style: solid;
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .seal-icon {
-  width: 44%;
-  height: 44%;
+  width: 55%;
+  height: 55%;
   display: grid;
   place-items: center;
 }
@@ -521,93 +539,98 @@ code {
   height: 100%;
 }
 
-/* ---------------------------------------------------------------- HUD back */
-
-.hud-back {
-  position: fixed;
-  top: clamp(10px, 1.3vw, 18px);
-  left: clamp(10px, 1.3vw, 18px);
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border: 3px solid var(--edge-lit);
-  background: linear-gradient(160deg, #1d1541, #0d0a1e);
-  color: var(--cyan);
-  box-shadow: 0 0 0 3px #04030a, 4px 4px 0 rgba(0, 0, 0, 0.7);
-  transition: border-color 0.16s steps(2), color 0.16s steps(2), box-shadow 0.16s steps(2);
-}
-
-.hud-back:hover,
-.hud-back:focus-visible {
-  border-color: var(--cyan);
-  color: #d9feff;
-  box-shadow: 0 0 0 3px #04030a, 0 0 20px rgba(56, 240, 255, 0.6), 4px 4px 0 rgba(0, 0, 0, 0.7);
-  outline: none;
-}
-
-.hud-back svg {
-  width: 22px;
-  height: 22px;
-}
-
-/* ------------------------------------------------------------------ modal */
+/* ------------------------------------------------------------------ popups */
 
 .modal-scrim {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 40;
   display: grid;
   place-items: center;
-  padding: clamp(10px, 2vw, 28px);
-  background: rgba(4, 3, 10, 0.86);
-  backdrop-filter: blur(2px) saturate(0.7);
+  padding: clamp(10px, 2.4vmin, 30px);
+  background: var(--paper);
 }
 
 .modal {
   position: relative;
-  width: min(1000px, 100%);
-  max-height: 92dvh;
+  width: min(940px, 100%);
+  height: min(760px, 100%);
   display: flex;
   flex-direction: column;
-  padding: clamp(12px, 1.6vw, 20px);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 40%),
-    linear-gradient(160deg, #1b1440, #0d0a1e 70%);
-  border: 3px solid var(--accent);
-  box-shadow: 0 0 0 3px #04030a, 10px 10px 0 rgba(0, 0, 0, 0.75), 0 0 60px color-mix(in srgb, var(--accent) 30%, transparent);
+  padding: clamp(14px, 2.4vmin, 30px);
+  border: 1px solid var(--ink-38);
+  background: var(--paper);
+}
+
+.modal-wide {
+  width: min(1060px, 100%);
+  height: min(880px, 100%);
+}
+
+/* crop marks instead of brackets */
+.modal-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 0 solid var(--ink-60);
+}
+
+.modal-corner.tl {
+  top: -1px;
+  left: -1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.modal-corner.tr {
+  top: -1px;
+  right: -1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.modal-corner.bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.modal-corner.br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
 }
 
 .seal {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 5;
-  width: 34px;
-  height: 34px;
-  color: color-mix(in srgb, var(--accent) 80%, #ffffff);
-  transition: transform 0.16s steps(3), color 0.16s steps(2);
+  top: 4px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-60);
+  cursor: pointer;
 }
 
 .seal:hover,
 .seal:focus-visible {
-  transform: rotate(90deg);
-  color: #fff;
+  color: var(--ribbon);
   outline: none;
 }
 
 .seal svg {
-  width: 100%;
-  height: 100%;
+  width: 15px;
+  height: 15px;
 }
 
 .modal-body {
-  position: relative;
-  z-index: 3;
+  flex: 1;
   min-height: 0;
-  overflow: hidden;
   display: flex;
+  flex-direction: column;
 }
 
 .popup-sheet {
@@ -615,83 +638,86 @@ code {
   min-height: 0;
   display: grid;
   place-items: center;
-  padding: 6px;
+  overflow: auto;
 }
 
 .popup-sheet .pattern-sheet {
   width: 100%;
-  height: min(74dvh, 100%);
+  height: min(78dvh, 100%);
 }
 
 .popup-view {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: clamp(8px, 1.2vw, 16px);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: clamp(10px, 2vmin, 26px);
 }
 
-.popup-figure,
+.popup-figure {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.popup-figure img,
+.popup-figure svg {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter: grayscale(0.1) sepia(0.04) contrast(1.03);
+}
+
 .popup-plot {
   min-height: 0;
   display: grid;
   place-items: center;
-  padding: 10px;
-  border: 3px solid var(--edge);
-  background: radial-gradient(70% 60% at 50% 40%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 72%), linear-gradient(160deg, #15103a, #0a0716);
-}
-
-.popup-figure img {
-  max-height: min(66dvh, 100%);
-  max-width: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--accent) 45%, transparent));
+  border-left: var(--dash);
+  padding-left: clamp(8px, 1.6vmin, 18px);
 }
 
 .popup-plot svg {
-  max-height: min(66dvh, 100%);
   max-width: 100%;
+  max-height: 100%;
   width: auto;
   height: auto;
+  color: var(--ink);
 }
 
-.mirrored {
-  transform: scaleX(-1);
+/* the vector sketches are drawn in ink, not neon */
+.sketch {
+  color: var(--ink);
 }
 
-/* ------------------------------------------------------------------ flash */
+/* ------------------------------------------------------------------- flash */
 
 .flash {
   position: fixed;
-  left: 50%;
-  bottom: 26px;
-  transform: translateX(-50%);
-  z-index: 70;
+  right: clamp(14px, 3vmin, 34px);
+  bottom: clamp(20px, 4vmin, 46px);
+  z-index: 60;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
-  border: 3px solid var(--lime);
-  background: linear-gradient(160deg, #10251a, #08110c);
-  color: #e6fff0;
-  box-shadow: 0 0 0 3px #04030a, 0 0 26px rgba(125, 255, 138, 0.6);
-}
-
-.flash svg {
-  width: 26px;
-  height: 26px;
+  color: var(--ink);
+  border-bottom: 2px solid var(--ink);
 }
 
 .flash.is-error {
-  border-color: var(--pink);
-  color: #ffe1f1;
-  box-shadow: 0 0 0 3px #04030a, 0 0 26px rgba(255, 62, 165, 0.6);
+  color: var(--ribbon);
+  border-bottom-color: var(--ribbon);
 }
 
-/* ------------------------------------------------------------- small screens */
+.flash svg {
+  width: 18px;
+  height: 18px;
+}
 
-/* Below these sizes the board cannot stay in one screen without shrinking past
-   legibility, so it is allowed to scroll instead. */
+/* ------------------------------------------------------------------ narrow */
+
 @media (max-width: 900px), (max-height: 560px) {
   body {
     overflow: auto;
@@ -703,30 +729,13 @@ code {
     overflow: visible;
   }
 
-  .stage {
-    display: block;
-  }
-
-  .step {
-    display: block;
-  }
-
-  .grid {
-    display: grid;
-    grid-auto-rows: minmax(240px, auto);
-  }
-
-  .grid-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
+  .grid-4,
   .grid-rack {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
   }
 
   .grid-rack .card {
-    min-height: 200px;
+    min-height: 168px;
   }
 
   .grid-2 {
@@ -734,50 +743,29 @@ code {
   }
 
   .draft-layout {
-    display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
-  }
-
-  .sheet-card {
-    min-height: 60vh;
   }
 
   .tiles {
-    grid-auto-rows: minmax(120px, auto);
-  }
-
-  .copy-seal {
-    margin: 18px auto 6px;
-  }
-
-  .hud-back {
-    position: fixed;
-    top: 10px;
-    left: 10px;
+    grid-template-rows: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-height: 180px;
   }
 
   .popup-view {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .popup-figure img,
-  .popup-plot svg {
-    max-height: 40dvh;
-  }
-}
-
-@media (max-width: 540px) {
-  .grid-4,
-  .grid-rack {
-    grid-template-columns: minmax(0, 1fr);
+  .popup-plot {
+    border-left: none;
+    border-top: var(--dash);
+    padding-left: 0;
+    padding-top: 10px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .crt-flicker,
-  .pick-mark,
-  .load-cell {
+  .pick-mark {
     animation: none !important;
   }
 }
