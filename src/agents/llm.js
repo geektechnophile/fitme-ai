@@ -39,6 +39,27 @@ export const PLANNER_CONFIG = {
   timeoutMs: TIMEOUT_MS,
 };
 
+/**
+ * How many tries a live answer gets. One retry, and only for a failure that is worth retrying:
+ * a 502/504 from the planner (the model hiccuped) or a dropped connection. Never for a 4xx, a
+ * 503 `model_missing` (a model that was never pulled will not appear in 200 ms) or a timeout
+ * (the budget is already spent) — those fall straight through to the deterministic mock.
+ */
+const MAX_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 250;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const newRequestId = () =>
+  `req_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
+
+const worthRetrying = (result) => {
+  if (!result || result.text) return false;
+  if (result.error === "timeout" || result.error === "empty_answer") return false;
+  if (result.status === 502 || result.status === 504) return true;
+  // no HTTP status at all: the request never landed (offline, DNS, connection reset)
+  return !result.status;
+};
+
 /** Where the planner is pointing, for logs and the debug bundle — never the key itself. */
 export function describePlanner(planner) {
   if (!planner) return "—";
@@ -78,45 +99,76 @@ export function createLivePlanner({ url, key, fetchImpl = globalThis.fetch, time
     async request(prompt) {
       if (!enabled) return null;
       const started = Date.now();
+      const requestId = newRequestId();
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = setTimeout(() => controller?.abort(), timeoutMs);
-      try {
-        const response = await fetchImpl(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(key ? { apikey: key, Authorization: `Bearer ${key}` } : {}),
-          },
-          body: JSON.stringify({ brief: prompt.brief ?? JSON.parse(prompt.user), pass: prompt.pass ?? 0 }),
-          signal: controller?.signal,
-        });
-        const text = await response.text();
-        if (!response.ok) {
-          let code = `http_${response.status}`;
-          try {
-            code = JSON.parse(text)?.code || code;
-          } catch {
-            /* keep the status code */
+
+      const body = JSON.stringify({ brief: prompt.brief ?? JSON.parse(prompt.user), pass: prompt.pass ?? 0 });
+
+      /** One try. Never throws: a transport failure is a value, like a 4xx. */
+      const attempt = async () => {
+        try {
+          const response = await fetchImpl(url, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-request-id": requestId,
+              ...(key ? { apikey: key, Authorization: `Bearer ${key}` } : {}),
+            },
+            body,
+            signal: controller?.signal,
+          });
+          const text = await response.text();
+          if (!response.ok) {
+            let code = `http_${response.status}`;
+            let hint = "";
+            try {
+              const parsed = JSON.parse(text);
+              code = parsed?.code || code;
+              hint = typeof parsed?.hint === "string" ? parsed.hint : "";
+            } catch {
+              /* a body that is not JSON tells us nothing; keep the status code */
+            }
+            return { error: code, hint, status: response.status, provider: label, latency: Date.now() - started, requestId };
           }
-          return { error: code, status: response.status, provider: label, latency: Date.now() - started };
+          const data = JSON.parse(text);
+          if (!data || typeof data.text !== "string") {
+            return { error: "empty_answer", provider: label, latency: Date.now() - started, requestId };
+          }
+          return {
+            text: data.text,
+            usage: {
+              prompt_tokens: Number(data.usage?.prompt_tokens) || 0,
+              completion_tokens: Number(data.usage?.completion_tokens) || 0,
+            },
+            hash: Number(data.hash) || 0,
+            model: String(data.model || label),
+            provider: String(data.provider || label),
+            latency: Date.now() - started,
+            requestId,
+            // the planner echoes its own id; if a proxy rewrote ours, this is the one in its log
+            upstreamRequestId: typeof data.requestId === "string" ? data.requestId : requestId,
+          };
+        } catch (error) {
+          return {
+            error: error?.name === "AbortError" ? "timeout" : String(error).slice(0, 120),
+            provider: label,
+            latency: Date.now() - started,
+            requestId,
+          };
         }
-        const data = JSON.parse(text);
-        if (!data || typeof data.text !== "string") {
-          return { error: "empty_answer", provider: label, latency: Date.now() - started };
+      };
+
+      try {
+        let result = await attempt();
+        for (let tries = 1; tries < MAX_ATTEMPTS && worthRetrying(result); tries += 1) {
+          // only if the timeout budget can still absorb another round trip
+          if (Date.now() - started > timeoutMs * 0.6) break;
+          await sleep(RETRY_DELAY_MS);
+          if (controller?.signal?.aborted) break;
+          result = await attempt();
         }
-        return {
-          text: data.text,
-          usage: {
-            prompt_tokens: Number(data.usage?.prompt_tokens) || 0,
-            completion_tokens: Number(data.usage?.completion_tokens) || 0,
-          },
-          hash: Number(data.hash) || 0,
-          model: String(data.model || label),
-          provider: String(data.provider || label),
-          latency: Date.now() - started,
-        };
-      } catch (error) {
-        return { error: error?.name === "AbortError" ? "timeout" : String(error).slice(0, 80), provider: label, latency: Date.now() - started };
+        return result;
       } finally {
         clearTimeout(timer);
       }

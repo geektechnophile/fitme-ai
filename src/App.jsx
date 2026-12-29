@@ -9,10 +9,10 @@ import AvatarRail from "./components/AvatarRail.jsx";
 import TopBar from "./components/TopBar.jsx";
 import WardrobeBar from "./components/WardrobeBar.jsx";
 import Board from "./components/Board.jsx";
-import GarmentSprite from "./components/GarmentSprite.jsx";
 import Modal from "./components/Modal.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
 import { IconCheck } from "./components/Icons.jsx";
+import { notice } from "./lib/log.js";
 import { OFFERED_ENGINES } from "./engines/index.js";
 
 /**
@@ -218,7 +218,8 @@ export default function App({ planner: injectedPlanner } = {}) {
     const result = await copyText(s, report);
     setCopyState(result.ok ? "done" : "error");
     state(s, `copy ${result.ok ? "succeeded" : "failed"} · ${result.method} · ${result.size}`);
-    if (!result.ok) console.info(report);
+    // the clipboard refused: print the bundle so it can still be selected by hand
+    if (!result.ok) notice("debug bundle", "clipboard copy failed — copy the report below", report);
     setTimeout(() => setCopyState("idle"), 2600);
   }, [figure, layer, garment, popup, studio, engineId]);
 
@@ -236,7 +237,6 @@ export default function App({ planner: injectedPlanner } = {}) {
 
   return (
     <div className="atelier" style={{ "--accent": ambientAccent, "--ink": figure?.ink || "#241b12", "--zoom": zoom }}>
-      <GarmentSprite />
 
       <AvatarRail figures={FIGURES} value={figure} onPick={pickFigure} />
 

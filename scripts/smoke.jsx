@@ -8,12 +8,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIGURES, LAYERS, RACK_SIZE, garmentsFor, racksFor } from "../src/data/catalog.js";
 import { BLOCK_KINDS, GLYPH_BANK } from "../src/data/garments.js";
-import {
-  SKETCH_ENGINE_ICONS,
-  GARMENT_SYMBOL_COUNT,
-  garmentSymbol,
-  hasGarmentSymbol,
-} from "../src/data/icons.js";
+import { SKETCH_ENGINE_ICONS } from "../src/data/icons.js";
+import { GARMENT_SYMBOL_COUNT, garmentSymbol, hasGarmentSymbol } from "../src/data/sprite.js";
 import AvatarRail from "../src/components/AvatarRail.jsx";
 import TopBar from "../src/components/TopBar.jsx";
 import WardrobeBar from "../src/components/WardrobeBar.jsx";

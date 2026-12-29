@@ -114,35 +114,6 @@ export const SKETCH_ENGINE_ICONS = {
  * Icon-only by rule — the engine's name lives in the button's `aria-label`/`title` and in
  * the debug bundle, never on screen.
  */
-/* ---------------------------------------------------------- garments (80) */
-
-/**
- * The garment drawer's glyphs live in **one** SVG sprite: `src/assets/garment-sprite.svg`,
- * 100 traced symbols — 25 innerwear + 25 outerwear, each drawn at the two body proportions
- * the drawer uses (adult, child). No per-garment images, no base64: every glyph is two
- * traced paths filled with the atelier's ink (see `tools/garment-sprite.py`). The catalogue
- * has 500 garments and the wardrobe 50 drawings per proportion, so a glyph names the *block*
- * a garment is cut from, not the SKU — `garments.js` picks the study per rack.
- *
- * The sprite is imported as raw source and inlined once by `GarmentSprite`, because a
- * `<use href="#id">` only resolves inside its own document — an external `.svg#id`
- * reference is not supported by browsers.
- */
-import spriteSource from "../assets/garment-sprite.svg?raw";
-import { BODY_CLASS } from "./garments.js";
-
-export const GARMENT_SPRITE = spriteSource;
-
-/** How many symbols the sprite carries — the docs and the smoke test quote this. */
-export const GARMENT_SYMBOL_COUNT = (spriteSource.match(/<symbol /g) || []).length;
-
-/** The symbol for one garment on one body: ten bodies share two proportions, so they share a glyph. */
-export const garmentSymbol = (figureId, layerId, glyph) =>
-  `g-${layerId}-${glyph}-${BODY_CLASS[figureId] || "adult"}`;
-
-/** Does the sprite actually carry that symbol? Used by the tests. */
-export const hasGarmentSymbol = (symbol) => spriteSource.includes(`id="${symbol}"`);
-
 export const ENGINE_ICONS = {
   atelier: engineAtelier,
   freesewing: engineFreesewing,

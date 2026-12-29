@@ -8,6 +8,8 @@
  * (request id, route, payload size, latency, status) is the shape a real one gives.
  */
 
+import { debug } from "./log.js";
+
 const MAX_ENTRIES = 600;
 const START = Date.now();
 
@@ -30,9 +32,9 @@ export function record(session, channel, message, meta) {
     meta,
   });
   if (session.entries.length > MAX_ENTRIES) session.entries.shift();
-  // Mirror into the browser console so a curious reviewer can watch it live.
-  if (meta) console.debug(`[${channel}] ${message}`, meta);
-  else console.debug(`[${channel}] ${message}`);
+  // Mirror into the browser console in a dev build (see src/lib/log.js) so a curious reviewer
+  // can watch it live; a shipped page stays quiet.
+  debug(channel, message, meta);
 }
 
 export const ui = (session, message, meta) => record(session, "ui", message, meta);
