@@ -79,7 +79,7 @@ if (new Set(FIGURES.map((f) => f.code)).size !== 10) fail("two bodies share a tw
 OFFERED_ENGINES.forEach((id) =>
   SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
 );
-if (OFFERED_ENGINES.length !== 3) fail(`the top bar must offer exactly three sources (has ${OFFERED_ENGINES.length})`);
+if (OFFERED_ENGINES.length !== 4) fail(`the top bar must offer exactly four sources (has ${OFFERED_ENGINES.length})`);
 
 // The three edges and the middle: rail, wardrobe bar, source bar, board.
 {

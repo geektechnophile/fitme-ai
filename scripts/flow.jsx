@@ -244,6 +244,23 @@ export async function run() {
   check("the board sews both views of the GarmentCode cut", gcFlats.length === 2, `${gcFlats.length} views`);
   check("the GarmentCode draft offers no .val — it has no files", !document.querySelector(".save-seal"));
 
+  /* ------------------------------------------------------ the SewFormer run */
+  /* The fourth source is a pattern *spec*: a template, its parameters and a decoder. It has to arm,
+   * draft, print its own stamp, and sew two views like the rest. */
+  const sfSource = [...document.querySelectorAll(".source")].find((b) => b.dataset.engine === "sewformer");
+  check("the top bar offers a fourth source", !!sfSource);
+  await act(async () => sfSource.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  check("the fourth source arms", sfSource.getAttribute("aria-checked") === "true");
+  await act(async () => document.querySelector(".generate").dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  const sfReady = await wait(() => document.querySelector(".sheet-tile.is-ready .pattern-sheet"), 12000);
+  const sfText = sheetText(sfReady);
+  check("pressing generate with SewFormer drafts through its own agent", /SF-2D/.test(sfText), sfText.slice(0, 90));
+  check("the SewFormer sheet names the template that drafted it", /TEMPLATE/i.test(sfText), sfText.slice(0, 160));
+  check("the SewFormer draft is released", !/NOT RELEASED/.test(sfText), sfText.slice(-90));
+  const sfFlatCount = document.querySelectorAll("[data-flat]").length;
+  check("the board sews both views of the SewFormer cut", sfFlatCount === 2, `${sfFlatCount} views`);
+  check("the SewFormer draft offers no .val — it has no files", !document.querySelector(".save-seal"));
+
   /* --------------------------------------------------------------- bundle */
   let copied = "";
   Object.defineProperty(window.navigator, "clipboard", {
@@ -294,10 +311,11 @@ export async function run() {
     (copied.match(/pattern geometry[^\n]*/) || ["none"])[0]
   );
   check(
-    "all three sources narrated their own draft",
+    "all four sources narrated their own draft",
     /pattern draft #\d+ requested · FS-CORE/.test(copied) &&
       /pattern draft #\d+ requested · SEAMLY/.test(copied) &&
-      /pattern draft #\d+ requested · GC-JS/.test(copied)
+      /pattern draft #\d+ requested · GC-JS/.test(copied) &&
+      /pattern draft #\d+ requested · SF-2D/.test(copied)
   );
   check(
     "the verdict block answers whether it is generated every time",

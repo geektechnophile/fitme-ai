@@ -2,15 +2,16 @@
 /**
  * `npm run pattern:check` — is every garment on the rack actually drafted, live?
  *
- * The three drafting sources are no longer hand-built look-alikes: one runs the published
+ * The four drafting sources are no longer hand-built look-alikes: one runs the published
  * FreeSewing designs, one evaluates a Seamly `.val` by formula, one runs GarmentCode's garment
- * programs (ported). All three are therefore
+ * programs (ported), one applies a SewFormer pattern template's parameters and decodes the spec.
+ * All four are therefore
  * capable of failing for reasons that have nothing to do with the atelier's own drawing code
  * — a measurement FreeSewing needs that the body model does not hand over, an option outside
  * the range a design declares, a `.val` node the reader does not implement.
  *
- * This script walks the whole catalogue (10 bodies × 2 layers × 25 garments × three sources =
- * 1 500 drafts), and
+ * This script walks the whole catalogue (10 bodies × 2 layers × 25 garments × four sources =
+ * 2 000 drafts), and
  * checks the two things that matter:
  *
  *   1. every draft produces panels, and they pass the cut validator and the production audit;
@@ -24,7 +25,7 @@ import { draftWith } from "../src/engines/index.js";
 import { validateCut } from "../src/agents/cutValidator.js";
 import { auditPanels } from "../src/agents/patternAgent.js";
 
-const ENGINES = ["freesewing", "seamly", "garmentcode"];
+const ENGINES = ["freesewing", "seamly", "garmentcode", "sewformer"];
 
 const out = [];
 const fail = (message) => {

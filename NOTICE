@@ -33,6 +33,21 @@ include, and cannot run, the upstream Python package, its body meshes or its sim
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+A drafting source named but not licensed to us: **SewFormer**.
+
+    SewFormer — Towards Garment Sewing Pattern Reconstruction from a Single Image
+    https://github.com/sail-sg/sewformer
+    Pinned at commit 281202a
+    Liu, Xu, Lin, Liang & Yan, SIGGRAPH Asia 2023, arXiv:2311.04218
+
+    That repository publishes no LICENSE file, so no licence is claimed for it here. Nothing
+    from it is included: no code, no template JSON, no model weights. `src/engines/sw-spec.js`
+    is an independent implementation of the pattern specification the paper documents (panels
+    as vertex loops, relative curve control points, stitch pairs, parameter influences), and
+    the templates in `src/engines/sw-templates.js` are drafted for this repository. The model
+    itself — PyTorch, a HuggingFace checkpoint, SMPL body predictions and a Maya-based
+    simulator — is not bundled and cannot run in a browser. See docs/sewformer.md.
+
 Other upstreams, used as dependencies rather than ported sources:
 
     FreeSewing            MIT        https://github.com/freesewing/freesewing

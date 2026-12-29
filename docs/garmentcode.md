@@ -59,7 +59,7 @@ The design numbers come from the garment itself: ease becomes `shirt.width`, the
 `shirt.flare` and `skirt.flare`, the garment length becomes `shirt.length` / `skirt.length` /
 `pants.length` (as fractions of the body's own lines, exactly as the published design tree stores
 them), and the sleeve length becomes `sleeve.length`. Change the body and the panels change, which
-`npm run pattern:check` holds every source to over 1 500 drafts.
+`npm run pattern:check` holds every source to over 2 000 drafts.
 
 ---
 
@@ -104,8 +104,8 @@ is the property `tests/garmentcode.test.mjs` asserts for all twelve classes.
 
 ```bash
 node --test tests/garmentcode.test.mjs   # body, design, necklines, all 12 classes, both views
-npm run pattern:check                    # 1 500 drafts (500 per source): validator + audit + re-draft
-npm run smoke                            # 60 studio runs, three sources, distinct cuts per kind
+npm run pattern:check                    # 2 000 drafts (500 per source): validator + audit + re-draft
+npm run smoke                            # 80 studio runs, four sources, distinct cuts per kind
 npm run flow                             # arms the third tile in jsdom and drafts through it
 ```
 

@@ -1,6 +1,6 @@
 # Drafting sources: the engines, the studio and the planner
 
-Step 3 shows **three** rendered tiles at thumbnail size, and the choice is real: pressing one sends
+Step 3 shows **four** rendered tiles at thumbnail size, and the choice is real: pressing one sends
 the body and the layer to the studio, whose agents draft through that engine, validate the
 cutting shapes and stamp the sheet with the source that produced it (`BLOCK COAT · FS-CORE`).
 
@@ -13,18 +13,22 @@ copied debug bundle.
  drafted live: teagan, simon,    garment and evaluated by         ported: body parameters,
  carlton, bella, sandy, titan,   formula — points, splines,       design tree, panel arithmetic
  huey, brian, aaron              details, increments
+
+ D · SewFormer
+ its pattern spec read: a template, the parameter influences
+ that resize it, and the decoder from spec to cut pieces
 ```
 
-A fourth engine still exists and is not offered on screen: the **atelier block room**
+A fifth engine still exists and is not offered on screen: the **atelier block room**
 (`src/data/blocks.js`, twelve hand-built constructions). It drafts the catalogue the supervisor
-chooses from, and it is the reference the other three are measured against in the tests — which is
-why the verification below speaks of four.
+chooses from, and it is the reference the others are measured against in the tests — which is why
+the verification below speaks of five in the registry and four on screen.
 
 **Nothing on this sheet is pre-generated.** Every offered source computes its geometry at the
 moment the studio asks for it, from the garment's own measurements and fit, and the sheet prints
 which design — or which `.val`, or which composition of garment programs — did it
 (`DRAFTED LIVE · FREESEWING 4.11.0 · CARLTON`, `drafted live · garmentcode 3b3c23c (port) ·
-upper:FittedShirt + bottom:Skirt2`). There are no pattern assets in this repository: no SVG, no PNG,
+upper:FittedShirt + bottom:Skirt2`, `sewformer 281202a (spec) · template jacket`). There are no pattern assets in this repository: no SVG, no PNG,
 no coordinates table of finished pieces. The only drawings checked in are the icon sprite, and the
 patterns in `docs/*.png` are renders of what the engines produced when the documentation was made.
 
@@ -138,13 +142,39 @@ darts are drawn rather than cut out of the outline, the sleeve cap is built from
 rather than by projecting the armhole onto a cylinder (that needs the mesh), and nothing is
 simulated. Every draft's trace ends with that sentence, so the sheet never claims more than it did.
 
-## Attribution and the three upstreams
+## 5. SewFormer — its pattern spec, read
+
+The boundary here is the most easily overclaimed of the four, so it is stated first: **SewFormer is
+a PyTorch model** ([sail-sg/sewformer](https://github.com/sail-sg/sewformer), pinned at `281202a`)
+that looks at a garment photograph and predicts a sewing pattern. It needs a checkpoint, SMPL body
+predictions and — for its dataset — Autodesk Maya. None of that is in this repository, and none of it
+can run in a browser.
+
+What *is* portable is the thing the model outputs: a small declarative **pattern specification**.
+
+| file | reads | what it does |
+| --- | --- | --- |
+| `src/engines/sw-spec.js` | the spec schema of `Sewformer/`'s output | panels as closed vertex loops, one **relative** control point per curved edge, `(panel, edge)` stitch pairs, and the parameter mechanism (`length`, `additive_length`, `curve`) with meta edges, `parameter_order` and reported range clamps |
+| `src/engines/sw-pieces.js` | — | the pieces the templates are built from (`bodiceHalf`, `sleeve`, `skirtHalf`, `trouserQuarter`, `jumpsuitQuarter`, `hoodHalf`, `band`) and the influence helpers that say how a parameter moves them |
+| `src/engines/sw-templates.js` | the dataset's panel and parameter vocabulary | eight templates — `tee`, `jacket`, `hoodie`, `dress`, `skirt`, `pants`, `jumpsuit`, `cape` — covering all twelve garment kinds |
+| `src/engines/sewformer.js` | — | measurements → parameter values → `applyParameters` → `decodeSpec` → the page's panel model, with its trace and stamp |
+
+The upstream publishes **no licence**, so no code, no template JSON and no weights are included:
+the format is re-implemented from the paper and the templates are drafted for this page on a
+92 cm bust reference body. That is the one row in the attribution table below that is a citation
+rather than a grant. Three departures are deliberate and are listed in
+[docs/sewformer.md](sewformer.md) §4: no photograph is involved, each sleeve and the waistband are
+one piece rather than the front/back halves a cloth simulator wants, and the templates are ours.
+
+## Attribution and the four upstreams
 
 | upstream | licence | what we use | how |
 | --- | --- | --- | --- |
 | [FreeSewing](https://codeberg.org/freesewing/freesewing) 4.11.0 | MIT | `@freesewing/core`, `config`, `library`, eight published designs (`aaron`, `bella`, `brian`, `carlton`, `huey`, `sandy`, `simon`, `teagan`, `titan`) | npm dependencies, pinned exactly, imported at runtime; no code copied into this repository |
 | [Seamly2D](https://github.com/FashionFreedom/Seamly2D) (`develop`) | GPL-3.0 | the `.val` pattern schema, the SeamlyMe `.smis` measurement schema, the formula vocabulary (`#increments`, `Line_A_B`, degrees trig) | re-implemented from the published format; **no Seamly code, binary or asset is included** — it is a desktop application we exchange files with, not a library we link |
 | [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) `3b3c23c` | MIT | the body parameters, the design parameter tree, and the panel arithmetic of eight garment programs | **ported** to JavaScript (source files named above), with the MIT notice reproduced in [`NOTICE`](../NOTICE); no Python, mesh or simulator is included, and the port's three departures from the published code are documented in [docs/garmentcode.md](garmentcode.md) |
+
+| [SewFormer](https://github.com/sail-sg/sewformer) `281202a` | **none published** | the pattern specification format (vertex loops, relative curvature, stitch pairs, parameter influences) and the dataset's panel/parameter vocabulary | re-implemented from the paper and the published schema; **nothing copied** — no code, no template JSON, no weights, and no licence claimed. The model itself is cited, not bundled; see [docs/sewformer.md](sewformer.md) |
 
 The `.val` templates in `src/engines/seamly-patterns.js` are the atelier's own work, written to
 Seamly's schema. The GarmentCode port is a derivative work of MIT-licensed code, so its notice is
@@ -284,10 +314,10 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 84 checks: the engines, the studio, the 2D generation log, the .val
-npm run test           # 82 unit cases, including the GarmentCode port's own claims
-npm run pattern:check  # 1 500 drafts: every garment, three sources, validator + audit + re-draft
-npm run flow           # 93 checks, including all three sources: arm one, watch the sheet change
+npm run smoke          # 85 checks: the engines, the studio, the 2D generation log, the .val
+npm run test           # 95 unit cases, including the GarmentCode port's and SewFormer spec's own claims
+npm run pattern:check  # 2 000 drafts: every garment, four sources, validator + audit + re-draft
+npm run flow           # 100 checks, including all four sources: arm one, watch the sheet change
 npm run planner:check  # 26 checks over real HTTP: fake model → planner → the client transport
 ```
 
@@ -315,7 +345,7 @@ What they assert, concretely:
 - an unsupported Seamly node (`type="nonsenseNode"`) is reported by name rather than drafted;
 - `endLine` points walk through the formula engine, precedence/powers/unary minus evaluate
   correctly, and the trigonometry Seamly patterns use (`sqrt`, `sin`, `cos`, `pi`) is there;
-- `npm run pattern:check` walks 1 500 drafts (500 garments × three sources) and requires every one
+- `npm run pattern:check` walks 2 000 drafts (500 garments × four sources) and requires every one
   to pass the validator and the production audit, to name its source, and to re-draft when the
   body changes;
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is

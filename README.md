@@ -4,7 +4,7 @@ One screen, four edges, everything animated with **Motion for React**. A rail of
 the left; a bar of two dropdowns across the bottom — innerwear and outerwear, 25 catalogue names
 each, so all **50 garments** for the chosen body (500 in all: 10 bodies × 2 layers × 25, read
 straight out of `src/data/garment-catalogue.json`) are one press away; a bar across the top with
-the three drafting sources and **generate**; and in the middle the two things the press produces —
+the four drafting sources and **generate**; and in the middle the two things the press produces —
 the **2D pattern** the agents drafted, and the **garment itself, front and back**, sewn back up
 out of those same drafted panels.
 
@@ -74,7 +74,7 @@ says what each one does when it is wrong.
 | --- | --- |
 | **Left rail** | Ten bodies, five age bands × two genders, small enough that all ten fit the window at once and none of them scroll. Each is a **two-letter label** — `IB`, `IG`, `BO`, `GI`, `TB`, `TG`, `MA`, `WO`, `SM`, `SW` — so the rail is read rather than recognised: no picture of a person is drawn anywhere. The chosen body is marked by a ribbon tick as well as by its letters going to full ink. |
 | **Bottom bar** | Two dropdowns and nothing else: **innerwear** and **outerwear**, each listing its **twenty-five** catalogue names verbatim, in file order. 25 + 25 = **50 garments per body**, 500 in all. Choosing one releases the other — one garment is cut at a time — and the right end of the bar holds the ledger: save the Seamly files, copy the debug bundle, and the size rule. |
-| **Top bar** | The three drafting sources as studies (FreeSewing's compass, Seamly Lite's rolled pattern, GarmentCode's pattern pieces and punched tape) behaving as a radio group, the **generate** press, and the four agents' stations lighting up from left to right while they work. |
+| **Top bar** | The four drafting sources as studies (FreeSewing's compass, Seamly Lite's rolled pattern, GarmentCode's pattern pieces and punched tape, SewFormer's pattern and plate camera) behaving as a radio group, the **generate** press, and the four agents' stations lighting up from left to right while they work. |
 | **The board** | Before the press: a hatched plate with a compass on it — a garment cannot be sewn from a pattern that has not been drafted. After it: the **2D pattern** the agents drafted — cut lines, seam lines, grain, notches, dimensions — and beside it the **garment front and back**, assembled from that draft's own panels by `src/lib/stitch.js`: halves mirrored where the engine cut two, a tailcoat's tail stacked under its back, trouser legs side by side, sleeve caps tucked into the armholes, a fold where the cloth folds and a seam with stitch ticks where it closes. Neither view is drawn by hand. Pressing the pattern opens the production sheet. |
 
 Changing the body or the garment clears the sheet, because a draft belongs to what it was made
@@ -204,9 +204,9 @@ sheets from the block room in
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
 
-## Three drafting sources, four agents, one production sheet
+## Four drafting sources, four agents, one production sheet
 
-The top bar offers three source studies — no words, only `aria-label`s — each backed by a real
+The top bar offers four source studies — no words, only `aria-label`s — each backed by a real
 drafting engine and its own agent:
 
 | tile | engine | what actually runs |
@@ -214,6 +214,7 @@ drafting engine and its own agent:
 | brass compass | **FreeSewing** | the published designs, drafted live: `@freesewing/teagan` for a tee, `simon` for a shirt, `bella` a dress, `carlton` a coat, `huey`, `sandy`, `titan`, `brian`, `aaron` — instantiated with this body's measurements and this garment's fit, drafted and rendered by FreeSewing 4.11.0 on every request |
 | rolled pattern tied with twine | **Seamly Lite** | a Seamly `.val` (schema 0.2.4) written for this garment with its fit as `#increments`, then evaluated by our own Valentina reader and formula engine — the sheet is the file's output, and the save seal hands you the `.val` + `.smis` pair |
 | pattern pieces and punched tape | **GarmentCode** | the garment programs of GarmentCode (MIT, upstream `3b3c23c`) — its body parameters, its design tree and the panel arithmetic of `tee`, `bodice`, `sleeves`, `skirt_paneled`, `circle_skirt`, `pants`, `bands` and `collars`, ported to JavaScript and composed per garment class. The Python package needs numpy, a body mesh and a cloth solver; what runs here is its construction, not its simulator, and the trace says exactly that ([docs/garmentcode.md](docs/garmentcode.md)) |
+| pattern piece and plate camera | **SewFormer** | the pattern **specification** that SewFormer predicts from a photograph (SIGGRAPH Asia 2023, upstream `281202a`) — panels as closed vertex loops, one relative control point per curved edge, a stitch list of `(panel, edge)` pairs, and the parameter influences that resize it. Eight templates in that format cover the twelve garment kinds; the model itself (PyTorch + checkpoint + SMPL + a Maya simulator) is cited, not bundled, and the upstream publishes no licence, so nothing of it is copied ([docs/sewformer.md](docs/sewformer.md)) |
 
 Pressing one starts the **studio** (`src/agents/orchestra.js`): four agents, each with its own
 mandate and its own log lines.
@@ -274,13 +275,13 @@ draft carries files) and drafts the sheet by **evaluating the file** — points,
 nodes, `Line_A_B` variables, formulas over SeamlyMe measurements. Change the ease or the body and
 the same file drafts different pieces. Details, the design map and the exact claims, are in
 [docs/engines.md](docs/engines.md). `docs/engines.png` shows the same coat and trousers drafted by
-all three engines, left to right.
+the first three engines, left to right.
 
-A fourth path — the atelier's own block room — still cuts the start sheet and every catalogue
-thumbnail; it is not a choice on the drafting screen. GarmentCode is the newest of the three
-offered sources: a port of its garment programs, which is a different kind of integration from
-FreeSewing (we run their code) and from Seamly (we write and read their file). All three end in the
-same panel model, so the sheet draws them and `src/lib/stitch.js` sews them identically.
+A fifth path — the atelier's own block room — still cuts the start sheet and every catalogue
+thumbnail; it is not a choice on the drafting screen. The four offered sources are four different
+kinds of integration: FreeSewing is code we run, Seamly is a file we write and read, GarmentCode is
+a port of published arithmetic, and SewFormer is a *format* we read. All four end in the same panel
+model, so the sheet draws them and `src/lib/stitch.js` sews them identically.
 
 The FreeSewing package is code-split per design: pressing the tile fetches core plus *one* design
 (176 kB core + 20–80 kB design, gzipped), not all nine. A Seamly run never pays for it.
@@ -325,10 +326,10 @@ Three harnesses run without a browser:
 ```bash
 npm run verify         # everything below, in order; exits non-zero on the first failure
 npm run lint           # layering, cycles, one logging door, no secrets, no console in src/ (10 checks)
-npm run test           # node:test — config, logging, errors, routes, stitching, transport, GarmentCode (82)
-npm run smoke          # every edge of the board, every studio run, every engine (84 checks)
-npm run pattern:check  # 1 500 drafts: every garment, three sources, validator + audit + re-draft
-npm run flow           # mounts the real app in jsdom and clicks it through (93 checks)
+npm run test           # node:test — config, logging, errors, routes, stitching, transport, GarmentCode, SewFormer (95)
+npm run smoke          # every edge of the board, every studio run, every engine (85 checks)
+npm run pattern:check  # 2 000 drafts: every garment, four sources, validator + audit + re-draft
+npm run flow           # mounts the real app in jsdom and clicks it through (100 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (26 checks)
 npm run compose:check  # docker-compose.yml read the way compose reads it (defaults, one model tag)
 npm run deploy:check   # Dockerfiles + compose + nginx: pinned, non-root, healthchecked (31 checks)
@@ -384,8 +385,8 @@ body clears the sheet, that nothing but the dropdowns and the sheet carries a wo
 sheet prints `FS-CORE` or `SEAMLY` with its stamp and cut ticket, and that the copy seal puts a
 bundle with the UI log, the agent log and `POST /api/agent/plan` on the clipboard.
 
-`npm run smoke` also drafts every garment class with all three engines, asserts that no engine
-repeats a cut or produces a non-finite coordinate, that neither offered source drafts the
+`npm run smoke` also drafts every garment class with all four engines, asserts that no engine
+repeats a cut or produces a non-finite coordinate, that no offered source drafts the
 atelier's cut, that the FreeSewing sheet names its package (`@freesewing/simon@4.11.0`) and
 re-drafts when ease or length changes, that the body model fills FreeSewing's measurement
 vocabulary, that the `.val` is parametric (≥8 formulas over measurements/increments), that
@@ -453,7 +454,7 @@ src/components/         AvatarRail · WardrobeBar · TopBar · Board · Modal ·
                         art/PatternSheet · art/StitchView
 src/lib/log.js          the page's one logging door (dev-only console mirror)
 
-src/engines/index.js     engine registry: atelier · freesewing · seamly · garmentcode, one panel model
+src/engines/index.js     engine registry: atelier · freesewing · seamly · garmentcode · sewformer, one model
 src/engines/freesewing.js  the published designs, drafted + rendered live (one chunk per design)
 src/engines/fs-body.js   nine garment numbers → FreeSewing's 38 measurements, and the option map
 src/engines/seamly.js    the garment's .val + .smis, and the draft that reads them back
@@ -461,6 +462,10 @@ src/engines/seamly-patterns.js  the .val templates: bodice, skirt, trouser (form
 src/engines/gc-body.js    GarmentCode's body parameters + design tree (with its proportions)
 src/engines/gc-panels.js  GarmentCode's component programs, ported panel by panel
 src/engines/garmentcode.js  the port's assembly: design → panels → the page's panel model
+src/engines/sw-spec.js   SewFormer's pattern spec: relative curvature, stitches, parameter influences
+src/engines/sw-pieces.js   the pieces its templates are built from, and how a parameter moves them
+src/engines/sw-templates.js  eight templates in that format, one per garment family
+src/engines/sewformer.js  the engine: measurements → parameters → spec → the page's panel model
 src/engines/val.js       Valentina reader + evaluator: points, splines, details, Line_A_B
 src/engines/formula.js   Seamly-style expression evaluator
 src/agents/patternAgent.js  brief, plan schema, production audit (the shared instruments)
@@ -485,7 +490,7 @@ supabase/functions/loomspire-planner/  the hosted planner (Deno), the optional a
 docs/local-stack.md      one-command local stack: services, ports, the model, the limits
 docs/operations.md       endpoints, error codes, log fields, metrics, env ranges, containers
 docs/garmentcode.md      the third source: what was ported, what was not, and why
-NOTICE                   upstream attributions (GarmentCode is MIT)
+NOTICE                   upstream attributions (GarmentCode MIT; SewFormer cited, unlicensed)
 docs/audit.md            the production audit: findings by severity, and their disposition
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
 src/assets/icons/       the matted renders (layers, engines, garment backs)
