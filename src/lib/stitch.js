@@ -33,7 +33,9 @@ export function roleOf(name) {
   if (!n) return "detail";
   if (/placket|welt|facing|pocket|cuff|strap|band\b/.test(n) && !/waistband|belt/.test(n)) return "detail";
   if (/front/.test(n)) return "front";
-  if (/^back/.test(n) || n === "tail") return "back";
+  /* a `back` anywhere a name separates words — `skirt_back`, `carlton.back`, `backRight` — but not
+   * the `back` inside a word like "backless", which is not a panel name an engine gives */
+  if (/^back|(^|[^a-z])back([^a-z]|$)/.test(n) || n === "tail") return "back";
   if (/sleeve/.test(n)) return /under/.test(n) ? "under-sleeve" : "sleeve";
   if (/collar/.test(n)) return /stand/.test(n) ? "collar-stand" : "collar";
   if (/hood/.test(n)) return "hood";
