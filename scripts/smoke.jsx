@@ -12,7 +12,6 @@ import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
 import StepGarments from "../src/components/StepGarments.jsx";
 import StepPattern from "../src/components/StepPattern.jsx";
-import Ledger from "../src/components/Ledger.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
@@ -55,7 +54,7 @@ const missingGarments = [];
 for (const figure of FIGURES) {
   const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
   noWords("step 1", step1);
-  if ((step1.match(/class="card icon-card figure-card/g) || []).length !== 4) fail("step 1 should show four figure cards");
+  if ((step1.match(/figure-card/g) || []).length !== 4) fail("step 1 should show four figure cards");
 
   const step2 = html(<StepLayer figure={figure} layers={LAYERS} onPick={() => {}} onBack={() => {}} />);
   noWords(`step 2 (${figure.id})`, step2);
@@ -75,7 +74,7 @@ for (const figure of FIGURES) {
       const step4 = html(
         <StepPattern figure={figure} layer={layer} garment={garment} onOpen={() => {}} onCopy={() => {}} copyState="idle" onBack={() => {}} />
       );
-      if (!step4.includes('class="copy-seal')) fail(`no copy seal for ${garment.id}`);
+      if (!step4.includes("copy-seal")) fail(`no copy seal for ${garment.id}`);
       if ((step4.match(/class="tile"/g) || []).length !== 3) fail(`three plates for ${garment.id}`);
       if (!garment.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite)))) {
         fail(`panel geometry ${garment.id}`);
@@ -85,7 +84,7 @@ for (const figure of FIGURES) {
       if (visibleText(sheet)) fail(`pattern sheet for ${garment.kind} carries words`);
     });
     const loading = html(<StepGarments figure={figure} layer={layer} garments={[]} loading onPick={() => {}} onBack={() => {}} />);
-    if (!loading.includes("shroud")) fail(`loading state for ${figure.id}/${layer.id}`);
+    if (!loading.includes("load-cell")) fail(`loading state for ${figure.id}/${layer.id}`);
   }
 }
 noWords("step 4", html(
@@ -102,8 +101,14 @@ noWords("step 4", html(
 
 const shell = html(<App />);
 noWords("app shell", shell);
-ok("app shell mounts", shell, ["masthead", "crest", "stage"]);
-ok("ledger drawer", html(<Ledger open entries={session.entries} onClose={() => {}} onCopy={() => {}} copyState="idle" />), ["smoke run"]);
+ok("app shell mounts", shell, ["atelier", "stage", "crt"]);
+for (const banned of ["<header", "<footer", "<nav", "masthead", "trail", "title="]) {
+  if (banned === "title=") continue; // title attributes are accessibility tooltips, not visible text
+  if (shell.includes(banned)) fail(`app shell still contains ${banned}`);
+}
+if (/<header|<footer|<nav/i.test(shell)) fail("app shell still has header, footer or nav chrome");
+else out.push("PASS  no header, footer or nav chrome");
+
 
 async function main() {
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });

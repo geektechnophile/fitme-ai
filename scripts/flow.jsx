@@ -47,6 +47,7 @@ export async function run() {
   check("four figure cards", document.querySelectorAll(".figure-card").length === 4, `${document.querySelectorAll(".figure-card").length}`);
   check("figure icons are images", document.querySelectorAll(".figure-card img").length === 4);
   check("step 1 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
+  check("no back control on step 1", !document.querySelector(".hud-back"));
 
   await click(document.querySelectorAll(".figure-card")[1]);
   await wait(() => document.querySelector(".layer-card"));
@@ -101,10 +102,11 @@ export async function run() {
   }
   if (typeof process !== "undefined" && process.env.SHOW_BUNDLE) console.log(copied);
 
-  await click(document.querySelector('[aria-label^="Open the session ledger"]'));
-  const drawer = await wait(() => document.querySelector(".drawer"));
-  check("ledger drawer opens", !!drawer);
-  check("ledger lists events", (document.querySelectorAll(".log-line").length || 0) > 6, `${document.querySelectorAll(".log-line").length} lines`);
+  check("no header, footer or nav in the DOM", !document.querySelector("header, footer, nav"));
+  check("back control appears after step 1", !!document.querySelector(".hud-back"));
+  await click(document.querySelector(".hud-back"));
+  await wait(() => document.querySelector(".rack-card"));
+  check("back returns to the rack", !!document.querySelector(".rack-card"));
 
   console.log(`\n${results.filter((r) => r.startsWith("PASS")).length} checks passed, ${results.filter((r) => r.startsWith("FAIL")).length} failed`);
   setTimeout(() => process.exit(process.exitCode || 0), 50);

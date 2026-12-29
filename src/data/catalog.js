@@ -16,7 +16,7 @@ export const FIGURES = [
     kind: "man",
     rank: "Sovereign",
     blurb: "Broad shoulder, long line. The tailor's classic block.",
-    accent: "#c9a227",
+    accent: "#ffd23f",
     ink: "#2a2017",
   },
   {
@@ -25,7 +25,7 @@ export const FIGURES = [
     kind: "woman",
     rank: "Enchantress",
     blurb: "Shaped waist, curved hip. Darts do the work here.",
-    accent: "#b4586b",
+    accent: "#ff3ea5",
     ink: "#2a1720",
   },
   {
@@ -34,7 +34,7 @@ export const FIGURES = [
     kind: "boy",
     rank: "Apprentice",
     blurb: "Growing fast: cut with room in the shoulder and hem.",
-    accent: "#5f8f7a",
+    accent: "#7dff8a",
     ink: "#17241f",
   },
   {
@@ -43,7 +43,7 @@ export const FIGURES = [
     kind: "girl",
     rank: "Runekeeper",
     blurb: "Small frame, generous swing. Skirts that can run.",
-    accent: "#7a6bb5",
+    accent: "#38f0ff",
     ink: "#1d1a2c",
   },
 ];
