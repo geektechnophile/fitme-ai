@@ -1,10 +1,10 @@
-# The drawer: one sprite, 80 garments
+# The drawer: one sprite, 100 drawings
 
-The third screen offers **twenty garments per body per layer** — 4 × 2 × 20 = 160 tiles — but it
-is drawn from **one SVG sprite of 80 traced symbols**: 20 innerwear + 20 outerwear garments, each
-at the drawer's two body proportions. Four bodies share them: a man and a woman draw the same
-glyph, a boy and a girl draw the same glyph, and the pattern underneath is still drafted from the
-individual body's own measurements.
+The third screen offers **twenty-five garments per body per layer** — 10 × 2 × 25 = **500 tiles**,
+the whole catalogue — and it is drawn from **one SVG sprite of 100 traced symbols**: 25 innerwear +
+25 outerwear studies, each at the drawer's two body proportions. Ten bodies share them: the five
+adult bodies (teen, adult, senior) draw the adult glyph, the five child bodies (infant, kid) the
+child one, and the pattern underneath is still drafted from the individual body's own measurements.
 
 ```
 npm run dev                      # step 1 body → step 2 layer → step 3 the drawer
@@ -12,35 +12,40 @@ python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg
 node scripts/sprite-sheet.mjs    # sprite → docs/garment-drawer.png (the QA sheet)
 ```
 
-There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 657 kB
+There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 830 kB
 of vector paths, inlined once by `GarmentSprite` (a `<use href="#id">` only resolves inside its own
 document, so an external `sprite.svg#id` would draw nothing), then referenced per tile as
 `<use href="#g-inner-undervest-adult">`.
 
 ## What a garment is here
 
-A garment is **a construction block plus numbers** (`src/data/garments.js`): which block in
-`blocks.js` cuts it, how long the body is, how long the sleeve, how wide the hem, how much room over
-the bare chest. Two garments may share a block — the greatcoat, the storm coat and the carrick
-really are the coat block at three lengths — but no two may draft the same panels; `npm run smoke`
-fails if any two of a rack collide.
+A garment is **a construction block plus numbers**. The catalogue is fixed — `src/data/garment-catalogue.json`,
+500 names, five age bands × two genders × two layers × 25 — and `classify()` in
+`src/data/garments.js` reads each name and answers three things: which block in `blocks.js` cuts it
+("Boys Quilted Hooded Puffer Jacket" → the coat block), which fit modifiers the name carries
+("quilted", "puffer" → extra room; "cropped" → 0.66 × length), and why — every garment stores the
+rule that decided it, and `npm run smoke` fails on a name with no reason.
 
-That fact decides how the art is made. There are **forty garments**, and the twenty icons on a rack
-are those garments drawn at that garment's length, sleeve and proportion:
+Two garments may share a block, but no two may draft the same panels: where two names classify to
+the same block at the same numbers the second is nudged two centimetres and the garment records
+`nudge: n`, so a rack is always 25 different cuts.
 
-| layer | garments |
+That fact decides how the art is made. There are **fifty studies**, and the twenty-five tiles on a
+rack are those studies picked per garment by block, with a drawing repeated only in a different row:
+
+| layer | studies |
 | --- | --- |
-| innerwear | undervest, field tee, henley, camisole, blouse, shirt, tunic, shift, gown, circle skirt, trousers, leggings, shorts, suit, waistcoat, hood, robe, stays, pinafore, chemise |
-| outerwear | greatcoat, carrick, stormcoat, cloak, mantle, ritual robe, open robe, gilet, field vest, hooded coat, hearth hood, overshirt, shacket, coverall, over-trousers, overdress, surcoat, apron skirt, poncho, over-tunic |
+| innerwear | undervest, field tee, henley, thermal, tunic, blouse, shirt, pajama, shift, gown, pinafore, circle skirt, trousers, leggings, shorts, brief, bloomer, suit, bodysuit, waistcoat, stays, camisole, hood, robe, slip |
+| outerwear | greatcoat, carrick, stormcoat, parka, puffer, blazer, shacket, hooded coat, hearth hood, cardigan, ritual robe, open robe, cloak, poncho, gilet, field vest, overshirt, over-tunic, overdress, surcoat, gown, apron skirt, over-trousers, chino, cargo |
 
 `tools/garment_studies.py` holds the recipe for each: which study it starts from, how far down the
 silhouette the crop runs, whether it is mirrored (a wrap front opens the other way), and how wide it
-sits. The crop is not a stand-in for the garment — it *is* the garment: a coat block at 88 cm is that
-coat, cut short.
+sits. The crop is not a stand-in for the garment — it *is* the garment: a coat block at 76 cm is that
+coat, cut short (which is how the puffer, the blazer and the parka are made from one coat render).
 
 Each proportional class then redraws the study at its own proportion (adult 1.00, child 0.88 × 0.92,
-anchored at the hem), because a child's greatcoat is the same greatcoat, narrower and shorter. Forty
-garments × two classes = the sprite's **80 symbols**.
+anchored at the hem), because a child's greatcoat is the same greatcoat, narrower and shorter. Fifty
+studies × two classes = the sprite's **100 symbols**.
 
 ## The sources
 
@@ -53,7 +58,7 @@ Two kinds of source, both real photographic renders (never drawings), both matte
    keyed by `tools/matte.py --key=black`: `inner-undervest`, `inner-field-tee`, `inner-henley`,
    `inner-camisole`, `inner-blouse`, `inner-shirt`, `inner-tunic`, `inner-shift`, `inner-leggings`,
    `inner-stays`, `inner-pinafore`, `inner-chemise`, `inner-waistcoat`, `outer-greatcoat`,
-   `outer-carrick`, `outer-mantle`, `outer-poncho`, `outer-field-vest`, `outer-shacket`, and the
+   `outer-carrick`, `outer-poncho`, `outer-field-vest`, `outer-shacket`, and the
    folded `layer-inner` stack the layer tile is drawn from. `raw-icons/` is git-ignored (the files
    are large); the prompts below are the source of record.
 
@@ -103,9 +108,9 @@ Three steps, one hand:
    loops, drop specks, simplify with Ramer–Douglas–Peucker, and emit one `evenodd` path per level —
    so holes (a neck opening, the gap between an arm and a body) punch through.
 
-The result is real geometry, not a raster in a wrapper: **321 kB for forty symbols at 384 px**
-(657 kB for all eighty), scaled by the browser rather than resampled, and identical at every size
-the size bar offers. Two tone levels are what keep it a pencil drawing rather than a silhouette.
+The result is real geometry, not a raster in a wrapper: **415 kB for fifty symbols at 384 px**
+(830 kB for all one hundred), scaled by the browser rather than resampled, and identical at every
+size the size bar offers. Two tone levels are what keep it a pencil drawing rather than a silhouette.
 `docs/garment-drawer.png` is the QA contact sheet, rendered from the sprite by
 `node scripts/sprite-sheet.mjs` — the four rows are adult innerwear, adult outerwear, child
 innerwear, child outerwear, so the two proportions can be compared side by side.
@@ -114,14 +119,15 @@ innerwear, child outerwear, so the two proportions can be compared side by side.
 
 - They are not photographs any more. They are traced from photographs at two tone levels, and the
   grain of the paper went with the trace.
-- They are not per body. Four bodies share two glyphs (adult, child), because the icon shows the
+- They are not per body. Ten bodies share two glyphs (adult, child), because the icon shows the
   garment, not the wearer; names, fabrics and drafted numbers still differ per body.
-- They are not 160 files. They are 80 symbols referenced 160 times.
+- They are not 500 files. They are 100 symbols referenced 500 times — never twice in one row of
+  five, which is the comparison the eye actually makes.
 - They are not the pattern. The pattern is drafted from the press, at call time; the glyph only has
   to make the garment recognisable in a five-by-four grid.
 - They are not labelled. The name lives in `aria-label`/`title` and on the sheet's title block.
 
-`npm run smoke` checks the drawer as data — twenty garments per body × layer, twenty distinct
-names, twenty distinct cuts, twenty distinct symbols, a sprite of exactly eighty with no missing id,
-and adult ≠ child for every garment — and `npm run flow` checks that each tile's `<use>` resolves to
-a symbol present in the document.
+`npm run smoke` checks the drawer as data — 25 garments per body × layer, 500 distinct names, 25
+distinct cuts per rack, a drawing that resolves and is unique within its row, a sprite of exactly
+100 with no missing id, and adult ≠ child for every study — and `npm run flow` checks that each
+tile's `<use>` resolves to a symbol present in the document, five tiles to a row.

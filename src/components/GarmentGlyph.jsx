@@ -1,7 +1,7 @@
 /**
  * One garment, drawn from the sprite.
  *
- * `symbol` is `g-<layer>-<slug>-<adult|child>` — the sprite's 80 symbols are 40 garments at
+ * `symbol` is `g-<layer>-<slug>-<adult|child>` — the sprite's 100 symbols are 50 studies at
  * its own two proportions, so a `<use>` is all a tile needs. Nothing is fetched: the paths
  * are already in the page (see `GarmentSprite`), and the viewBox matches the traced canvas.
  */

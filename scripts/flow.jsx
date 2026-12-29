@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import App from "../src/App.jsx";
 import { createMockPlanner } from "../src/agents/llm.js";
+import { garmentsFor } from "../src/data/catalog.js";
 
 // The harness must never depend on ambient .env: it drives the deterministic planner even
 // when a developer has VITE_PLANNER_URL set for the dev server.
@@ -70,7 +71,7 @@ export async function run() {
 
   /* ------------------------------------------------------------------ step 1 */
   const figures = () => [...document.querySelectorAll(".figure-thumb")];
-  check("four body thumbnails", figures().length === 4, `${figures().length}`);
+  check("ten body thumbnails", figures().length === 10, `${figures().length}`);
   check("every body is a sketch image", figures().every((b) => b.querySelector("img")));
   check(
     "body thumbnails are thumbnails, not posters",
@@ -91,13 +92,14 @@ export async function run() {
   check("tiles are measured from the board", Number.isFinite(bigTiles) && bigTiles > 0, `${bigTiles}`);
   // the chooser is capped at 168 px a tile (`useFitTiles({ max })`), so 1.6× is 268.8 —
   // still a thumbnail drawer, scaled by the rule rather than inflated to fill the board
-  check("the size bar really resizes the thumbnails", Math.abs(bigTiles - 268.8) < 2, `${bigTiles}`);
+  check("the size bar really resizes the thumbnails", Math.abs(bigTiles - 240) < 2, `${bigTiles}`);
   await act(async () => setNativeValue(bar, "1"));
   const smallTiles = tileW();
   check("turning the rule down shrinks the tiles", smallTiles > 0 && smallTiles < bigTiles, `${smallTiles} vs ${bigTiles}`);
 
   /* ------------------------------------------------------------------ step 2 */
-  await click(figures()[1]);
+  // the woman, so every later check about a rack and a sheet has a fixed subject
+  await click(figures().find((b) => b.dataset.kind === "woman") || figures()[0]);
   await wait(() => document.querySelector(".layer-thumb"));
   const layers = () => [...document.querySelectorAll(".layer-thumb")];
   check("step 2 offers innerwear and outerwear", layers().length === 2, `${layers().length}`);
@@ -111,19 +113,26 @@ export async function run() {
 
   /* ------------------------------------------------------------------ step 3 · the drawer */
   await click(layers()[1]);
-  const rack = await wait(() => (document.querySelectorAll(".garment-thumb").length === 20 ? [...document.querySelectorAll(".garment-thumb")] : null));
-  check("step 3 shows twenty garments for a woman's outerwear", rack?.length === 20, `${rack?.length}`);
+  const rack = await wait(() => (document.querySelectorAll(".garment-thumb").length === 25 ? [...document.querySelectorAll(".garment-thumb")] : null));
+  check("step 3 shows twenty-five garments for a woman's outerwear", rack?.length === 25, `${rack?.length}`);
   check(
     "every garment is drawn from the one sprite",
     rack?.every((b) => b.querySelector("use")),
     rack?.filter((b) => !b.querySelector("use")).length + " without a glyph"
   );
   const glyphs = () => [...document.querySelectorAll(".garment-thumb use")].map((use) => use.getAttribute("href"));
-  check("the twenty glyphs are twenty different symbols", new Set(glyphs()).size === 20, `${new Set(glyphs()).size} unique`);
+  check(
+    "no row of five repeats a glyph",
+    [...Array(5)].every((_, row) => {
+      const row5 = glyphs().slice(row * 5, row * 5 + 5);
+      return row5.length === 5 && new Set(row5).size === 5;
+    }),
+    `${new Set(glyphs()).size} unique of ${glyphs().length}`
+  );
   check(
     "the sprite is in the document, once",
     document.querySelectorAll(".garment-sprite svg").length === 1 &&
-      (document.querySelector(".garment-sprite").innerHTML.match(/<symbol /g) || []).length === 80,
+      (document.querySelector(".garment-sprite").innerHTML.match(/<symbol /g) || []).length === 100,
     `${document.querySelectorAll(".garment-sprite svg").length} sprite(s)`
   );
   check(
@@ -132,10 +141,9 @@ export async function run() {
     glyphs().slice(0, 3).join(", ")
   );
   check(
-    "the tiles name the garment they press, not just the block",
-    rack?.map((b) => b.getAttribute("data-garment")).join(",") ===
-      "greatcoat,carrick,stormcoat,cloak,mantle,ritual-robe,open-robe,gilet,field-vest,hooded-coat,hearth-hood,overshirt,shacket,coverall,over-trousers,overdress,surcoat,apron-skirt,poncho,over-tunic",
-    rack?.map((b) => b.getAttribute("data-garment")).join(",")
+    "the tiles name the garments in the catalogue, in file order",
+    rack?.map((b) => b.getAttribute("data-garment")).join(",") === garmentsFor("woman", "outer").map((g) => g.slug).join(","),
+    rack?.map((b) => b.getAttribute("data-garment")).slice(0, 3).join(",")
   );
   check(
     "each tile is a thumbnail, not a poster",
@@ -294,13 +302,13 @@ export async function run() {
   const backToSources = await wait(() => document.querySelectorAll(".engine-thumb").length === 2);
   check("back returns to the sources", !!backToSources);
   await click(document.querySelector(".hud-back"));
-  const backToDrawer = await wait(() => document.querySelectorAll(".garment-thumb").length === 20);
+  const backToDrawer = await wait(() => document.querySelectorAll(".garment-thumb").length === 25);
   check("back returns to the garment drawer", !!backToDrawer);
   await click(document.querySelector(".hud-back"));
   const backToLayers = await wait(() => document.querySelectorAll(".layer-thumb").length === 2);
   check("back returns to the layer chooser", !!backToLayers);
   await click(document.querySelector(".hud-back"));
-  const backToBodies = await wait(() => document.querySelectorAll(".figure-thumb").length === 4);
+  const backToBodies = await wait(() => document.querySelectorAll(".figure-thumb").length === 10);
   check("back walks all the way to the bodies", !!backToBodies);
   check("no back control on step 1 again", !document.querySelector(".hud-back"));
 

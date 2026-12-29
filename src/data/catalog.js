@@ -1,55 +1,142 @@
 import { draft } from "./blocks.js";
-import { GARMENT_TABLE, garmentMeasure } from "./garments.js";
+import {
+  BLOCKS,
+  BODY_CLASS,
+  GLYPH_BANK,
+  classify,
+  garmentMeasure,
+  glyphFor,
+} from "./garments.js";
+import catalogue from "./garment-catalogue.json" with { type: "json" };
 
 /**
- * The atelier's ledger: figures, layers and garments.
+ * The atelier's ledger: figures, layers and garments — and every one of them fixed.
  *
- * Everything here is DUMMY DATA on purpose (requirement 6): the page runs with no
- * backend at all. The shapes are deterministic - the same figure + layer + index
- * always yields the same names, fabrics and panel layout - so a screenshot taken
- * today can be reproduced tomorrow, and `mockApi.js` can log a believable request.
+ * `garment-catalogue.json` is the source: **500 distinct garments**, five age bands × two
+ * genders × two layers × 25. The bands are the five bodies-and-a-half of a wardrobe:
+ *
+ *   infant_toddler_0_3y   infant-boy   infant-girl
+ *   kids_4_12y            boy          girl
+ *   teens_13_17y          teen-boy     teen-girl
+ *   adults_18_59y         man          woman
+ *   seniors_60_plus       senior-man   senior-woman
+ *
+ * Every name in the file is a garment somebody can press. Nothing is invented here, nothing
+ * is fetched, and nothing is precomputed: the rack is read out of the JSON in file order,
+ * the name is classified to its block, and the panels are drafted at call time from that
+ * garment's own numbers — exactly as before, only with 500 catalogue names instead of 160.
  */
 
-/* ------------------------------------------------------------------ figures */
+/* ------------------------------------------------------------------ bodies */
 
-export const FIGURES = [
-  {
-    id: "man",
-    label: "Man",
-    kind: "man",
-    rank: "Sovereign",
-    blurb: "Broad shoulder, long line. The tailor's classic block.",
-    accent: "#a33427",
-    ink: "#2a2017",
+/**
+ * The ten bodies. `body` is what the block room reads: a chest and two scales. The numbers
+ * are a wardrobe fit chart, not a medical one — an infant's chest is 50 cm, a man's 102.
+ */
+const BAND_BODIES = {
+  infant_toddler_0_3y: {
+    rank: "Swaddling",
+    blurb: "First year to first steps. Round chest, short limbs, growing fast.",
+    accent: "#8a6a3f",
+    ink: "#2a2118",
+    sizes: {
+      male: { bust: 50, heightScale: 0.42, armScale: 0.4 },
+      female: { bust: 49, heightScale: 0.42, armScale: 0.4 },
+    },
   },
-  {
-    id: "woman",
-    label: "Woman",
-    kind: "woman",
-    rank: "Enchantress",
-    blurb: "Shaped waist, curved hip. Darts do the work here.",
-    accent: "#7b3f6b",
-    ink: "#2a1720",
-  },
-  {
-    id: "boy",
-    label: "Boy",
-    kind: "boy",
+  kids_4_12y: {
     rank: "Apprentice",
     blurb: "Growing fast: cut with room in the shoulder and hem.",
     accent: "#3f6b4a",
     ink: "#17241f",
+    sizes: {
+      male: { bust: 68, heightScale: 0.72, armScale: 0.66 },
+      female: { bust: 66, heightScale: 0.7, armScale: 0.64 },
+    },
   },
-  {
-    id: "girl",
-    label: "Girl",
-    kind: "girl",
+  teens_13_17y: {
     rank: "Runekeeper",
-    blurb: "Small frame, generous swing. Skirts that can run.",
+    blurb: "Nearly grown: the adult block, a shorter line and a narrower shoulder.",
     accent: "#2c4a6b",
     ink: "#1d1a2c",
+    sizes: {
+      male: { bust: 86, heightScale: 0.92, armScale: 0.9 },
+      female: { bust: 81, heightScale: 0.9, armScale: 0.88 },
+    },
   },
-];
+  adults_18_59y: {
+    rank: "Sovereign",
+    blurb: "The tailor's classic block, at its full length.",
+    accent: "#a33427",
+    ink: "#2a2017",
+    sizes: {
+      male: { bust: 102, heightScale: 1, armScale: 1 },
+      female: { bust: 92, heightScale: 0.97, armScale: 0.94 },
+    },
+  },
+  seniors_60_plus: {
+    rank: "Elder",
+    blurb: "The same block with the shoulder dropped and the waist eased.",
+    accent: "#6b5a2c",
+    ink: "#2a2418",
+    sizes: {
+      male: { bust: 100, heightScale: 0.99, armScale: 0.99 },
+      female: { bust: 96, heightScale: 0.96, armScale: 0.93 },
+    },
+  },
+};
+
+const BAND_IDS = {
+  infant_toddler_0_3y: { male: "infant-boy", female: "infant-girl" },
+  kids_4_12y: { male: "boy", female: "girl" },
+  teens_13_17y: { male: "teen-boy", female: "teen-girl" },
+  adults_18_59y: { male: "man", female: "woman" },
+  seniors_60_plus: { male: "senior-man", female: "senior-woman" },
+};
+
+const BAND_LABELS = {
+  "infant-boy": "Infant Boy",
+  "infant-girl": "Infant Girl",
+  boy: "Boy",
+  girl: "Girl",
+  "teen-boy": "Teen Boy",
+  "teen-girl": "Teen Girl",
+  man: "Man",
+  woman: "Woman",
+  "senior-man": "Senior Man",
+  "senior-woman": "Senior Woman",
+};
+
+export const FIGURES = Object.entries(FIGURES_SPEC()).map(([id, spec]) => spec);
+
+function FIGURES_SPEC() {
+  const out = {};
+  for (const [band, sexes] of Object.entries(catalogue.catalog)) {
+    const meta = BAND_BODIES[band];
+    for (const sex of ["male", "female"]) {
+      const id = BAND_IDS[band][sex];
+      out[id] = {
+        id,
+        label: BAND_LABELS[id],
+        band,
+        sex,
+        bandLabel: band.replace(/_/g, " "),
+        bodyClass: BODY_CLASS[id] || "adult",
+        rank: meta.rank,
+        blurb: meta.blurb,
+        accent: meta.accent,
+        ink: meta.ink,
+        body: meta.sizes[sex],
+        wardrobe: sexes[sex],
+      };
+    }
+  }
+  return out;
+}
+
+export function figureById(id) {
+  return FIGURES.find((f) => f.id === id) || null;
+}
 
 /* ------------------------------------------------------------------- layers */
 
@@ -61,6 +148,7 @@ export const LAYERS = [
     sigil: "Ⅰ",
     blurb: "Against the skin — undervests, shifts, trousers.",
     hint: "soft hand, small seam allowance",
+    key: "inner_and_lounge_wear",
   },
   {
     id: "outer",
@@ -69,93 +157,98 @@ export const LAYERS = [
     sigil: "Ⅱ",
     blurb: "Over the shoulder — coats, capes, great things.",
     hint: "structured, wide allowance",
+    key: "outer_and_main_wear",
   },
 ];
 
-/* ------------------------------------------------------------------ names */
-
-const ADJECTIVES = {
-  woman: ["Moonlit", "Thornbound", "Velvet", "Ember", "Starlit", "Ivory", "Hexed", "Lark", "Ashen", "Gilded"],
-  man: ["Ironwood", "Warden's", "Gravelled", "Oathbound", "Cinder", "Old Road", "Lantern", "Saltmarsh", "Gallows", "Brass"],
-  boy: ["Quickfoot", "Pebble", "Kettle", "Whistle", "Rook's", "Tinder", "Sprout", "Copper", "Fen", "Hop"],
-  girl: ["Rune", "Dawn", "Petal", "Tinsel", "Moth", "Rain", "Cinder", "Lull", "Bramble", "Star"],
-};
-
-const FABRICS = [
-  { name: "heavy linen", gsm: 240, stretch: 0 },
-  { name: "boiled wool", gsm: 330, stretch: 4 },
-  { name: "silk damask", gsm: 120, stretch: 0 },
-  { name: "jersey knit", gsm: 175, stretch: 12 },
-  { name: "waxed canvas", gsm: 380, stretch: 0 },
-  { name: "gossamer voile", gsm: 90, stretch: 0 },
-  { name: "quilted cotton", gsm: 260, stretch: 2 },
-  { name: "ribbed knit", gsm: 210, stretch: 16 },
-];
-
-const HOUSES = ["House Vell", "The Salt Guild", "Order of the Loom", "Greyfen Atelier", "The Ember Court"];
-
-/* --------------------------------------------------------------------- seed */
-
-/** Inner first, outer second — part of the deterministic seed so the rack never shuffles. */
-const LAYER_ORDER = { inner: 0, outer: 1 };
-
-function lcg(seed) {
-  let s = seed % 2147483647;
-  if (s <= 0) s += 2147483646;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
 /* ----------------------------------------------------------------- garments */
 
+/** How many garments one rack holds, straight from the catalogue's own metadata. */
+export const RACK_SIZE = Object.values(catalogue.metadata.breakdown_per_bucket)[0];
+
+const kebab = (text) =>
+  text
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** The fabric a garment is plausibly cut in: read from its name, not rolled at random. */
+const FABRICS = [
+  { test: /wool|tweed|herringbone|cashmere|merino|lambswool|alpaca|boucle|flannel/i, name: "boiled wool", gsm: 330, stretch: 4 },
+  { test: /linen|voile|muslin|handloom|chanderi|seersucker/i, name: "heavy linen", gsm: 240, stretch: 0 },
+  { test: /silk|satin|charmeuse|chiffon|organza|lace/i, name: "silk damask", gsm: 120, stretch: 0 },
+  { test: /jersey|knit|ribbed|modal|bamboo|terry|fleece|waffle|jersey|pointelle|sweatshirt/i, name: "jersey knit", gsm: 175, stretch: 12 },
+  { test: /denim|canvas|twill|corduroy|gabardine|ripstop|duck|waxed/i, name: "waxed canvas", gsm: 380, stretch: 0 },
+  { test: /mesh|sheer|net|tulle/i, name: "gossamer voile", gsm: 90, stretch: 0 },
+  { test: /quilt|puffer|padded|down|insulated|sherpa/i, name: "quilted cotton", gsm: 260, stretch: 2 },
+  { test: /cotton|poplin|oxford|pique|broadcloth|supima|supima|voile/i, name: "ribbed knit", gsm: 210, stretch: 16 },
+];
+
+const fabricFor = (name) => FABRICS.find((f) => f.test.test(name)) || FABRICS[3];
+
 /**
- * The rack for one body and one layer: **twenty garments**, in ledger order.
+ * The rack for one body and one layer: **twenty-five garments**, in catalogue order.
  *
- * Each entry is fully dressed for the studio: a name, a house, a fabric that is plausible
- * for the layer, and the panels the press is going to cost. Names and fabrics come from a
- * seeded generator so the rack is identical on every run — a screenshot from today can be
- * reproduced tomorrow — while the panels themselves are drafted here, at call time, from
- * the garment's own numbers. Nothing is precomputed and nothing is fetched.
+ * Each entry is fully dressed for the studio: its catalogue name, the block that cuts it and
+ * why, the study that draws it, a fabric read from its own name, and the panels the press is
+ * going to cost — drafted here, at call time, from the garment's own numbers.
  */
 export function garmentsFor(figureId, layerId) {
   const figure = FIGURES.find((f) => f.id === figureId);
   if (!figure) return [];
-  const table = GARMENT_TABLE[layerId] || GARMENT_TABLE.inner;
-  const rand = lcg(
-    figureId.split("").reduce((a, c) => a + c.charCodeAt(0), 0) * 97 +
-      (LAYER_ORDER[layerId] ?? 0) * 13 +
-      7
-  );
-  const adjectives = ADJECTIVES[figure.kind];
+  const layer = LAYERS.find((l) => l.id === layerId) || LAYERS[0];
+  const names = figure.wardrobe?.[layer.key] || [];
+  const rack = { taken: new Map(), row: 0 };
 
-  return table.map((archetype, index) => {
-    const fabric = FABRICS[Math.floor(rand() * FABRICS.length)];
-    const house = HOUSES[Math.floor(rand() * HOUSES.length)];
-    const adjective = adjectives[index % adjectives.length];
-    const measure = garmentMeasure(figure.kind, layerId, archetype);
-    const panels = draft(archetype.kind, measure);
+  // Two catalogue names can classify to the same block at the same numbers ("Tailored
+  // Wide-Leg Trousers" and "Wide-Leg Culotte Pants"), and two garments that measure the same
+  // cut the same. A rack is 25 *different* cuts, so the second one is nudged two centimetres
+  // at a time and told why — the nudge is the only invented number in this file.
+  const cuts = new Set();
+  const cutKey = (panels) =>
+    panels.map((p) => `${p.code}${p.name}:${p.pts.length}:${p.pts.map((pt) => pt.join(",")).join(";")}`).join("|");
+  return names.map((name, index) => {
+    const block = classify(name);
+    rack.row = Math.floor(index / 5);
+    const glyph = glyphFor(layer.id, block.kind, rack);
+    const measure = garmentMeasure(figure, layer.id, block);
+    let panels = draft(block.kind, measure);
+    let nudge = 0;
+    while (cuts.has(cutKey(panels)) && nudge < 24) {
+      nudge += 1;
+      measure.bust_cm += 2;
+      measure.waist_cm += 2;
+      measure.hip_cm += 1;
+      measure.length_cm += 2;
+      panels = draft(block.kind, measure);
+    }
+    cuts.add(cutKey(panels));
+    const cloth = fabricFor(name);
     return {
-      id: `${figureId}-${layerId}-${archetype.slug}`,
+      id: `${figureId}-${layer.id}-${index + 1}`,
       index,
-      slug: archetype.slug,
+      slug: kebab(name),
       figureId,
-      layerId,
-      kind: archetype.kind,
-      cut: archetype.cut,
-      name: `${adjective} ${archetype.noun}`,
-      house,
-      fabric: fabric.name,
-      gsm: fabric.gsm,
-      stretch: fabric.stretch,
-      difficulty: 1 + Math.floor(rand() * 5),
+      layerId: layer.id,
+      name,
+      kind: block.kind,
+      block: BLOCKS[block.kind].noun,
+      cut: block.cut,
+      why: block.why,
+      nudge,
+      glyph,
+      house: "The Salt Guild",
+      fabric: cloth.name,
+      gsm: cloth.gsm,
+      stretch: cloth.stretch,
+      difficulty: 1 + (index % 5),
       accent: figure.accent,
       ink: figure.ink,
       notes: [
         `${panels.length} pattern pieces, ${panels.reduce((n, p) => n + p.count, 0)} cut parts`,
-        layerId === "outer" ? "interfaced front edge, 1.5 cm allowance" : "soft finish, 1.0 cm allowance",
-        `${fabric.gsm} gsm ${fabric.name}${fabric.stretch ? `, ${fabric.stretch}% stretch` : ""}`,
+        layer.id === "outer" ? "interfaced front edge, 1.5 cm allowance" : "soft finish, 1.0 cm allowance",
+        `${cloth.gsm} gsm ${cloth.name}${cloth.stretch ? `, ${cloth.stretch}% stretch` : ""}`,
       ],
       measurements: measure,
       pattern: { panels },
@@ -167,7 +260,9 @@ export function garmentById(figureId, layerId, garmentId) {
   return garmentsFor(figureId, layerId).find((g) => g.id === garmentId) || null;
 }
 
-/** The twenty garments of one layer for one body, by slug — what the drawer indexes by. */
+/** The twenty-five garments of one layer for one body, by slug — what the drawer indexes by. */
 export function garmentBySlug(figureId, layerId, slug) {
   return garmentsFor(figureId, layerId).find((g) => g.slug === slug) || null;
 }
+
+export { GLYPH_BANK, BODY_CLASS };

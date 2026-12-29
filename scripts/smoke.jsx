@@ -6,7 +6,8 @@
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FIGURES, LAYERS, garmentsFor } from "../src/data/catalog.js";
+import { FIGURES, LAYERS, RACK_SIZE, garmentsFor } from "../src/data/catalog.js";
+import { BLOCK_KINDS, GLYPH_BANK } from "../src/data/garments.js";
 import {
   FIGURE_ICONS,
   LAYER_ICONS,
@@ -87,7 +88,7 @@ LAYERS.forEach((l) =>
 OFFERED_ENGINES.forEach((id) =>
   SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
 );
-if (Object.keys(SKETCH_FIGURE_ICONS).length !== 4) fail("step 1 must offer exactly four bodies");
+if (Object.keys(SKETCH_FIGURE_ICONS).length !== 10) fail("step 1 must offer ten bodies (five age bands × two genders)");
 if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("step 2 must offer exactly two layers");
 if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
@@ -95,7 +96,7 @@ if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (h
 {
   const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
   noWords("step 1", step1);
-  if ((step1.match(/thumb-card/g) || []).length !== 4) fail("step 1 should show four thumbnail cards");
+  if ((step1.match(/thumb-card/g) || []).length !== 10) fail("step 1 should show ten thumbnail cards");
   if (!/--cols/.test(step1)) fail("step 1 tiles are not laid out by the measured grid");
 
   const step2 = html(<StepLayer figure={FIGURES[0]} layers={LAYERS} onPick={() => {}} />);
@@ -105,9 +106,9 @@ if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (h
   const rack = garmentsFor(FIGURES[0].id, LAYERS[1].id);
   const step3 = html(<StepGarment figure={FIGURES[0]} layer={LAYERS[1]} garments={rack} onPick={() => {}} />);
   noWords("step 3 (the drawer)", step3);
-  if ((step3.match(/garment-thumb/g) || []).length !== 20) fail(`step 3 should show twenty garment cards (has ${(step3.match(/garment-thumb/g) || []).length})`);
-  if ((step3.match(/<use /g) || []).length !== 20) fail("every garment card must reference the sprite");
-  if ((step3.match(/data-garment="/g) || []).length !== 20) fail("every garment card must name the garment it presses");
+  if ((step3.match(/garment-thumb/g) || []).length !== RACK_SIZE) fail(`step 3 should show ${RACK_SIZE} garment cards (has ${(step3.match(/garment-thumb/g) || []).length})`);
+  if ((step3.match(/<use /g) || []).length !== RACK_SIZE) fail("every garment card must reference the sprite");
+  if ((step3.match(/data-garment="/g) || []).length !== RACK_SIZE) fail("every garment card must name the garment it presses");
   if (!/aria-label="Choose a /.test(step3) || /aria-label="Choose a innerwear/.test(step3)) {
     fail("the drawer's accessible names must read naturally (choose a … garment)");
   }
@@ -159,10 +160,10 @@ async function studioChecks() {
 
   // the pressed garment is the brief: the plan may advise on fit, never substitute a garment
   {
-    const figure = FIGURES[1];
+    const figure = FIGURES.find((f) => f.id === "woman") || FIGURES[0];
     const layer = LAYERS[1];
     const rack = garmentsFor(figure.id, layer.id);
-    const pressed = rack.find((g) => g.slug === "surcoat");
+    const pressed = rack[0];
     const otherKind = rack.find((g) => g.kind !== pressed.kind);
     const asked = [];
     const answer = (kind) => async (prompt) => {
@@ -192,7 +193,7 @@ async function studioChecks() {
       fail("the supervisor did not say it had overruled the plan's garment");
     }
     if (report.plan.adjust.ease_cm !== 13) fail("the plan's fit numbers should still be used");
-    if (!asked[0].candidates || asked[0].candidates.length !== 20) fail(`the brief did not carry the rack (${asked[0].candidates?.length})`);
+    if (!asked[0].candidates || asked[0].candidates.length !== RACK_SIZE) fail(`the brief did not carry the rack (${asked[0].candidates?.length})`);
     if (!asked[0].candidates.every((c) => c.slug)) fail("the brief's candidates must carry their slugs");
     if (report.usage.model !== "stub") fail("the studio did not report the model that answered");
 
@@ -320,10 +321,10 @@ async function studioChecks() {
 
 }
 
-// The drawer: twenty garments for every body and layer — 4 × 2 × 20 = 160 — each with its
-// own numbers, its own cut and its own graphite study. Two garments may share a block (the
-// greatcoat and the carrick really are one coat block at two lengths) but no two may draft
-// the same panels, and no two may show the same thumbnail.
+// The drawer: twenty-five garments for every body and layer — 10 × 2 × 25 = 500, the whole
+// catalogue — each with its own name, its own numbers and its own cut. Two garments may share
+// a block (a trench and a parka are both cut on the coat block) but no two may draft the same
+// panels, and no row of five may show the same drawing twice.
 {
   const cut = (garment) =>
     garment.pattern.panels.map((p) => `${p.code}${p.name}:${p.pts.length}:${p.pts.map((pt) => pt.join(",")).join(";")}`).join("|");
@@ -332,11 +333,11 @@ async function studioChecks() {
     for (const layer of LAYERS) {
       const garments = garmentsFor(figure.id, layer.id);
       const tag = `${figure.id}/${layer.id}`;
-      if (garments.length !== 20) fail(`twenty garments for ${tag} (got ${garments.length})`);
-      if (new Set(garments.map((g) => g.id)).size !== 20) fail(`duplicate ids for ${tag}`);
-      if (new Set(garments.map((g) => g.slug)).size !== 20) fail(`duplicate slugs for ${tag}`);
-      if (new Set(garments.map(cut)).size !== 20) fail(`${tag} has two garments drafted from the same cut`);
-      if (new Set(garments.map((g) => g.name)).size !== 20) fail(`${tag} repeats a garment name`);
+      if (garments.length !== RACK_SIZE) fail(`${RACK_SIZE} garments for ${tag} (got ${garments.length})`);
+      if (new Set(garments.map((g) => g.id)).size !== RACK_SIZE) fail(`duplicate ids for ${tag}`);
+      if (new Set(garments.map((g) => g.slug)).size !== RACK_SIZE) fail(`duplicate slugs for ${tag}`);
+      if (new Set(garments.map(cut)).size !== RACK_SIZE) fail(`${tag} has two garments drafted from the same cut`);
+      if (new Set(garments.map((g) => g.name)).size !== RACK_SIZE) fail(`${tag} repeats a garment name`);
       if (garments.some((g) => !g.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite))))) {
         fail(`panel geometry ${tag}`);
       }
@@ -344,51 +345,97 @@ async function studioChecks() {
         fail(`${tag} carries a garment under the layer's ease floor`);
       }
       if (!garments.every((g) => g.layerId === layer.id && g.figureId === figure.id)) fail(`${tag} carries a garment from another rack`);
-      const symbols = garments.map((g) => garmentSymbol(figure.id, layer.id, g.slug));
+      if (garments.some((g) => !BLOCK_KINDS.includes(g.kind))) fail(`${tag} carries a garment with no block`);
+      const symbols = garments.map((g) => garmentSymbol(figure.id, layer.id, g.glyph));
       if (symbols.some((id) => !hasGarmentSymbol(id))) fail(`${tag} points at a symbol the sprite does not carry`);
-      if (new Set(symbols).size !== 20) fail(`${tag} shows the same glyph twice`);
+      // five to a row: a row is what the eye compares, and a row never repeats a drawing
+      for (let row = 0; row * 5 < symbols.length; row += 1) {
+        const five = symbols.slice(row * 5, row * 5 + 5);
+        if (new Set(five).size !== five.length) fail(`${tag} row ${row + 1} shows the same glyph twice`);
+      }
       tiles += symbols.length;
-      // the gender must reach the numbers, not only the name
-      const other = FIGURES.find((f) => f.id !== figure.id && f.kind !== figure.kind);
-      const peer = garmentsFor(other.id, layer.id).find((g) => g.slug === garments[0].slug);
-      if (peer && cut(peer) === cut(garments[0])) fail(`${tag} drafts the same cut as ${other.id}`);
+      // the body must reach the numbers, not only the name: a woman's coat is not a man's
+      const other = FIGURES.find((f) => f.band === figure.band && f.sex !== figure.sex);
+      if (other) {
+        const mine = garments[0];
+        const peer = garmentsFor(other.id, layer.id).find((g) => g.kind === mine.kind);
+        if (peer && peer.measurements.bust_cm === mine.measurements.bust_cm && peer.measurements.hip_cm === mine.measurements.hip_cm) {
+          fail(`${tag} drafts the same body numbers as ${other.id} (${mine.kind})`);
+        }
+      }
     }
   }
-  if (tiles !== 160) fail(`the drawer should hold 160 tiles (found ${tiles})`);
-  out.push(`PASS  twenty garments per body × layer (${tiles} tiles, no repeated cut)`);
+  if (tiles !== 500) fail(`the drawer should hold 500 tiles (found ${tiles})`);
+  out.push(`PASS  ${RACK_SIZE} catalogue garments per body × layer (${tiles} tiles, no repeated cut, no repeated glyph in a row)`);
+
+  // and the body reaches the *length* as well: the same block on a toddler is shorter
+  const infantCoat = garmentsFor("infant-boy", "outer").find((g) => g.kind === "coat");
+  const manCoat = garmentsFor("man", "outer").find((g) => g.kind === "coat");
+  if (infantCoat && manCoat && infantCoat.measurements.length_cm < manCoat.measurements.length_cm * 0.6) {
+    out.push(`PASS  the age band reaches the block (a coat is ${infantCoat.measurements.length_cm} cm on an infant, ${manCoat.measurements.length_cm} cm on a man)`);
+  } else fail(`the age band does not scale the block (${infantCoat?.measurements.length_cm} vs ${manCoat?.measurements.length_cm})`);
 }
 
-// one sprite, eighty symbols: 40 garments at the drawer's two proportions. Four bodies share
-// them — a man and a woman draw the same glyph, a boy and a girl draw the same glyph, and the
-// adult and the child never draw the same one.
+// the catalogue itself: 500 fixed garments, every bucket twenty-five, every name with a block
 {
-  if (GARMENT_SYMBOL_COUNT !== 80) fail(`the sprite should carry 80 symbols (has ${GARMENT_SYMBOL_COUNT})`);
+  const names = new Set();
+  let total = 0;
+  for (const figure of FIGURES) {
+    for (const layer of LAYERS) {
+      for (const g of garmentsFor(figure.id, layer.id)) {
+        names.add(g.name);
+        total += 1;
+        if (!g.why) fail(`${g.name} was classified without a reason`);
+        if (!g.glyph) fail(`${g.name} was never given a drawing`);
+      }
+    }
+  }
+  if (total !== 500) fail(`the catalogue should hold 500 garments (found ${total})`);
+  if (names.size !== 500) fail(`the catalogue repeats a name (${names.size} distinct of ${total})`);
+  if (FIGURES.length !== 10) fail(`ten bodies, five age bands × two genders (found ${FIGURES.length})`);
+  if (new Set(FIGURES.map((f) => f.band)).size !== 5) fail("the bodies do not cover five age bands");
+  if (FIGURES.some((f) => !f.wardrobe || f.wardrobe.inner_and_lounge_wear.length !== 25 || f.wardrobe.outer_and_main_wear.length !== 25)) {
+    fail("a body's wardrobe is not 25 + 25");
+  }
+  out.push(`PASS  the catalogue is the JSON: 500 fixed garments, ${FIGURES.length} bodies, 25 per bucket`);
+}
+
+// one sprite, one hundred symbols: 25 studies per layer at the drawer's two proportions.
+// Ten bodies share them — the five adult bodies draw one glyph, the five child bodies the
+// other, and the adult and the child never draw the same one.
+{
+  if (GARMENT_SYMBOL_COUNT !== 100) fail(`the sprite should carry 100 symbols (has ${GARMENT_SYMBOL_COUNT})`);
   const symbols = new Set();
   for (const layer of LAYERS) {
-    for (const slug of garmentsFor("man", layer.id).map((g) => g.slug)) {
+    const bank = GLYPH_BANK[layer.id];
+    if (bank.length !== 25) fail(`${layer.id}: the drawer offers 25 drawings (has ${bank.length})`);
+    for (const { slug } of bank) {
       const adult = garmentSymbol("man", layer.id, slug);
       const woman = garmentSymbol("woman", layer.id, slug);
+      const teen = garmentSymbol("teen-girl", layer.id, slug);
       const child = garmentSymbol("boy", layer.id, slug);
-      const girl = garmentSymbol("girl", layer.id, slug);
-      if (adult !== woman) fail(`${slug}: man and woman should share a glyph`);
-      if (child !== girl) fail(`${slug}: boy and girl should share a glyph`);
+      const infant = garmentSymbol("infant-boy", layer.id, slug);
+      if (adult !== woman || adult !== teen) fail(`${slug}: the adult bodies should share a glyph`);
+      if (child !== infant) fail(`${slug}: the child bodies should share a glyph`);
       if (adult === child) fail(`${slug}: the adult and the child glyph must differ`);
       if (!hasGarmentSymbol(adult) || !hasGarmentSymbol(child)) fail(`${slug}: a symbol is missing from the sprite`);
       symbols.add(adult);
       symbols.add(child);
     }
   }
-  if (symbols.size !== 80) fail(`the drawer uses ${symbols.size} symbols, the sprite carries 80`);
-  out.push(`PASS  one sprite, ${symbols.size} traced symbols, two proportions for four bodies`);
+  if (symbols.size !== 100) fail(`the drawer uses ${symbols.size} symbols, the sprite carries 100`);
+  out.push(`PASS  one sprite, ${symbols.size} traced symbols, two proportions for ten bodies`);
 }
 
 // every garment type must be cut from its own construction — if two kinds ever share a
 // piece list, somebody has quietly collapsed the block room back into one shape
 {
   const byKind = new Map();
-  for (const layer of LAYERS) {
-    for (const garment of garmentsFor("man", layer.id)) {
-      if (!byKind.has(garment.kind)) byKind.set(garment.kind, garment);
+  for (const figure of FIGURES) {
+    for (const layer of LAYERS) {
+      for (const garment of garmentsFor(figure.id, layer.id)) {
+        if (!byKind.has(garment.kind)) byKind.set(garment.kind, garment);
+      }
     }
   }
 
@@ -408,7 +455,7 @@ async function studioChecks() {
     if (codes !== "ABCDEFGHI".slice(0, panels.length)) fail(`${kind} piece codes are ${codes}`);
     if (panels.some((p2) => !p2.darts)) fail(`${kind} piece without a dart array`);
   }
-  if (signatures.size >= 12) out.push(`PASS  12 distinct block constructions (${[...signatures.values()].join(", ")})`);
+  if (signatures.size >= 12) out.push(`PASS  12 distinct block constructions (${[...signatures.values()].sort().join(", ")})`);
   else fail(`only ${signatures.size} distinct block constructions`);
 }
 
@@ -574,11 +621,13 @@ async function seamlyChecks() {
 // FreeSewing: the published designs, drafted live
 // ---------------------------------------------------------------------------
 async function freesewingChecks() {
-  const tee = garmentsFor("woman", "inner").find((g) => g.kind === "tee" && g.measurements.sleeve_cm >= 10);
-  const shirt = garmentsFor("woman", "inner").find((g) => g.kind === "shirt");
-  const coat = garmentsFor("woman", "outer").find((g) => g.kind === "coat");
-  const skirt = garmentsFor("woman", "inner").find((g) => g.kind === "skirt");
-  const trousers = garmentsFor("woman", "inner").find((g) => g.kind === "trousers");
+  // the catalogue is 500 garments now, so the probe reads both of a woman's racks
+  const rackOf = (figureId) => [...garmentsFor(figureId, "inner"), ...garmentsFor(figureId, "outer")];
+  const tee = rackOf("woman").find((g) => g.kind === "tee" && g.measurements.sleeve_cm >= 10);
+  const shirt = rackOf("woman").find((g) => g.kind === "shirt");
+  const coat = rackOf("woman").find((g) => g.kind === "coat");
+  const skirt = rackOf("woman").find((g) => g.kind === "skirt");
+  const trousers = rackOf("woman").find((g) => g.kind === "trousers");
 
   const runs = [
     ["tee", tee, "teagan"],
@@ -616,10 +665,13 @@ async function freesewingChecks() {
   if (!(width(wider) > width(tight) + 1)) fail("more ease did not widen the FreeSewing cut");
   else out.push(`PASS  more ease re-drafts the FreeSewing cut (${width(tight)} → ${width(wider)} cm)`);
 
-  const longer = await draftFreesewing({ ...tee, measurements: { ...tee.measurements, length_cm: tee.measurements.length_cm + 12 } });
+  /* the trouser block takes the length straight through (no design ceiling to hit), so it is
+     the honest place to assert that a longer garment drafts a longer cut */
   const height = (draft) => Math.max(...draft.panels[0].pts.map((q) => q[1]));
-  if (!(height(longer) > height(tight) + 4)) fail("a longer garment did not lengthen the FreeSewing cut");
-  else out.push(`PASS  a longer garment re-drafts the FreeSewing cut (${height(tight)} → ${height(longer)} cm)`);
+  const legBase = await draftFreesewing(trousers);
+  const longer = await draftFreesewing({ ...trousers, measurements: { ...trousers.measurements, length_cm: trousers.measurements.length_cm + 12 } });
+  if (!(height(longer) > height(legBase) + 4)) fail("a longer garment did not lengthen the FreeSewing cut");
+  else out.push(`PASS  a longer garment re-drafts the FreeSewing cut (${height(legBase)} → ${height(longer)} cm, ${trousers.name})`);
 
   /* the option values are the garment's, clamped to the design's own ranges */
   if (!(tight.stats.options.chestEase > 0)) fail("FreeSewing drafted without a chestEase from the garment");
@@ -929,7 +981,7 @@ async function main() {
   await draftLogChecks();
 
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
-  if (res.data?.length !== 20) fail(`mock api did not return the twenty garments (${res.data?.length})`);
+  if (res.data?.length !== RACK_SIZE) fail(`mock api did not return the ${RACK_SIZE} garments (${res.data?.length})`);
   const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
   ok("debug bundle sections", report, ["2D PATTERN LOG", "UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 

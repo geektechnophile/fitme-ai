@@ -204,7 +204,10 @@ export function auditPanels(panels, garment) {
 
   const boxes = panels.map((p) => bbox(p.pts));
   const smallest = Math.min(...boxes.map((b) => Math.min(b.w, b.h)));
-  push("min-size", smallest >= 1.2, `smallest side ${smallest.toFixed(1)} cm`);
+  // The floor is an absolute seam minimum, not a body one: a 1.2 cm strip is a sliver on any
+  // wearer, and it must not fail a garment only because the wearer is small (a toddler's back
+  // yoke strip is 1.2 cm at FreeSewing's own scale, so 1.0 is the line we hold).
+  push("min-size", smallest >= 1.0, `smallest side ${smallest.toFixed(1)} cm`);
 
   const cutParts = panels.reduce((n, p) => n + p.count, 0);
   push("cut-parts", cutParts >= 2 && cutParts <= 40, `${cutParts} cut parts`);

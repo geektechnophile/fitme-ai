@@ -1,11 +1,11 @@
-"""Trace the drawer's studies into ONE SVG sprite — 80 garments, no image files.
+"""Trace the drawer's studies into ONE SVG sprite — 100 garments, no image files.
 
 `tools/garment_studies.py` composes each garment; this tool turns the graphite result into
 real vector geometry and writes a single file:
 
     src/assets/garment-sprite.svg
 
-80 symbols: 20 innerwear + 20 outerwear, each drawn at the two body proportions the drawer
+100 symbols: 25 innerwear + 25 outerwear, each drawn at the two body proportions the drawer
 uses (adult, child). Nothing is embedded and nothing is base64: every glyph is a pair of
 traced paths filled with the atelier's ink, so the sprite is crisp at any size and one
 request serves the whole drawer.
@@ -191,7 +191,7 @@ def build(only=None):
 
 def contact_sheet(paths, tile=112):
     rows = [(layer, cls) for cls in ("adult", "child") for layer in ("inner", "outer")]
-    cols = 20
+    cols = max(len(studies.RECIPES[layer]) for layer in ("inner", "outer"))
     gap, pad = 8, 96
     cell = tile + gap
     sheet = Image.new("RGB", (pad + cols * cell, 40 + len(rows) * (cell + 18)), (246, 242, 234))
@@ -220,7 +220,7 @@ def contact_sheet(paths, tile=112):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="40 studies → one SVG sprite of 80 symbols")
+    parser = argparse.ArgumentParser(description="50 studies → one SVG sprite of 100 symbols")
     parser.add_argument("--only", default=None, help="inner | outer (writes a partial sprite)")
     parser.add_argument("--no-sheet", action="store_true")
     args = parser.parse_args(argv)

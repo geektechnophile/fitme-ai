@@ -24,7 +24,7 @@ deterministic planner) and `src/agents/llm.js` (the transport to the model servi
 | tools | `buildPrompt()`, the rack (`garmentsFor()`), the planner transport (`request`) |
 | output | a validated plan — and the garment to cut, which is the one that was pressed |
 
-It writes a brief — body, layer, fabric, gsm, stretch, five body measurements, all twenty
+It writes a brief — body, layer, fabric, gsm, stretch, five body measurements, all twenty-five
 garments on the rack (with their slugs) and the engine — and asks the model for:
 
 ```json

@@ -51,7 +51,7 @@ export default function StepGarment({ figure, layer, garments, onPick, zoom = 1 
           >
             <span className="card-glow" />
             <span className="thumb-icon">
-              <GarmentGlyph symbol={garmentSymbol(garment.figureId, garment.layerId, garment.slug)} />
+              <GarmentGlyph symbol={garmentSymbol(garment.figureId, garment.layerId, garment.glyph)} />
             </span>
             <span className="pick-mark" aria-hidden="true">
               <i />

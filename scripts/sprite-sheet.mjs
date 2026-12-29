@@ -1,9 +1,9 @@
 /**
  * Renders the drawer's sprite into docs/garment-drawer.png — the QA contact sheet.
  *
- * The sprite is the artefact; this is how it actually draws. Four rows of twenty: adult
- * innerwear, adult outerwear, child innerwear, child outerwear — the exact seventy-nine
- * symbols the drawer references, at 112 px, on the atelier's paper.
+ * The sprite is the artefact; this is how it actually draws. Four rows of twenty-five: adult
+ * innerwear, adult outerwear, child innerwear, child outerwear — every one of the hundred symbols
+ * the drawer references, at 112 px, on the atelier's paper.
  *
  *   node scripts/sprite-sheet.mjs
  */

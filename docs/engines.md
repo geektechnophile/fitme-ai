@@ -259,7 +259,7 @@ network at all, mock planner.
 
 ```bash
 npm run smoke          # 79 checks: the engines, the studio, the 2D generation log, the .val
-npm run pattern:check  # 320 drafts: every garment, both sources, validator + audit + re-draft
+npm run pattern:check  # 1 000 drafts: every garment, both sources, validator + audit + re-draft
 npm run flow           # 74 checks, including the sources: pick one, watch the sheet change
 npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
 ```
@@ -288,7 +288,7 @@ What they assert, concretely:
 - an unsupported Seamly node (`type="nonsenseNode"`) is reported by name rather than drafted;
 - `endLine` points walk through the formula engine, precedence/powers/unary minus evaluate
   correctly, and the trigonometry Seamly patterns use (`sqrt`, `sin`, `cos`, `pi`) is there;
-- `npm run pattern:check` walks 320 drafts (160 garments × both sources) and requires every one
+- `npm run pattern:check` walks 1 000 drafts (500 garments × both sources) and requires every one
   to pass the validator and the production audit, to name its source, and to re-draft when the
   body changes;
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is

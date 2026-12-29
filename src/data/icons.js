@@ -46,12 +46,40 @@ import tee from "../assets/icons/tee.png";
 import trousers from "../assets/icons/trousers.png";
 import vest from "../assets/icons/vest.png";
 
+/**
+ * Ten bodies, four drawings. The sketch shows a *proportion*, not a person: an infant, a
+ * child and a teen are all drawn on the child's study; an adult and a senior on the adult's.
+ * The tile scales the drawing by the band so the five ages still read apart at a glance —
+ * see FIGURE_SCALE below.
+ */
 export const FIGURE_ICONS = {
-  man: figureMan,
-  woman: figureWoman,
+  "infant-boy": figureBoy,
+  "infant-girl": figureGirl,
   boy: figureBoy,
   girl: figureGirl,
+  "teen-boy": figureBoy,
+  "teen-girl": figureGirl,
+  man: figureMan,
+  woman: figureWoman,
+  "senior-man": figureMan,
+  "senior-woman": figureWoman,
 };
+
+/** How much of the tile the drawing fills: a toddler is small in the frame, a man fills it. */
+export const FIGURE_SCALE = {
+  "infant-boy": 0.62,
+  "infant-girl": 0.62,
+  boy: 0.78,
+  girl: 0.78,
+  "teen-boy": 0.9,
+  "teen-girl": 0.9,
+  man: 1,
+  woman: 1,
+  "senior-man": 0.97,
+  "senior-woman": 0.97,
+};
+
+export const figureIcon = (id) => FIGURE_ICONS[id] || null;
 
 export const LAYER_ICONS = {
   inner: layerInner,
@@ -117,10 +145,16 @@ import sketchEngineFreesewing from "../assets/icons/sketch-engine-freesewing.png
 import sketchEngineSeamly from "../assets/icons/sketch-engine-seamly.png";
 
 export const SKETCH_FIGURE_ICONS = {
-  man: sketchFigureMan,
-  woman: sketchFigureWoman,
+  "infant-boy": sketchFigureBoy,
+  "infant-girl": sketchFigureGirl,
   boy: sketchFigureBoy,
   girl: sketchFigureGirl,
+  "teen-boy": sketchFigureBoy,
+  "teen-girl": sketchFigureGirl,
+  man: sketchFigureMan,
+  woman: sketchFigureWoman,
+  "senior-man": sketchFigureMan,
+  "senior-woman": sketchFigureWoman,
 };
 
 export const SKETCH_LAYER_ICONS = {
@@ -142,9 +176,11 @@ export const SKETCH_ENGINE_ICONS = {
 
 /**
  * The garment drawer's glyphs live in **one** SVG sprite: `src/assets/garment-sprite.svg`,
- * 80 traced symbols — 20 innerwear + 20 outerwear, each drawn at the two body proportions
+ * 100 traced symbols — 25 innerwear + 25 outerwear, each drawn at the two body proportions
  * the drawer uses (adult, child). No per-garment images, no base64: every glyph is two
- * traced paths filled with the atelier's ink (see `tools/garment-sprite.py`).
+ * traced paths filled with the atelier's ink (see `tools/garment-sprite.py`). The catalogue
+ * has 500 garments and the drawer 50 drawings per proportion, so a glyph names the *block*
+ * a garment is cut from, not the SKU — `garments.js` picks the study per rack.
  *
  * The sprite is imported as raw source and inlined once by `GarmentSprite`, because a
  * `<use href="#id">` only resolves inside its own document — an external `.svg#id`
@@ -158,9 +194,9 @@ export const GARMENT_SPRITE = spriteSource;
 /** How many symbols the sprite carries — the docs and the smoke test quote this. */
 export const GARMENT_SYMBOL_COUNT = (spriteSource.match(/<symbol /g) || []).length;
 
-/** The symbol for one garment on one body: two bodies share a class, so two share a glyph. */
-export const garmentSymbol = (figureId, layerId, slug) =>
-  `g-${layerId}-${slug}-${BODY_CLASS[figureId] || "adult"}`;
+/** The symbol for one garment on one body: ten bodies share two proportions, so they share a glyph. */
+export const garmentSymbol = (figureId, layerId, glyph) =>
+  `g-${layerId}-${glyph}-${BODY_CLASS[figureId] || "adult"}`;
 
 /** Does the sprite actually carry that symbol? Used by the tests. */
 export const hasGarmentSymbol = (symbol) => spriteSource.includes(`id="${symbol}"`);

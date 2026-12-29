@@ -8,7 +8,8 @@
  * — a measurement FreeSewing needs that the body model does not hand over, an option outside
  * the range a design declares, a `.val` node the reader does not implement.
  *
- * This script walks the whole rack (4 bodies × 2 layers × 20 garments, both sources), and
+ * This script walks the whole catalogue (10 bodies × 2 layers × 25 garments × both sources =
+ * 1 000 drafts), and
  * checks the two things that matter:
  *
  *   1. every draft produces panels, and they pass the cut validator and the production audit;
@@ -17,13 +18,11 @@
  * It runs in plain Node (`vite build --ssr` is not needed: nothing here touches the DOM).
  */
 
-import { garmentsFor } from "../src/data/catalog.js";
+import { FIGURES, LAYERS, garmentsFor } from "../src/data/catalog.js";
 import { draftWith } from "../src/engines/index.js";
 import { validateCut } from "../src/agents/cutValidator.js";
 import { auditPanels } from "../src/agents/patternAgent.js";
 
-const FIGURES = ["man", "woman", "boy", "girl"];
-const LAYERS = ["inner", "outer"];
 const ENGINES = ["freesewing", "seamly"];
 
 const out = [];
@@ -45,9 +44,9 @@ const byEngine = { freesewing: 0, seamly: 0 };
 for (const engine of ENGINES) {
   for (const figure of FIGURES) {
     for (const layer of LAYERS) {
-      for (const garment of garmentsFor(figure, layer)) {
+      for (const garment of garmentsFor(figure.id, layer.id)) {
         drafts += 1;
-        const tag = `${engine}/${figure}/${layer}/${garment.slug}`;
+        const tag = `${engine}/${figure.id}/${layer.id}/${garment.slug}`;
         let draft;
         try {
           draft = await draftWith(engine, garment);

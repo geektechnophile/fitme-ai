@@ -1,12 +1,12 @@
-"""Compose the garment drawer's studies: 40 garments, drawn at two body proportions.
+"""Compose the garment drawer's studies: 50 garments, drawn at two body proportions.
 
 This is the *source* step, not the output step. `tools/garment-sprite.py` traces what this
-module composes into one SVG sprite (80 symbols); no per-garment image files are written.
+module composes into one SVG sprite (100 symbols); no per-garment image files are written.
 
 The old header, for the record: 4 bodies × 2 layers × 20 garments = 160 graphite studies.
 
-The drawer is not 160 separately photographed garments — it is **forty base studies**, and
-each of the twenty garments on a rack is one of them. Two things are true and worth stating:
+The drawer is not 500 separately photographed garments — it is **fifty base studies**, and
+each of the twenty-five garments on a rack is one of them. Two things are true and worth stating:
 
 1. A garment here is *a block plus numbers*, so several garments share a block: the greatcoat,
    the storm coat and the carrick are the same coat block at three lengths, and their icons
@@ -22,7 +22,7 @@ Sources, in order of preference:
 
 Two proportion classes stand in for the four bodies: **adult** (man, woman) and **child**
 (boy, girl). They are the same garment cut at two proportions, which is exactly what the
-drawer shows — 40 garments × 2 classes = the sprite's 80 symbols.
+drawer shows — 50 garments × 2 classes = the sprite's 100 symbols.
 
     python3 tools/garment-sprite.py      # compose + trace + write src/assets/garment-sprite.svg
 """
@@ -83,14 +83,19 @@ RECIPES = {
         "robe": ("kind:robe", 0.0, 0.95, 1.0, False),
         "stays": ("raw:inner-stays", 0.0, 1.0, 1.0, False),
         "pinafore": ("raw:inner-pinafore", 0.0, 1.0, 1.0, False),
-        "chemise": ("raw:inner-chemise", 0.0, 1.0, 1.0, False),
+        "thermal": ("raw:inner-henley", 0.0, 0.94, 1.1, False),
+        "pajama": ("raw:inner-shirt", 0.0, 0.86, 1.12, True),
+        "brief": ("kind:shorts", 0.0, 0.44, 0.88, False),
+        "bloomer": ("kind:shorts", 0.0, 0.52, 1.08, True),
+        "bodysuit": ("raw:inner-field-tee", 0.0, 0.86, 0.9, True),
+        "slip": ("raw:inner-chemise", 0.0, 0.9, 0.97, True),
     },
     "outer": {
         "greatcoat": ("raw:outer-greatcoat", 0.0, 1.0, 1.0, False),
         "carrick": ("raw:outer-carrick", 0.0, 1.0, 1.0, False),
         "stormcoat": ("kind:coat", 0.0, 1.0, 1.0, False),
         "cloak": ("kind:cape", 0.0, 1.0, 1.0, False),
-        "mantle": ("raw:outer-mantle", 0.0, 1.0, 1.0, False),
+
         "ritual-robe": ("kind:robe", 0.0, 1.0, 1.04, True),
         "open-robe": ("kind:robe", 0.0, 0.8, 1.0, False),
         "gilet": ("kind:vest", 0.0, 1.0, 1.0, False),
@@ -99,12 +104,19 @@ RECIPES = {
         "hearth-hood": ("kind:hoodie", 0.0, 0.8, 1.0, False),
         "overshirt": ("kind:shirt", 0.0, 1.0, 1.0, True),
         "shacket": ("raw:outer-shacket", 0.0, 1.0, 1.0, False),
-        "coverall": ("kind:jumpsuit", 0.0, 1.0, 1.04, False),
+
         "over-trousers": ("kind:trousers", 0.0, 1.0, 1.12, False),
         "overdress": ("kind:dress", 0.0, 1.0, 1.02, False),
         "surcoat": ("kind:dress", 0.0, 0.78, 1.0, True),
         "apron-skirt": ("kind:skirt", 0.0, 0.95, 1.05, False),
         "poncho": ("raw:outer-poncho", 0.0, 1.0, 1.0, False),
+        "parka": ("kind:coat", 0.0, 1.0, 1.14, False),
+        "puffer": ("kind:coat", 0.0, 0.72, 1.18, True),
+        "blazer": ("kind:coat", 0.0, 0.7, 0.98, False),
+        "cardigan": ("kind:robe", 0.0, 0.74, 0.96, True),
+        "gown": ("kind:dress", 0.0, 1.0, 0.9, False),
+        "chino": ("kind:trousers", 0.0, 0.94, 0.98, False),
+        "cargo": ("kind:shorts", 0.0, 0.54, 1.16, False),
         "over-tunic": ("raw:inner-tunic", 0.0, 1.0, 1.08, True),
     },
 }
