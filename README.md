@@ -295,8 +295,8 @@ In the studio the same thing is a panel: type a brief, optionally attach a photo
 (`[heuristic] [qwen2.5vl:3b] [2 attempts · repaired] [1840 ms]`), a dry-run drafts the
 silhouette in memory to report panel and seam counts, and **Draft this pattern** streams
 the real job exactly like a catalog item. `POST /api/vlm`, `POST /api/extract` and
-`POST /api/draft/spec` are the endpoints; `fitme-vlm` runs the model as its own gateway
-when the GPU is on another machine.
+`POST /api/draft/spec` are the endpoints; `fitme-vlm` (needs the `[ui]` extra) runs the
+model as its own gateway when the GPU is on another machine.
 
 Full detail — model table, llama.cpp flags, env vars, gateway API, threat model, and how
 to verify the layer without a model — is in [`docs/local-models.md`](docs/local-models.md).

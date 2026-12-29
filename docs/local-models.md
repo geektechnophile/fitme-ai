@@ -131,6 +131,7 @@ The VLM can live in its own small process — useful when the drafting engine ru
 CPU-only box and the model lives on the machine with the GPU:
 
 ```bash
+pip install -e '.[ui]'                      # the gateway needs fastapi + uvicorn
 fitme-vlm                                   # FastAPI on 0.0.0.0:8090
 FITME_VLM_BACKEND=ollama fitme-vlm --port 8090
 ```
