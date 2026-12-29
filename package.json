@@ -1,0 +1,26 @@
+{
+  "name": "loomspire",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Loomspire - a retro-fantasy garment atelier in one animated page",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "smoke": "vite build --ssr scripts/smoke.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/smoke.js",
+    "art": "vite build --ssr scripts/preview.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/preview.js > .smoke/art.json && node scripts/raster.mjs"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^6.0.0",
+    "@fontsource/eb-garamond": "^6.0.1",
+    "framer-motion": "^11.11.17",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.7"
+  }
+}
