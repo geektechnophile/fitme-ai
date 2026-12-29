@@ -1,17 +1,11 @@
-/** Rasterises the artwork with @resvg/resvg-js so it can be eyeballed without a browser. */
+/** Rasterises the remaining SVG art (the technical drawings and the pattern sheet). */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import FigureSketch from "../src/components/art/FigureSketch.jsx";
 import GarmentSketch from "../src/components/art/GarmentSketch.jsx";
-import LayerSketch from "../src/components/art/LayerSketch.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
-import { FIGURES, garmentsFor } from "../src/data/catalog.js";
+import { garmentsFor } from "../src/data/catalog.js";
 
 const out = [];
-for (const figure of FIGURES) {
-  out.push({ name: `figure-${figure.id}`, markup: renderToStaticMarkup(<FigureSketch kind={figure.kind} accent={figure.accent} ink={figure.ink} instant />) });
-  out.push({ name: `layer-inner-${figure.id}`, markup: renderToStaticMarkup(<LayerSketch layer="inner" accent={figure.accent} ink={figure.ink} />) });
-}
 const kinds = ["tee", "shirt", "robe", "dress", "vest", "trousers", "skirt", "jumpsuit", "shorts", "hoodie", "coat", "cape"];
 kinds.forEach((kind) => {
   ["front", "back"].forEach((side) => {

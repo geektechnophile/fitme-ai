@@ -1,82 +1,121 @@
 /**
- * Headless smoke test: renders every screen to a string with react-dom/server.
- * Catches thrown components, bad props and broken SVG markup without a browser.
- *   node --experimental-... no: run via  npx vite build --ssr scripts/smoke.jsx --outDir .smoke && node .smoke/smoke.js
+ * Headless smoke test: renders every screen with react-dom/server.
+ * Catches thrown components, bad props, broken SVG markup, catalogue drift — and
+ * proves the rule "no visible words in the interface": after removing tags, every
+ * rendered step must be empty of text.
  */
 import React from "react";
-import { renderToString } from "react-dom/server";
+import { renderToStaticMarkup } from "react-dom/server";
 import { FIGURES, LAYERS, garmentsFor } from "../src/data/catalog.js";
+import { FIGURE_ICONS, LAYER_ICONS, garmentIcon } from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
 import StepGarments from "../src/components/StepGarments.jsx";
 import StepPattern from "../src/components/StepPattern.jsx";
 import Ledger from "../src/components/Ledger.jsx";
+import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
 
 const out = [];
+const fail = (message) => {
+  out.push(`FAIL  ${message}`);
+  process.exitCode = 1;
+};
 const ok = (label, html, musts = []) => {
   const missing = musts.filter((m) => !html.includes(m));
-  out.push(`${missing.length ? "FAIL" : "PASS"}  ${label}${missing.length ? ` (missing: ${missing.join(", ")})` : ""}`);
-  if (missing.length) process.exitCode = 1;
+  if (missing.length) fail(`${label} (missing: ${missing.join(", ")})`);
+  else out.push(`PASS  ${label}`);
 };
+
+/** Everything a sighted user would read: text nodes outside tags. */
+const visibleText = (html) =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const noWords = (label, html) => {
+  const text = visibleText(html);
+  if (text) fail(`${label} still shows words: "${text.slice(0, 80)}"`);
+  else out.push(`PASS  ${label} is wordless`);
+};
+
+const html = (node) => renderToStaticMarkup(node);
 
 const session = createSession();
 ui(session, "smoke run");
 
-// Step 1-2 for every figure, step 3-4 for every figure x layer x garment.
+// icons: every figure and layer must have its own render
+FIGURES.forEach((f) => (FIGURE_ICONS[f.id] ? out.push(`PASS  figure icon ${f.id}`) : fail(`no photo icon for ${f.id}`)));
+LAYERS.forEach((l) => (LAYER_ICONS[l.id] ? out.push(`PASS  layer icon ${l.id}`) : fail(`no photo icon for ${l.id}`)));
+
+const missingGarments = [];
 for (const figure of FIGURES) {
-  ok(`step1 card ${figure.id}`, renderToString(<StepFigure figures={[figure]} onPick={() => {}} />), [figure.label]);
-  ok(`step2 layers ${figure.id}`, renderToString(<StepLayer figure={figure} layers={LAYERS} onPick={() => {}} onBack={() => {}} />), ["Inner Layer", "Outer Layer"]);
+  const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
+  noWords("step 1", step1);
+  if ((step1.match(/class="card icon-card figure-card/g) || []).length !== 4) fail("step 1 should show four figure cards");
+
+  const step2 = html(<StepLayer figure={figure} layers={LAYERS} onPick={() => {}} onBack={() => {}} />);
+  noWords(`step 2 (${figure.id})`, step2);
+  if ((step2.match(/layer-card/g) || []).length !== 2) fail(`step 2 should show two layer cards (${figure.id})`);
+
   for (const layer of LAYERS) {
     const garments = garmentsFor(figure.id, layer.id);
-    if (garments.length !== 10) {
-      out.push(`FAIL  ten garments for ${figure.id}/${layer.id} (got ${garments.length})`);
-      process.exitCode = 1;
-    }
-    const ids = new Set(garments.map((g) => g.id));
-    if (ids.size !== 10) {
-      out.push(`FAIL  duplicate ids for ${figure.id}/${layer.id}`);
-      process.exitCode = 1;
-    }
+    if (garments.length !== 10) fail(`ten garments for ${figure.id}/${layer.id} (got ${garments.length})`);
+    if (new Set(garments.map((g) => g.id)).size !== 10) fail(`duplicate ids for ${figure.id}/${layer.id}`);
+
+    const rack = html(<StepGarments figure={figure} layer={layer} garments={garments} loading={false} onPick={() => {}} onBack={() => {}} />);
+    noWords(`step 3 (${figure.id}/${layer.id})`, rack);
+    if ((rack.match(/rack-card/g) || []).length !== 10) fail(`rack should show ten tiles (${figure.id}/${layer.id})`);
+
     garments.forEach((garment) => {
-      const html = renderToString(
-        <StepPattern figure={figure} layer={layer} garment={garment} onOpen={() => {}} onCopy={() => {}} copyState="idle" ledgerCount={12} onBack={() => {}} />
+      if (!garmentIcon(garment.kind) && !missingGarments.includes(garment.kind)) missingGarments.push(garment.kind);
+      const step4 = html(
+        <StepPattern figure={figure} layer={layer} garment={garment} onOpen={() => {}} onCopy={() => {}} copyState="idle" onBack={() => {}} />
       );
-      const pieces = garment.pattern.panels.reduce((n, p) => n + p.count, 0);
-      ok(
-        `step4 ${figure.id}/${layer.id}/${garment.kind}`,
-        html,
-        ["Copy debug log", garment.name.replace(/'/g, "&#x27;"), `${garment.pattern.panels.length}`]
-      );
+      if (!step4.includes('class="copy-seal')) fail(`no copy seal for ${garment.id}`);
+      if ((step4.match(/class="tile"/g) || []).length !== 3) fail(`three plates for ${garment.id}`);
       if (!garment.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite)))) {
-        out.push(`FAIL  panel geometry ${garment.id}`);
-        process.exitCode = 1;
+        fail(`panel geometry ${garment.id}`);
       }
-      if (!Number.isFinite(pieces) || pieces < 2) {
-        out.push(`FAIL  cut parts ${garment.id}`);
-        process.exitCode = 1;
-      }
+      const sheet = html(<PatternSheet garment={garment} instant />);
+      if (sheet.includes("<text")) fail(`pattern sheet for ${garment.kind} carries text`);
+      if (visibleText(sheet)) fail(`pattern sheet for ${garment.kind} carries words`);
     });
-    const rack = renderToString(<StepGarments figure={figure} layer={layer} garments={garments} loading={false} onPick={() => {}} onBack={() => {}} />);
-    ok(`step3 rack ${figure.id}/${layer.id}`, rack, ["Ten garments", garments[0].name.replace(/'/g, "&#x27;"), garments[9].name.replace(/'/g, "&#x27;")]);
-    const loading = renderToString(<StepGarments figure={figure} layer={layer} garments={[]} loading onPick={() => {}} onBack={() => {}} />);
-    ok(`step3 loading ${figure.id}/${layer.id}`, loading, ["/api/garments"]);
+    const loading = html(<StepGarments figure={figure} layer={layer} garments={[]} loading onPick={() => {}} onBack={() => {}} />);
+    if (!loading.includes("shroud")) fail(`loading state for ${figure.id}/${layer.id}`);
   }
 }
+noWords("step 4", html(
+  <StepPattern
+    figure={FIGURES[0]}
+    layer={LAYERS[0]}
+    garment={garmentsFor(FIGURES[0].id, LAYERS[0].id)[0]}
+    onOpen={() => {}}
+    onCopy={() => {}}
+    copyState="idle"
+    onBack={() => {}}
+  />
+));
 
-ok("app shell", renderToString(<App />), ["Loomspire", "Whose garment"]);
-ok("ledger drawer", renderToString(<Ledger open entries={session.entries} onClose={() => {}} onCopy={() => {}} copyState="idle" />), ["smoke run"]);
+const shell = html(<App />);
+noWords("app shell", shell);
+ok("app shell mounts", shell, ["masthead", "crest", "stage"]);
+ok("ledger drawer", html(<Ledger open entries={session.entries} onClose={() => {}} onCopy={() => {}} copyState="idle" />), ["smoke run"]);
 
-// The fake backend has to answer and log, and the bundle has to contain both halves.
 async function main() {
-const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
-ok("mock api garments", String(res.data?.length), ["10"]);
-const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
-ok("debug bundle sections", report, ["UI LOG", "BACKEND LOG", "MERGED TIMELINE", "GET /api/garments", "LOOMSPIRE DEBUG BUNDLE"]);
+  const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
+  if (res.data?.length !== 10) fail("mock api did not return ten garments");
+  const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
+  ok("debug bundle sections", report, ["UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 
-console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");
-console.log(`\n${out.filter((l) => l.startsWith("PASS")).length} checks passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);
+  if (missingGarments.length) {
+    console.log(`NOTE  garment photos still to render: ${missingGarments.join(", ")} (these fall back to the drawn sketch)`);
+  }
+  console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");
+  console.log(`\n${out.filter((l) => l.startsWith("PASS")).length} checks passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);
 }
 
 main();

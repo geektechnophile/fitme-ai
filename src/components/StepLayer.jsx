@@ -1,50 +1,43 @@
 import { motion } from "framer-motion";
-import LayerSketch from "./art/LayerSketch.jsx";
+import { LAYER_ICONS } from "../data/icons.js";
 import { StepFrame, stepMotion } from "./Chrome.jsx";
 
 /**
- * Step 2 — inner or outer. The layer decides the block rules downstream, so it is
- * asked before the garment list is fetched.
+ * Step 2 — inner or outer, as two renders: a folded stack of base layers and a heavy
+ * hooded mantle. The choice changes the block rules downstream.
  */
 export default function StepLayer({ figure, layers, onPick, onBack }) {
   return (
-    <StepFrame
-      step={2}
-      kicker={`Dressing the ${figure.label.toLowerCase()}`}
-      title="Which layer sits on the body?"
-      subtitle="Inner layers keep close to the skin with a small allowance. Outer layers are drafted over a block, with room to move and a wider seam."
-      aside={<span className="pill">{figure.label} · {figure.rank}</span>}
-      onBack={onBack}
-      backLabel="Change the body"
-    >
+    <StepFrame step={2} label="Choose a layer" onBack={onBack} aside={<span className="pill" aria-hidden="true" />}>
       <motion.div className="grid grid-2" variants={{ show: { transition: { staggerChildren: 0.1 } } }} initial="hidden" animate="show">
         {layers.map((layer, i) => (
           <motion.button
             key={layer.id}
             type="button"
-            className="card layer-card"
-            style={{ "--accent": figure.accent, "--ink": figure.ink }}
+            className="card icon-card layer-card"
+            style={{ "--accent": figure?.accent || "#c9a227" }}
             variants={stepMotion.item}
             custom={i}
             whileHover={{ y: -8 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => onPick(layer)}
-            aria-label={`Choose ${layer.label}`}
+            aria-label={`Choose the ${layer.label}`}
+            title={layer.label}
           >
             <span className="card-glow" />
-            <div className="layer-stage">
-              <LayerSketch layer={layer.id} accent={figure.accent} ink={figure.ink} active />
-            </div>
-            <div className="card-text">
-              <p className="card-rank">
-                <span className="layer-sigil">{layer.sigil}</span> Layer {i + 1}
-              </p>
-              <h3>{layer.label}</h3>
-              <p className="card-blurb">{layer.blurb}</p>
-              <p className="card-hint">{layer.hint}</p>
-            </div>
-            <span className="card-cta">
-              Open the ten <span aria-hidden="true">→</span>
+            <span className="icon-stage wide">
+              <span className="icon-halo" aria-hidden="true" />
+              <motion.img
+                src={LAYER_ICONS[layer.id]}
+                alt=""
+                draggable="false"
+                initial={{ opacity: 0, scale: 0.94 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.6, delay: 0.1 + i * 0.08 }}
+              />
+            </span>
+            <span className="card-cta" aria-hidden="true">
+              <i />
             </span>
           </motion.button>
         ))}

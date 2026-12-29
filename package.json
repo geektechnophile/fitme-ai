@@ -13,8 +13,6 @@
     "flow": "vite build --ssr scripts/flow.jsx --outDir .smoke/flow --logLevel error && node scripts/flow.mjs"
   },
   "dependencies": {
-    "@fontsource/cinzel": "^6.0.0",
-    "@fontsource/eb-garamond": "^6.0.1",
     "framer-motion": "^11.11.17",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

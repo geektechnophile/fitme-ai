@@ -1,6 +1,7 @@
 /**
  * Interaction test in jsdom: mounts the real App and clicks through the whole flow
- * (figure → layer → garment → three popups → copy), asserting what the user sees.
+ * (figure → layer → garment → three popups → copy), asserting what the user sees,
+ * including the rule that no screen shows a word.
  */
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -25,43 +26,54 @@ const t0 = Date.now();
 const check = (label, ok, detail = "") => {
   const line = `${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : ` — ${detail}`}  [${Date.now() - t0}ms]`;
   results.push(line);
-  console.log(line); // stream, so a hang still shows how far we got
+  console.log(line);
   if (!ok) process.exitCode = 1;
+};
+
+const click = async (el) => {
+  if (el) await act(async () => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+};
+
+const words = (root) => {
+  const clone = root.cloneNode(true);
+  clone.querySelectorAll('[role="dialog"], .drawer, .atmos').forEach((node) => node.remove());
+  return (clone.textContent || "").replace(/\s+/g, " ").trim();
 };
 
 export async function run() {
   const root = createRoot(document.getElementById("root"));
   await act(async () => root.render(<App />));
 
-  check("step 1 heading", !!document.body.textContent.match(/Whose garment shall we cut/i));
-  const figureButtons = document.querySelectorAll(".figure-card");
-  check("four figure cards", figureButtons.length === 4, `got ${figureButtons.length}`);
+  check("four figure cards", document.querySelectorAll(".figure-card").length === 4, `${document.querySelectorAll(".figure-card").length}`);
+  check("figure icons are images", document.querySelectorAll(".figure-card img").length === 4);
+  check("step 1 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  await act(async () => figureButtons[1].dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  await click(document.querySelectorAll(".figure-card")[1]);
   await wait(() => document.querySelector(".layer-card"));
   check("step 2 shows both layers", document.querySelectorAll(".layer-card").length === 2);
+  check("layer icons are images", document.querySelectorAll(".layer-card img").length === 2);
+  check("step 2 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  await act(async () => document.querySelectorAll(".layer-card")[1].dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
-  // The previous step animates out first (AnimatePresence mode="wait"), then the rack mounts.
+  await click(document.querySelectorAll(".layer-card")[1]);
   const stepThree = await wait(() => document.querySelector(".shroud") || document.querySelector(".rack-card"), 2500);
   check("step 3 mounts after the exit animation", !!stepThree);
   await wait(() => document.querySelectorAll(".rack-card").length === 10);
-  check("ten rack cards", document.querySelectorAll(".rack-card").length === 10, `got ${document.querySelectorAll(".rack-card").length}`);
+  check("ten rack cards", document.querySelectorAll(".rack-card").length === 10, `${document.querySelectorAll(".rack-card").length}`);
+  check("step 3 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  const firstName = document.querySelector(".rack-name")?.textContent || "";
-  await act(async () => document.querySelectorAll(".rack-card")[0].dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  await click(document.querySelectorAll(".rack-card")[0]);
   await wait(() => document.querySelector(".draft-layout"));
   check("step 4 drafting sheet", !!document.querySelector(".sheet-card .pattern-sheet"));
-  check("copied garment name is on screen", document.body.textContent.includes(firstName), firstName);
-  check("three view tiles", document.querySelectorAll(".tile").length === 3, `got ${document.querySelectorAll(".tile").length}`);
+  check("three plates", document.querySelectorAll(".tile").length === 3, `${document.querySelectorAll(".tile").length}`);
+  check("copy seal present", !!document.querySelector(".copy-seal"));
+  check("step 4 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  for (const [index, expected] of [[0, /pattern block/i], [1, /front view/i], [2, /back view/i]]) {
-    await act(async () => document.querySelectorAll(".tile")[index].dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  for (const [index, label] of [[0, "pattern"], [1, "front"], [2, "back"]]) {
+    await click(document.querySelectorAll(".tile")[index]);
     const modal = await wait(() => document.querySelector('[role="dialog"]'));
-    check(`popup ${index} opens`, !!modal, "no dialog");
-    if (modal) check(`popup ${index} title`, expected.test(modal.textContent || ""), modal.textContent?.slice(0, 60));
-    const seal = modal?.querySelector(".seal");
-    if (seal) await act(async () => seal.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+    check(`popup ${label} opens`, !!modal);
+    check(`popup ${label} is wordless`, !!modal && words(modal) === "", modal ? words(modal).slice(0, 60) : "no modal");
+    await click(modal?.querySelector(".seal"));
     await wait(() => !document.querySelector('[role="dialog"]'));
   }
   check("popups closed again", !document.querySelector('[role="dialog"]'));
@@ -72,23 +84,28 @@ export async function run() {
     value: { writeText: async (text) => { copied = text; } },
   });
 
-  const copyBtn = document.querySelector(".copy-block .copy-btn");
-  check("copy button present", !!copyBtn);
-  await act(async () => copyBtn.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  await click(document.querySelector(".copy-seal"));
   await wait(() => copied.length > 0);
   check("clipboard received a bundle", copied.length > 500, `${copied.length} chars`);
-  for (const needle of ["LOOMSPIRE DEBUG BUNDLE", "UI LOG", "BACKEND LOG", "MERGED TIMELINE", "GET /api/garments", "GET /api/patterns/", "figure         : woman", "layer          : outer"]) {
+  for (const needle of [
+    "LOOMSPIRE DEBUG BUNDLE",
+    "UI LOG",
+    "BACKEND LOG",
+    "MERGED TIMELINE",
+    "GET /api/garments",
+    "GET /api/patterns/",
+    "figure         : woman",
+    "layer          : outer",
+  ]) {
     check(`bundle contains "${needle}"`, copied.includes(needle));
   }
-
   if (typeof process !== "undefined" && process.env.SHOW_BUNDLE) console.log(copied);
 
-  await act(async () => document.querySelector(".ledger-toggle").dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  await click(document.querySelector('[aria-label^="Open the session ledger"]'));
   const drawer = await wait(() => document.querySelector(".drawer"));
   check("ledger drawer opens", !!drawer);
   check("ledger lists events", (document.querySelectorAll(".log-line").length || 0) > 6, `${document.querySelectorAll(".log-line").length} lines`);
 
   console.log(`\n${results.filter((r) => r.startsWith("PASS")).length} checks passed, ${results.filter((r) => r.startsWith("FAIL")).length} failed`);
-  // The app keeps an interval and rAF loops alive; end the run deliberately.
   setTimeout(() => process.exit(process.exitCode || 0), 50);
 }

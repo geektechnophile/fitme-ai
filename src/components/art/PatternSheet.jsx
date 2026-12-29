@@ -64,7 +64,6 @@ export default function PatternSheet({ garment, compact = false, instant = false
   const { placed, height } = layout(garment.pattern.panels);
   const ink = garment.ink;
   const accent = garment.accent;
-  const totalCuts = garment.pattern.panels.reduce((n, p) => n + p.count, 0);
 
   return (
     <svg
@@ -84,16 +83,6 @@ export default function PatternSheet({ garment, compact = false, instant = false
 
       <rect width={SHEET_W} height={height} fill="url(#blueprint-grid)" />
       <rect width={SHEET_W} height={height} fill="url(#blueprint-grid-lg)" />
-
-      {/* title block */}
-      <g fontFamily="EB Garamond, serif">
-        <text x="14" y="14" fontSize="7.6" fill={ink} opacity="0.85" letterSpacing="1.4">
-          {garment.name.toUpperCase()}
-        </text>
-        <text x={SHEET_W - 14} y="14" textAnchor="end" fontSize="6.4" fill={accent} opacity="0.9" letterSpacing="1">
-          {`1:10 · ${totalCuts} CUT PARTS`}
-        </text>
-      </g>
 
       {placed.map((panel, i) => {
         const pts = scalePoints(panel.pts, panel.s);
@@ -146,42 +135,12 @@ export default function PatternSheet({ garment, compact = false, instant = false
             {panel.onFold && (
               <g stroke={ink} strokeOpacity="0.45" strokeWidth="0.7" strokeDasharray="4 3">
                 <line x1={-4} y1={0} x2={-4} y2={panel.h} />
-                <text
-                  x={-6.5}
-                  y={panel.h * 0.5}
-                  fontSize="4.6"
-                  fill={ink}
-                  fillOpacity="0.7"
-                  textAnchor="middle"
-                  transform={`rotate(-90 ${-6.5} ${panel.h * 0.5})`}
-                  fontFamily="EB Garamond, serif"
-                  stroke="none"
-                >
-                  FOLD
-                </text>
               </g>
             )}
-            <text x={panel.w / 2} y={panel.h + 9} textAnchor="middle" fontSize="5.4" fill={ink} fillOpacity="0.8" fontFamily="EB Garamond, serif" letterSpacing="0.8">
-              {`${panel.label}${panel.count > 1 ? ` ×${panel.count}` : ""}`}
-            </text>
-            <text x={panel.w / 2} y={panel.h + 16} textAnchor="middle" fontSize="4.6" fill={accent} fillOpacity="0.9" fontFamily="EB Garamond, serif">
-              {`${Math.round(panel.b.w)} × ${Math.round(panel.b.h)} cm`}
-            </text>
           </g>
         );
       })}
 
-      {!compact && (
-        <g fontFamily="EB Garamond, serif" fill={ink} fillOpacity="0.65">
-          <line x1="14" y1={height - 18} x2={SHEET_W - 14} y2={height - 18} stroke={accent} strokeOpacity="0.3" strokeWidth="0.6" />
-          <text x="14" y={height - 8} fontSize="5.6" letterSpacing="0.8">
-            {`LOOMSPIRE ATELIER · ${garment.house.toUpperCase()} · ${garment.fabric.toUpperCase()}`}
-          </text>
-          <text x={SHEET_W - 14} y={height - 8} textAnchor="end" fontSize="5.6" letterSpacing="0.8" fill={accent}>
-            SEAM 1.0 CM · DEV 0.2 CM
-          </text>
-        </g>
-      )}
     </svg>
   );
 }

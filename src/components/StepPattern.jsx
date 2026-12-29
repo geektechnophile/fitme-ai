@@ -1,86 +1,42 @@
 import { motion } from "framer-motion";
 import PatternSheet from "./art/PatternSheet.jsx";
 import GarmentSketch from "./art/GarmentSketch.jsx";
+import { IconCheck, IconCopy, IconZoom } from "./Icons.jsx";
+import { garmentIcon } from "../data/icons.js";
 import { StepFrame } from "./Chrome.jsx";
 
-function PatternGlyph({ accent, ink }) {
-  return (
-    <svg viewBox="0 0 120 90" aria-hidden="true" className="glyph">
-      <g strokeWidth="3.2" stroke={accent} strokeOpacity="0.32" strokeDasharray="7 5" fill="none">
-        <path d="M12 16 L46 10 L52 62 L18 70 Z" />
-        <path d="M68 24 L100 18 L106 56 L74 66 Z" />
-      </g>
-      <g stroke={ink} strokeWidth="1.1" fill="none" strokeOpacity="0.85">
-        <path d="M12 16 L46 10 L52 62 L18 70 Z" />
-        <path d="M68 24 L100 18 L106 56 L74 66 Z" />
-        <line x1="32" y1="22" x2="35" y2="62" strokeDasharray="3 3" strokeOpacity="0.6" />
-        <line x1="87" y1="30" x2="90" y2="58" strokeDasharray="3 3" strokeOpacity="0.6" />
-      </g>
-    </svg>
-  );
-}
+/**
+ * Step 4 — the drafting sheet, and three plates that each open their own popup:
+ * the pattern block, the front view, the back view. The copy seal hands over the
+ * debug bundle. Every control is an icon; nothing is captioned.
+ */
+export default function StepPattern({ figure, garment, onOpen, onCopy, copyState, onBack }) {
+  const icon = garmentIcon(garment.kind);
 
-function Tiles({ garment, onOpen }) {
-  const tiles = [
-    { id: "pattern", label: "Pattern block", note: `${garment.pattern.panels.length} pieces · 1:10`, glyph: <PatternGlyph accent={garment.accent} ink={garment.ink} /> },
+  const plates = [
+    {
+      id: "pattern",
+      caption: "Pattern block",
+      body: <PatternSheet garment={garment} compact />,
+    },
     {
       id: "front",
-      label: "Front view",
-      note: garment.fabric,
-      glyph: <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost={false} animate={false} />,
+      caption: "Front view",
+      body: icon ? <img src={icon} alt="" draggable="false" /> : <GarmentSketch kind={garment.kind} side="front" accent={garment.accent} ink={garment.ink} ghost animate={false} />,
     },
     {
       id: "back",
-      label: "Back view",
-      note: "construction seams",
-      glyph: <GarmentSketch kind={garment.kind} side="back" accent={garment.accent} ink={garment.ink} ghost={false} animate={false} />,
+      caption: "Back view",
+      body: icon ? (
+        <img src={icon} alt="" draggable="false" className="mirrored" />
+      ) : (
+        <GarmentSketch kind={garment.kind} side="back" accent={garment.accent} ink={garment.ink} ghost animate={false} />
+      ),
     },
   ];
 
   return (
-    <div className="tiles">
-      {tiles.map((tile, i) => (
-        <motion.button
-          key={tile.id}
-          type="button"
-          className="tile"
-          style={{ "--accent": garment.accent }}
-          onClick={() => onOpen(tile.id)}
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.12 + i * 0.08, type: "spring", stiffness: 200, damping: 22 }}
-          whileHover={{ y: -6 }}
-          whileTap={{ scale: 0.97 }}
-          aria-label={`Open ${tile.label}`}
-        >
-          <span className="tile-frame" />
-          <span className="tile-glyph">{tile.glyph}</span>
-          <span className="tile-label">{tile.label}</span>
-          <span className="tile-note">{tile.note}</span>
-          <span className="tile-zoom" aria-hidden="true">
-            ⤢
-          </span>
-        </motion.button>
-      ))}
-    </div>
-  );
-}
-
-/**
- * Step 4 — the pay-off: a drafting sheet, the two views, and the debug copy.
- */
-export default function StepPattern({ figure, layer, garment, onOpen, onCopy, copyState, ledgerCount, onBack }) {
-  const m = garment.measurements;
-  return (
-    <StepFrame
-      step={4}
-      kicker={`${figure.label} · ${layer.label} · draft plate`}
-      title={garment.name}
-      subtitle="The pattern is spread on the table; the front and back sit on the stand. Tap any of the three plates to open it large."
-      aside={<span className="pill">{garment.house}</span>}
-      onBack={onBack}
-      backLabel="Back to the rack"
-    >
+    <StepFrame step={4} label="Read the draft" onBack={onBack} aside={<span className="pill" aria-hidden="true" />}>
       <div className="draft-layout">
         <motion.div
           className="sheet-card"
@@ -94,84 +50,61 @@ export default function StepPattern({ figure, layer, garment, onOpen, onCopy, co
           onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && onOpen("pattern")}
           aria-label="Open the pattern sheet"
         >
-          <div className="sheet-plate">
-            <span className="plate-no">PL. IV</span>
-            <span className="plate-title">{garment.kind.toUpperCase()} · 1:10</span>
-          </div>
           <div className="sheet-scroll">
             <PatternSheet garment={garment} />
           </div>
-          <span className="sheet-hint">click to enlarge the drafting sheet</span>
+          <span className="sheet-zoom" aria-hidden="true">
+            <IconZoom />
+          </span>
         </motion.div>
 
         <div className="draft-side">
-          <Tiles garment={garment} onOpen={onOpen} />
-
-          <motion.dl
-            className="meta"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            <div>
-              <dt>House</dt>
-              <dd>{garment.house}</dd>
-            </div>
-            <div>
-              <dt>Cloth</dt>
-              <dd>
-                {garment.fabric} · {garment.gsm} gsm
-              </dd>
-            </div>
-            <div>
-              <dt>Ease</dt>
-              <dd>{m.ease_cm} cm (draft)</dd>
-            </div>
-            <div>
-              <dt>Bust / chest</dt>
-              <dd>{m.bust_cm} cm</dd>
-            </div>
-            <div>
-              <dt>Waist</dt>
-              <dd>{m.waist_cm} cm</dd>
-            </div>
-            <div>
-              <dt>Hip</dt>
-              <dd>{m.hip_cm} cm</dd>
-            </div>
-            <div>
-              <dt>Length</dt>
-              <dd>{m.length_cm} cm</dd>
-            </div>
-            <div>
-              <dt>Cut parts</dt>
-              <dd>{garment.pattern.panels.reduce((n, p) => n + p.count, 0)}</dd>
-            </div>
-          </motion.dl>
-
-          <motion.ul className="notes" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>
-            {garment.notes.map((note) => (
-              <li key={note}>{note}</li>
+          <div className="tiles">
+            {plates.map((plate, i) => (
+              <motion.button
+                key={plate.id}
+                type="button"
+                className="tile"
+                style={{ "--accent": garment.accent }}
+                onClick={() => onOpen(plate.id)}
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.12 + i * 0.08, type: "spring", stiffness: 200, damping: 22 }}
+                whileHover={{ y: -6 }}
+                whileTap={{ scale: 0.97 }}
+                aria-label={`Open the ${plate.caption}`}
+                title={plate.caption}
+              >
+                <span className="tile-frame" />
+                <span className="tile-glyph">{plate.body}</span>
+                <span className="tile-zoom" aria-hidden="true">
+                  <IconZoom />
+                </span>
+              </motion.button>
             ))}
-          </motion.ul>
+          </div>
 
           <div className="copy-block">
             <motion.button
               type="button"
-              className={`copy-btn${copyState === "done" ? " is-done" : ""}`}
+              className={`copy-seal${copyState === "done" ? " is-done" : ""}`}
               onClick={onCopy}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
+              aria-label={copyState === "done" ? "Debug bundle copied" : "Copy debug log"}
+              title="Copy debug log"
+              whileHover={{ scale: 1.04, rotate: 2 }}
+              whileTap={{ scale: 0.96 }}
             >
-              <span className="copy-icon" aria-hidden="true">
-                {copyState === "done" ? "✓" : "⧉"}
+              <motion.span className="seal-ring" animate={copyState === "done" ? { scale: [1, 1.18, 1] } : { scale: 1 }} transition={{ duration: 0.6 }} aria-hidden="true" />
+              <span className="seal-icon" aria-hidden="true">
+                {copyState === "done" ? <IconCheck /> : <IconCopy />}
               </span>
-              <span className="copy-text">
-                <strong>{copyState === "done" ? "Debug bundle copied" : "Copy debug log"}</strong>
-                <small>UI + backend · {ledgerCount} ledger lines</small>
-              </span>
+              <motion.span
+                className="seal-glow"
+                aria-hidden="true"
+                animate={copyState === "done" ? { opacity: [0.9, 0.2, 0.9] } : { opacity: [0.25, 0.6, 0.25] }}
+                transition={{ duration: copyState === "done" ? 0.9 : 3.4, repeat: copyState === "done" ? 2 : Infinity, ease: "easeInOut" }}
+              />
             </motion.button>
-            {copyState === "error" && <p className="copy-error">Clipboard blocked — the bundle was printed to the console instead.</p>}
           </div>
         </div>
       </div>

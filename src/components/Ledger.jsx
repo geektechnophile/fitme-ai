@@ -1,11 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef } from "react";
+import { IconCheck, IconClose, IconCopy } from "./Icons.jsx";
 
 const CHANNEL_LABEL = { ui: "UI", api: "API", state: "STATE" };
 
 /**
- * The live ledger: every UI event and every mock-backend exchange, newest last.
- * It is the same buffer the copy button serialises, shown so you can watch it grow.
+ * The live ledger: every UI event and every mock-backend exchange, newest last. It is
+ * raw log data rather than interface copy, and it is the same buffer the copy seal
+ * serialises — shown so the debug story can be watched while clicking.
  */
 export default function Ledger({ open, onClose, entries, onCopy, copyState }) {
   const listRef = useRef(null);
@@ -28,15 +30,11 @@ export default function Ledger({ open, onClose, entries, onCopy, copyState }) {
             aria-label="Session ledger"
           >
             <header className="drawer-head">
-              <div>
-                <p className="kicker">Session ledger</p>
-                <h2>Every line we wrote</h2>
-              </div>
-              <button className="seal small" onClick={onClose} aria-label="Close ledger">
-                <svg viewBox="0 0 40 40" aria-hidden="true">
-                  <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                  <path d="M13 13 L27 27 M27 13 L13 27" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
+              <span className="drawer-mark" aria-hidden="true">
+                <i />
+              </span>
+              <button className="icon-btn small" onClick={onClose} aria-label="Close ledger" title="Close">
+                <IconClose />
               </button>
             </header>
 
@@ -48,19 +46,11 @@ export default function Ledger({ open, onClose, entries, onCopy, copyState }) {
                   <span className="log-msg">{entry.message}</span>
                 </div>
               ))}
-              {!entries.length && <p className="drawer-empty">Nothing yet. Pick a body to begin.</p>}
             </div>
 
             <footer className="drawer-foot">
-              <span className="drawer-count">{entries.length} lines buffered</span>
-              <button type="button" className="copy-btn compact" onClick={onCopy}>
-                <span className="copy-icon" aria-hidden="true">
-                  {copyState === "done" ? "✓" : "⧉"}
-                </span>
-                <span className="copy-text">
-                  <strong>{copyState === "done" ? "Copied" : "Copy bundle"}</strong>
-                  <small>UI + backend</small>
-                </span>
+              <button type="button" className="icon-btn small" onClick={onCopy} aria-label="Copy debug log" title="Copy debug log">
+                {copyState === "done" ? <IconCheck /> : <IconCopy />}
               </button>
             </footer>
           </motion.aside>

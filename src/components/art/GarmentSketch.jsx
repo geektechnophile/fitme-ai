@@ -352,9 +352,7 @@ export default function GarmentSketch({
         <path d={body} fill="none" stroke={accent} strokeWidth="0.9" strokeOpacity="0.5" transform="translate(1.4,-1)" />
       </g>
 
-      <text x="100" y={hem + 26} textAnchor="middle" fontSize="6.4" fontFamily="EB Garamond, serif" fill={accent} opacity="0.8" letterSpacing="1.6">
-        {side === "front" ? "FRONT" : "BACK"}
-      </text>
+
     </svg>
   );
 }

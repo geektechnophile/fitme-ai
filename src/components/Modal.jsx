@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
+import { IconClose } from "./Icons.jsx";
 
 /**
- * A wax-sealed modal. One at a time, dismissed by the seal, the scrim or Escape.
- * Rendered above everything else; the parent owns `open` so animation can play out.
+ * One wax-sealed popup at a time, unlabelled by design: `label` is only the accessible
+ * name. Dismiss with the seal, the scrim or Escape.
  */
-export default function Modal({ open, onClose, title, kicker, accent = "#c9a227", wide = false, children }) {
+export default function Modal({ open, onClose, label, accent = "#c9a227", wide = false, children }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
@@ -31,7 +32,7 @@ export default function Modal({ open, onClose, title, kicker, accent = "#c9a227"
             className={`modal${wide ? " modal-wide" : ""}`}
             role="dialog"
             aria-modal="true"
-            aria-label={title}
+            aria-label={label}
             style={{ "--accent": accent }}
             initial={{ opacity: 0, scale: 0.92, rotateX: -12, y: 26 }}
             animate={{ opacity: 1, scale: 1, rotateX: 0, y: 0 }}
@@ -43,19 +44,9 @@ export default function Modal({ open, onClose, title, kicker, accent = "#c9a227"
             <span className="modal-corner tr" />
             <span className="modal-corner bl" />
             <span className="modal-corner br" />
-            <header className="modal-head">
-              <div>
-                <p className="kicker">{kicker}</p>
-                <h2>{title}</h2>
-              </div>
-              <button className="seal" onClick={onClose} aria-label="Close">
-                <svg viewBox="0 0 40 40" aria-hidden="true">
-                  <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                  <circle cx="20" cy="20" r="13" fill="none" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 3" />
-                  <path d="M13 13 L27 27 M27 13 L13 27" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-              </button>
-            </header>
+            <button className="seal" onClick={onClose} aria-label="Close" title="Close">
+              <IconClose />
+            </button>
             <div className="modal-body">{children}</div>
           </motion.div>
         </motion.div>

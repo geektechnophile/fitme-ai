@@ -15,7 +15,7 @@ export function Ornament({ accent = "var(--gold)", flip = false }) {
   );
 }
 
-export function Crest({ size = 64 }) {
+export function Crest({ size = 68 }) {
   return (
     <svg className="crest" width={size} height={size} viewBox="0 0 80 80" aria-hidden="true">
       <defs>
@@ -55,16 +55,7 @@ export function Crest({ size = 64 }) {
         transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
       />
       {[0, 90, 180, 270].map((deg) => (
-        <line
-          key={deg}
-          x1="40"
-          y1="2"
-          x2="40"
-          y2="8"
-          stroke="url(#crest-gold)"
-          strokeWidth="1"
-          transform={`rotate(${deg} 40 40)`}
-        />
+        <line key={deg} x1="40" y1="2" x2="40" y2="8" stroke="url(#crest-gold)" strokeWidth="1" transform={`rotate(${deg} 40 40)`} />
       ))}
     </svg>
   );
@@ -72,6 +63,10 @@ export function Crest({ size = 64 }) {
 
 /* ------------------------------------------------------------------- trail */
 
+/**
+ * Progress as four sealed pips: no numerals, no captions. Completed pips are buttons,
+ * the current one carries the travelling underline.
+ */
 export function StepTrail({ steps, current, onJump }) {
   return (
     <ol className="trail" aria-label="Progress">
@@ -85,18 +80,14 @@ export function StepTrail({ steps, current, onJump }) {
               onClick={() => done && onJump(s.n)}
               disabled={!done}
               aria-current={active ? "step" : undefined}
-              title={done ? `Return to step ${s.n}: ${s.title}` : s.title}
+              aria-label={`Step ${s.n} of ${steps.length}`}
+              title={`Step ${s.n}`}
             >
-              <span className="trail-sigil">{active ? s.sigil : done ? "✦" : s.sigil}</span>
-              <span className="trail-label">{s.title}</span>
+              <span className="trail-sigil" aria-hidden="true">
+                <i />
+              </span>
             </button>
-            {active && (
-              <motion.span
-                className="trail-underline"
-                layoutId="trail-underline"
-                transition={{ type: "spring", stiffness: 320, damping: 30 }}
-              />
-            )}
+            {active && <motion.span className="trail-underline" layoutId="trail-underline" transition={{ type: "spring", stiffness: 320, damping: 30 }} />}
           </li>
         );
       })}
@@ -104,31 +95,30 @@ export function StepTrail({ steps, current, onJump }) {
   );
 }
 
-/* --------------------------------------------------------------- step shell */
+/* ---------------------------------------------------------------- step shell */
 
-export function StepFrame({ step, kicker, title, subtitle, children, onBack, backLabel, aside }) {
+export function StepFrame({ step, label, children, onBack, aside }) {
   return (
     <motion.section
       className="step"
+      aria-label={label}
       initial={{ opacity: 0, y: 34, filter: "blur(6px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       exit={{ opacity: 0, y: -26, filter: "blur(8px)" }}
       transition={{ duration: 0.5, ease: [0.22, 0.7, 0.2, 1] }}
     >
       <div className="step-head">
-        <div className="step-title">
-          <p className="kicker">
-            <span className="kicker-sigil" aria-hidden="true">{["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"][step - 1]}</span>
-            {kicker}
-          </p>
-          <h2>{title}</h2>
-          <p className="lede">{subtitle}</p>
-        </div>
+        <span className="step-sigil" aria-hidden="true">
+          <i />
+        </span>
         <div className="step-aside">
           {aside}
           {onBack && (
-            <button type="button" className="ghost-btn" onClick={onBack}>
-              <span aria-hidden="true">↤</span> {backLabel || "Back"}
+            <button type="button" className="icon-btn" onClick={onBack} aria-label="Back" title="Back">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 5 L8 12 L15 19" />
+                <path d="M8 12 H20" strokeOpacity="0.65" />
+              </svg>
             </button>
           )}
         </div>
