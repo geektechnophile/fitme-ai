@@ -19,9 +19,20 @@ const FUNCTIONS = {
     const k = 10 ** p;
     return Math.round(a * k) / k;
   },
+  ceil: (a) => Math.ceil(a),
+  floor: (a) => Math.floor(a),
   sqrt: (a) => Math.sqrt(Math.abs(a)),
+  // Seamly's trigonometry is in degrees, like the rest of a pattern table.
   sin: (a) => Math.sin((a * Math.PI) / 180),
   cos: (a) => Math.cos((a * Math.PI) / 180),
+  tan: (a) => Math.tan((a * Math.PI) / 180),
+  asin: (a) => (Math.asin(a) * 180) / Math.PI,
+  acos: (a) => (Math.acos(a) * 180) / Math.PI,
+  atan: (a) => (Math.atan(a) * 180) / Math.PI,
+  // Valentina spells the circle constant `pi`, `PI` and, from C, `M_PI`.
+  pi: () => Math.PI,
+  PI: () => Math.PI,
+  M_PI: () => Math.PI,
 };
 
 export class FormulaError extends Error {}
@@ -118,7 +129,7 @@ export function evaluate(source, scope = {}) {
         take(")");
         return fn(...args);
       }
-      const value = scope?.[t.name];
+      const value = scope?.[t.name] ?? scope?.increments?.[t.name];
       if (typeof value !== "number") throw new FormulaError(`unknown measurement ${t.name}`);
       return value;
     }

@@ -236,6 +236,8 @@ export async function runStudio({
     panels: best.draft.panels,
     files: best.draft.files,
     stats: best.draft.stats,
+    /* which design / which .val actually drafted the sheet */
+    meta: best.draft.meta,
     garment: best.patched,
 
     // the department's own record

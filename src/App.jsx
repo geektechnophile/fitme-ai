@@ -330,6 +330,7 @@ export default function App({ planner: injectedPlanner } = {}) {
               panels={studio?.panels}
               measurements={studio?.garment?.measurements}
               source={studio?.engine?.code}
+              draftNote={studio?.meta?.stamp}
               agent={
                 studio
                   ? {

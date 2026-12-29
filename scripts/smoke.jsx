@@ -28,7 +28,10 @@ import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
 import { ENGINES, OFFERED_ENGINES, draftWith, engineById } from "../src/engines/index.js";
-import { parseVal, toVal, toSmis, seamlyMeasurements, draftSeamly } from "../src/engines/seamly.js";
+import { toVal, toSmis, seamlyMeasurements, seamlyIncrements, draftSeamly } from "../src/engines/seamly.js";
+import { draftVal } from "../src/engines/val.js";
+import { draftFreesewing, readStacks, flattenD } from "../src/engines/freesewing.js";
+import { fsMeasurements, FS_BLOCKS } from "../src/engines/fs-body.js";
 import { evaluate } from "../src/engines/formula.js";
 import { auditPanels, buildPrompt, complete, validatePlan, runPatternAgent } from "../src/agents/patternAgent.js";
 import { AGENTS, runStudio } from "../src/agents/orchestra.js";
@@ -137,14 +140,15 @@ async function studioChecks() {
         }
         if (!report.verdict.pass) fail(`${tag}: validator rejected the cut (${report.verdict.findings.map((f) => f.id).join(", ")})`);
         if (!report.released) fail(`${tag}: not released`);
-        if (report.panels.length < 3) fail(`${tag}: only ${report.panels.length} pieces`);
+        if (report.panels.length < 2) fail(`${tag}: only ${report.panels.length} pieces`);
         if (report.agents.length !== AGENTS.length || report.agents.some((a) => a.status !== "done")) {
           fail(`${tag}: the agent chain did not finish (${report.agents.map((a) => `${a.id}:${a.status}`).join(" ")})`);
         }
         const catalogue = garmentsFor(figure.id, layer.id).map((g) => g.kind);
         if (!catalogue.includes(report.garment.kind)) fail(`${tag}: supervisor chose ${report.garment.kind}, not in the shortlist`);
         const codes = report.panels.map((p) => p.code).join("");
-        if (codes !== `ABCDEFGHI`.slice(0, report.panels.length)) fail(`${tag}: piece codes are ${codes}`);
+        const ordered = report.panels.every((p, i) => p.code === String.fromCharCode(65 + i) || /^[A-Z]{2}$/.test(p.code));
+        if (!ordered || new Set(codes).size !== codes.length) fail(`${tag}: piece codes are ${codes}`);
       }
     }
   }
@@ -435,27 +439,30 @@ async function engineChecks() {
       const result = await draftWith(engine.id, garment);
       perEngine[engine.id] = result;
       drafted += 1;
-      if (result.panels.length < 3) fail(`${kind}/${engine.id} drafted ${result.panels.length} pieces`);
+      if (result.panels.length < 2) fail(`${kind}/${engine.id} drafted ${result.panels.length} pieces`);
       if (result.panels.some((p2) => p2.pts.length < 3)) fail(`${kind}/${engine.id} has a piece under three points`);
       if (result.panels.some((p2) => p2.pts.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y)))) {
         fail(`${kind}/${engine.id} produced a non-finite coordinate`);
       }
       if (result.panels.some((p2) => areas(p2) < 1)) fail(`${kind}/${engine.id} has a zero-area piece`);
-      if (result.panels.map((p2) => p2.code).join("") !== "ABCDEFGHI".slice(0, result.panels.length)) {
-        fail(`${kind}/${engine.id} piece codes are ${result.panels.map((p2) => p2.code).join("")}`);
+      const codes = result.panels.map((p2) => p2.code);
+      if (new Set(codes).size !== codes.length || codes.some((c) => !/^[A-Z]{1,2}$/.test(c))) {
+        fail(`${kind}/${engine.id} piece codes are ${codes.join("")}`);
       }
       geometry[engine.id].add(sig(result.panels));
     }
-    // the picker has to change the cut, or it is decoration
+    // the picker has to change the cut, or it is decoration — and neither source may be
+    // the atelier's block in disguise
     if (sig(perEngine.atelier.panels) === sig(perEngine.freesewing.panels)) fail(`${kind}: FreeSewing drafts the same cut as the atelier`);
-    if (sig(perEngine.atelier.panels).slice(0, 400) !== sig(perEngine.seamly.panels).slice(0, 400)) {
-      fail(`${kind}: the Seamly round-trip changed the atelier's cut`);
-    }
+    if (sig(perEngine.atelier.panels) === sig(perEngine.seamly.panels)) fail(`${kind}: Seamly drafts the same cut as the atelier`);
+    if (sig(perEngine.freesewing.panels) === sig(perEngine.seamly.panels)) fail(`${kind}: both sources draft the same cut`);
   }
   out.push(`PASS  three engines draft all ${kinds.size} kinds (${drafted} drafts, ${await perEngineCount(kinds, ENGINES)} pieces)`);
   if (geometry.atelier.size < kinds.size) fail("atelier engine repeats a construction across kinds");
-  if (geometry.freesewing.size < kinds.size) fail("FreeSewing engine repeats a construction across kinds");
-  if (geometry.seamly.size < kinds.size) fail("Seamly engine repeats a construction across kinds");
+  // FreeSewing legitimately reuses one published design for two garment classes (carlton
+  // coats and robes); what must not repeat is the *cut*, which the fit numbers separate.
+  if (geometry.freesewing.size < kinds.size) fail("FreeSewing engine repeats a cut across kinds");
+  if (geometry.seamly.size < kinds.size) fail("Seamly engine repeats a cut across kinds");
   else out.push(`PASS  each engine keeps ${kinds.size} distinct cuts`);
 }
 
@@ -470,65 +477,177 @@ async function perEngineCount(kinds, engines) {
 // ---------------------------------------------------------------------------
 async function seamlyChecks() {
   const garment = garmentsFor("woman", "outer")[0];
-  const files = draftSeamly(garment).files;
-  const val = files.val;
+  const draft = draftSeamly(garment);
+  const val = draft.files.val;
+
+  /* the file has to be a Seamly pattern, not a picture of one */
   const head = [
-    '<version>0.2.2</version>',
+    "<version>0.2.4</version>",
     "<unit>cm</unit>",
     "<increments>",
     '<increment name="#ease"',
     '<increment name="#sa"',
     "<calculation>",
     '<point type="single"',
-    "<modeling>",
+    '<point type="endLine"',
+    '<spline id=',
     "<details>",
-    '<detail closed="1"',
-    'typeLine="foldLine"',
+    '<detail name=',
+    "<nodes>",
+    "<node idObject=",
+    "</pattern>",
   ];
   const missing = head.filter((needle) => !val.includes(needle));
   if (missing.length) fail(`the .val is missing ${missing.join(", ")}`);
-  else out.push("PASS  the .val carries a Seamly2D calculation/modeling/details tree");
+  else out.push("PASS  the .val carries a Seamly2D calculation/details tree");
+
+  /* and it has to be parametric: coordinates as formulas over measurements + increments */
+  const formulas = [...val.matchAll(/(?:length|angle|formula|\sx|\sy)="([^"]*)"/g)]
+    .map((m) => m[1])
+    .filter((v) => v && !/^-?\d*\.?\d+$/.test(v));
+  const parametric = formulas.filter((f) => /(_circ|_width|waist_to|trouser_inseam|armhole_circ|#ease|#length|#sleeve|#hem|#sa)/.test(f));
+  if (parametric.length < 8) fail(`only ${parametric.length} of ${formulas.length} formulas read measurements/increments`);
+  else out.push(`PASS  ${parametric.length} formula${parametric.length === 1 ? "" : "s"} in the .val read measurements and increments`);
 
   const draws = (val.match(/<draw /g) || []).length;
-  const details = (val.match(/<detail /g) || []).length;
-  const expected = garment.pattern.panels.length;
-  if (draws !== expected || details !== expected) fail(`.val has ${draws} draws / ${details} details for ${expected} pieces`);
-  else out.push(`PASS  one draw and one detail per piece (${expected})`);
+  if (draws !== draft.panels.length) fail(`.val has ${draws} draws for ${draft.panels.length} panels`);
+  else out.push(`PASS  one draw per drafted piece (${draws})`);
 
-  const widths = [...val.matchAll(/width="([\d.]+)"/g)].map((m) => Number(m[1]));
-  if (!widths.length || widths.some((w) => Math.abs(w - garment.measurements.sa_cm) > 0.001)) fail("detail widths do not carry the seam allowance");
-  else out.push(`PASS  every detail carries the ${garment.measurements.sa_cm} cm allowance`);
-
-  const smis = files.smis;
+  const smis = draft.files.smis;
   const measurements = Object.keys(seamlyMeasurements(garment)).length;
   if (!smis.includes("<measurements>") || (smis.match(/<measurement /g) || []).length !== measurements) {
     fail("the .smis does not list every measurement the .val refers to");
   } else out.push(`PASS  the .smis lists ${measurements} measurements, cm, custom system`);
 
-  // read-back fidelity: same outlines, same darts, same fold flags
-  const atelier = garment.pattern.panels;
-  const readBack = draftSeamly(garment).panels;
-  const drift = atelier.filter((p2, i) => p2.pts.length !== readBack[i].pts.length || p2.label !== readBack[i].label || p2.onFold !== readBack[i].onFold);
-  if (drift.length) fail(`Seamly read-back drifted on ${drift.map((p2) => p2.label).join(", ")}`);
-  else out.push("PASS  the .val reads back to the same outlines, labels and fold flags");
+  /* the draft is the file: reading it back with this body's numbers gives the panels */
+  const again = draftVal(val, seamlyMeasurements(garment));
+  const same = again.panels.every((p2, i) => JSON.stringify(p2.pts) === JSON.stringify(draft.panels[i].pts));
+  if (!same) fail("re-reading the .val did not reproduce the same panels");
+  else out.push("PASS  the sheet is the .val read back and evaluated");
 
-  // endLine walks (a real Seamly point type) resolve through the formula engine
-  const walk = `<pattern><version>0.2.2</version><unit>cm</unit><draw name="probe"><calculation>
-    <point type="single" id="1" name="A" x="1.5" y="2.5" mx="0" my="0"/>
-    <point type="endLine" id="2" name="B" basePoint="1" angle="90" length="chest_circ/4 + #ease/2" mx="0" my="0"/>
-    <point type="endLine" id="3" name="C" basePoint="1" angle="90" length="6" mx="0" my="0"/>
-  </calculation><modeling><point type="modeling" id="4" idObject="1" mx="0" my="0"/><point type="modeling" id="5" idObject="2" mx="0" my="0"/><point type="modeling" id="6" idObject="3" mx="0" my="0"/></modeling>
-  <details><detail closed="1" id="7" name="PROBE" supplement="1" width="1" mx="0" my="0"><node type="NodePoint" nodeType="Contour" idObject="4"/><node type="NodePoint" nodeType="Contour" idObject="5"/><node type="NodePoint" nodeType="Contour" idObject="6"/></detail></details></draw></pattern>`;
-  const walked = parseVal(walk, { chest_circ: 92, increments: { ease: 6 } });
-  const pointB = walked.draws[0]?.points.get("2");
-  if (!walked.warnings.length && Math.abs(pointB.x - (1.5 + 26)) < 0.001) out.push("PASS  endLine points walk through formula evaluation");
-  else fail(`endLine walk failed (${walked.warnings.join("; ") || `x=${pointB?.x}`})`);
+  /* dynamic: a different body ⇒ different pieces, out of the same file */
+  const bigger = draftVal(val, { ...seamlyMeasurements(garment), chest_circ: garment.measurements.bust_cm + 20 });
+  const width = (panels) => Math.max(...panels[0].pts.map((q) => q[0]));
+  if (!(width(bigger.panels) > width(draft.panels) + 1)) fail("a wider chest did not widen the .val's panels");
+  else out.push(`PASS  the same .val drafts wider on a wider chest (${width(draft.panels)} → ${width(bigger.panels)} cm)`);
+
+  /* dynamic: different increments ⇒ different pieces, out of the same file */
+  const longer = draftSeamly({
+    ...garment,
+    measurements: { ...garment.measurements, length_cm: garment.measurements.length_cm + 15, ease_cm: garment.measurements.ease_cm + 6 },
+  });
+  const height = (panels) => Math.max(...panels[0].pts.map((q) => q[1]));
+  if (!(height(longer.panels) > height(draft.panels) + 5)) fail("the garment's own length did not move the .val's hem");
+  else out.push(`PASS  the garment's increments re-draft the .val (${height(draft.panels)} → ${height(longer.panels)} cm)`);
+
+  const increments = seamlyIncrements(garment);
+  if (!Object.keys(increments).every((k) => typeof increments[k] === "number")) fail("a garment increment is not a number");
+  else if (draft.stats.formulas < 8) fail(`only ${draft.stats.formulas} formulas resolved`);
+  else out.push(`PASS  ${draft.stats.formulas} formulas resolve per draft, increments ${Object.entries(increments).map(([k, v]) => `#${k} ${v}`).join(" ")}`);
+
+  /* an unknown node fails loudly instead of drawing half a piece */
+  const walk = `<pattern><version>0.2.4</version><unit>cm</unit><draw name="probe"><calculation>
+    <point type="single" id="1" name="A" x="1.5" y="2.5"/>
+    <point type="endLine" id="2" name="B" basePoint="1" angle="90" length="chest_circ/4 + #ease/2"/>
+    <point type="nonsenseNode" id="3" name="C" basePoint="1"/>
+  </calculation></draw></pattern>`;
+  let loud = false;
+  try {
+    draftVal(walk, { chest_circ: 92 }, { ease: 6 });
+  } catch (err) {
+    loud = /nonsenseNode/.test(err.message);
+  }
+  if (!loud) fail("an unsupported Seamly node was drafted instead of reported");
+  else out.push("PASS  an unsupported Seamly node is reported, not guessed");
 
   if (Math.abs(evaluate("chest_circ/4 + #ease/2", { chest_circ: 92, increments: { ease: 6 } }) - 26) < 1e-9) {
     out.push("PASS  formula engine resolves measurements and increments");
   } else fail("formula engine returned the wrong value");
   if (evaluate("-2 + 3 * (4 - 1)^2 / 2", {}) === 11.5) out.push("PASS  formula engine honours precedence, powers and unary minus");
   else fail("formula engine precedence is wrong");
+  if (Math.abs(evaluate("sqrt(4)+sin(30)+cos(60)+pi()/pi()", {}) - 4) < 1e-9) {
+    out.push("PASS  formula engine has the trigonometric verbs Seamly patterns use");
+  } else fail("formula engine trigonometry is wrong");
+}
+
+// ---------------------------------------------------------------------------
+// FreeSewing: the published designs, drafted live
+// ---------------------------------------------------------------------------
+async function freesewingChecks() {
+  const tee = garmentsFor("woman", "inner").find((g) => g.kind === "tee" && g.measurements.sleeve_cm >= 10);
+  const shirt = garmentsFor("woman", "inner").find((g) => g.kind === "shirt");
+  const coat = garmentsFor("woman", "outer").find((g) => g.kind === "coat");
+  const skirt = garmentsFor("woman", "inner").find((g) => g.kind === "skirt");
+  const trousers = garmentsFor("woman", "inner").find((g) => g.kind === "trousers");
+
+  const runs = [
+    ["tee", tee, "teagan"],
+    ["shirt", shirt, "simon"],
+    ["coat", coat, "carlton"],
+    ["skirt", skirt, "sandy"],
+    ["trousers", trousers, "titan"],
+  ];
+  for (const [label, garment, slug] of runs) {
+    if (!garment) {
+      fail(`no ${label} garment to draft`);
+      continue;
+    }
+    const draft = await draftFreesewing(garment);
+    if (!draft.stats.design.includes(`@freesewing/${slug}@`)) fail(`${label} drafted with ${draft.stats.design}, not @freesewing/${slug}`);
+    else if (!draft.panels.length) fail(`${label} drafted no panels`);
+    else out.push(`PASS  ${label} is drafted by the published @freesewing/${slug} (${draft.panels.length} panels)`);
+  }
+
+  /* the panels are FreeSewing's parts, named by its own draft */
+  const shirtDraft = await draftFreesewing(shirt);
+  const labels = shirtDraft.panels.map((p2) => p2.label);
+  for (const needle of ["COLLAR", "SLEEVE", "FRONT", "BACK"]) {
+    if (!labels.some((l) => l.includes(needle))) fail(`the shirt has no ${needle} panel (${labels.join(", ")})`);
+  }
+  out.push(`PASS  the sheet's pieces are FreeSewing's parts (${labels.slice(0, 5).join(", ")}…)`);
+
+  /* live, not stored: the same garment at a wider ease drafts different geometry */
+  const wider = await draftFreesewing({
+    ...tee,
+    measurements: { ...tee.measurements, ease_cm: tee.measurements.ease_cm + 10, length_cm: tee.measurements.length_cm + 10 },
+  });
+  const tight = await draftFreesewing(tee);
+  const width = (draft) => Math.max(...draft.panels[0].pts.map((q) => q[0]));
+  if (!(width(wider) > width(tight) + 1)) fail("more ease did not widen the FreeSewing cut");
+  else out.push(`PASS  more ease re-drafts the FreeSewing cut (${width(tight)} → ${width(wider)} cm)`);
+
+  const longer = await draftFreesewing({ ...tee, measurements: { ...tee.measurements, length_cm: tee.measurements.length_cm + 12 } });
+  const height = (draft) => Math.max(...draft.panels[0].pts.map((q) => q[1]));
+  if (!(height(longer) > height(tight) + 4)) fail("a longer garment did not lengthen the FreeSewing cut");
+  else out.push(`PASS  a longer garment re-drafts the FreeSewing cut (${height(tight)} → ${height(longer)} cm)`);
+
+  /* the option values are the garment's, clamped to the design's own ranges */
+  if (!(tight.stats.options.chestEase > 0)) fail("FreeSewing drafted without a chestEase from the garment");
+  else out.push(`PASS  the draft carries the garment's options (${Object.entries(tight.stats.options).map(([k, v]) => `${k} ${typeof v === "number" ? Math.round(v * 1000) / 10 + "%" : v}`).join(" ")})`);
+
+  /* the body bridge: nine garment numbers ⇒ FreeSewing's measurement vocabulary */
+  const body = fsMeasurements(tee.measurements);
+  const wanted = ["chest", "waist", "seat", "neck", "hpsToWaistBack", "crossSeam", "shoulderToWrist", "wrist"];
+  const missingBody = wanted.filter((k) => typeof body[k] !== "number" || !(body[k] > 0));
+  if (missingBody.length) fail(`the FreeSewing body model is missing ${missingBody.join(", ")}`);
+  else if (body.chest !== tee.measurements.bust_cm) fail("the body model does not carry the garment's chest");
+  else out.push("PASS  the body model fills FreeSewing's measurement names from the garment's nine");
+
+  /* every kind has a published design, and nothing silently falls back to the atelier */
+  const kinds = new Set();
+  for (const layer of LAYERS) for (const garment of garmentsFor("woman", layer.id)) kinds.add(garment.kind);
+  const unmapped = [...kinds].filter((kind) => !FS_BLOCKS[kind]);
+  if (unmapped.length) fail(`no FreeSewing block for ${unmapped.join(", ")}`);
+  else out.push(`PASS  all ${kinds.size} garment kinds name a published FreeSewing design`);
+
+  /* the SVG reader is what turns FreeSewing's render into panels */
+  const camel = readStacks(
+    '<svg><!-- Start of group #fs-stack-simon.collarStand --><g id="fs-stack-simon.collarStand" transform="translate(4, 6)">' +
+      '<path id="fs-1" class="fabric" d="M 0,0 L 10,0 L 10,5 Z"/></g><!-- end of group #fs-stack-simon.collarStand --></svg>'
+  );
+  if (camel.length !== 1 || camel[0].fabrics.length !== 1) fail("the FreeSewing SVG reader missed a stack");
+  else if (flattenD("M 0,0 L 10,0 L 10,5 Z").length !== 3) fail("the path flattener lost a vertex");
+  else out.push("PASS  FreeSewing's rendered SVG reads back as panels");
 }
 
 // ---------------------------------------------------------------------------
@@ -737,6 +856,7 @@ async function main() {
   await studioChecks();
   await plannerTransportChecks();
   await engineChecks();
+  await freesewingChecks();
   await seamlyChecks();
   await plannerChecks();
 

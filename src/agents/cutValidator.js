@@ -67,7 +67,9 @@ export function validateCut(panels, garment) {
   const add = (id, label, pass, detail, severity = "error") => checks.push({ id, label, pass: Boolean(pass), detail, severity });
 
   /* ------------------------------------------------------------------ pieces */
-  add("pieces", "enough pieces to cut", pieces.length >= 3, `${pieces.length} pieces`);
+  // A vest is two pieces (front and back) and a cape is one panel plus a neck band; the
+  // published designs draft what the garment is, so the floor is two, not three.
+  add("pieces", "enough pieces to cut", pieces.length >= 2, `${pieces.length} pieces`);
 
   const finite = pieces.every(
     (p) => p.pts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 400 && Math.abs(y) < 400)
@@ -81,8 +83,11 @@ export function validateCut(panels, garment) {
   add("points-dense", "curves sampled, not chopped", minPts >= 6, `smallest piece ${minPts} points`, "warn");
 
   const areas = pieces.map((p) => area(p.pts));
-  const tiny = pieces.filter((p, i) => areas[i] < 20);
-  add("area", "no piece too small to cut", tiny.length === 0, tiny.length ? `${tiny.map((p) => p.code).join(", ")} under 20 cm²` : `${Math.min(...areas).toFixed(0)} cm² smallest`);
+  // A cuff facing or a sleeve placket is genuinely 10-20 cm²; under 8 cm² is a sliver.
+  const tiny = pieces.filter((p, i) => areas[i] < 8);
+  const small = pieces.filter((p, i) => areas[i] >= 8 && areas[i] < 20);
+  add("area", "no piece too small to cut", tiny.length === 0, tiny.length ? `${tiny.map((p) => p.code).join(", ")} under 8 cm²` : `${Math.min(...areas).toFixed(0)} cm² smallest`);
+  add("area-small", "small pieces are real facings", small.length === 0, `${small.length} piece(s) under 20 cm²`, "warn");
 
   const codes = pieces.map((p) => p.code);
   const ordered = codes.every((c, i) => c === String.fromCharCode(65 + i));
@@ -115,7 +120,11 @@ export function validateCut(panels, garment) {
   const notchTotal = pieces.reduce((n, p) => n + (p.notches || []).length, 0);
   const notched = pieces.filter((p) => (p.notches || []).length > 0).length;
   const coverage = pieces.length ? notched / pieces.length : 0;
-  add("notches", "pieces carry matching ticks", notchTotal >= 2 && coverage >= 0.6, `${notchTotal} notches across ${notched}/${pieces.length}`);
+  // Engines differ on whether they print ticks: Simon notches everything, Titan drafts a
+  // shaped crotch with none. A missing tick is a note for the cutter, not a rejected cut —
+  // a half-notched set (ticks on some pieces that must meet un-marked ones) is the error.
+  const partial = notchTotal > 0 && coverage < 0.4;
+  add("notches", "pieces carry matching ticks", !partial, `${notchTotal} notches across ${notched}/${pieces.length}`, "warn");
   add("notch-coverage", "every piece notched", coverage === 1, `${notched}/${pieces.length} pieces`, "warn");
 
   /* ------------------------------------------------------------------ grain */

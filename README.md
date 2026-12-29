@@ -174,9 +174,11 @@ the armhole it has to set into, and the printed dimensions are the geometry's ow
 The garment data is still dummy — deterministic from the fixed seed in `catalog.js` — but it is
 dummy *measurements*, not dummy shapes.
 
-Rendered samples: a stamped production sheet in `docs/production-sheet.png`; the whole set of
-twelve in `docs/pattern-set.png`; the drawer's 80 glyphs in `docs/garment-drawer.png` (drawn from
-the traced paths); and single sheets in
+Rendered samples: a stamped production sheet drafted by **FreeSewing's Carlton** in
+`docs/production-sheet.png`, the same garment drafted from the **Seamly `.val`** in
+`docs/production-sheet-seamly.png`; the atelier's whole set of twelve in `docs/pattern-set.png`;
+the drawer's 80 glyphs in `docs/garment-drawer.png` (drawn from the traced paths); and single
+sheets from the block room in
 `docs/pattern-coat.png`, `docs/pattern-shirt.png`, `docs/pattern-skirt.png`,
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
@@ -188,8 +190,8 @@ and its own agent:
 
 | tile | engine | what actually runs |
 | --- | --- | --- |
-| brass compass | **FreeSewing** | `@freesewing/core` 4.10.2: a `Design`/`Part`/`Path` draft per garment type, its own store and log, measured paths sampled onto the sheet |
-| rolled pattern tied with twine | **Seamly Lite** | the block written as a Seamly `.val` (0.2.2) + SeamlyMe `.smis`, then read back through our own parser and formula engine — the save seal hands you the file pair |
+| brass compass | **FreeSewing** | the published designs, drafted live: `@freesewing/teagan` for a tee, `simon` for a shirt, `bella` a dress, `carlton` a coat, `huey`, `sandy`, `titan`, `brian`, `aaron` — instantiated with this body's measurements and this garment's fit, drafted and rendered by FreeSewing 4.11.0 on every request |
+| rolled pattern tied with twine | **Seamly Lite** | a Seamly `.val` (schema 0.2.4) written for this garment with its fit as `#increments`, then evaluated by our own Valentina reader and formula engine — the sheet is the file's output, and the save seal hands you the `.val` + `.smis` pair |
 
 Pressing one starts the **studio** (`src/agents/orchestra.js`): four agents, each with its own
 mandate and its own log lines.
@@ -240,14 +242,20 @@ The bundle prints which one answered (`planner : local · …`, `planner : edge 
 `planner : mock · …`), the host it reached and why it fell back, so there is never any doubt about
 whether a call left the browser.
 
-Seamly2D is a desktop application and cannot run in a browser, so that agent is honest about
-it: it writes the `.val` + `.smis` pair (the save seal appears when the draft carries files) and
-draws the sheet from the file it read back. Details, and what is *not* claimed about
-FreeSewing's own published designs, are in [docs/engines.md](docs/engines.md).
-`docs/engines.png` shows the same coat and trousers drafted by all three engines, left to right.
+Neither source ships a pattern. There are no 2D pattern assets in this repository: both engines
+**compute** the sheet when it is asked for, from the garment's measurements and fit, and the sheet
+prints which design — or which `.val` — drafted it (`DRAFTED LIVE · FREESEWING 4.11.0 · CARLTON`).
 
-The FreeSewing dependency is code-split: 191 kB / 59 kB gzipped, fetched by dynamic `import()`
-only when the FreeSewing agent is asked for a draft. A Seamly run never pays for it.
+Seamly2D is a desktop application (Qt/C++, GPL-3.0) and cannot run in a browser, so that agent is
+honest about the boundary: it writes the `.val` + `.smis` pair (the save seal appears when the
+draft carries files) and drafts the sheet by **evaluating the file** — points, splines, detail
+nodes, `Line_A_B` variables, formulas over SeamlyMe measurements. Change the ease or the body and
+the same file drafts different pieces. Details, the design map and the exact claims, are in
+[docs/engines.md](docs/engines.md). `docs/engines.png` shows the same coat and trousers drafted by
+all three engines, left to right.
+
+The FreeSewing package is code-split per design: pressing the tile fetches core plus *one* design
+(176 kB core + 20–80 kB design, gzipped), not all nine. A Seamly run never pays for it.
 
 ## The mock backend and the debug bundle
 
@@ -271,7 +279,8 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every screen, every studio run, every engine (54 checks)
+npm run smoke          # every screen, every studio run, every engine (70 checks)
+npm run pattern:check  # 320 drafts: every garment, both sources, validator + audit + re-draft
 npm run flow           # mounts the real app in jsdom and clicks it through (74 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
 npm run art            # rasterises the vector drawings to .smoke/svg/*.png
@@ -307,10 +316,12 @@ prints `FS-CORE` or `SEAMLY` with its stamp and cut ticket, that saving writes t
 `.smis`, and that the copy seal puts a bundle with the UI log, the agent log and
 `POST /api/agent/plan` on the clipboard.
 
-`npm run smoke` also drafts every garment with all three engines (36 drafts), asserts that no
-engine repeats a construction or produces a non-finite coordinate, that FreeSewing's cut is never
-the atelier's, that the Seamly round trip reproduces the atelier's cut exactly, that the `.val`
-carries one `<draw>`/`<detail>` per piece with the real allowance and a `foldLine` on fold pieces,
+`npm run smoke` also drafts every garment class with all three engines, asserts that no engine
+repeats a cut or produces a non-finite coordinate, that neither offered source drafts the
+atelier's cut, that the FreeSewing sheet names its package (`@freesewing/simon@4.11.0`) and
+re-drafts when ease or length changes, that the body model fills FreeSewing's measurement
+vocabulary, that the `.val` is parametric (≥8 formulas over measurements/increments), that
+re-reading it reproduces the panels and that a wider chest or a longer garment re-drafts them,
 that `endLine` points resolve through the formula engine, that the planner is deterministic,
 schema-checked and clamped, and that the live-planner transport posts only a brief (never a
 system prompt), works with **no key at all** against a relative `/planner/plan`, and falls back to
@@ -336,8 +347,11 @@ src/components/         StepFigure · StepLayer · StepGarment · GarmentSprite 
                         StepEngine · StepStudio · Modal · SizeBar
 
 src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
-src/engines/freesewing.js  @freesewing/core draft (code-split)
-src/engines/seamly.js    .val writer + reader, .smis writer
+src/engines/freesewing.js  the published designs, drafted + rendered live (one chunk per design)
+src/engines/fs-body.js   nine garment numbers → FreeSewing's 38 measurements, and the option map
+src/engines/seamly.js    the garment's .val + .smis, and the draft that reads them back
+src/engines/seamly-patterns.js  the .val templates: bodice, skirt, trouser (formulas, not numbers)
+src/engines/val.js       Valentina reader + evaluator: points, splines, details, Line_A_B
 src/engines/formula.js   Seamly-style expression evaluator
 src/agents/patternAgent.js  brief, plan schema, production audit (the shared instruments)
 src/agents/orchestra.js    the studio: supervisor → drafting agent → validator → release
@@ -396,12 +410,17 @@ scripts/raster.mjs      SVG → PNG contact sheets
   scroll rather than shrink the renders past legibility.
 - `raw-icons/` holds the untouched 1536 px renders and is git-ignored; only the matted
   640 px icons are committed.
-- The FreeSewing tile drafts the same garment *types* with the atelier's piece vocabulary, but
-  its block rules are FreeSewing-proportional, not the published FreeSewing designs — those are
-  separate packages with their own option sets and cannot be swapped in one offline bundle.
-- The Seamly2D tile writes and reads Seamly's file format; it does not run Seamly. A `.val` that
-  uses point types beyond `single`/`endLine` is reported in `parseVal().warnings` rather than
-  silently dropped.
+- The FreeSewing tile runs the published designs, which means their vocabulary comes with them: a
+  coat has the pieces Carlton drafts (front facing, tail, two-part sleeve, belt, welt pockets), and
+  a garment class with no published counterpart borrows the closest construction and says so
+  (a cape is a sleeveless Carlton; a jumpsuit is Teagan + Titan). Designs are pinned at 4.11.0.
+- A design's own range is honoured, not overridden: `lengthBonus` stops at 60 % of nape-to-waist,
+  so a floor-length coat drafts at Carlton's longest and the sheet prints the option it used.
+- The Seamly2D tile writes, reads and **evaluates** Seamly's file format; it does not run Seamly.
+  A `.val` that uses a point type the reader does not implement fails with the node's name rather
+  than drawing half a piece. The formula-driven templates are the atelier's; the hard-coded
+  patterns shipped with Seamly forks would evaluate but would not be parametric, which is why
+  they are not what the engine drafts.
 - The planner is a real loop (brief → plan → validate → draft → audit → repair) with a real model
   when one is running: `qwen2.5:1.5b-instruct` on your machine, brief-only, JSON-forced, and
   validated before its numbers are used. With no model it degrades to deterministic arithmetic in

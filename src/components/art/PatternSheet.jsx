@@ -209,6 +209,7 @@ export default function PatternSheet({
   source,
   agent,
   measurements,
+  draftNote = null,
   stamp,
   released = null,
   checks = null,
@@ -449,6 +450,12 @@ export default function PatternSheet({
             {agentNote}
           </text>
         )}
+        {/* the engine's own line: which published design, or which .val, drafted this */}
+        {draftNote && !production && (
+          <text x="0" y={30 + rows.length * 11 + (agentNote ? 60 : 51)} fontSize="3.8" fill={INK_FAINT} letterSpacing="0.6">
+            {String(draftNote).toUpperCase().slice(0, 44)}
+          </text>
+        )}
       </g>
 
       {/* ------------------------------------------------------- cut ticket */}
@@ -495,6 +502,11 @@ export default function PatternSheet({
             <text x="0" y="38" fill={INK_SOFT} fontSize="4.2" letterSpacing="0.5">
               SOURCE {sourceCode} · SCALE 1:{s.toFixed(2)} · SA {saText} · SHEET 1/1
             </text>
+            {draftNote && (
+              <text x="0" y="76" fill={INK_FAINT} fontSize="4" letterSpacing="0.4">
+                {draftNote.toUpperCase()}
+              </text>
+            )}
             <text x="0" y="47" fill={INK_FAINT} fontSize="4" letterSpacing="0.5">
               TOLERANCE ±2 MM ON CUT · NOTCHES MUST MATCH ACROSS SEAMS · GRAIN ALONG THE ARROW
             </text>

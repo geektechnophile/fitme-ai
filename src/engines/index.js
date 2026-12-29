@@ -10,10 +10,13 @@
  *
  *   atelier   the atelier's own block room (src/data/blocks.js) — default, offline, 11
  *             hand-built constructions, one per garment type
- *   freesewing @freesewing/core 4.x drafting the same kinds with FreeSewing-proportional
- *             block rules, paths and Bézier sampling
- *   seamly    the atelier block delivered as a Seamly2D `.val` (+ SeamlyMe `.smis`) and
- *             read back — a file-level hand-off, because Seamly itself is desktop-only
+ *   freesewing the **published** FreeSewing designs — @freesewing/teagan for a tee, simon
+ *             for a shirt, bella for a dress, carlton for a coat, huey, sandy, titan, brian,
+ *             aaron — instantiated with this body's measurements and this garment's fit and
+ *             drafted through FreeSewing's own pipeline on every render
+ *   seamly    a Seamly2D `.val` (+ SeamlyMe `.smis`) written for this garment and then read
+ *             back and evaluated by formula — a file-level hand-off, because Seamly itself
+ *             is a desktop Qt application
  *
  * Nothing here touches the network. FreeSewing core is the one heavy dependency, so it is
  * loaded by dynamic `import()` — the page paints and drafts its first sheet without it,
@@ -67,6 +70,8 @@ function normalize(result, engineId) {
     trace: result.trace || [],
     stats: result.stats || {},
     files: result.files || null,
+    /* what the engine says about the draft itself: which design / which .val drafted it */
+    meta: result.meta || null,
   };
 }
 
@@ -84,7 +89,7 @@ export const ENGINES = [
     id: "freesewing",
     code: "FS-CORE",
     label: "FreeSewing",
-    hint: "the same garment drafted through @freesewing/core",
+    hint: "the published FreeSewing design for this garment, drafted live",
     load: async (garment) => {
       const mod = await import("./freesewing.js");
       return mod.draftFreesewing(garment);
@@ -94,7 +99,7 @@ export const ENGINES = [
     id: "seamly",
     code: "SEAMLY",
     label: "Seamly Lite",
-    hint: "the block written out as a Seamly2D .val + .smis and read back",
+    hint: "a Seamly2D .val written for this garment and evaluated by formula",
     draft: draftSeamly,
   },
 ];

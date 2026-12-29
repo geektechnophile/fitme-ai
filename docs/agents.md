@@ -54,7 +54,7 @@ only ever asked for fit intents).
 | agent | tool | what it produces |
 | --- | --- | --- |
 | FreeSewing agent | `draftWith("freesewing", garment)` | a `@freesewing/core` draft: Design → Part → Path → sampled panels, 190 kB of code loaded by dynamic `import()` on first use |
-| Seamly agent | `draftWith("seamly", garment)` | the block written out as a Seamly `.val` (0.2.2) + SeamlyMe `.smis`, then read back through our own parser and formula engine; the file pair is what the save seal hands you |
+| Seamly agent | `draftWith("seamly", garment)` | a Seamly `.val` (0.2.4) whose every coordinate is a formula, filled with this garment's `#increments`, then evaluated by our own Valentina reader and formula engine; the `.val` + `.smis` pair is what the save seal hands you |
 
 Each agent sees only its own engine. Neither can read the other's panels, and the sheet prints
 which one drafted it (`FS-CORE` / `SEAMLY`) so the two are never confused. The atelier block
@@ -67,25 +67,27 @@ screen any more.
 It owns two instruments and runs both on every pass:
 
 **The production audit** (`auditPanels`, in `patternAgent.js`) — closed pieces, minimum sizes,
-cut counts, notch coverage, darts, front/back balance, ease floor per layer, hem sweep.
+cut counts, ease floor per layer, hem sweep as `error`; notch coverage, darts and front/back
+balance as `warn`, because the published designs disagree about them (Simon notches everything,
+Titan marks the crotch and nothing else, Carlton's tail is longer than its back by design).
 
 **The cut-validity check** (`validateCut`, in `cutValidator.js`) — 17 checks on the geometry
 itself, each tagged `error` or `warn`:
 
 | check | question | severity |
 | --- | --- | --- |
-| `pieces` | are there enough pieces to be a garment? | error |
+| `pieces` | are there enough pieces to be a garment? (≥ 2: a vest is two, a cape is two) | error |
 | `finite` | is every point a real number inside 400 cm? | error |
 | `points` | is every piece at least a polygon? | error |
-| `area` | is any piece too small to cut? (≥ 20 cm²) | error |
+| `area` | is any piece a sliver? (< 8 cm²) | error |
 | `codes` | are piece codes A, B, C… unique and in order? | error |
 | `counts` | does every piece have an integer cut count? | error |
 | `allowance` | is the seam allowance a sane 0.5–3 cm? | error |
 | `fold` | does every cut-on-fold piece have a centre-line edge? | error |
-| `notches` | do pieces carry matching ticks? | error |
+| `notches` | do pieces carry matching ticks? (ticks on some pieces only is the error) | warn |
 | `grain` | does every piece have a long axis for the grain arrow? | error |
 | `balance` | do front + back cover half the body (±25 %)? | error (set-in kinds: tee, shirt, vest, hoodie — wrap garments including the coat are excluded, their fronts carry a wrap extension) |
-| `points-dense`, `notch-coverage`, `grain-full`, `allowance-consistent`, `darts`, `swing` | curve sampling, notch and grain coverage, darts, hem swing | warn |
+| `points-dense`, `area-small`, `notch-coverage`, `grain-full`, `allowance-consistent`, `darts`, `swing` | curve sampling, small facings, notch and grain coverage, darts, hem swing | warn |
 
 The verdict is `{ pass, ok, checked, score, checks, findings, stamp }`. A `error` miss fails the
 cut; a `warn` miss is printed on the sheet and does not. **No other agent can overrule it** —

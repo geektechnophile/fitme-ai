@@ -84,10 +84,11 @@ more drafting sources, and their provenance is different in kind — both are do
 
 | Engine | Where the geometry comes from | Status |
 | --- | --- | --- |
-| FreeSewing core (`src/engines/freesewing.js`) | our construction, drafted through `@freesewing/core` 4.10.2 with FreeSewing-proportional block rules (armhole `bust/8+9`, neck `bust/12+1.5`, cap `(bust+ease)/8+2.6`) | approximation — **not** the published FreeSewing designs |
-| Seamly2D file (`src/engines/seamly.js`) | the atelier block, written as a Seamly `.val` 0.2.2 + `.smis` and read back through our parser | same cut as the atelier, different production pipeline |
+| FreeSewing (`src/engines/freesewing.js`) | the **published** designs — `@freesewing/teagan`, `simon`, `bella`, `carlton`, `huey`, `sandy`, `titan`, `brian`, `aaron` 4.11.0 — instantiated with this body's measurements and this garment's fit, drafted and rendered by FreeSewing itself on every request | **authoritative**: FreeSewing's own construction, MIT, cited by package and version on the sheet |
+| Seamly2D file (`src/engines/seamly.js`) | a `.val` in Valentina's schema 0.2.4 written for this garment (formulas over SeamlyMe measurements and `#increments`), then read back and evaluated by `src/engines/val.js` | the atelier's own sloper in Seamly's format: parametric, evaluated per draft, but not a published block |
 
-Neither engine lifts the provenance rules in this document: nothing is transcribed from a book by
-either route, so every row above still reads *approximation*, and the seam-audit tolerances are
-asserted on the agent's audit (see `auditPanels` in `src/agents/patternAgent.js`) rather than on
-measured patterns.
+One row of that table now has a real authority behind it, so the two are not interchangeable. The
+atelier block room and the Seamly templates remain approximations of a construction method — they
+follow the rules a block is cut by, without a book page behind each step — while the FreeSewing
+source is somebody else's published pattern, run as published. The seam-audit tolerances are
+asserted on the agent's audit (`auditPanels` in `src/agents/patternAgent.js`) for all three.

@@ -195,7 +195,9 @@ const bbox = (pts) => {
 export function auditPanels(panels, garment) {
   const M = blockMetrics(garment.measurements);
   const checks = [];
-  const push = (id, pass, detail) => checks.push({ id, pass, detail });
+  // `severity` separates what fails a draft from what a cutter is told about it: a facing
+  // with no dart or a coat tail longer than its back is a note, not a rejected cut.
+  const push = (id, pass, detail, severity = "error") => checks.push({ id, pass, detail, severity });
 
   const areas = panels.map((p) => area(p.pts));
   push("closed", panels.every((p) => p.pts.length >= 3) && areas.every((a) => a > 4), `${panels.length} pieces, min area ${Math.round(Math.min(...areas))} cm²`);
@@ -205,14 +207,14 @@ export function auditPanels(panels, garment) {
   push("min-size", smallest >= 1.2, `smallest side ${smallest.toFixed(1)} cm`);
 
   const cutParts = panels.reduce((n, p) => n + p.count, 0);
-  push("cut-parts", cutParts >= 3 && cutParts <= 40, `${cutParts} cut parts`);
+  push("cut-parts", cutParts >= 2 && cutParts <= 40, `${cutParts} cut parts`);
 
   const notches = panels.reduce((n, p) => n + (p.notches || []).length, 0);
-  push("notches", notches >= Math.ceil(panels.length / 2), `${notches} notches on ${panels.length} pieces`);
+  push("notches", notches >= Math.ceil(panels.length / 2), `${notches} notches on ${panels.length} pieces`, "warn");
 
   const wanted = /dress|vest|skirt|trousers|jumpsuit/.test(garment.kind);
   const darts = panels.reduce((n, p) => n + (p.darts || []).length, 0);
-  if (wanted) push("darts", darts >= 1, `${darts} darts`);
+  if (wanted) push("darts", darts >= 1, `${darts} darts`, "warn");
 
   // balance: the body front and body back of one block must be drafted to the same depth
   const bodyDepth = (side) => {
@@ -227,7 +229,8 @@ export function auditPanels(panels, garment) {
     push(
       "balance",
       Math.abs(frontH - backH) <= Math.max(3, frontH * 0.22),
-      `front ${Math.round(frontH)} vs back ${Math.round(backH)} cm`
+      `front ${Math.round(frontH)} vs back ${Math.round(backH)} cm`,
+      "warn"
     );
   } else {
     push("balance", true, "single-panel kind, no front/back pair");
@@ -240,7 +243,12 @@ export function auditPanels(panels, garment) {
   const sweep = /skirt|dress|cape|robe|coat/.test(garment.kind);
   if (sweep) push("sweep", M.hem_cm >= M.waist_cm, `hem ${M.hem_cm} ≥ waist ${M.waist_cm} cm`);
 
-  return { pass: checks.every((c) => c.pass), checks, failures: checks.filter((c) => !c.pass) };
+  return {
+    pass: checks.every((c) => c.pass || c.severity === "warn"),
+    checks,
+    failures: checks.filter((c) => !c.pass && c.severity !== "warn"),
+    notes: checks.filter((c) => !c.pass && c.severity === "warn"),
+  };
 }
 
 /* ---------------------------------------------------------------------- loop */

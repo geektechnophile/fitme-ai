@@ -31,6 +31,7 @@ async function productionSheets() {
         panels={report.panels}
         measurements={report.garment.measurements}
         source={report.engine.code}
+        draftNote={report.meta?.stamp}
         agent={{
           passes: report.attempts,
           checks: `${report.audit.checks.filter((c) => c.pass).length}/${report.audit.checks.length}`,
@@ -40,6 +41,7 @@ async function productionSheets() {
         checks={report.verdict.checks}
         figure={figure}
         layer={layer}
+        instant
         production
       />
     ),

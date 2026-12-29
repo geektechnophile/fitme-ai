@@ -68,6 +68,7 @@ export default function StepStudio({
                 panels={draft.panels}
                 measurements={draft.garment?.measurements}
                 source={draft.engine?.code}
+                draftNote={draft.meta?.stamp}
                 agent={{
                   passes: draft.attempts,
                   checks: `${draft.audit.checks.filter((c) => c.pass).length}/${draft.audit.checks.length}`,
