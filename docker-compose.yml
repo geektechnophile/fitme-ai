@@ -12,6 +12,9 @@
 # On a machine with no model yet, `docker compose up app planner` still gives a working
 # page: the planner reports the upstream as down and the browser uses its deterministic
 # mock planner instead (the bundle says so: `planner : mock · …`).
+#
+# Hardening, per service: no new privileges, a pinned image tag, a healthcheck, a bounded
+# grace period on stop, and a read-only root filesystem wherever the process never writes.
 
 name: loomspire
 
@@ -22,8 +25,12 @@ x-model: &model ${LLM_MODEL:-qwen2.5:1.5b-instruct}
 
 services:
   ollama:
-    image: ollama/ollama:latest
+    # pinned: a model server that changes under you changes your answers. Bump deliberately.
+    image: ollama/ollama:${OLLAMA_TAG:-0.5.4}
     container_name: loomspire-ollama
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
     volumes:
       - ollama-models:/root/.ollama
     # uncomment to poke at the model from the host (curl :11434/api/tags)
@@ -40,8 +47,9 @@ services:
     restart: unless-stopped
 
   model-pull:
-    image: ollama/ollama:latest
+    image: ollama/ollama:${OLLAMA_TAG:-0.5.4}
     container_name: loomspire-model-pull
+    init: true
     depends_on:
       ollama:
         condition: service_healthy
@@ -76,11 +84,31 @@ services:
       ollama:
         condition: service_healthy
     environment:
+      NODE_ENV: production
       PORT: 8787
       LLM_BASE_URL: http://ollama:11434/v1
       LLM_MODEL: *model
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-45000}
-      ALLOWED_ORIGINS: "*"
+      # same-origin only: nginx proxies /planner/ to this service, so the browser never needs
+      # CORS and this service emits no CORS headers at all. A "*" here is refused in production.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      LOG_FORMAT: json
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-20}
+      SHUTDOWN_GRACE_MS: 15000
+    security_opt:
+      - no-new-privileges:true
+    # the service writes nothing but its own log stream
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 4s
+      start_period: 10s
+      retries: 3
     restart: unless-stopped
 
   app:
@@ -97,7 +125,21 @@ services:
       planner:
         condition: service_started
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_PORT:-8080}:8080"
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
     restart: unless-stopped
 
 volumes:
