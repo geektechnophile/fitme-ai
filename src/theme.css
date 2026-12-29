@@ -22,7 +22,6 @@
 
   /* one knob for the whole page: the size bar */
   --zoom: 1;
-  --cell: clamp(84px, 19vmin, 220px);
 
   --mono: ui-monospace, "SFMono-Regular", "Courier New", Courier, monospace;
   --rule: 1px solid var(--ink-20);
@@ -154,26 +153,14 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  gap: clamp(4px, 1.1vmin, 14px);
-  /* the size bar moves this: rows never shrink below the cell, so a big setting
-     makes the board scroll rather than crop the renders */
-  grid-auto-rows: minmax(calc(var(--cell) * var(--zoom)), 1fr);
-  align-items: stretch;
-}
-
-.grid-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  --cell: clamp(96px, 26vmin, 260px);
-}
-
-.grid-2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  --cell: clamp(120px, 34vmin, 320px);
-}
-
-.grid-rack {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  --cell: clamp(74px, 17vmin, 190px);
+  gap: var(--gap, 8px);
+  /* `--tile-w` / `--tile-h` are measured in JS and multiplied by the size bar, so a
+     tile really grows and shrinks. `safe center` keeps the first tile reachable once
+     the board overflows. */
+  align-content: safe center;
+  justify-content: safe center;
+  grid-template-columns: repeat(var(--cols, 4), var(--tile-w, minmax(0, 1fr)));
+  grid-auto-rows: var(--tile-h, minmax(0, 1fr));
 }
 
 /* ------------------------------------------------------------------- cards */
@@ -729,17 +716,9 @@ body {
     overflow: visible;
   }
 
-  .grid-4,
-  .grid-rack {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .grid-rack .card {
-    min-height: 168px;
-  }
-
-  .grid-2 {
-    grid-template-columns: minmax(0, 1fr);
+  .grid {
+    align-content: start;
+    justify-content: start;
   }
 
   .draft-layout {

@@ -19,8 +19,10 @@ caret dots when you hover it. Accents are ribbon inks — red, violet, bottle gr
 
 Everything is sized from the viewport, so the four figures, the two layers, the ten garments,
 the drafting sheet and its three plates all fit on one screen. A **size bar** — a printer's
-rule in the bottom-left corner — scales every render on the page at once, and pushing it past
-the fold is the only thing that makes the board scroll.
+rule in the bottom-left corner — scales every render on the page at once. The board measures
+itself (`useFitTiles`) and gives each tile an explicit pixel size, so the rule works in both
+directions: turn it down and the renders shrink, turn it up and they grow until the board
+scrolls.
 
 There is no server. Every garment, measurement and pattern panel on the page is dummy data
 produced in the browser from a fixed seed, so the app runs offline and the same body + layer
@@ -62,7 +64,8 @@ is captioned — the pattern sheet speaks in numbers, because a measurement is d
 | 9 | Typewriter skin, nothing behind anything | `src/theme.css` — one paper ground, `background: none` on every element, structure from rules only |
 | 10 | Size bar that rescales the renders | `src/components/SizeBar.jsx` drives a single `--zoom` variable on `.atelier` |
 | 11 | Real back poses, not a mirrored front | `assets/icons/back-*.png` via `BACK_ICONS` / `garmentBackIcon()` in `src/data/icons.js` |
-| 12 | CLO3D-standard 2D pattern with measurements | `src/components/art/PatternSheet.jsx` — cut line, inset seam line, grain arrows, notches, drill holes, fold marks, per-piece dimensions and a cm spec block |
+| 12 | CLO3D-standard 2D pattern with measurements | `src/data/blocks.js` drafts the pieces in centimetres from the body block; `art/PatternSheet.jsx` draws them at one shared scale with cut line, inset seam line, grain arrows, notches, drill holes, fold marks, per-piece dimensions, a cm spec block and a 10 cm scale rule |
+| 13 | The size bar really resizes the renders | `src/components/useFitTiles.js` measures the board, hands each tile an explicit pixel size, and multiplies it by `--zoom` |
 | 8 | React JS with Motion | React 18 + `framer-motion` 11; no other animation library |
 
 ## The icons
@@ -95,8 +98,16 @@ because they are measurements, not photographs.
 
 ## The 2D pattern
 
-`art/PatternSheet.jsx` draws the sheet the way a CAD system prints its 2D window, because that
-is the standard a cutter reads:
+`src/data/blocks.js` is the block room: every piece is **drafted in centimetres** from the body
+measurements, with the arithmetic a cutter actually uses — bust/4 plus ease for the torso width,
+a neck drop of neck/6 + 18 mm, an armhole depth derived from the bust, a sleeve cap built on
+that same armhole depth, waist darts folded into the waist seam (so the outline carries its own
+V), the fly and crotch curve on trousers, the half-belt and vent on the coat. Curves are sampled
+Béziers, so a bodice has a real armhole rather than four corners.
+
+`art/PatternSheet.jsx` then lays those pieces out at **one shared scale** — chosen by search so
+the sheet fills its board without overflowing — and annotates them the way a CAD system prints
+its 2D window, because that is the standard a cutter reads:
 
 | Mark | Meaning |
 | --- | --- |
@@ -106,12 +117,15 @@ is the standard a cutter reads:
 | ticks at the side seams | **notches**, so front and back line up when sewn |
 | circle with a cross | **drill hole** at the dart / bust point |
 | dashed rule at the edge, `ON FOLD` | the piece is **cut on the fold**, so the edge is the centre line |
-| dimension lines | the piece's **cut width and height in centimetres** |
+| dimension lines | the piece's **cut width and height in centimetres**, taken from the geometry |
+| bottom-left rule | a scale bar, so you can measure the sheet with a ruler |
 | right-hand block | the **size spec**: bust, waist, hip, ease, length, sleeve, shoulder, hem, plus pieces, cut parts, fabric weight and allowance |
 
-Drafting scale is derived once per garment: the longest piece spans the garment's length, so
-every number on the sheet agrees with the spec block instead of being decorative. All of it is
-dummy data from the fixed seed in `catalog.js`.
+Because the pieces are drafted from the same numbers the spec block prints, the sheet is
+internally consistent: a 106 cm bust gives a 28 cm quarter panel, the sleeve cap is as deep as
+the armhole it has to set into, and the printed dimensions are the geometry's own bounding box.
+The garment data is still dummy — deterministic from the fixed seed in `catalog.js` — but it is
+dummy *measurements*, not dummy shapes.
 
 Rendered samples of the component: `docs/pattern-coat.png`, `docs/pattern-shirt.png`,
 `docs/pattern-skirt.png`. All the icons, fronts above and backs below, are in
@@ -140,7 +154,7 @@ Two harnesses run without a browser:
 
 ```bash
 npm run smoke   # renders every screen of every figure × layer × garment (27 checks)
-npm run flow    # mounts the real app in jsdom and clicks through it (33 checks)
+npm run flow    # mounts the real app in jsdom and clicks through it (41 checks)
 npm run art     # rasterises the vector drawings to .smoke/svg/*.png
 ```
 
@@ -153,8 +167,8 @@ names or centimetres, a shell without the size bar, or any `<header>`, `<footer>
 renders wordless once mounted (SVG stripped, since the sheet is data), that the figure, layer
 and garment tiles all resolve to image elements, that the size bar really drives `--zoom`, that
 the front and back popups load **different** renders, that the HUD lever is absent on step 1
-and walks the flow back afterwards, and that the copy seal puts a complete bundle on the
-clipboard.
+and walks the flow back afterwards, that the size bar really resizes the tiles (measured in a stubbed 1200 × 640 board),
+and that the copy seal puts a complete bundle on the clipboard.
 `npm run flow` mounts `App` in jsdom, clicks a figure, a layer and a garment, opens all
 three popups, presses the copy button (with a stubbed clipboard) and asserts that the bundle
 really contains the UI log, the backend log and both mock routes.

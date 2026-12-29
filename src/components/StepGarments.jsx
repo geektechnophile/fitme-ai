@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import GarmentSketch from "./art/GarmentSketch.jsx";
 import { garmentIcon } from "../data/icons.js";
 import { stepMotion } from "./motion.js";
+import { useFitTiles } from "./useFitTiles.js";
 
 function Loading({ accent }) {
   return (
@@ -19,7 +20,8 @@ function Loading({ accent }) {
 }
 
 /** Step 3 — ten garments, five by two, sized to the viewport. */
-export default function StepGarments({ figure, layer, garments, loading, onPick }) {
+export default function StepGarments({ figure, layer, garments, loading, onPick, zoom = 1 }) {
+  const { ref, style } = useFitTiles({ count: garments.length || 10, wideCols: 5, zoom });
   return (
     <motion.section className="step" aria-label="Choose a garment" {...stepMotion.step}>
       <AnimatePresence mode="wait">
@@ -28,7 +30,9 @@ export default function StepGarments({ figure, layer, garments, loading, onPick 
         ) : (
           <motion.div
             key="rack"
-            className="grid grid-rack"
+            ref={ref}
+            className="grid"
+            style={style}
             variants={{ show: { transition: { staggerChildren: 0.035 } } }}
             initial="hidden"
             animate="show"

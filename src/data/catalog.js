@@ -1,3 +1,5 @@
+import { draft } from "./blocks.js";
+
 /**
  * The atelier's ledger: figures, layers and garments.
  *
@@ -109,219 +111,6 @@ const FABRICS = [
 
 const HOUSES = ["House Vell", "The Salt Guild", "Order of the Loom", "Greyfen Atelier", "The Ember Court"];
 
-/* --------------------------------------------------------------- panel maths */
-
-/** A plain polygon: coarse on purpose, this is a sketch, not a solved block. */
-const poly = (...points) => points;
-const rect = (w, h) => poly([0, 0], [w, 0], [w, h], [0, h]);
-
-function bodiceFront(w = 118, h = 196, neck = 30, waist = 0.86) {
-  return poly(
-    [0, 0],
-    [w, 0],
-    [w, h * 0.34 - 10],
-    [w - 4, h * 0.34],
-    [w - 2, h * 0.62],
-    [w * waist, h * 0.72],
-    [w * waist, h],
-    [0, h],
-    [0, h * 0.72],
-    [w * 0.14, h * 0.72],
-    [neck, h * 0.06],
-    [0, h * 0.04]
-  );
-}
-
-function bodiceBack(w = 118, h = 198, neck = 34) {
-  return poly(
-    [0, 0],
-    [neck, 0],
-    [w - neck, 0],
-    [w, h * 0.05],
-    [w, h * 0.3],
-    [w - 3, h * 0.34],
-    [w - 1, h * 0.62],
-    [w * 0.88, h * 0.74],
-    [w * 0.88, h],
-    [0, h],
-    [0, h * 0.74],
-    [w * 0.12, h * 0.74],
-    [0, h * 0.62]
-  );
-}
-
-function sleeve(len = 150, cap = 34, wrist = 26) {
-  return poly(
-    [0, cap],
-    [cap * 0.55, cap * 0.3],
-    [cap * 1.2, 0],
-    [cap * 1.8, cap * 0.3],
-    [cap * 2.1, cap],
-    [cap * 2.1 - wrist * 0.15, len],
-    [cap * 0.4 - wrist * 0.1, len],
-    [0, cap]
-  );
-}
-
-function skirtPanel(w = 132, waist = 40, h = 210, flare = 1) {
-  const half = (w - waist) / 2;
-  return poly(
-    [0, 0],
-    [waist, 0],
-    [waist, 26],
-    [waist + half * flare + 6, h],
-    [0, h],
-    [0, 26]
-  );
-}
-
-function legPanel(w = 74, h = 250, taper = 0.62, rise = 42) {
-  return poly(
-    [0, 0],
-    [w, 0],
-    [w, rise],
-    [w + 6, h * 0.6],
-    [w * taper + 8, h],
-    [w * taper - 14, h],
-    [w * 0.36, h * 0.62],
-    [0, rise]
-  );
-}
-
-function hoodHalf(w = 96, h = 92) {
-  return poly([0, h], [w * 0.1, h * 0.55], [w * 0.42, h * 0.12], [w, h * 0.18], [w, h * 0.86], [0, h]);
-}
-
-function trapezoid(top = 90, bottom = 150, h = 200) {
-  const d = (bottom - top) / 2;
-  return poly([0, 0], [top, 0], [top + d, h], [-d, h]);
-}
-
-function capePanel(w = 128, h = 214) {
-  return poly([0, 0], [w, 0], [w, 50], [w + 26, h], [-26, h], [0, 50]);
-}
-
-/* ------------------------------------------------------------------ patterns */
-
-const LAYER_ORDER = { inner: 0, outer: 1 };
-
-function patternFor(kind, layer) {
-  const thin = layer === "inner";
-  switch (kind) {
-    case "tee":
-      return {
-        panels: [
-          { name: "bodice_front", label: "BODICE FRONT", count: thin ? 1 : 2, onFold: true, pts: bodiceFront(116, 188, 30) },
-          { name: "bodice_back", label: "BODICE BACK", count: 1, onFold: true, pts: bodiceBack(116, 190) },
-          { name: "sleeve", label: "SHORT SLEEVE", count: 2, pts: sleeve(64, 30, 24) },
-          { name: "neckband", label: "NECKBAND", count: 1, onFold: true, pts: rect(120, 12) },
-        ],
-      };
-    case "shirt":
-      return {
-        panels: [
-          { name: "front", label: "SHIRT FRONT", count: 2, pts: bodiceFront(104, 200, 26) },
-          { name: "back", label: "SHIRT BACK", count: 1, onFold: true, pts: bodiceBack(112, 204) },
-          { name: "sleeve", label: "SLEEVE", count: 2, pts: sleeve(168, 34, 24) },
-          { name: "collar", label: "COLLAR BAND", count: 2, pts: trapezoid(74, 96, 26) },
-          { name: "cuff", label: "CUFF", count: 2, pts: rect(54, 22) },
-        ],
-      };
-    case "robe":
-      return {
-        panels: [
-          { name: "front", label: "ROBE FRONT", count: 2, pts: bodiceFront(112, 216, 30) },
-          { name: "back", label: "ROBE BACK", count: 1, onFold: true, pts: bodiceBack(120, 218) },
-          { name: "skirt", label: "ROBE SKIRT", count: 2, pts: skirtPanel(140, 52, 230, 0.7) },
-          { name: "sleeve", label: "WIDE SLEEVE", count: 2, pts: sleeve(176, 32, 34) },
-          { name: "sash", label: "SASH", count: 1, onFold: true, pts: rect(180, 26) },
-        ],
-      };
-    case "dress":
-      return {
-        panels: [
-          { name: "bodice_front", label: "BODICE FRONT", count: 1, onFold: true, pts: bodiceFront(108, 168, 32, 0.8) },
-          { name: "bodice_back", label: "BODICE BACK", count: 1, onFold: true, pts: bodiceBack(108, 170, 36) },
-          { name: "skirt_front", label: "SKIRT FRONT", count: 1, onFold: true, pts: skirtPanel(126, 44, 232, 1.25) },
-          { name: "skirt_back", label: "SKIRT BACK", count: 1, onFold: true, pts: skirtPanel(126, 44, 234, 1.25) },
-          { name: "sleeve", label: "CAP SLEEVE", count: 2, pts: sleeve(46, 30, 22) },
-        ],
-      };
-    case "vest":
-      return {
-        panels: [
-          { name: "front", label: "VEST FRONT", count: 2, pts: bodiceFront(102, 176, 24) },
-          { name: "back", label: "VEST BACK", count: 1, onFold: true, pts: bodiceBack(108, 178) },
-          { name: "facing", label: "ARMHOLE FACING", count: 2, pts: rect(16, 86) },
-        ],
-      };
-    case "trousers":
-      return {
-        panels: [
-          { name: "leg_front", label: "LEG FRONT", count: 2, pts: legPanel(78, 262, 0.6, 46) },
-          { name: "leg_back", label: "LEG BACK", count: 2, pts: legPanel(82, 264, 0.64, 54) },
-          { name: "waistband", label: "WAISTBAND", count: 1, onFold: true, pts: rect(148, 34) },
-          { name: "pocket", label: "POCKET BAG", count: 2, pts: poly([0, 0], [64, 0], [58, 84], [10, 92]) },
-        ],
-      };
-    case "skirt":
-      return {
-        panels: [
-          { name: "front", label: "SKIRT FRONT", count: 1, onFold: true, pts: skirtPanel(124, 46, 236, 1.4) },
-          { name: "back", label: "SKIRT BACK", count: 1, onFold: true, pts: skirtPanel(124, 46, 238, 1.4) },
-          { name: "waistband", label: "WAISTBAND", count: 1, onFold: true, pts: rect(132, 36) },
-        ],
-      };
-    case "jumpsuit":
-      return {
-        panels: [
-          { name: "bodice_front", label: "BODICE FRONT", count: 1, onFold: true, pts: bodiceFront(104, 158, 28) },
-          { name: "bodice_back", label: "BODICE BACK", count: 1, onFold: true, pts: bodiceBack(104, 160) },
-          { name: "leg_front", label: "LEG FRONT", count: 2, pts: legPanel(68, 216, 0.66, 40) },
-          { name: "leg_back", label: "LEG BACK", count: 2, pts: legPanel(72, 218, 0.7, 48) },
-          { name: "sleeve", label: "SLEEVE", count: 2, pts: sleeve(108, 32, 22) },
-        ],
-      };
-    case "shorts":
-      return {
-        panels: [
-          { name: "leg_front", label: "SHORT FRONT", count: 2, pts: legPanel(80, 128, 0.82, 44) },
-          { name: "leg_back", label: "SHORT BACK", count: 2, pts: legPanel(84, 132, 0.86, 52) },
-          { name: "waistband", label: "WAISTBAND", count: 1, onFold: true, pts: rect(150, 34) },
-        ],
-      };
-    case "hoodie":
-      return {
-        panels: [
-          { name: "front", label: "HOODIE FRONT", count: 1, onFold: true, pts: bodiceFront(120, 196, 32) },
-          { name: "back", label: "HOODIE BACK", count: 1, onFold: true, pts: bodiceBack(120, 200) },
-          { name: "hood_side", label: "HOOD SIDE", count: 2, pts: hoodHalf() },
-          { name: "sleeve", label: "SLEEVE", count: 2, pts: sleeve(156, 34, 26) },
-          { name: "cuff", label: "CUFF / HEM BAND", count: 2, pts: rect(88, 22) },
-        ],
-      };
-    case "coat":
-      return {
-        panels: [
-          { name: "coat_front", label: "COAT FRONT", count: 2, pts: bodiceFront(128, 248, 34) },
-          { name: "coat_back", label: "COAT BACK", count: 1, onFold: true, pts: bodiceBack(136, 252) },
-          { name: "lapel", label: "LAPEL", count: 2, pts: trapezoid(30, 62, 118) },
-          { name: "sleeve", label: "COAT SLEEVE", count: 2, pts: sleeve(186, 40, 30) },
-          { name: "belt", label: "BELT", count: 1, pts: rect(196, 32) },
-        ],
-      };
-    case "cape":
-    default:
-      return {
-        panels: [
-          { name: "cape", label: "CAPE PANEL", count: 2, pts: capePanel(128, 226) },
-          { name: "hood", label: "HOOD HALF", count: 2, pts: hoodHalf(104, 104) },
-          { name: "clasp", label: "CLASP TAB", count: 2, pts: rect(34, 18) },
-        ],
-      };
-  }
-}
-
 /* ------------------------------------------------------------- measurements */
 
 /**
@@ -348,6 +137,9 @@ function measurements(kind, figure) {
 }
 
 /* --------------------------------------------------------------------- seed */
+
+/** Inner first, outer second — part of the deterministic seed so the rack never shuffles. */
+const LAYER_ORDER = { inner: 0, outer: 1 };
 
 function lcg(seed) {
   let s = seed % 2147483647;
@@ -376,8 +168,12 @@ export function garmentsFor(figureId, layerId) {
     const house = HOUSES[Math.floor(rand() * HOUSES.length)];
     const adjective = adjectives[(index + (layerId === "outer" ? 3 : 0)) % adjectives.length];
     const noun = NOUNS[kind] || "Garment";
-    const pattern = patternFor(kind, layerId);
-    const measure = measurements(kind, figure);
+    const measure = {
+      ...measurements(kind, figure),
+      ease_cm: layerId === "outer" ? 12 : 6,
+      sa_cm: layerId === "outer" ? 1.5 : 1.0,
+    };
+    const panels = draft(kind, measure);
     return {
       id: `${figureId}-${layerId}-${kind}-${index}`,
       index,
@@ -393,12 +189,12 @@ export function garmentsFor(figureId, layerId) {
       accent: figure.accent,
       ink: figure.ink,
       notes: [
-        `${pattern.panels.length} pattern pieces, ${pattern.panels.reduce((n, p) => n + p.count, 0)} cut parts`,
+        `${panels.length} pattern pieces, ${panels.reduce((n, p) => n + p.count, 0)} cut parts`,
         layerId === "outer" ? "interfaced front edge, 1.5 cm allowance" : "soft finish, 1.0 cm allowance",
         `${fabric.gsm} gsm ${fabric.name}${fabric.stretch ? `, ${fabric.stretch}% stretch` : ""}`,
       ],
-      measurements: { ...measure, ease_cm: layerId === "outer" ? 12 : 6, sa_cm: layerId === "outer" ? 1.5 : 1.0 },
-      pattern,
+      measurements: measure,
+      pattern: { panels },
     };
   });
 }

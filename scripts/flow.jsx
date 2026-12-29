@@ -45,6 +45,11 @@ const words = (root) => {
 };
 
 export async function run() {
+  // jsdom has no layout engine: give every element a board-sized box so the
+  // measure-then-size grid has something to measure, the way a real browser would
+  const box = { width: 1200, height: 640, top: 0, left: 0, right: 1200, bottom: 640, x: 0, y: 0, toJSON: () => ({}) };
+  window.Element.prototype.getBoundingClientRect = () => box;
+
   const root = createRoot(document.getElementById("root"));
   await act(async () => root.render(<App />));
 
@@ -64,7 +69,15 @@ export async function run() {
   await act(async () => setNativeValue(bar, "1.6"));
   const zoomed = document.querySelector(".atelier").style.getPropertyValue("--zoom");
   check("size bar drives the render scale", zoomed === "1.6", zoomed || "none");
+
+  const tileW = () => parseFloat(document.querySelector(".grid").style.getPropertyValue("--tile-w"));
+  const bigTiles = tileW();
+  check("tiles are measured from the board", Number.isFinite(bigTiles) && bigTiles > 0, `${bigTiles}`);
+  // 1200px board, 4 columns, 8px gaps → 294px per tile at 100 %, so 1.6 → ~470px
+  check("size bar resizes the tiles themselves", Math.abs(bigTiles - 470.4) < 2, `${bigTiles}`);
   await act(async () => setNativeValue(bar, "1"));
+  const smallTiles = tileW();
+  check("turning the rule down shrinks the tiles", smallTiles > 0 && smallTiles < bigTiles, `${smallTiles} vs ${bigTiles}`);
 
   await click(document.querySelectorAll(".figure-card")[1]);
   await wait(() => document.querySelector(".layer-card"));

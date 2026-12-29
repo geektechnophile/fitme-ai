@@ -1,15 +1,24 @@
 import { motion } from "framer-motion";
 import { FIGURE_ICONS } from "../data/icons.js";
 import { stepMotion } from "./motion.js";
+import { useFitTiles } from "./useFitTiles.js";
 
 /**
  * Step 1 — four body blocks as photo-real renders. Full-bleed grid, no chrome:
  * no title bar, no captions, no navigation. The whole image always fits the screen.
  */
-export default function StepFigure({ figures, onPick }) {
+export default function StepFigure({ figures, onPick, zoom = 1 }) {
+  const { ref, style } = useFitTiles({ count: figures.length, wideCols: 4, zoom });
   return (
     <motion.section className="step" aria-label="Choose a body" {...stepMotion.step}>
-      <motion.div className="grid grid-4" variants={{ show: { transition: { staggerChildren: 0.06 } } }} initial="hidden" animate="show">
+      <motion.div
+        ref={ref}
+        className="grid"
+        style={style}
+        variants={{ show: { transition: { staggerChildren: 0.06 } } }}
+        initial="hidden"
+        animate="show"
+      >
         {figures.map((figure, i) => (
           <motion.button
             key={figure.id}

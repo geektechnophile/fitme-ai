@@ -164,10 +164,18 @@ export default function App() {
     <div className={`atelier step-${step}`} style={{ "--accent": ambientAccent, "--ink": figure?.ink || "#241b12", "--zoom": zoom }}>
       <main className="stage">
         <AnimatePresence mode="wait">
-          {step === 1 && <StepFigure key="step-1" figures={FIGURES} onPick={pickFigure} />}
-          {step === 2 && figure && <StepLayer key="step-2" figure={figure} layers={LAYERS} onPick={pickLayer} />}
+          {step === 1 && <StepFigure key="step-1" figures={FIGURES} onPick={pickFigure} zoom={zoom} />}
+          {step === 2 && figure && <StepLayer key="step-2" figure={figure} layers={LAYERS} onPick={pickLayer} zoom={zoom} />}
           {step === 3 && figure && layer && (
-            <StepGarments key="step-3" figure={figure} layer={layer} garments={garments} loading={loading} onPick={pickGarment} />
+            <StepGarments
+              key="step-3"
+              figure={figure}
+              layer={layer}
+              garments={garments}
+              loading={loading}
+              onPick={pickGarment}
+              zoom={zoom}
+            />
           )}
           {step === 4 && garment && (
             <StepPattern key="step-4" figure={figure} layer={layer} garment={garment} onOpen={openPopup} onCopy={copyBundle} copyState={copyState} />
