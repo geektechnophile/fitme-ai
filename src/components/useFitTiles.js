@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
  *
  * At 100 % the tiles exactly fill the board; past that the board itself scrolls.
  */
-export function useFitTiles({ count, wideCols, zoom = 1, gap = 8, min = 46, max = Infinity }) {
+export function useFitTiles({ count, wideCols, narrowCols = 2, zoom = 1, gap = 8, min = 46, max = Infinity }) {
   const [node, setNode] = useState(null);
   const ref = useCallback((el) => setNode(el), []);
   const [box, setBox] = useState({ w: 0, h: 0, cols: wideCols });
@@ -17,13 +17,13 @@ export function useFitTiles({ count, wideCols, zoom = 1, gap = 8, min = 46, max 
     if (!node) return;
     const rect = node.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const cols = rect.width < 700 ? Math.min(2, wideCols) : wideCols;
+    const cols = rect.width < 700 ? Math.min(narrowCols, wideCols) : wideCols;
     setBox((prev) =>
       Math.abs(prev.w - rect.width) < 1 && Math.abs(prev.h - rect.height) < 1 && prev.cols === cols
         ? prev
         : { w: rect.width, h: rect.height, cols }
     );
-  }, [node, wideCols]);
+  }, [node, wideCols, narrowCols]);
 
   // re-measures whenever a board mounts (the rack only appears after the mock fetch)
   useEffect(() => {

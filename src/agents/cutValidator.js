@@ -46,10 +46,12 @@ const samePoint = (a, b, tol = 0.6) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= t
 
 /**
  * Kinds cut as a *pair* of set-in front and back panels, and so must add up to half a body.
- * Wrap garments (robe, cape) and one-piece bodies are excluded on purpose: their panels
- * overlap or carry the whole body, and "balance" there is a different sum.
+ * Wrap garments (robe, cape, coat) and one-piece bodies are excluded on purpose: their
+ * panels overlap or carry the whole body, and "balance" there is a different sum. The coat
+ * front is cut two and carries its own wrap extension, so front + back is legitimately
+ * wider than half a chest — its hem is checked by `swing` instead.
  */
-const PAIRED = new Set(["tee", "shirt", "vest", "hoodie", "coat"]);
+const PAIRED = new Set(["tee", "shirt", "vest", "hoodie"]);
 /** Kinds whose hem must swing wider than the waist it hangs from. */
 const SWING = new Set(["skirt", "dress", "coat", "cape", "robe"]);
 

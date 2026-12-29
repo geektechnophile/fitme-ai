@@ -1,4 +1,5 @@
 import { draft } from "./blocks.js";
+import { GARMENT_TABLE, garmentMeasure } from "./garments.js";
 
 /**
  * The atelier's ledger: figures, layers and garments.
@@ -55,41 +56,23 @@ export const FIGURES = [
 export const LAYERS = [
   {
     id: "inner",
-    label: "Inner Layer",
+    label: "Innerwear Garment",
+    short: "innerwear garment",
     sigil: "Ⅰ",
-    blurb: "Against the skin — tunics, base robes, trousers.",
+    blurb: "Against the skin — undervests, shifts, trousers.",
     hint: "soft hand, small seam allowance",
   },
   {
     id: "outer",
-    label: "Outer Layer",
+    label: "Outerwear Garment",
+    short: "outerwear garment",
     sigil: "Ⅱ",
     blurb: "Over the shoulder — coats, capes, great things.",
     hint: "structured, wide allowance",
   },
 ];
 
-/* ------------------------------------------------------------ kind catalogue */
-
-const KIND_SETS = {
-  inner: ["tee", "shirt", "robe", "dress", "vest", "trousers", "skirt", "jumpsuit", "shorts", "hoodie"],
-  outer: ["coat", "cape", "robe", "vest", "hoodie", "shirt", "jumpsuit", "trousers", "dress", "tee"],
-};
-
-const NOUNS = {
-  tee: "Tunic Tee",
-  shirt: "Court Shirt",
-  robe: "Ritual Robe",
-  dress: "Gown",
-  vest: "Waistcoat",
-  trousers: "Trousers",
-  skirt: "Circle Skirt",
-  jumpsuit: "Working Suit",
-  shorts: "Ranger Shorts",
-  hoodie: "Hearth Hood",
-  coat: "Greatcoat",
-  cape: "Cloak",
-};
+/* ------------------------------------------------------------------ names */
 
 const ADJECTIVES = {
   woman: ["Moonlit", "Thornbound", "Velvet", "Ember", "Starlit", "Ivory", "Hexed", "Lark", "Ashen", "Gilded"],
@@ -111,31 +94,6 @@ const FABRICS = [
 
 const HOUSES = ["House Vell", "The Salt Guild", "Order of the Loom", "Greyfen Atelier", "The Ember Court"];
 
-/* ------------------------------------------------------------- measurements */
-
-/**
- * Body measurements for the drafted block. These are the numbers printed on the
- * pattern sheet, so they have to be plausible per kind: a vest is short, a cape has
- * no sleeve, a skirt's hem sweeps far wider than its hip.
- */
-function measurements(kind, figure) {
-  const base = { man: 102, woman: 92, boy: 68, girl: 66 }[figure.kind];
-  const add = { dress: 0, coat: 14, cape: 26, robe: 10, tee: 8, shirt: 6, vest: 2, trousers: 0, skirt: 0, jumpsuit: 2, shorts: 0, hoodie: 12 }[kind] ?? 4;
-  const bust = base + add;
-  const length = { dress: 118, coat: 112, cape: 96, robe: 132, tee: 66, shirt: 74, vest: 62, trousers: 102, skirt: 72, jumpsuit: 142, shorts: 46, hoodie: 70 }[kind] ?? 80;
-  const sleeve = { tee: 22, shirt: 60, robe: 58, dress: 14, vest: 6, trousers: 0, skirt: 0, jumpsuit: 60, shorts: 0, hoodie: 60, coat: 62, cape: 0 }[kind] ?? 32;
-  const hemSweep = { skirt: 1.62, dress: 1.48, cape: 2.1, robe: 1.5, coat: 1.2, hoodie: 1.08 }[kind] ?? 1.04;
-  return {
-    bust_cm: bust,
-    waist_cm: Math.round(base * 0.78 + add),
-    hip_cm: Math.round(base * 1.04 + add),
-    length_cm: length,
-    sleeve_cm: sleeve,
-    shoulder_cm: Math.round(base * 0.44),
-    hem_cm: Math.round(bust * hemSweep),
-  };
-}
-
 /* --------------------------------------------------------------------- seed */
 
 /** Inner first, outer second — part of the deterministic seed so the rack never shuffles. */
@@ -152,10 +110,19 @@ function lcg(seed) {
 
 /* ----------------------------------------------------------------- garments */
 
+/**
+ * The rack for one body and one layer: **twenty garments**, in ledger order.
+ *
+ * Each entry is fully dressed for the studio: a name, a house, a fabric that is plausible
+ * for the layer, and the panels the press is going to cost. Names and fabrics come from a
+ * seeded generator so the rack is identical on every run — a screenshot from today can be
+ * reproduced tomorrow — while the panels themselves are drafted here, at call time, from
+ * the garment's own numbers. Nothing is precomputed and nothing is fetched.
+ */
 export function garmentsFor(figureId, layerId) {
   const figure = FIGURES.find((f) => f.id === figureId);
   if (!figure) return [];
-  const kinds = KIND_SETS[layerId] || KIND_SETS.inner;
+  const table = GARMENT_TABLE[layerId] || GARMENT_TABLE.inner;
   const rand = lcg(
     figureId.split("").reduce((a, c) => a + c.charCodeAt(0), 0) * 97 +
       (LAYER_ORDER[layerId] ?? 0) * 13 +
@@ -163,24 +130,21 @@ export function garmentsFor(figureId, layerId) {
   );
   const adjectives = ADJECTIVES[figure.kind];
 
-  return kinds.map((kind, index) => {
+  return table.map((archetype, index) => {
     const fabric = FABRICS[Math.floor(rand() * FABRICS.length)];
     const house = HOUSES[Math.floor(rand() * HOUSES.length)];
-    const adjective = adjectives[(index + (layerId === "outer" ? 3 : 0)) % adjectives.length];
-    const noun = NOUNS[kind] || "Garment";
-    const measure = {
-      ...measurements(kind, figure),
-      ease_cm: layerId === "outer" ? 12 : 6,
-      sa_cm: layerId === "outer" ? 1.5 : 1.0,
-    };
-    const panels = draft(kind, measure);
+    const adjective = adjectives[index % adjectives.length];
+    const measure = garmentMeasure(figure.kind, layerId, archetype);
+    const panels = draft(archetype.kind, measure);
     return {
-      id: `${figureId}-${layerId}-${kind}-${index}`,
+      id: `${figureId}-${layerId}-${archetype.slug}`,
       index,
+      slug: archetype.slug,
       figureId,
       layerId,
-      kind,
-      name: `${adjective} ${noun}`,
+      kind: archetype.kind,
+      cut: archetype.cut,
+      name: `${adjective} ${archetype.noun}`,
       house,
       fabric: fabric.name,
       gsm: fabric.gsm,
@@ -201,4 +165,9 @@ export function garmentsFor(figureId, layerId) {
 
 export function garmentById(figureId, layerId, garmentId) {
   return garmentsFor(figureId, layerId).find((g) => g.id === garmentId) || null;
+}
+
+/** The twenty garments of one layer for one body, by slug — what the drawer indexes by. */
+export function garmentBySlug(figureId, layerId, slug) {
+  return garmentsFor(figureId, layerId).find((g) => g.slug === slug) || null;
 }

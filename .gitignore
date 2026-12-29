@@ -13,3 +13,7 @@ raw-icons/
 # primary sources: keep the books out of the repo, only cite pages in code
 books/
 .book/
+
+# working renders for tools/garment-icons.py
+.garment-key/
+__pycache__/

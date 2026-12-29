@@ -409,6 +409,39 @@ body {
   transform: scale(1.015);
 }
 
+/* --------------------------------------------------------- step 3 · the drawer */
+
+/* Twenty garments have to be legible at once: five rows of five, so the drawer's cards are
+   tighter than the other choosers and their rules sit closer, but the studies keep the same
+   size and the same hand as every other sketch on the page. */
+.garment-grid {
+  gap: clamp(5px, 1.2vmin, 14px);
+}
+
+.garment-thumb {
+  padding: clamp(2px, 0.7vmin, 7px);
+  border-bottom-style: solid;
+  border-color: var(--ink-20);
+}
+
+.garment-thumb .thumb-icon img {
+  filter: contrast(1.02) opacity(0.88);
+}
+
+.garment-thumb:hover .thumb-icon img,
+.garment-thumb:focus-visible .thumb-icon img {
+  filter: contrast(1.1) opacity(1);
+}
+
+.garment-thumb .pick-mark {
+  bottom: 1px;
+}
+
+.garment-thumb .pick-mark i {
+  width: 2px;
+  height: 2px;
+}
+
 .engine-thumb {
   border-style: solid;
   border-color: var(--ink-20);

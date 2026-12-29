@@ -50,7 +50,7 @@ function requestId(session) {
 }
 
 /**
- * Fetches the ten garments for a figure + layer.
+ * Fetches the twenty garments for a figure + layer.
  * @returns {Promise<{ok: boolean, status: number, data: unknown}>}
  */
 export async function apiGetGarments(session, { figureId, layerId, resolve }) {

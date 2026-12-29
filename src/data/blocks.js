@@ -595,13 +595,19 @@ export function draft(kind, rawM) {
 
   switch (kind) {
     /* ------------------------------------------------------------- knitwear */
-    case "tee":
+    case "tee": {
+      // The knit body takes its sleeve from the garment's own number: an undervest asks for
+      // 3 cm and is cut with an armhole binding, a henley asks for a full sleeve. One block,
+      // three garments — and the cut ticket says which one is on the table.
+      const sleeve = r1(Math.max(6, Math.min(58, M.sleeve_cm || 19)));
+      const label = sleeve < 10 ? "ARMHOLE BIND" : sleeve > 34 ? "LONG SLEEVE" : "SHORT SLEEVE";
       return [
         piece("A", "front", "TEE FRONT", 1, true, teeBody(M, true)),
         piece("B", "back", "TEE BACK", 1, true, teeBody(M, false)),
-        piece("C", "sleeve", "SHORT SLEEVE", 2, false, setInSleeve(M, { length: 19, cap: 0.72, cuff: 21 })),
+        piece("C", "sleeve", label, 2, false, setInSleeve(M, { length: sleeve, cap: 0.72, cuff: sleeve > 34 ? M.wrist_cm + 3 : 21 })),
         piece("D", "neck", "NECK RIB", 1, true, band(r1(M.neck_cm / 2 + 1.4), 3.2, 1.4)),
       ];
+    }
 
     /* --------------------------------------------------------------- shirt */
     case "shirt":
@@ -675,7 +681,10 @@ export function draft(kind, rawM) {
           marks: [],
           notches: [notch(0, 8, 90)],
         }),
-        piece("E", "sleeve", "CAP SLEEVE", 2, false, setInSleeve(M, { length: 8, cap: 0.68, cuff: r1((M.bust_cm + 4) / 3) })),
+        // the sleeve a dress asks for: none on a pinafore, a cap on a shift, a short sleeve
+        // on an over-dress — the block drafts what the garment's measurement says
+        piece("E", "sleeve", M.sleeve_cm < 4 ? "SLEEVE HEAD" : "CAP SLEEVE", 2, false,
+          setInSleeve(M, { length: r1(Math.max(6, Math.min(22, M.sleeve_cm || 8))), cap: 0.68, cuff: r1((M.bust_cm + 4) / 3) })),
       ];
 
     /* ---------------------------------------------------------------- vest */

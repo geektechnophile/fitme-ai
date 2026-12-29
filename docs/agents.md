@@ -1,15 +1,15 @@
 # The studio: four agents, one production sheet
 
-Pressing a drafting-source icon on step 3 starts a **department**, not a function. Four
-agents, each with its own mandate, its own tools and its own lines in the log, take the body
-and the layer and hand back a stamped pattern:
+Pressing a drafting-source icon on step 4 starts a **department**, not a function. Four
+agents, each with its own mandate, its own tools and its own lines in the log, take the body,
+the layer and **the garment the user pressed in the drawer** and hand back a stamped pattern:
 
 ```
 brief ─► supervisor ─► drafting agent ─► validator ──┬─► release ─► the sheet
              │             (one per engine)   │        │
              │                                └────────┘
              │                          sends work back (max 3 passes)
-             └── asks the planner model for fit intents, and chooses the garment
+             └── asks the planner model for fit intents; keeps the garment that was pressed
 ```
 
 Code: `src/agents/orchestra.js` (the graph), `src/agents/cutValidator.js` (the QC
@@ -20,12 +20,12 @@ deterministic planner) and `src/agents/llm.js` (the transport to the model servi
 
 | | |
 | --- | --- |
-| input | the chosen body, the chosen layer, the source the user pressed |
-| tools | `buildPrompt()`, the catalogue (`garmentsFor()`), the planner transport (`request`) |
-| output | a validated plan, and **the garment** that will be cut |
+| input | the chosen body, the chosen layer, **the pressed garment**, the source the user pressed |
+| tools | `buildPrompt()`, the rack (`garmentsFor()`), the planner transport (`request`) |
+| output | a validated plan — and the garment to cut, which is the one that was pressed |
 
-It writes a brief — body, layer, fabric, gsm, stretch, five body measurements, the shortlist
-of ten candidate garments and the engine — and asks the model for:
+It writes a brief — body, layer, fabric, gsm, stretch, five body measurements, all twenty
+garments on the rack (with their slugs) and the engine — and asks the model for:
 
 ```json
 { "engine": "freesewing", "kind": "coat", "style": "relaxed",
@@ -34,10 +34,14 @@ of ten candidate garments and the engine — and asks the model for:
   "rationale": "one short sentence", "confidence": 0.82 }
 ```
 
-`kind` is where the brain actually decides something. The supervisor will only cut a garment
-that is **on the rack**: if the answer names something the catalogue does not carry, it is
-refused and the layer's default is used, with a line saying so. The same rule protects the
-`engine` field — the source the user pressed always wins.
+`kind` is where the brain used to decide what to make; it no longer decides. Since the drawer
+arrived, **the pressed garment is the brief**: the supervisor cuts the garment the user pressed,
+with that garment's own construction block and numbers, and the plan's `kind` is advice at best
+— when it disagrees, the log says so (`plan suggested a dress; the pressed surcoat keeps its
+dress block`) and the press wins. Without a press (scripts, replays, older callers) the
+supervisor falls back to the plan's kind, and to the layer's default after that. The same rule
+already protected the `engine` field — the source the user pressed always wins — and it still
+does.
 
 Plan numbers are never trusted raw: out-of-range values are clamped and logged
 (`validatePlan()`), a non-JSON or malformed answer is rejected and asked again once, and if
@@ -80,7 +84,7 @@ itself, each tagged `error` or `warn`:
 | `fold` | does every cut-on-fold piece have a centre-line edge? | error |
 | `notches` | do pieces carry matching ticks? | error |
 | `grain` | does every piece have a long axis for the grain arrow? | error |
-| `balance` | do front + back cover half the body (±25 %)? | error (paired kinds) |
+| `balance` | do front + back cover half the body (±25 %)? | error (set-in kinds: tee, shirt, vest, hoodie — wrap garments including the coat are excluded, their fronts carry a wrap extension) |
 | `points-dense`, `notch-coverage`, `grain-full`, `allowance-consistent`, `darts`, `swing` | curve sampling, notch and grain coverage, darts, hem swing | warn |
 
 The verdict is `{ pass, ok, checked, score, checks, findings, stamp }`. A `error` miss fails the
@@ -120,19 +124,23 @@ Every agent line goes to the session log on the `agent:` channel and into the co
 bundle's **AGENT LOG** section, tagged with the agent that said it:
 
 ```
-supervisor · brief · woman/outer · 10 candidates · engine freesewing
+supervisor · brief · woman/outer · 20 on the rack · garment greatcoat · engine freesewing
 supervisor · plan answered · local · qwen2.5:1.5b-instruct · 412→96 tok · hash 2471411078
-supervisor · garment chosen · Ember Greatcoat [coat] · named by the plan
+supervisor · garment chosen · Moonlit Greatcoat [coat] · pressed at the drawer
+supervisor · plan suggested a trousers; the pressed greatcoat keeps its coat block
 drafter    · FreeSewing · pass 1 · 9 pieces · 21ms
-validator  · cut authentic · 16/17 · audit 7/7
-release    · released · 9 pieces · ease 12 cm · sa 1.5 cm · 1 pass(es)
+validator  · cut authentic · 15/16 · audit 7/7
+release    · released · 9 pieces · ease 10 cm · sa 1.2 cm · 1 pass(es)
 ```
 
 ## Verification
 
-`npm run smoke` runs the studio for **every body × layer × offered engine** (16 runs) and
-asserts that each one releases, that the chain finished, that the chosen garment is on the
-rack, and that piece codes are sequential. It also proves the validator is an instrument, not
+`npm run smoke` runs the studio for **every body × layer × offered engine** (16 runs, each
+pressing a garment from the rack) and asserts that each one releases, that the chain finished,
+that **the pressed garment is the one drafted**, that the supervisor logged the press, and that
+piece codes are sequential. It then drives the supervisor with a stubbed plan that names a
+different garment, and asserts the press still wins while the plan's fit numbers are used. It also proves the validator is an instrument, not
 a rubber stamp: a piece with two points, a NaN coordinate and duplicate codes are all refused,
-while a clean cut passes. `npm run flow` clicks the real app through body → layer → source →
-studio → sheet and checks the stamps, the cut ticket, the save seal and the bundle.
+while a clean cut passes. `npm run flow` clicks the real app through body → layer → drawer → source →
+studio → sheet and checks the stamps, the cut ticket, the save seal, the bundle, and that the
+sheet's title block names the garment that was pressed.

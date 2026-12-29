@@ -13,11 +13,14 @@ import {
   SKETCH_ENGINE_ICONS,
   SKETCH_FIGURE_ICONS,
   SKETCH_LAYER_ICONS,
+  GARMENT_THUMB_COUNT,
   garmentBackIcon,
   garmentIcon,
+  garmentThumb,
 } from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
+import StepGarment from "../src/components/StepGarment.jsx";
 import StepEngine from "../src/components/StepEngine.jsx";
 import StepStudio from "../src/components/StepStudio.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
@@ -70,7 +73,7 @@ const session = createSession();
 ui(session, "smoke run");
 
 // ---------------------------------------------------------------- sketches
-// Step 1–3 are choosers of *graphite* thumbnails: one medium, one ink, real alpha.
+// Steps 1–4 are choosers of *graphite* thumbnails: one medium, one ink, real alpha.
 FIGURES.forEach((f) =>
   SKETCH_FIGURE_ICONS[f.id] ? out.push(`PASS  graphite figure ${f.id}`) : fail(`no sketch for figure ${f.id}`)
 );
@@ -82,7 +85,7 @@ OFFERED_ENGINES.forEach((id) =>
 );
 if (Object.keys(SKETCH_FIGURE_ICONS).length !== 4) fail("step 1 must offer exactly four bodies");
 if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("step 2 must offer exactly two layers");
-if (OFFERED_ENGINES.length !== 2) fail(`step 3 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
+if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
 // the choosers themselves: thumbnail size, no words, one tile per option
 {
@@ -95,11 +98,21 @@ if (OFFERED_ENGINES.length !== 2) fail(`step 3 must offer exactly two sources (h
   noWords("step 2", step2);
   if ((step2.match(/thumb-card/g) || []).length !== 2) fail("step 2 should show two thumbnail cards");
 
-  const step3 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
-  noWords("step 3", step3);
-  if ((step3.match(/engine-thumb/g) || []).length !== 2) fail("step 3 should show two source cards");
-  if (!step3.includes("FreeSewing") || !step3.includes("Seamly Lite")) {
-    fail("step 3's accessible names must name both sources");
+  const rack = garmentsFor(FIGURES[0].id, LAYERS[1].id);
+  const step3 = html(<StepGarment figure={FIGURES[0]} layer={LAYERS[1]} garments={rack} onPick={() => {}} />);
+  noWords("step 3 (the drawer)", step3);
+  if ((step3.match(/garment-thumb/g) || []).length !== 20) fail(`step 3 should show twenty garment cards (has ${(step3.match(/garment-thumb/g) || []).length})`);
+  if ((step3.match(/<img /g) || []).length !== 20) fail("every garment card must carry its graphite study");
+  if ((step3.match(/data-garment="/g) || []).length !== 20) fail("every garment card must name the garment it presses");
+  if (!/aria-label="Choose a /.test(step3) || /aria-label="Choose a innerwear/.test(step3)) {
+    fail("the drawer's accessible names must read naturally (choose a … garment)");
+  }
+
+  const step4 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
+  noWords("step 4", step4);
+  if ((step4.match(/engine-thumb/g) || []).length !== 2) fail("step 4 should show two source cards");
+  if (!step4.includes("FreeSewing") || !step4.includes("Seamly Lite")) {
+    fail("step 4's accessible names must name both sources");
   }
 }
 
@@ -110,9 +123,17 @@ async function studioChecks() {
   for (const engineId of OFFERED_ENGINES) {
     for (const figure of FIGURES) {
       for (const layer of LAYERS) {
-        const report = await runStudio({ figure, layer, engineId });
-        studioRuns.push({ figure, layer, engineId, report });
+        const rack = garmentsFor(figure.id, layer.id);
+        const pressed = rack[(rack.length - 1) - (studioRuns.length % rack.length)];
+        const report = await runStudio({ figure, layer, engineId, garment: pressed });
+        studioRuns.push({ figure, layer, engineId, report, pressed });
         const tag = `${engineId}/${figure.id}/${layer.id}`;
+        if (report.garment.slug !== pressed.slug) {
+          fail(`${tag}: the studio drafted ${report.garment.slug}, not the pressed ${pressed.slug}`);
+        }
+        if (!report.trace.some((line) => /pressed at the drawer/.test(line.message))) {
+          fail(`${tag}: the supervisor did not record that the garment was pressed`);
+        }
         if (!report.verdict.pass) fail(`${tag}: validator rejected the cut (${report.verdict.findings.map((f) => f.id).join(", ")})`);
         if (!report.released) fail(`${tag}: not released`);
         if (report.panels.length < 3) fail(`${tag}: only ${report.panels.length} pieces`);
@@ -131,40 +152,49 @@ async function studioChecks() {
       `(${studioRuns.filter((r) => r.report.attempts > 1).length} needed a repair pass)`
   );
 
-  // the supervisor really chooses from the shortlist it was given
+  // the pressed garment is the brief: the plan may advise on fit, never substitute a garment
   {
     const figure = FIGURES[1];
     const layer = LAYERS[1];
+    const rack = garmentsFor(figure.id, layer.id);
+    const pressed = rack.find((g) => g.slug === "surcoat");
+    const otherKind = rack.find((g) => g.kind !== pressed.kind);
     const asked = [];
-    const report = await runStudio({
-      figure,
-      layer,
-      engineId: "freesewing",
-      request: async (prompt) => {
-        asked.push(prompt.brief);
-        const kinds = prompt.brief.candidates.map((c) => c.kind);
-        return {
-          text: JSON.stringify({
-            engine: "freesewing",
-            kind: kinds[2],
-            style: "relaxed",
-            adjust: { ease_cm: 13, sa_cm: 1.5 },
-            expect: ["closed"],
-            rationale: "smoke",
-            confidence: 0.9,
-          }),
-          usage: { prompt_tokens: 12, completion_tokens: 12 },
-          hash: 7,
-          model: "stub",
-          provider: "stub",
-        };
-      },
-    });
-    const wanted = asked[0].candidates.map((c) => c.kind)[2];
-    if (report.garment.kind !== wanted) fail(`supervisor ignored the plan's kind (${report.garment.kind} vs ${wanted})`);
-    else out.push(`PASS  the supervisor cuts the garment the plan names (${wanted})`);
-    if (!asked[0].candidates || asked[0].candidates.length !== 10) fail("the brief did not carry the shortlist");
+    const answer = (kind) => async (prompt) => {
+      asked.push(prompt.brief);
+      return {
+        text: JSON.stringify({
+          engine: "freesewing",
+          kind,
+          style: "relaxed",
+          adjust: { ease_cm: 13, sa_cm: 1.5 },
+          expect: ["closed"],
+          rationale: "smoke",
+          confidence: 0.9,
+        }),
+        usage: { prompt_tokens: 12, completion_tokens: 12 },
+        hash: 7,
+        model: "stub",
+        provider: "stub",
+      };
+    };
+
+    const report = await runStudio({ figure, layer, engineId: "freesewing", garment: pressed, request: answer(otherKind.kind) });
+    if (report.garment.slug !== pressed.slug) fail(`the plan overruled the press (${report.garment.slug} vs ${pressed.slug})`);
+    else out.push(`PASS  the supervisor keeps the pressed ${pressed.slug} even when the plan names a ${otherKind.kind}`);
+    if (report.garment.kind !== pressed.kind) fail("the pressed garment lost its own block");
+    if (!report.trace.some((line) => /keeps its .* block/.test(line.message))) {
+      fail("the supervisor did not say it had overruled the plan's garment");
+    }
+    if (report.plan.adjust.ease_cm !== 13) fail("the plan's fit numbers should still be used");
+    if (!asked[0].candidates || asked[0].candidates.length !== 20) fail(`the brief did not carry the rack (${asked[0].candidates?.length})`);
+    if (!asked[0].candidates.every((c) => c.slug)) fail("the brief's candidates must carry their slugs");
     if (report.usage.model !== "stub") fail("the studio did not report the model that answered");
+
+    // without a press (scripts, replays) the supervisor still falls back to the plan's kind
+    const replay = await runStudio({ figure, layer, engineId: "freesewing", request: answer(otherKind.kind) });
+    if (replay.garment.slug !== otherKind.slug) fail(`the replay path ignored the plan (${replay.garment.slug} vs ${otherKind.slug})`);
+    else out.push("PASS  without a press the supervisor still follows the plan's kind (replay path)");
   }
 
   // a plan naming a garment that is not on the rack must not be able to smuggle one in
@@ -283,25 +313,43 @@ async function studioChecks() {
 
 }
 
-// the catalogue the supervisor chooses from: ten garments per body and layer, unique,
-// with real geometry — the studio can only pick from what is actually on the rack
+// The drawer: twenty garments for every body and layer — 4 × 2 × 20 = 160 — each with its
+// own numbers, its own cut and its own graphite study. Two garments may share a block (the
+// greatcoat and the carrick really are one coat block at two lengths) but no two may draft
+// the same panels, and no two may show the same thumbnail.
 {
+  const cut = (garment) =>
+    garment.pattern.panels.map((p) => `${p.code}${p.name}:${p.pts.length}:${p.pts.map((pt) => pt.join(",")).join(";")}`).join("|");
+  let tiles = 0;
   for (const figure of FIGURES) {
     for (const layer of LAYERS) {
       const garments = garmentsFor(figure.id, layer.id);
       const tag = `${figure.id}/${layer.id}`;
-      if (garments.length !== 10) fail(`ten garments for ${tag} (got ${garments.length})`);
-      if (new Set(garments.map((g) => g.id)).size !== 10) fail(`duplicate ids for ${tag}`);
-      if (new Set(garments.map((g) => g.kind)).size !== 10) fail(`two garments of the same kind for ${tag}`);
+      if (garments.length !== 20) fail(`twenty garments for ${tag} (got ${garments.length})`);
+      if (new Set(garments.map((g) => g.id)).size !== 20) fail(`duplicate ids for ${tag}`);
+      if (new Set(garments.map((g) => g.slug)).size !== 20) fail(`duplicate slugs for ${tag}`);
+      if (new Set(garments.map(cut)).size !== 20) fail(`${tag} has two garments drafted from the same cut`);
+      if (new Set(garments.map((g) => g.name)).size !== 20) fail(`${tag} repeats a garment name`);
       if (garments.some((g) => !g.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite))))) {
         fail(`panel geometry ${tag}`);
       }
       if (garments.some((g) => (layer.id === "outer" ? g.measurements.ease_cm < 10 : g.measurements.ease_cm < 4))) {
         fail(`${tag} carries a garment under the layer's ease floor`);
       }
+      if (!garments.every((g) => g.layerId === layer.id && g.figureId === figure.id)) fail(`${tag} carries a garment from another rack`);
+      const thumbs = garments.map((g) => garmentThumb(figure.id, layer.id, g.slug));
+      if (thumbs.some((src) => !src)) fail(`${tag} is missing a graphite study`);
+      if (new Set(thumbs).size !== 20) fail(`${tag} shows the same study twice`);
+      tiles += thumbs.filter(Boolean).length;
+      // the gender must reach the numbers, not only the name
+      const other = FIGURES.find((f) => f.id !== figure.id && f.kind !== figure.kind);
+      const peer = garmentsFor(other.id, layer.id).find((g) => g.slug === garments[0].slug);
+      if (peer && cut(peer) === cut(garments[0])) fail(`${tag} drafts the same cut as ${other.id}`);
     }
   }
-  out.push("PASS  ten garments per body × layer, all distinct kinds, all above the ease floor");
+  if (tiles !== 160) fail(`the drawer should hold 160 studies (found ${tiles})`);
+  if (GARMENT_THUMB_COUNT !== 160) fail(`icons.js resolves ${GARMENT_THUMB_COUNT} garment studies`);
+  out.push(`PASS  twenty garments per body × layer (${tiles} distinct graphite studies, no repeated cut)`);
 }
 
 // every garment type must be cut from its own construction — if two kinds ever share a
@@ -667,7 +715,7 @@ async function main() {
   await plannerChecks();
 
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
-  if (res.data?.length !== 10) fail("mock api did not return ten garments");
+  if (res.data?.length !== 20) fail(`mock api did not return the twenty garments (${res.data?.length})`);
   const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
   ok("debug bundle sections", report, ["UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 

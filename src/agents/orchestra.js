@@ -4,9 +4,10 @@
  * One press on a drafting-source icon starts a chain, and each link is a separate agent
  * with its own mandate, its own tools and its own log lines:
  *
- *   supervisor  the brain. Takes the body and the layer, writes the brief (with the
- *               candidate garments), asks the planner model for fit intents, and *chooses
- *               the garment* the plan names. It never drafts.
+ *   supervisor  the brain. Takes the body, the layer and **the garment the user pressed**,
+ *               writes the brief (with the rack's candidates), asks the planner model for
+ *               fit intents, and keeps the pressed garment — the plan may advise on ease and
+ *               allowance, it cannot substitute a different garment. It never drafts.
  *   drafter     one agent per engine — `freesewing` and `seamly` — each holding only its
  *               own tool (`draftWith("freesewing"|"seamly")`): a FreeSewing draft, or the
  *               `.val` + `.smis` file hand-off read back through the parser. Neither can
@@ -58,7 +59,8 @@ function defaultKind(layerId) {
  * @param {object} args.figure - catalogue figure
  * @param {object} args.layer - catalogue layer
  * @param {string} args.engineId - "freesewing" | "seamly"
- * @param {object} [args.garment] - skip the supervisor's choice (tests, replays)
+ * @param {object} [args.garment] - the garment pressed at the drawer; when absent the
+ *   supervisor falls back to the plan's kind (replays, scripts and older callers)
  * @param {(p: {system: string, user: string}) => Promise<object>} [args.request]
  * @param {(message: string, meta?: object) => void} [args.log]
  * @param {(stage: object) => void} [args.onStage] - live stage updates for the UI chain
@@ -66,7 +68,7 @@ function defaultKind(layerId) {
 export async function runStudio({
   figure,
   layer,
-  garment: preset = null,
+  garment: pressed = null,
   engineId,
   request = async (prompt) => complete(prompt),
   log = () => {},
@@ -91,19 +93,22 @@ export async function runStudio({
 
   /* ------------------------------------------------ 1 · supervisor: the brief */
   stage("supervisor", "running");
-  const catalogue = preset ? [preset] : garmentsFor(figure?.id, layer?.id);
+  const rack = garmentsFor(figure?.id, layer?.id);
+  // the pressed garment is the brief; the rest of the rack is context for the planner
+  const catalogue = pressed ? (rack.length ? rack : [pressed]) : rack;
   if (!catalogue.length) throw new Error("no garments for that body and layer");
 
-  const seed = catalogue[0];
+  const seed = pressed || catalogue[0];
   const prompt = buildPrompt({
-    garment: preset || seed,
+    garment: seed,
     engineId,
-    candidates: catalogue.map((g) => ({ kind: g.kind, name: g.name })),
+    candidates: catalogue.map((g) => ({ kind: g.kind, name: g.name, slug: g.slug })),
   });
-  say("supervisor", `brief · ${figure?.id ?? seed.figureId}/${layer?.id ?? seed.layerId} · ${catalogue.length} candidates · engine ${engineId}`, {
-    fabric: seed.fabric,
-    gsm: seed.gsm,
-  });
+  say(
+    "supervisor",
+    `brief · ${figure?.id ?? seed.figureId}/${layer?.id ?? seed.layerId} · ${catalogue.length} on the rack · garment ${seed.slug} · engine ${engineId}`,
+    { fabric: seed.fabric, gsm: seed.gsm, pressed: Boolean(pressed) }
+  );
 
   let answer = await request(prompt);
   say(
@@ -115,7 +120,7 @@ export async function runStudio({
   let validation = parsePlan(answer.text);
   if (!validation.ok) {
     say("supervisor", `plan rejected · ${validation.repairs.slice(0, 2).join("; ")}`);
-    const repair = buildPrompt({ garment: preset || seed, engineId, pass: 1, candidates: catalogue.map((g) => ({ kind: g.kind })) });
+    const repair = buildPrompt({ garment: seed, engineId, pass: 1, candidates: catalogue.map((g) => ({ kind: g.kind, slug: g.slug })) });
     repair.system = `${repair.system} Previous answer was invalid: ${validation.repairs.join("; ")}. Return corrected JSON only.`;
     answer = await request(repair);
     validation = parsePlan(answer.text);
@@ -130,14 +135,27 @@ export async function runStudio({
     confidence: 0,
   };
 
-  // the brain's pick: the plan's kind if it named one that exists here, else the rule
+  // The garment is the user's press, not the brain's guess. The plan can still advise on
+  // fit numbers (ease, allowance) — it cannot swap the garment that was asked for. Without a
+  // press (scripts, replays) the supervisor falls back to the plan's kind, then to the rule.
   const named = plan.kind && catalogue.find((g) => g.kind === plan.kind);
-  const garment = preset || named || catalogue.find((g) => g.kind === defaultKind(layer?.id)) || seed;
-  say(
-    "supervisor",
-    `garment chosen · ${garment.name} [${garment.kind}] · ${named ? "named by the plan" : "supervisor default for this layer"}`,
-    { kind: garment.kind, style: plan.style, ease: plan.adjust.ease_cm, sa: plan.adjust.sa_cm, confidence: plan.confidence, rationale: plan.rationale }
-  );
+  const garment = pressed || named || catalogue.find((g) => g.kind === defaultKind(layer?.id)) || seed;
+  const why = pressed ? "pressed at the drawer" : named ? "named by the plan" : "supervisor default for this layer";
+  say("supervisor", `garment chosen · ${garment.name} [${garment.kind}] · ${why}`, {
+    slug: garment.slug,
+    kind: garment.kind,
+    style: plan.style,
+    ease: plan.adjust.ease_cm,
+    sa: plan.adjust.sa_cm,
+    confidence: plan.confidence,
+    rationale: plan.rationale,
+  });
+  if (pressed && plan.kind && plan.kind !== pressed.kind) {
+    say("supervisor", `plan suggested a ${plan.kind}; the pressed ${pressed.slug} keeps its ${pressed.kind} block`, {
+      plan: plan.kind,
+      ui: pressed.kind,
+    });
+  }
   if (plan.engine && plan.engine !== engineId) {
     say("supervisor", `plan suggested ${plan.engine}; the pressed source keeps ${engineId}`, { plan: plan.engine, ui: engineId });
   }

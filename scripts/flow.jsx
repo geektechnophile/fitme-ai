@@ -1,7 +1,7 @@
 /**
  * Interaction test in jsdom: mounts the real App and clicks the whole flow
- * (body → layer → source → studio → production sheet → copy), asserting what the user
- * actually sees, including the rule that no screen shows a word outside the sheet.
+ * (body → layer → garment → source → studio → production sheet → copy), asserting what the
+ * user actually sees, including the rule that no screen shows a word outside the sheet.
  */
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -103,16 +103,43 @@ export async function run() {
   check("step 2 offers innerwear and outerwear", layers().length === 2, `${layers().length}`);
   check(
     "both layers are named for screen readers",
-    layers().map((b) => b.getAttribute("aria-label")).join("|") === "Choose the Inner Layer|Choose the Outer Layer",
+    layers().map((b) => b.getAttribute("aria-label")).join("|") === "Choose the Innerwear Garment|Choose the Outerwear Garment",
     layers().map((b) => b.getAttribute("aria-label")).join("|")
   );
   check("both layer icons are sketch images", layers().every((b) => b.querySelector("img")));
   check("step 2 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  /* ------------------------------------------------------------------ step 3 */
+  /* ------------------------------------------------------------------ step 3 · the drawer */
   await click(layers()[1]);
+  const rack = await wait(() => (document.querySelectorAll(".garment-thumb").length === 20 ? [...document.querySelectorAll(".garment-thumb")] : null));
+  check("step 3 shows twenty garments for a woman's outerwear", rack?.length === 20, `${rack?.length}`);
+  check(
+    "every garment carries its own graphite study",
+    rack?.every((b) => b.querySelector("img")),
+    rack?.filter((b) => !b.querySelector("img")).length + " without an image"
+  );
+  const thumbs = () => [...document.querySelectorAll(".garment-thumb img")].map((img) => img.getAttribute("src"));
+  check("the twenty studies are twenty different files", new Set(thumbs()).size === 20, `${new Set(thumbs()).size} unique`);
+  check(
+    "the tiles name the garment they press, not just the block",
+    rack?.map((b) => b.getAttribute("data-garment")).join(",") ===
+      "greatcoat,carrick,stormcoat,cloak,mantle,ritual-robe,open-robe,gilet,field-vest,hooded-coat,hearth-hood,overshirt,shacket,coverall,over-trousers,overdress,surcoat,apron-skirt,poncho,over-tunic",
+    rack?.map((b) => b.getAttribute("data-garment")).join(",")
+  );
+  check(
+    "each tile is a thumbnail, not a poster",
+    Number.parseFloat(document.querySelector(".garment-grid").style.getPropertyValue("--tile-w") || "0") <= 150,
+    document.querySelector(".garment-grid")?.style.getPropertyValue("--tile-w")
+  );
+  check("step 3 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
+
+  /* ------------------------------------------------------------------ step 4 */
+  const pressed = rack[16];
+  const pressedName = pressed.getAttribute("title");
+  const pressedSlug = pressed.getAttribute("data-garment");
+  await click(pressed);
   const sources = await wait(() => (document.querySelectorAll(".engine-thumb").length === 2 ? [...document.querySelectorAll(".engine-thumb")] : null));
-  check("step 3 offers two drafting sources", sources?.length === 2, `${sources?.length}`);
+  check("step 4 offers two drafting sources", sources?.length === 2, `${sources?.length}`);
   check(
     "the sources are FreeSewing and Seamly Lite",
     sources?.map((b) => b.getAttribute("data-engine")).join(",") === "freesewing,seamly",
@@ -123,9 +150,9 @@ export async function run() {
     sources?.every((b) => /Draft with (FreeSewing|Seamly Lite)/.test(b.getAttribute("aria-label") || "")),
     sources?.map((b) => b.getAttribute("aria-label")).join(" | ")
   );
-  check("step 3 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
+  check("step 4 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  /* ------------------------------------------------------------------ step 4 */
+  /* ------------------------------------------------------------------ step 5 */
   await click(sources[0]);
   const chain = await wait(() => (document.querySelectorAll(".chain-node").length === 4 ? document.querySelector(".chain") : null));
   check("the studio shows the four agents", !!chain);
@@ -141,7 +168,7 @@ export async function run() {
   check("the output icon is the drafted sheet", !!sheet && /CUT LINE/.test(mini) && /CUT TICKET/.test(mini), mini.slice(0, 60));
   check("the sheet prints the source that drafted it", /FS-CORE/.test(mini), mini.slice(0, 80));
   check("the sheet carries the validator's stamp", /RELEASED/.test(mini), mini.slice(-80));
-  check("step 4 is wordless outside the sheet", words(document.body) === "", words(document.body).slice(0, 60));
+  check("step 5 is wordless outside the sheet", words(document.body) === "", words(document.body).slice(0, 60));
   check("the studio offers the debug seal", !!document.querySelector(".copy-seal"));
 
   /* --------------------------------------------------------- the popup */
@@ -153,6 +180,11 @@ export async function run() {
     check(`the production sheet prints "${needle}"`, full.includes(needle));
   }
   check("the title block names the garment", /[A-Z]{3,} .+/.test(full) && full.includes("GSM"), full.slice(0, 80));
+  check(
+    "the studio drafted the garment that was pressed",
+    full.includes(pressedName.toUpperCase()),
+    `${pressedSlug} → ${pressedName}: ${full.slice(0, 90)}`
+  );
   check("the popup is wordless outside the sheet", !!modal && words(modal) === "", words(modal).slice(0, 40));
   await click(modal?.querySelector(".seal"));
   await wait(() => !document.querySelector('[role="dialog"]'));
@@ -204,7 +236,8 @@ export async function run() {
     "AGENT LOG",
     "POST /api/agent/plan",
     "figure         : woman",
-    "layer          : outer",
+    "layer          : outer (Outerwear Garment)",
+    "garment        :",
     "drafting source:",
     "planner        :",
     "planner route  :",
@@ -221,6 +254,9 @@ export async function run() {
   await click(document.querySelector(".hud-back"));
   const backToSources = await wait(() => document.querySelectorAll(".engine-thumb").length === 2);
   check("back returns to the sources", !!backToSources);
+  await click(document.querySelector(".hud-back"));
+  const backToDrawer = await wait(() => document.querySelectorAll(".garment-thumb").length === 20);
+  check("back returns to the garment drawer", !!backToDrawer);
   await click(document.querySelector(".hud-back"));
   const backToLayers = await wait(() => document.querySelectorAll(".layer-thumb").length === 2);
   check("back returns to the layer chooser", !!backToLayers);

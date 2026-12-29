@@ -138,6 +138,25 @@ export const SKETCH_ENGINE_ICONS = {
  * Icon-only by rule — the engine's name lives in the button's `aria-label`/`title` and in
  * the debug bundle, never on screen.
  */
+/* ------------------------------------------------------------- garments (160) */
+
+/**
+ * The garment drawer's thumbnails: **4 bodies × 2 layers × 20 garments = 160** graphite
+ * studies, one file each, at `src/assets/icons/garment/<layer>-<slug>-<body>.png`.
+ *
+ * They are collected with `import.meta.glob` rather than 160 hand-written imports: the
+ * drawer is data, the files are named by the garment's own id, and a missing file simply
+ * renders nothing (the smoke test fails instead, because every tile must have an image).
+ * Vite resolves these to bundled URLs at build time, so nothing is fetched at runtime.
+ */
+const GARMENT_THUMBS = import.meta.glob("../assets/icons/garment/*.png", { eager: true, query: "?url", import: "default" });
+
+export const garmentThumb = (figureId, layerId, slug) =>
+  GARMENT_THUMBS[`../assets/icons/garment/${layerId}-${slug}-${figureId}.png`] || null;
+
+/** How many thumbnails the drawer actually has — quoted by the docs and the contact sheet. */
+export const GARMENT_THUMB_COUNT = Object.keys(GARMENT_THUMBS).length;
+
 export const ENGINE_ICONS = {
   atelier: engineAtelier,
   freesewing: engineFreesewing,

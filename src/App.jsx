@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { FIGURES, LAYERS } from "./data/catalog.js";
+import { FIGURES, LAYERS, garmentsFor } from "./data/catalog.js";
+import { LAYER_NAMES } from "./data/garments.js";
 import { apiAgentPlan, buildDebugReport, copyText, createSession, record, state, ui } from "./lib/atelier.js";
 import { DEFAULT_ENGINE, downloadPanels, engineById } from "./engines/index.js";
 import { runStudio } from "./agents/orchestra.js";
 import { createPlanner, describePlanner } from "./agents/llm.js";
 import StepFigure from "./components/StepFigure.jsx";
 import StepLayer from "./components/StepLayer.jsx";
+import StepGarment from "./components/StepGarment.jsx";
 import StepEngine from "./components/StepEngine.jsx";
 import StepStudio from "./components/StepStudio.jsx";
 import Modal from "./components/Modal.jsx";
@@ -14,19 +16,23 @@ import SizeBar from "./components/SizeBar.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
 import { IconBack, IconCheck } from "./components/Icons.jsx";
 
-const STEP_NAMES = { 1: "choose a body", 2: "choose a layer", 3: "choose a source", 4: "studio" };
+const STEP_NAMES = { 1: "choose a body", 2: "choose a layer", 3: "choose a garment", 4: "choose a source", 5: "studio" };
 
 /**
- * Loomspire — one page, four steps:
+ * Loomspire — one page, five steps:
  *
  *   1  body      four graphite thumbnails
- *   2  layer     innerwear or outerwear, graphite thumbnails
- *   3  source    FreeSewing or Seamly Lite
- *   4  studio    the agents draft it; the output icon opens the production sheet
+ *   2  layer     innerwear garment or outerwear garment, graphite thumbnails
+ *   3  garment   twenty graphite studies of the garments on that body's rack
+ *   4  source    FreeSewing or Seamly Lite
+ *   5  studio    the agents draft it; the output icon opens the production sheet
  *
- * A press on a source icon starts the multi-agent studio (`src/agents/orchestra.js`): a
- * supervisor plan, one drafting agent per engine, a validator, a release. The screen shows
- * their stations lighting up, then the sheet they produced.
+ * The three choices are the brief: a body, a layer and **a garment**. The garment is the one
+ * that decides what gets cut — its block and its numbers are what the drafting agents
+ * receive. A press on a source icon then starts the multi-agent studio
+ * (`src/agents/orchestra.js`): a supervisor plan, one drafting agent per engine, a
+ * validator, a release. The screen shows their stations lighting up, then the sheet they
+ * produced.
  */
 export default function App({ planner: injectedPlanner } = {}) {
   const session = useRef(null);
@@ -40,6 +46,7 @@ export default function App({ planner: injectedPlanner } = {}) {
   const [step, setStep] = useState(1);
   const [figure, setFigure] = useState(null);
   const [layer, setLayer] = useState(null);
+  const [garment, setGarment] = useState(null);
   const [engineId, setEngineId] = useState(DEFAULT_ENGINE);
   const [studio, setStudio] = useState(null);
   const [stages, setStages] = useState([]);
@@ -69,6 +76,7 @@ export default function App({ planner: injectedPlanner } = {}) {
     ui(s, `figure selected → ${picked.id} (${picked.label})`, { accent: picked.accent });
     setFigure(picked);
     setLayer(null);
+    setGarment(null);
     setStudio(null);
     setStep(2);
     state(s, "step 1 → 2 · layer sketches shown for " + picked.id);
@@ -78,9 +86,28 @@ export default function App({ planner: injectedPlanner } = {}) {
     const s = session.current;
     ui(s, `layer selected → ${picked.id} (${picked.label})`);
     setLayer(picked);
+    setGarment(null);
     setStudio(null);
     setStep(3);
-    state(s, "step 2 → 3 · drafting sources offered");
+    state(s, `step 2 → 3 · twenty ${LAYER_NAMES[picked.id] || "garment"} sketches shown`);
+  }, []);
+
+  /**
+   * The drawer's press. This is the choice the studio drafts: the garment carries its own
+   * construction block and its own measurements, so nothing upstream has to guess what the
+   * user wanted cut.
+   */
+  const pickGarment = useCallback((picked) => {
+    const s = session.current;
+    ui(s, `garment selected → ${picked.name} [${picked.kind}] · ${picked.slug}`, {
+      length: picked.measurements.length_cm,
+      sleeve: picked.measurements.sleeve_cm,
+      pieces: picked.pattern.panels.length,
+    });
+    setGarment(picked);
+    setStudio(null);
+    setStep(4);
+    state(s, `step 3 → 4 · drafting sources offered for ${picked.slug}`);
   }, []);
 
   /**
@@ -88,7 +115,7 @@ export default function App({ planner: injectedPlanner } = {}) {
    * session log under `agent:`, so the copied bundle shows the whole department: the plan,
    * the drafting pass, the validator's findings and the release stamp.
    */
-  const runDrafting = useCallback(async (nextEngine, fig, lay) => {
+  const runDrafting = useCallback(async (nextEngine, fig, lay, garm) => {
     const s = session.current;
     setRunning(true);
     setStages([]);
@@ -96,6 +123,8 @@ export default function App({ planner: injectedPlanner } = {}) {
     ui(s, `studio invoked · ${engineById(nextEngine).label}`, {
       figure: fig?.id,
       layer: lay?.id,
+      garment: garm?.slug,
+      kind: garm?.kind,
       engine: nextEngine,
       planner: planner.current.label,
       mode: planner.current.mode,
@@ -104,6 +133,7 @@ export default function App({ planner: injectedPlanner } = {}) {
       const report = await runStudio({
         figure: fig,
         layer: lay,
+        garment: garm,
         engineId: nextEngine,
         log: (message, meta) => record(s, "agent", message, meta),
         request: (prompt) => apiAgentPlan(s, { prompt, planner: planner.current }),
@@ -127,11 +157,11 @@ export default function App({ planner: injectedPlanner } = {}) {
   const pickEngine = useCallback(
     (next) => {
       setEngineId(next);
-      setStep(4);
-      state(session.current, "step 3 → 4 · studio opened");
-      runDrafting(next, figure, layer);
+      setStep(5);
+      state(session.current, `step 4 → 5 · studio opened · ${garment?.slug} on the table`);
+      runDrafting(next, figure, layer, garment);
     },
-    [figure, layer, runDrafting]
+    [figure, layer, garment, runDrafting]
   );
 
   /** Seamly hand-off: the .val + .smis pair, straight out of the draft on the table. */
@@ -158,13 +188,13 @@ export default function App({ planner: injectedPlanner } = {}) {
   const copyBundle = useCallback(async () => {
     const s = session.current;
     ui(s, "copy requested · building debug bundle");
-    const garment = studio?.garment || null;
+    const picked = studio?.garment || garment;
     const report = buildDebugReport(s, {
       step,
       stepName: STEP_NAMES[step],
       figure,
       layer,
-      garment,
+      garment: picked,
       popup: popup || "none",
       engine: studio?.engine || engineById(engineId),
       planner: describePlanner(planner.current),
@@ -189,23 +219,29 @@ export default function App({ planner: injectedPlanner } = {}) {
     state(s, `copy ${result.ok ? "succeeded" : "failed"} · ${result.method} · ${result.size}`);
     if (!result.ok) console.info(report);
     setTimeout(() => setCopyState("idle"), 2600);
-  }, [figure, layer, popup, step, studio, engineId]);
+  }, [figure, layer, garment, popup, step, studio, engineId]);
 
   const goBack = useCallback(() => {
     const s = session.current;
-    if (step === 4) {
+    if (step === 5) {
       ui(s, "returned to the sources");
       setStudio(null);
       setStages([]);
+      setStep(4);
+    } else if (step === 4) {
+      ui(s, "returned to the garments");
+      setGarment(null);
       setStep(3);
     } else if (step === 3) {
       ui(s, "returned to the layers");
       setLayer(null);
+      setGarment(null);
       setStep(2);
     } else if (step === 2) {
       ui(s, "returned to the bodies");
       setFigure(null);
       setLayer(null);
+      setGarment(null);
       setStep(1);
     }
     state(s, `step → ${Math.max(1, step - 1)}`);
@@ -216,7 +252,8 @@ export default function App({ planner: injectedPlanner } = {}) {
     ui(session.current, `image size → ${Math.round(next * 100)}%`, { zoom: next });
   }, []);
 
-  const garment = studio?.garment || null;
+  const drafted = studio?.garment || null;
+  const rack = figure && layer ? garmentsFor(figure.id, layer.id) : [];
   const ambientAccent = figure?.accent || "#a33427";
 
   return (
@@ -231,12 +268,15 @@ export default function App({ planner: injectedPlanner } = {}) {
             <StepLayer key="step-2" figure={figure} layers={LAYERS} onPick={pickLayer} zoom={zoom} />
           )}
           {step === 3 && figure && layer && (
-            <StepEngine key="step-3" figure={figure} layer={layer} onPick={pickEngine} zoom={zoom} />
+            <StepGarment key="step-3" figure={figure} layer={layer} garments={rack} onPick={pickGarment} zoom={zoom} />
           )}
-          {step === 4 && figure && layer && (
+          {step === 4 && figure && layer && garment && (
+            <StepEngine key="step-4" figure={figure} layer={layer} onPick={pickEngine} zoom={zoom} />
+          )}
+          {step === 5 && figure && layer && garment && (
             <StepStudio
-              key="step-4"
-              garment={garment}
+              key="step-5"
+              garment={drafted || garment}
               draft={studio}
               stages={stages}
               running={running}
@@ -276,14 +316,14 @@ export default function App({ planner: injectedPlanner } = {}) {
       <Modal
         open={popup === "pattern"}
         onClose={closePopup}
-        label={garment ? `${garment.name} production sheet` : "Production sheet"}
-        accent={garment?.accent}
+        label={drafted ? `${drafted.name} production sheet` : "Production sheet"}
+        accent={drafted?.accent}
         wide
       >
-        {garment && (
+        {drafted && (
           <div className="popup-sheet">
             <PatternSheet
-              garment={garment}
+              garment={drafted}
               panels={studio?.panels}
               measurements={studio?.garment?.measurements}
               source={studio?.engine?.code}
