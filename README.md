@@ -284,6 +284,12 @@ $ fitme brief "…" --out /tmp/skirt --draft
 qa      : seam QA PASS: 2 pass / 0 warn / 0 fail of 2 seams, 3/3 panels ok
 ```
 
+![six briefs, six drafted garments, all seams at 0.0000 mm](examples/ai_briefs.png)
+
+That image is one command — `scripts/contact_sheet.py --briefs "…; …"` — six sentences in,
+six cuttable pattern sets out, each with its own panel names and seam verdict. Nothing was
+hand-tuned between the brief and the pieces.
+
 In the studio the same thing is a panel: type a brief, optionally attach a photo, press
 **Read brief**. The eight fields come back with provenance chips
 (`[heuristic] [qwen2.5vl:3b] [2 attempts · repaired] [1840 ms]`), a dry-run drafts the

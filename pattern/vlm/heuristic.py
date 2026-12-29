@@ -319,7 +319,21 @@ _LEAD = {"a", "an", "the", "for", "of", "in", "with", "my", "our", "this", "some
 _TAIL = {"in", "with", "for", "of", "on", "at", "from", "to", "and", "that", "which"}
 
 
-def garment_name(brief: str, stop_words: tuple[str, ...] = NOUNS) -> str:
+#: a name is cut at a generic noun or at any category word ("chinos", "palazzo")
+STOPS: tuple[str, ...] = NOUNS + tuple(sorted({key for keys, _c, _g in _CATEGORY for key in keys}))
+
+
+def _cut_at(words: list[str], pool: tuple[str, ...]) -> tuple[list[str], bool]:
+    """Prefix of ``words`` up to the first word in ``pool``, and whether it hit."""
+    out: list[str] = []
+    for word in words:
+        out.append(word)
+        if any(_match(word, key) for key in pool):
+            return out, True
+    return out, False
+
+
+def garment_name(brief: str) -> str:
     """Readable name from a brief: cut at the garment noun, drop articles.
 
     "a relaxed crew neck tee in soft cotton jersey" -> "Relaxed Crew Neck Tee"
@@ -327,11 +341,11 @@ def garment_name(brief: str, stop_words: tuple[str, ...] = NOUNS) -> str:
     text = re.sub(r"'s\b", "", brief.lower())
     text = re.sub(r"[^a-z0-9 -]+", " ", text)
     words = [w for w in text.split() if w]
-    cut: list[str] = []
-    for w in words:
-        cut.append(w)
-        if any(_match(w, stop) for stop in stop_words):
-            break
+    if not words:
+        return "Garment"
+    cut, hit = _cut_at(words, NOUNS)  # prefer the garment noun: "shirt"
+    if not hit:
+        cut, _hit = _cut_at(words, STOPS)  # else a category word: "chinos"
     while cut and cut[0] in _LEAD:
         cut.pop(0)
     while cut and cut[-1] in _TAIL:
@@ -360,4 +374,4 @@ def build_spec(brief: str, *, avatar: str | None = None, spec_id: str | None = N
         return GarmentSpec.model_validate(payload)
 
 
-__all__ = ["NOUNS", "Drafted", "build_spec", "garment_name", "parse_brief"]
+__all__ = ["NOUNS", "STOPS", "Drafted", "build_spec", "garment_name", "parse_brief"]
