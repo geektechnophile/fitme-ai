@@ -17,6 +17,10 @@
  *   seamly    a Seamly2D `.val` (+ SeamlyMe `.smis`) written for this garment and then read
  *             back and evaluated by formula — a file-level hand-off, because Seamly itself
  *             is a desktop Qt application
+ *   garmentcode  the garment programs of GarmentCode (MIT), ported to JavaScript — the same
+ *             body parameters, the same design tree, the same panel arithmetic; the Python
+ *             package itself needs numpy, a body mesh and a cloth solver, so what runs here is
+ *             its construction, not its simulator (see src/engines/garmentcode.js)
  *
  * Nothing here touches the network. FreeSewing core is the one heavy dependency, so it is
  * loaded by dynamic `import()` — the page paints and drafts its first sheet without it,
@@ -25,6 +29,7 @@
 
 import { draft as atelierDraft } from "../data/blocks.js";
 import { draftSeamly } from "./seamly.js";
+import { draftGarmentCode } from "./garmentcode.js";
 import {
   describeMeasurements,
   describePanels,
@@ -109,6 +114,13 @@ export const ENGINES = [
     hint: "a Seamly2D .val written for this garment and evaluated by formula",
     draft: draftSeamly,
   },
+  {
+    id: "garmentcode",
+    code: "GC-JS",
+    label: "GarmentCode",
+    hint: "the GarmentCode garment programs, ported and drafted from its design tree",
+    draft: draftGarmentCode,
+  },
 ];
 
 export const ENGINE_IDS = ENGINES.map((e) => e.id);
@@ -119,7 +131,7 @@ export const ENGINE_IDS = ENGINES.map((e) => e.id);
  * the drafting screen any more: the studio is asked for a FreeSewing cut or a Seamly one,
  * and each of those is produced by its own agent.
  */
-export const OFFERED_ENGINES = ["freesewing", "seamly"];
+export const OFFERED_ENGINES = ["freesewing", "seamly", "garmentcode"];
 export const DEFAULT_ENGINE = "freesewing";
 
 export function engineById(id) {

@@ -14,6 +14,7 @@ import layerOuter from "../assets/icons/layer-outer.png";
 import engineAtelier from "../assets/icons/engine-atelier.png";
 import engineFreesewing from "../assets/icons/engine-freesewing.png";
 import engineSeamly from "../assets/icons/engine-seamly.png";
+import engineGarmentcode from "../assets/icons/engine-garmentcode.png";
 
 import backCape from "../assets/icons/back-cape.png";
 import backCoat from "../assets/icons/back-coat.png";
@@ -107,6 +108,7 @@ export const SKETCH_LAYER_ICONS = {
 export const SKETCH_ENGINE_ICONS = {
   freesewing: sketchEngineFreesewing,
   seamly: sketchEngineSeamly,
+  garmentcode: engineGarmentcode,
 };
 
 /**

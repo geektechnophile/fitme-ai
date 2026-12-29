@@ -1,0 +1,42 @@
+Loomspire
+=========
+
+This repository contains a JavaScript port of the garment construction programs of
+**GarmentCode**, used as one of its drafting sources (`src/engines/gc-body.js`,
+`src/engines/gc-panels.js`, `src/engines/garmentcode.js`). The port re-implements the
+published body parameters, design parameter tree and panel arithmetic; it does not
+include, and cannot run, the upstream Python package, its body meshes or its simulation.
+
+    GarmentCode — Computational Sewing Pattern Design for Non-Experts
+    https://github.com/maria-korosteleva/GarmentCode
+    Pinned at commit 3b3c23c
+
+    MIT License
+
+    Copyright (c) 2024 Maria Korosteleva
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Other upstreams, used as dependencies rather than ported sources:
+
+    FreeSewing            MIT        https://github.com/freesewing/freesewing
+    Seamly2D (file format) GPL-3.0   https://github.com/FashionFreedom/Seamly2D
+                                     — the `.val` schema is read and written as a file format;
+                                       no Seamly2D code is linked or redistributed here.
+    React, Vite, framer-motion, jQuery-free everything else: see package-lock.json.
