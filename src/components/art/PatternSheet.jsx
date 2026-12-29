@@ -192,15 +192,27 @@ function Dimension({ x1, y1, x2, y2, value }) {
 
 /* --------------------------------------------------------------------- sheet */
 
-export default function PatternSheet({ garment, instant = false }) {
+/**
+ * The drafting sheet.
+ *
+ * `panels` overrides the garment's own cut with another engine's output (the picker on
+ * the drafting screen), and `source` is what the sheet prints in its spec column so the
+ * two are never confused: ATELIER, FS-CORE or SEAMLY. `agent` adds one line of the same:
+ * how many drafting passes the planner needed and how many checks held. `measurements`
+ * carries the agent's revised fit numbers, so the spec column always agrees with the cut
+ * that was actually drafted.
+ */
+export default function PatternSheet({ garment, instant = false, panels, source, agent, measurements }) {
   if (!garment) return null;
 
-  const pieces = garment.pattern.panels;
+  const pieces = panels && panels.length ? panels : garment.pattern.panels;
+  const sourceCode = source || "ATELIER";
+  const agentNote = agent ? `AGENT ${agent.passes}P · ${agent.checks}` : null;
   const { placed, s, height } = fitScale(pieces);
   const SHEET_H = Math.max(196, Math.round(height) + 52);
-  const M = blockMetrics(garment.measurements);
+  const M = blockMetrics(measurements || garment.measurements);
   const accent = garment.accent;
-  const saCm = M.sa_cm ?? 1;
+  const saCm = pieces[0]?.saCm ?? M.sa_cm ?? 1;
   const totalParts = pieces.reduce((n, p) => n + p.count, 0);
   const saText = `${saCm.toFixed(1)} CM`;
 
@@ -397,8 +409,13 @@ export default function PatternSheet({ garment, instant = false }) {
         ))}
 
         <text x="0" y={30 + rows.length * 11 + 42} fontSize="4.4" fill={INK_FAINT} letterSpacing="0.9">
-          BLOCK {garment.kind.toUpperCase()}
+          BLOCK {garment.kind.toUpperCase()} · {sourceCode}
         </text>
+        {agentNote && (
+          <text x="0" y={38 + rows.length * 11 + 42} fontSize="4.4" fill={accent} letterSpacing="0.9">
+            {agentNote}
+          </text>
+        )}
       </g>
     </svg>
   );

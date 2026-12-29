@@ -17,6 +17,10 @@ import figureGirl from "../assets/icons/figure-girl.png";
 import layerInner from "../assets/icons/layer-inner.png";
 import layerOuter from "../assets/icons/layer-outer.png";
 
+import engineAtelier from "../assets/icons/engine-atelier.png";
+import engineFreesewing from "../assets/icons/engine-freesewing.png";
+import engineSeamly from "../assets/icons/engine-seamly.png";
+
 import backCape from "../assets/icons/back-cape.png";
 import backCoat from "../assets/icons/back-coat.png";
 import backDress from "../assets/icons/back-dress.png";
@@ -94,3 +98,16 @@ export const garmentIcon = (kind) => GARMENT_ICONS[kind] || null;
 
 /** The back pose for a kind, or null when only the drawing exists. */
 export const garmentBackIcon = (kind) => BACK_ICONS[kind] || null;
+
+/**
+ * The drafting-source picker on the pattern screen: one rendered tile per engine.
+ * Icon-only by rule — the engine's name lives in the button's `aria-label`/`title` and in
+ * the debug bundle, never on screen.
+ */
+export const ENGINE_ICONS = {
+  atelier: engineAtelier,
+  freesewing: engineFreesewing,
+  seamly: engineSeamly,
+};
+
+export const engineIcon = (id) => ENGINE_ICONS[id] || null;

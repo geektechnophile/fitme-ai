@@ -14,6 +14,10 @@
     "book": "python3 tools/book.py"
   },
   "dependencies": {
+    "@freesewing/config": "^4.10.2",
+    "@freesewing/core": "^4.10.2",
+    "@freesewing/core-plugins": "^4.10.2",
+    "@freesewing/plugin-transform": "^4.10.2",
     "framer-motion": "^11.11.17",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

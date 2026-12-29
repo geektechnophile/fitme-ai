@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .smoke/
+.probe/
 .vite/
 raw-icons/
 *.local

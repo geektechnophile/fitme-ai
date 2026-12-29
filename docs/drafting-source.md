@@ -75,3 +75,19 @@ Fill in as blocks are transcribed.
 | shirt / collar / cuff | — | — | approximation |
 | hood / raglan | — | — | approximation |
 | coat / two-piece sleeve | — | — | approximation |
+
+## The other two engines
+
+The provenance above is about the atelier's own block room. The pattern screen also offers two
+more drafting sources, and their provenance is different in kind — both are documented in
+[engines.md](engines.md):
+
+| Engine | Where the geometry comes from | Status |
+| --- | --- | --- |
+| FreeSewing core (`src/engines/freesewing.js`) | our construction, drafted through `@freesewing/core` 4.10.2 with FreeSewing-proportional block rules (armhole `bust/8+9`, neck `bust/12+1.5`, cap `(bust+ease)/8+2.6`) | approximation — **not** the published FreeSewing designs |
+| Seamly2D file (`src/engines/seamly.js`) | the atelier block, written as a Seamly `.val` 0.2.2 + `.smis` and read back through our parser | same cut as the atelier, different production pipeline |
+
+Neither engine lifts the provenance rules in this document: nothing is transcribed from a book by
+either route, so every row above still reads *approximation*, and the seam-audit tolerances are
+asserted on the agent's audit (see `auditPanels` in `src/agents/patternAgent.js`) rather than on
+measured patterns.

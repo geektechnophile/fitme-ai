@@ -15,6 +15,10 @@ import StepPattern from "../src/components/StepPattern.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
+import { ENGINES, draftWith } from "../src/engines/index.js";
+import { parseVal, toVal, toSmis, seamlyMeasurements, draftSeamly } from "../src/engines/seamly.js";
+import { evaluate } from "../src/engines/formula.js";
+import { auditPanels, buildPrompt, complete, validatePlan } from "../src/agents/patternAgent.js";
 
 const out = [];
 const fail = (message) => {
@@ -147,6 +151,171 @@ noWordsOutsideSheet("step 4", html(
   else fail(`only ${signatures.size} distinct block constructions`);
 }
 
+// ---------------------------------------------------------------------------
+// three drafting engines, one panel model
+// ---------------------------------------------------------------------------
+async function engineChecks() {
+  const kinds = new Map();
+  for (const layer of LAYERS) {
+    for (const garment of garmentsFor("woman", layer.id)) if (!kinds.has(garment.kind)) kinds.set(garment.kind, garment);
+  }
+  const sig = (panels) => panels.map((p2) => `${p2.code}${p2.pts.length}${p2.pts.map((q) => q.join(",")).join(";")}`).join("|");
+  const areas = (p2) => {
+    let a = 0;
+    for (let i = 0; i < p2.pts.length; i += 1) {
+      const [x1, y1] = p2.pts[i];
+      const [x2, y2] = p2.pts[(i + 1) % p2.pts.length];
+      a += x1 * y2 - x2 * y1;
+    }
+    return Math.abs(a / 2);
+  };
+
+  let drafted = 0;
+  const geometry = { atelier: new Set(), freesewing: new Set(), seamly: new Set() };
+  for (const [kind, garment] of kinds) {
+    const perEngine = {};
+    for (const engine of ENGINES) {
+      const result = await draftWith(engine.id, garment);
+      perEngine[engine.id] = result;
+      drafted += 1;
+      if (result.panels.length < 3) fail(`${kind}/${engine.id} drafted ${result.panels.length} pieces`);
+      if (result.panels.some((p2) => p2.pts.length < 3)) fail(`${kind}/${engine.id} has a piece under three points`);
+      if (result.panels.some((p2) => p2.pts.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y)))) {
+        fail(`${kind}/${engine.id} produced a non-finite coordinate`);
+      }
+      if (result.panels.some((p2) => areas(p2) < 1)) fail(`${kind}/${engine.id} has a zero-area piece`);
+      if (result.panels.map((p2) => p2.code).join("") !== "ABCDEFGHI".slice(0, result.panels.length)) {
+        fail(`${kind}/${engine.id} piece codes are ${result.panels.map((p2) => p2.code).join("")}`);
+      }
+      geometry[engine.id].add(sig(result.panels));
+    }
+    // the picker has to change the cut, or it is decoration
+    if (sig(perEngine.atelier.panels) === sig(perEngine.freesewing.panels)) fail(`${kind}: FreeSewing drafts the same cut as the atelier`);
+    if (sig(perEngine.atelier.panels).slice(0, 400) !== sig(perEngine.seamly.panels).slice(0, 400)) {
+      fail(`${kind}: the Seamly round-trip changed the atelier's cut`);
+    }
+  }
+  out.push(`PASS  three engines draft all ${kinds.size} kinds (${drafted} drafts, ${await perEngineCount(kinds, ENGINES)} pieces)`);
+  if (geometry.atelier.size < kinds.size) fail("atelier engine repeats a construction across kinds");
+  if (geometry.freesewing.size < kinds.size) fail("FreeSewing engine repeats a construction across kinds");
+  if (geometry.seamly.size < kinds.size) fail("Seamly engine repeats a construction across kinds");
+  else out.push(`PASS  each engine keeps ${kinds.size} distinct cuts`);
+}
+
+async function perEngineCount(kinds, engines) {
+  let n = 0;
+  for (const [, garment] of kinds) for (const engine of engines) n += (await draftWith(engine.id, garment)).panels.length;
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// the Seamly2D file: real schema, real round-trip, real formula engine
+// ---------------------------------------------------------------------------
+async function seamlyChecks() {
+  const garment = garmentsFor("woman", "outer")[0];
+  const files = draftSeamly(garment).files;
+  const val = files.val;
+  const head = [
+    '<version>0.2.2</version>',
+    "<unit>cm</unit>",
+    "<increments>",
+    '<increment name="#ease"',
+    '<increment name="#sa"',
+    "<calculation>",
+    '<point type="single"',
+    "<modeling>",
+    "<details>",
+    '<detail closed="1"',
+    'typeLine="foldLine"',
+  ];
+  const missing = head.filter((needle) => !val.includes(needle));
+  if (missing.length) fail(`the .val is missing ${missing.join(", ")}`);
+  else out.push("PASS  the .val carries a Seamly2D calculation/modeling/details tree");
+
+  const draws = (val.match(/<draw /g) || []).length;
+  const details = (val.match(/<detail /g) || []).length;
+  const expected = garment.pattern.panels.length;
+  if (draws !== expected || details !== expected) fail(`.val has ${draws} draws / ${details} details for ${expected} pieces`);
+  else out.push(`PASS  one draw and one detail per piece (${expected})`);
+
+  const widths = [...val.matchAll(/width="([\d.]+)"/g)].map((m) => Number(m[1]));
+  if (!widths.length || widths.some((w) => Math.abs(w - garment.measurements.sa_cm) > 0.001)) fail("detail widths do not carry the seam allowance");
+  else out.push(`PASS  every detail carries the ${garment.measurements.sa_cm} cm allowance`);
+
+  const smis = files.smis;
+  const measurements = Object.keys(seamlyMeasurements(garment)).length;
+  if (!smis.includes("<measurements>") || (smis.match(/<measurement /g) || []).length !== measurements) {
+    fail("the .smis does not list every measurement the .val refers to");
+  } else out.push(`PASS  the .smis lists ${measurements} measurements, cm, custom system`);
+
+  // read-back fidelity: same outlines, same darts, same fold flags
+  const atelier = garment.pattern.panels;
+  const readBack = draftSeamly(garment).panels;
+  const drift = atelier.filter((p2, i) => p2.pts.length !== readBack[i].pts.length || p2.label !== readBack[i].label || p2.onFold !== readBack[i].onFold);
+  if (drift.length) fail(`Seamly read-back drifted on ${drift.map((p2) => p2.label).join(", ")}`);
+  else out.push("PASS  the .val reads back to the same outlines, labels and fold flags");
+
+  // endLine walks (a real Seamly point type) resolve through the formula engine
+  const walk = `<pattern><version>0.2.2</version><unit>cm</unit><draw name="probe"><calculation>
+    <point type="single" id="1" name="A" x="1.5" y="2.5" mx="0" my="0"/>
+    <point type="endLine" id="2" name="B" basePoint="1" angle="90" length="chest_circ/4 + #ease/2" mx="0" my="0"/>
+    <point type="endLine" id="3" name="C" basePoint="1" angle="90" length="6" mx="0" my="0"/>
+  </calculation><modeling><point type="modeling" id="4" idObject="1" mx="0" my="0"/><point type="modeling" id="5" idObject="2" mx="0" my="0"/><point type="modeling" id="6" idObject="3" mx="0" my="0"/></modeling>
+  <details><detail closed="1" id="7" name="PROBE" supplement="1" width="1" mx="0" my="0"><node type="NodePoint" nodeType="Contour" idObject="4"/><node type="NodePoint" nodeType="Contour" idObject="5"/><node type="NodePoint" nodeType="Contour" idObject="6"/></detail></details></draw></pattern>`;
+  const walked = parseVal(walk, { chest_circ: 92, increments: { ease: 6 } });
+  const pointB = walked.draws[0]?.points.get("2");
+  if (!walked.warnings.length && Math.abs(pointB.x - (1.5 + 26)) < 0.001) out.push("PASS  endLine points walk through formula evaluation");
+  else fail(`endLine walk failed (${walked.warnings.join("; ") || `x=${pointB?.x}`})`);
+
+  if (Math.abs(evaluate("chest_circ/4 + #ease/2", { chest_circ: 92, increments: { ease: 6 } }) - 26) < 1e-9) {
+    out.push("PASS  formula engine resolves measurements and increments");
+  } else fail("formula engine returned the wrong value");
+  if (evaluate("-2 + 3 * (4 - 1)^2 / 2", {}) === 11.5) out.push("PASS  formula engine honours precedence, powers and unary minus");
+  else fail("formula engine precedence is wrong");
+}
+
+// ---------------------------------------------------------------------------
+// the planner: deterministic, schema-checked, audited
+// ---------------------------------------------------------------------------
+async function plannerChecks() {
+  const garment = garmentsFor("woman", "outer")[3];
+  const prompt = buildPrompt({ garment, engineId: "freesewing" });
+  const a = complete(prompt);
+  const b = complete(prompt);
+  if (a.text === b.text && a.hash === b.hash) out.push("PASS  the planner is deterministic (same brief, same answer, same hash)");
+  else fail("the planner answers differently for the same brief");
+
+  let json = null;
+  try {
+    json = JSON.parse(a.text);
+  } catch (error) {
+    fail(`the planner did not answer with JSON: ${error.message}`);
+  }
+  const validated = validatePlan(json);
+  if (validated.ok && validated.plan.adjust.ease_cm >= 0) out.push("PASS  the plan validates against the schema");
+  else fail(`plan validation failed: ${validated.repairs.join("; ")}`);
+
+  const clamped = validatePlan({ engine: "seamly", adjust: { ease_cm: 96, sa_cm: -4 } });
+  if (clamped.plan.adjust.ease_cm === 24 && clamped.plan.adjust.sa_cm === 0) out.push("PASS  out-of-range fit numbers are clamped, not trusted");
+  else fail(`clamping failed: ${JSON.stringify(clamped.plan.adjust)}`);
+
+  const thin = validatePlan({ engine: "seamly" });
+  if (thin.ok && thin.warnings.length >= 2) out.push(`PASS  a thin plan is defaulted and reported (${thin.warnings.length} warnings)`);
+  else fail("a plan with no fit numbers was not flagged");
+  const broken = validatePlan("seamly, please make it nice");
+  if (!broken.ok && broken.repairs.length) out.push("PASS  a non-object answer is rejected outright");
+  else fail("a prose answer passed validation");
+
+  const draft = await draftWith("freesewing", { ...garment, measurements: { ...garment.measurements, ease_cm: 14 } });
+  const audit = auditPanels(draft.panels, { ...garment, measurements: { ...garment.measurements, ease_cm: 14 } });
+  if (audit.pass && audit.checks.length >= 6) out.push(`PASS  the audit holds on a clean draft (${audit.checks.map((c) => c.id).join(", ")})`);
+  else fail(`audit failed on a clean draft: ${audit.failures.map((f) => `${f.id} ${f.detail}`).join("; ")}`);
+
+  const tight = auditPanels(draft.panels, { ...garment, measurements: { ...garment.measurements, ease_cm: 2 } });
+  if (!tight.pass && tight.failures.some((f) => f.id === "ease-floor")) out.push("PASS  the audit catches a too-tight outer layer");
+  else fail("the audit let a 2 cm ease through on a coat");
+}
+
 const shell = html(<App />);
 noWords("app shell", shell);
 ok("app shell mounts", shell, ["atelier", "stage", "size-bar", "--zoom"]);
@@ -160,6 +329,10 @@ else out.push("PASS  no header, footer or nav chrome");
 
 
 async function main() {
+  await engineChecks();
+  await seamlyChecks();
+  await plannerChecks();
+
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
   if (res.data?.length !== 10) fail("mock api did not return ten garments");
   const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });

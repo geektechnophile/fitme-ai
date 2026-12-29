@@ -2,7 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { FIGURES, LAYERS, garmentsFor } from "./data/catalog.js";
 import { garmentBackIcon, garmentIcon } from "./data/icons.js";
-import { apiGetGarments, apiGetPattern, buildDebugReport, copyText, createSession, record, state, ui } from "./lib/atelier.js";
+import {
+  apiAgentPlan,
+  apiGetGarments,
+  apiGetPattern,
+  buildDebugReport,
+  copyText,
+  createSession,
+  record,
+  state,
+  ui,
+} from "./lib/atelier.js";
+import { DEFAULT_ENGINE, downloadPanels, engineById } from "./engines/index.js";
+import { MOCK_MODEL, complete, runPatternAgent } from "./agents/patternAgent.js";
 import StepFigure from "./components/StepFigure.jsx";
 import StepLayer from "./components/StepLayer.jsx";
 import StepGarments from "./components/StepGarments.jsx";
@@ -29,6 +41,9 @@ export default function App() {
   const [popupSide, setPopupSide] = useState("front");
   const [copyState, setCopyState] = useState("idle");
   const [zoom, setZoom] = useState(1);
+  const [engineId, setEngineId] = useState(DEFAULT_ENGINE);
+  const [draft, setDraft] = useState(null);
+  const [planning, setPlanning] = useState(false);
 
   const booted = useRef(false);
 
@@ -82,18 +97,76 @@ export default function App() {
     [figure]
   );
 
-  const pickGarment = useCallback(async (picked) => {
+  /**
+   * Runs the planner → engine → audit loop for one garment and engine, and puts the
+   * result on the table. Every agent line lands in the session log under `agent:`, so the
+   * copied debug bundle shows the plan, the tool calls, the audit and any repair.
+   */
+  const runDraft = useCallback(async (target, engine, pass = 0) => {
     const s = session.current;
-    ui(s, `garment selected → ${picked.name} [${picked.id}]`, { index: picked.index, kind: picked.kind });
-    const response = await apiGetPattern(s, { garmentId: picked.id, name: picked.name, resolve: () => picked });
-    if (!response.ok) {
-      state(s, "draft request failed");
+    setPlanning(true);
+    ui(s, `planner invoked · ${engineById(engine).label}`, { garment: target.id, engine, model: MOCK_MODEL.id });
+    try {
+      const report = await runPatternAgent({
+        garment: target,
+        engineId: engine,
+        log: (message, meta) => record(s, "agent", message, meta),
+        request: (prompt) => apiAgentPlan(s, { prompt, complete, model: MOCK_MODEL.id, pass }),
+      });
+      setDraft(report);
+      state(
+        s,
+        `draft ready · ${report.engine.code} · ${report.panels.length} pieces · ${report.attempts} pass(es) · audit ${report.audit.pass ? "clean" : "best effort"}`,
+        { ease: report.garment.measurements.ease_cm, sa: report.garment.measurements.sa_cm }
+      );
+    } catch (error) {
+      state(s, `planner failed · ${String(error)}`);
+      setDraft(null);
+    } finally {
+      setPlanning(false);
+    }
+  }, []);
+
+  const pickGarment = useCallback(
+    async (picked) => {
+      const s = session.current;
+      ui(s, `garment selected → ${picked.name} [${picked.id}]`, { index: picked.index, kind: picked.kind });
+      setDraft(null);
+      const response = await apiGetPattern(s, { garmentId: picked.id, name: picked.name, resolve: () => picked });
+      if (!response.ok) {
+        state(s, "draft request failed");
+        return;
+      }
+      setGarment(response.data);
+      setStep(4);
+      state(s, "step 3 → 4 · drafting sheet laid out");
+      await runDraft(response.data, engineId);
+    },
+    [engineId, runDraft]
+  );
+
+  /** The picker on the drafting screen: same garment, other drafting source. */
+  const pickEngine = useCallback(
+    (next) => {
+      if (next === engineId || !garment) return;
+      const s = session.current;
+      ui(s, `drafting source → ${engineById(next).label}`, { from: engineId, to: next });
+      setEngineId(next);
+      runDraft(garment, next);
+    },
+    [engineId, garment, runDraft]
+  );
+
+  /** Seamly2D hand-off: the .val + .smis pair, straight out of the draft on the table. */
+  const saveFiles = useCallback(() => {
+    const s = session.current;
+    if (!draft?.files) {
+      state(s, "no Seamly2D files on this draft");
       return;
     }
-    setGarment(response.data);
-    setStep(4);
-    state(s, "step 3 → 4 · drafting sheet laid out");
-  }, []);
+    const written = downloadPanels(draft.files, typeof document === "undefined" ? null : document);
+    ui(s, `saved ${written.map((f) => f.name).join(" + ")}`, { bytes: draft.files.val.length + draft.files.smis.length });
+  }, [draft]);
 
   const openPopup = useCallback(
     (kind) => {
@@ -120,19 +193,32 @@ export default function App() {
       layer,
       garment,
       popup: popup || "none",
+      engine: draft?.engine || engineById(engineId),
+      draft,
+      agent: draft
+        ? {
+            model: draft.usage.model,
+            prompt: draft.usage.prompt,
+            completion: draft.usage.completion,
+            hash: draft.usage.hash,
+            passes: draft.attempts,
+            audit: `${draft.audit.checks.filter((c) => c.pass).length}/${draft.audit.checks.length}`,
+          }
+        : null,
     });
     const result = await copyText(s, report);
     setCopyState(result.ok ? "done" : "error");
     state(s, `copy ${result.ok ? "succeeded" : "failed"} · ${result.method} · ${result.size}`);
     if (!result.ok) console.info(report);
     setTimeout(() => setCopyState("idle"), 2600);
-  }, [garment, layer, figure, popup, step]);
+  }, [garment, layer, figure, popup, step, draft, engineId]);
 
   const goBack = useCallback(() => {
     const s = session.current;
     if (step === 4) {
       ui(s, "returned to the rack");
       setGarment(null);
+      setDraft(null);
       setStep(3);
     } else if (step === 3) {
       ui(s, "returned to the layer menu");
@@ -178,7 +264,20 @@ export default function App() {
             />
           )}
           {step === 4 && garment && (
-            <StepPattern key="step-4" figure={figure} layer={layer} garment={garment} onOpen={openPopup} onCopy={copyBundle} copyState={copyState} />
+            <StepPattern
+              key="step-4"
+              figure={figure}
+              layer={layer}
+              garment={garment}
+              onOpen={openPopup}
+              onCopy={copyBundle}
+              copyState={copyState}
+              engineId={engineId}
+              onEngine={pickEngine}
+              busy={planning}
+              draft={draft}
+              onSave={saveFiles}
+            />
           )}
         </AnimatePresence>
       </main>
@@ -216,7 +315,20 @@ export default function App() {
       >
         {garment && (
           <div className="popup-sheet">
-            <PatternSheet garment={garment} />
+            <PatternSheet
+              garment={garment}
+              panels={draft?.panels}
+              measurements={draft?.garment?.measurements}
+              source={draft?.engine?.code}
+              agent={
+                draft
+                  ? {
+                      passes: draft.attempts,
+                      checks: `${draft.audit.checks.filter((c) => c.pass).length}/${draft.audit.checks.length}`,
+                    }
+                  : null
+              }
+            />
           </div>
         )}
       </Modal>

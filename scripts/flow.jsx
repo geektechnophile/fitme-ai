@@ -101,6 +101,61 @@ export async function run() {
   const sheetText = document.querySelector(".sheet-card .pattern-sheet").textContent.replace(/\s+/g, " ");
   check("the sheet carries measurements", /BUST/.test(sheetText) && /CM/.test(sheetText), sheetText.slice(0, 60));
 
+  /* ------------------------------------------------ drafting-source picker */
+  const rail = document.querySelector(".engine-rail");
+  const tiles = rail ? [...rail.querySelectorAll(".engine-tile")] : [];
+  check("engine rail offers three sources", tiles.length === 3, `${tiles.length}`);
+  check(
+    "rail is icon-only with accessible names",
+    tiles.length === 3 &&
+      tiles.every((b) => b.querySelector("img") && (b.getAttribute("aria-label") || "").length > 4) &&
+      (rail.textContent || "").trim() === "",
+    (rail?.textContent || "").slice(0, 40)
+  );
+  const pressed = rail ? [...rail.querySelectorAll('[aria-pressed="true"]')] : [];
+  check(
+    "one source is pressed, the atelier by default",
+    pressed.length === 1 && /atelier/i.test(pressed[0].getAttribute("aria-label") || ""),
+    pressed[0]?.getAttribute("aria-label") || "none"
+  );
+
+  const sheetSvg = () => document.querySelector(".sheet-card .pattern-sheet");
+  const sheetText2 = () => (sheetSvg()?.textContent || "").replace(/\s+/g, " ");
+  const outline = () => [...(sheetSvg()?.querySelectorAll("path") || [])].map((p2) => p2.getAttribute("d")).join("|");
+  await wait(() => /AGENT/.test(sheetText2()), 5000);
+  check("the planner reports a pass count on the sheet", /AGENT \d+P · \d+\/\d+/.test(sheetText2()), sheetText2().slice(-40));
+  check("the atelier source is printed on the sheet", /ATELIER/.test(sheetText2()), sheetText2().slice(-40));
+  const atelierCut = outline();
+  const atelierText = sheetText2();
+
+  await click(tiles[1]);
+  await wait(() => /FS-CORE/.test(sheetText2()), 6000);
+  check("picking FreeSewing redrafts on the sheet", /FS-CORE/.test(sheetText2()), sheetText2().slice(-40));
+  check("the FreeSewing cut is not the atelier's cut", outline() !== atelierCut);
+  check("the fit numbers move with the planner", sheetText2() !== atelierText);
+  check("FreeSewing is now the pressed source", document.querySelector(".engine-tile.is-active")?.getAttribute("aria-label")?.includes("FreeSewing"));
+
+  await click(tiles[2]);
+  await wait(() => /SEAMLY/.test(sheetText2()), 6000);
+  check("picking Seamly redrafts from the .val read-back", /SEAMLY/.test(sheetText2()), sheetText2().slice(-40));
+  check("the Seamly source offers its files", !!document.querySelector(".save-seal"));
+  check("step 4 is still wordless with the rail", words(document.body) === "", words(document.body).slice(0, 60));
+
+  let saved = [];
+  const realClick = window.HTMLAnchorElement.prototype.click;
+  window.HTMLAnchorElement.prototype.click = function record() {
+    if (this.download) saved.push(this.download);
+  };
+  await click(document.querySelector(".save-seal"));
+  await wait(() => saved.length >= 2, 3000);
+  window.HTMLAnchorElement.prototype.click = realClick;
+  check("saving writes the .val and the .smis", saved.some((n) => n.endsWith(".val")) && saved.some((n) => n.endsWith(".smis")), saved.join(", "));
+
+  // back to the house cut for the rest of the run
+  await click(tiles[0]);
+  await wait(() => /ATELIER/.test(sheetText2()), 6000);
+  check("switching back restores the atelier cut", outline() === atelierCut, "cut differs");
+
   let frontSrc = "";
   let backSrc = "";
   for (const [index, label] of [[0, "pattern"], [1, "front"], [2, "back"]]) {
@@ -142,6 +197,11 @@ export async function run() {
     "GET /api/patterns/",
     "figure         : woman",
     "layer          : outer",
+    "AGENT LOG",
+    "drafting source:",
+    "planner        :",
+    "POST /api/agent/plan",
+    "audit ",
   ]) {
     check(`bundle contains "${needle}"`, copied.includes(needle));
   }

@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
 import PatternSheet from "./art/PatternSheet.jsx";
 import GarmentSketch from "./art/GarmentSketch.jsx";
-import { IconCheck, IconCopy, IconZoom } from "./Icons.jsx";
+import { IconCheck, IconCopy, IconSave, IconZoom } from "./Icons.jsx";
+import EngineRail from "./EngineRail.jsx";
 import { garmentBackIcon, garmentIcon } from "../data/icons.js";
 import { stepMotion } from "./motion.js";
 
@@ -10,12 +11,33 @@ import { stepMotion } from "./motion.js";
  * their own popup, plus the copy seal. Sized so the sheet and the plates share the
  * viewport instead of scrolling.
  */
-export default function StepPattern({ garment, onOpen, onCopy, copyState }) {
+export default function StepPattern({
+  garment,
+  onOpen,
+  onCopy,
+  copyState,
+  engineId,
+  onEngine,
+  busy = false,
+  draft = null,
+  onSave,
+}) {
   const icon = garmentIcon(garment.kind);
   const backIcon = garmentBackIcon(garment.kind);
 
+  const panels = draft?.panels || null;
+  const fit = draft?.garment?.measurements || null;
+  const sourceCode = draft?.engine?.code || "ATELIER";
+  const agentNote = draft
+    ? { passes: draft.attempts, checks: `${draft.audit.checks.filter((c) => c.pass).length}/${draft.audit.checks.length}` }
+    : null;
+
   const plates = [
-    { id: "pattern", caption: "Pattern block", body: <PatternSheet garment={garment} /> },
+    {
+      id: "pattern",
+      caption: "Pattern block",
+      body: <PatternSheet garment={garment} panels={panels} source={sourceCode} agent={agentNote} measurements={fit} instant />,
+    },
     {
       id: "front",
       caption: "Front view",
@@ -39,6 +61,8 @@ export default function StepPattern({ garment, onOpen, onCopy, copyState }) {
   return (
     <motion.section className="step" aria-label="Read the draft" {...stepMotion.step}>
       <div className="draft-layout">
+        <EngineRail engineId={engineId} onPick={onEngine} busy={busy} />
+
         <motion.div
           className="sheet-card"
           style={{ "--accent": garment.accent }}
@@ -51,7 +75,7 @@ export default function StepPattern({ garment, onOpen, onCopy, copyState }) {
           onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && onOpen("pattern")}
           aria-label="Open the pattern sheet"
         >
-          <PatternSheet garment={garment} />
+          <PatternSheet garment={garment} panels={panels} source={sourceCode} agent={agentNote} measurements={fit} />
           <span className="sheet-zoom" aria-hidden="true">
             <IconZoom />
           </span>
@@ -81,6 +105,20 @@ export default function StepPattern({ garment, onOpen, onCopy, copyState }) {
               </motion.button>
             ))}
           </div>
+
+          {draft?.files && (
+            <button
+              type="button"
+              className="copy-seal save-seal"
+              onClick={onSave}
+              aria-label="Save the Seamly2D .val and .smis files"
+              title="Save the Seamly2D pattern files"
+            >
+              <span className="seal-icon" aria-hidden="true">
+                <IconSave />
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

@@ -155,6 +155,38 @@ Rendered samples: the whole set of twelve in `docs/pattern-set.png`, and single 
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
 
+## Three drafting sources, one sheet (and an agent driving them)
+
+The drafting screen carries a rail of three rendered tiles on its left edge — no words, just
+`aria-label`s. They are three real ways of cutting the same garment:
+
+| tile | engine | what actually runs |
+| --- | --- | --- |
+| paper pattern + chalk + rule | **atelier block room** (default) | `src/data/blocks.js` — the eleven hand-built constructions |
+| brass compass | **FreeSewing core** | `@freesewing/core` 4.10.2: a `Design`/`Part`/`Path` draft per garment type, its own store and log, measured paths sampled onto the sheet |
+| rolled pattern tied with twine | **Seamly2D file** | the block written as a Seamly `.val` (0.2.2) + SeamlyMe `.smis`, then read back through our own parser and formula engine |
+
+Pressing a tile re-drafts the garment through an **agent** (`src/agents/patternAgent.js`): it asks
+the model for a JSON plan (fit style, ease, allowance, expected checks), validates it, drafts
+through the chosen engine, then runs a production audit — closed pieces, minimum sizes, cut
+counts, notch coverage, darts, front/back balance, ease floor per layer, hem sweep. Repairable
+failures move the fit numbers and draft again (max three passes). The sheet prints the source it
+came from (`BLOCK COAT · FS-CORE`) and the agent's pass count and audit score, so the two are
+never confused.
+
+The model is a **mock**: a deterministic in-browser function over the prompt, with a hash and
+token counts, logged as `POST /api/agent/plan`. No key, no network, no data leaving the page —
+swapping it for a server-side `fetch()` changes nothing else in the loop.
+
+Seamly2D is a desktop application and cannot run in a browser, so that tile is honest about it:
+it writes the `.val` + `.smis` pair (the save seal appears while it is selected) and draws the
+sheet from the file it read back. Details, and what is *not* claimed about FreeSewing's own
+published designs, are in [docs/engines.md](docs/engines.md). `docs/engines.png` shows the same
+coat and trousers drafted by all three engines, left to right.
+
+The FreeSewing dependency is code-split: 191 kB / 59 kB gzipped, fetched by dynamic `import()`
+only when that tile is pressed. The default draft never pays for it.
+
 ## The mock backend and the debug bundle
 
 `src/lib/atelier.js` keeps one ring buffer (600 entries) with three channels:
@@ -177,8 +209,8 @@ log lands on the clipboard in one press.
 Two harnesses run without a browser:
 
 ```bash
-npm run smoke   # renders every screen of every figure × layer × garment (27 checks)
-npm run flow    # mounts the real app in jsdom and clicks through it (41 checks)
+npm run smoke   # renders every screen of every figure × layer × garment (45 checks)
+npm run flow    # mounts the real app in jsdom and clicks through it (60 checks)
 npm run art     # rasterises the vector drawings to .smoke/svg/*.png
 ```
 
@@ -197,6 +229,15 @@ and that the copy seal puts a complete bundle on the clipboard.
 three popups, presses the copy button (with a stubbed clipboard) and asserts that the bundle
 really contains the UI log, the backend log and both mock routes.
 
+`npm run smoke` also drafts every garment with all three engines (36 drafts), asserts that no
+engine repeats a construction or produces a non-finite coordinate, that FreeSewing's cut is never
+the atelier's, that the Seamly round trip reproduces the atelier's cut exactly, that the `.val`
+carries one `<draw>`/`<detail>` per piece with the real allowance and a `foldLine` on fold pieces,
+that `endLine` points resolve through the formula engine, and that the planner is deterministic,
+schema-checked and clamped. `npm run flow` drives the rail itself: three icon-only tiles, one
+`aria-pressed`, the printed source changing, the cut changing, the save seal appearing on the
+Seamly tile and writing a `.val` + `.smis`, and the agent log reaching the clipboard bundle.
+
 `npm run art` exists because this environment has no browser: the drawings are reviewed as
 PNGs, and `instant` props on the art components render their finished state for it.
 
@@ -210,7 +251,13 @@ src/theme.css           the whole look
 src/data/catalog.js     figures, layers, 12 kinds, 10-per-set catalogue, panel geometry
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
 src/components/         StepFigure · StepLayer · StepGarments · StepPattern · Modal · SizeBar · motion
-src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom
+src/components/EngineRail.jsx  the three-tile drafting-source picker
+src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
+src/engines/freesewing.js  @freesewing/core draft (code-split)
+src/engines/seamly.js    .val writer + reader, .smis writer
+src/engines/formula.js   Seamly-style expression evaluator
+src/agents/patternAgent.js  mock planner, schema checks, production audit, repair loop
+src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
 src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)
 tools/matte.py          render → transparent RGBA icon
@@ -234,3 +281,12 @@ scripts/raster.mjs      SVG → PNG contact sheets
   scroll rather than shrink the renders past legibility.
 - `raw-icons/` holds the untouched 1536 px renders and is git-ignored; only the matted
   640 px icons are committed.
+- The FreeSewing tile drafts the same garment *types* with the atelier's piece vocabulary, but
+  its block rules are FreeSewing-proportional, not the published FreeSewing designs — those are
+  separate packages with their own option sets and cannot be swapped in one offline bundle.
+- The Seamly2D tile writes and reads Seamly's file format; it does not run Seamly. A `.val` that
+  uses point types beyond `single`/`endLine` is reported in `parseVal().warnings` rather than
+  silently dropped.
+- The planner is a mock with a fixed schema. It is a real loop (brief → plan → validate → draft →
+  audit → repair), but the "model" is deterministic arithmetic over the prompt, so the same
+  garment and engine always produce the same plan.

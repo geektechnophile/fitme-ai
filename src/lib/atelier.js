@@ -40,7 +40,7 @@ export const state = (session, message, meta) => record(session, "state", messag
 
 /* ------------------------------------------------------------- mock backend */
 
-const LATENCY = { garments: 420, pattern: 380 };
+const LATENCY = { garments: 420, pattern: 380, plan: 340 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -103,6 +103,39 @@ export async function apiGetPattern(session, { garmentId, name, resolve }) {
   return { ok: true, status: 200, data };
 }
 
+/**
+ * The planner call.
+ *
+ * This is the AI leg of the app, and it is logged like every other backend call: a
+ * request line, a latency, a token count, a response hash. `complete` is injected so the
+ * page can run the deterministic in-browser model (see src/agents/patternAgent.js) while
+ * the log keeps the shape of a real inference request — no key, no network, no surprise.
+ */
+export async function apiAgentPlan(session, { prompt, complete, model, pass = 0 }) {
+  const id = requestId(session);
+  const route = "/api/agent/plan";
+  const started = performance.now();
+  record(session, "api", `→ POST ${route}`, {
+    id,
+    model,
+    pass,
+    chars: prompt.system.length + prompt.user.length,
+    temperature: 0,
+  });
+  await sleep(LATENCY.plan + ((session.requestSeq * 29) % 70));
+  const answer = complete(prompt);
+  const duration = Math.round(performance.now() - started);
+  record(session, "api", `← 200 OK ${route} ${duration}ms`, {
+    id,
+    model,
+    prompt_tokens: answer.usage.prompt_tokens,
+    completion_tokens: answer.usage.completion_tokens,
+    hash: answer.hash,
+    json: true,
+  });
+  return answer;
+}
+
 /* ------------------------------------------------------------------ logging */
 
 const stamp = (entry) => `[+${String(entry.t).padStart(6, " ")}ms] ${entry.channel.padEnd(5)} ${entry.message}`;
@@ -133,7 +166,10 @@ function envLines(session, context) {
     `figure         : ${context.figure ? `${context.figure.id} (${context.figure.label})` : "— not chosen —"}`,
     `layer          : ${context.layer ? `${context.layer.id} (${context.layer.label})` : "— not chosen —"}`,
     `garment        : ${context.garment ? `${context.garment.name} [${context.garment.id}]` : "— not chosen —"}`,
-    `panel count    : ${context.garment ? context.garment.pattern.panels.length : 0}`,
+    `drafting source: ${context.engine ? `${context.engine.id} (${context.engine.label})` : "— not drafted —"}`,
+    `draft panels   : ${context.draft ? context.draft.panels.length : context.garment ? context.garment.pattern.panels.length : 0}`,
+    `planner        : ${context.agent ? `${context.agent.model} · ${context.agent.prompt}+${context.agent.completion} tok · hash ${context.agent.hash}` : "— not run —"}`,
+    `agent passes   : ${context.agent ? `${context.agent.passes} draft pass(es), audit ${context.agent.audit}` : "—"}`,
     `open popup     : ${context.popup || "none"}`,
     `ledger entries : ${session.entries.length}`,
     "",
@@ -147,6 +183,7 @@ function envLines(session, context) {
 export function buildDebugReport(session, context) {
   const uiEntries = session.entries.filter((e) => e.channel === "ui" || e.channel === "state");
   const apiEntries = session.entries.filter((e) => e.channel === "api");
+  const agentEntries = session.entries.filter((e) => e.channel === "agent");
 
   const section = (title, entries) => {
     const lines = [`--- ${title} (${entries.length} lines) ---`];
@@ -169,6 +206,7 @@ export function buildDebugReport(session, context) {
   return [
     ...envLines(session, context),
     ...section("UI LOG (front-end events)", uiEntries),
+    ...section("AGENT LOG (planner, tools, audit)", agentEntries),
     ...section("BACKEND LOG (mock resolver)", apiEntries),
     ...timeline,
     "==================== END OF BUNDLE ====================",

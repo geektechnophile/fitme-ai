@@ -73,6 +73,24 @@ export const IconSide = ({ side = "front", ...props }) => (
   </svg>
 );
 
+/** Save / download: a tray with an arrow dropping into it. */
+export const IconSave = (props) => (
+  <svg {...base} {...props}>
+    <path d="M12 3v10" />
+    <path d="M8.2 9.4 12 13.2l3.8-3.8" />
+    <path d="M4 15v3.4A2.6 2.6 0 0 0 6.6 21h10.8A2.6 2.6 0 0 0 20 18.4V15" />
+  </svg>
+);
+
+/** A drafting compass — the agent's mark while it plans. */
+export const IconCompass = (props) => (
+  <svg {...base} {...props}>
+    <circle cx="12" cy="4.6" r="1.7" />
+    <path d="M12 6.3 8.2 20M12 6.3 15.8 20" />
+    <path d="M9.4 14.4c1.6 1.2 3.6 1.2 5.2 0" strokeOpacity="0.7" />
+  </svg>
+);
+
 export default {
   IconBack,
   IconReset,
@@ -81,4 +99,6 @@ export default {
   IconLedger,
   IconClose,
   IconZoom,
+  IconSave,
+  IconCompass,
 };
