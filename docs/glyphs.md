@@ -19,10 +19,11 @@ python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg
 node scripts/sprite-sheet.mjs    # sprite → docs/garment-drawer.png (the QA sheet)
 ```
 
-There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 830 kB
-of vector paths, inlined once by `GarmentSprite` (a `<use href="#id">` only resolves inside its own
-document, so an external `sprite.svg#id` would draw nothing), then referenced on the pressed card as
-`<use href="#g-inner-undervest-adult">`.
+There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 650 kB
+of vector paths. It is **not shipped to the page**: since the board sews its front and back from the
+drafted panels (`src/lib/stitch.js`), nothing on screen needs a traced study, so the sprite is
+imported only by the checks (`src/data/sprite.js`) and by the QA sheet script. Dropping it from the
+bundle removed an 850 kB chunk from the build and an invisible 650 kB inline `<svg>` from the DOM.
 
 ## What a garment is here
 

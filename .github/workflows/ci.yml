@@ -1,0 +1,133 @@
+name: ci
+
+# Everything that can be checked without a browser, checked on every push and pull request.
+# The two container jobs exist because this is the one thing the authoring environment could not
+# do: `npm run deploy:check` reads the Dockerfiles, `docker build` actually builds them.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # deterministic, quiet npm
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+
+jobs:
+  verify:
+    name: lint · test · smoke · flow · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install (exact versions from the lockfile)
+        run: npm ci
+
+      - name: Lint — layering, secrets, one logging door
+        run: npm run lint
+
+      - name: Unit tests — config, logging, errors, stitching, transport
+        run: npm run test
+
+      - name: Smoke — every screen renders, no words outside the data
+        run: npm run smoke
+
+      - name: Flow — the whole board in jsdom, end to end
+        run: npm run flow
+
+      - name: Pattern check — every draft is deterministic and re-drafts
+        run: npm run pattern:check
+
+      - name: Planner chain — browser transport → planner → model, over HTTP
+        run: npm run planner:check
+
+      - name: Compose file, read the way compose reads it
+        run: npm run compose:check
+
+      - name: Container files — pinned, non-root, healthchecked
+        run: npm run deploy:check
+
+      - name: Build the page
+        run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  containers:
+    name: docker build (app + planner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the page image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: loomspire-app:ci
+
+      - name: Build the planner image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./server
+          push: false
+          load: true
+          tags: loomspire-planner:ci
+
+      - name: The images must run as non-root
+        run: |
+          set -eu
+          for image in loomspire-app:ci loomspire-planner:ci; do
+            user="$(docker inspect -f '{{.Config.User}}' "$image")"
+            echo "$image runs as '${user}'"
+            case "$user" in
+              ""|root|0) echo "::error::$image has no non-root USER"; exit 1 ;;
+            esac
+          done
+
+      - name: The planner image must answer its own healthcheck
+        run: |
+          set -eu
+          docker run -d --name planner-ci -p 8787:8787 loomspire-planner:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/healthz >/dev/null; then echo "live after ${i}s"; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8787/healthz
+          # no model server here: readiness must say so, and say why
+          code="$(curl -s -o /tmp/ready.json -w '%{http_code}' http://127.0.0.1:8787/readyz)"
+          echo "readyz → $code"; cat /tmp/ready.json
+          test "$code" = "503"
+          docker stop planner-ci >/dev/null
+
+      - name: The planner must stop on SIGTERM within its grace period
+        run: |
+          set -eu
+          docker run -d --name planner-stop -e SHUTDOWN_GRACE_MS=5000 loomspire-planner:ci
+          sleep 3
+          start=$(date +%s)
+          docker stop planner-stop >/dev/null
+          took=$(( $(date +%s) - start ))
+          echo "stopped in ${took}s"
+          test "$took" -le 15

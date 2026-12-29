@@ -48,14 +48,23 @@ browser, and when it is absent the page uses its deterministic mock instead. See
 # everything local, model included — one command, no account, no key
 docker compose up --build     # http://localhost:8080 · pulls qwen2.5:1.5b-instruct once
 npm run compose:check         # fails if the compose file could substitute an empty variable
+npm run deploy:check          # fails if an image is unpinned, root, or has no healthcheck
 
 # or by hand, with the model service on this machine
-npm install
+npm install                   # node >= 22; exact versions from package-lock.json
 npm run planner      # server/planner.mjs on :8787 (needs an Ollama-compatible upstream)
 npm run dev          # http://localhost:5173
 npm run build        # static bundle in dist/
 npm run preview      # serve the build on 0.0.0.0:4173
+
+# before pushing
+npm run verify       # lint · unit tests · smoke · flow · pattern · planner · compose · deploy · build
 ```
+
+No `.env` is required: with `VITE_PLANNER_URL` empty the page answers itself from the
+deterministic mock. `cp .env.example .env` to point it at a model, a port or a log format —
+[.env.example](.env.example) documents every variable and [docs/operations.md](docs/operations.md)
+says what each one does when it is wrong.
 
 ---
 
@@ -241,7 +250,7 @@ Behind one contract (`src/agents/llm.js`) there are three providers:
 
 | provider | when | what it is |
 | --- | --- | --- |
-| `local-planner` | `VITE_PLANNER_URL` points at `/planner/plan` (the Docker image, or `npm run planner` behind the Vite proxy) | `server/planner.mjs`: brief-only, forces JSON, extracts the first balanced object, rate-limits 20/min, returns `{text, usage, hash, model, provider, latency}` |
+| `local-planner` | `VITE_PLANNER_URL` points at `/planner/plan` (the Docker image, or `npm run planner` behind the Vite proxy) | `server/planner.mjs`: brief-only, forces JSON, extracts the first balanced object, rate-limits 20/min, returns `{text, usage, hash, model, provider, latency, requestId}`; `/healthz`, `/readyz`, `/metrics`, RFC 9457 errors — see [docs/operations.md](docs/operations.md) |
 | `edge` | the URL is absolute and a publishable key is set | `supabase/functions/loomspire-planner`, the same contract on a Deno edge function, kept as the hosted alternative |
 | `mock` | default, and the floor for every failure | deterministic arithmetic in the browser — unreachable, slow, unkeyed (`503 missing_key`) or prose answers degrade to it, and the reason lands in the agent log and the copied bundle |
 
@@ -307,13 +316,21 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every edge of the board, every studio run, every engine (94 checks)
+npm run verify         # everything below, in order; exits non-zero on the first failure
+npm run lint           # layering, cycles, one logging door, no secrets, no console in src/ (10 checks)
+npm run test           # node:test — config, logging, problem details, routes, stitching, transport (70)
+npm run smoke          # every edge of the board, every studio run, every engine (83 checks)
 npm run pattern:check  # 1 000 drafts: every garment, both sources, validator + audit + re-draft
-npm run flow           # mounts the real app in jsdom and clicks it through (82 checks)
+npm run flow           # mounts the real app in jsdom and clicks it through (86 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (26 checks)
 npm run compose:check  # docker-compose.yml read the way compose reads it (defaults, one model tag)
+npm run deploy:check   # Dockerfiles + compose + nginx: pinned, non-root, healthchecked (31 checks)
 npm run art            # rasterises the vector drawings to .smoke/svg/*.png
 ```
+
+`.github/workflows/ci.yml` runs exactly that list, then builds both container images, asserts the
+runtimes are not root, probes `/healthz` and `/readyz` inside the running planner container, and
+stops it on `SIGTERM` — the one thing this authoring machine (no Docker) could not do.
 
 `npm run planner:check` spawns `server/fake-llm.mjs` (an OpenAI-compatible stand-in, not a model)
 and `server/planner.mjs`, then drives the real transport in `src/agents/llm.js` over HTTP against
@@ -321,6 +338,13 @@ them — health, a valid plan, a forged system prompt ignored, the 8 kB cap, the
 prose / `500` / timeout each surfacing as `502`/`504` then as a mock fallback carrying its reason,
 plus the case that actually bit: a model tag nobody pulled, which now answers `503 model_missing`
 and names the command that fixes it instead of a generic upstream 502.
+
+`npm run lint` is deliberately small and dependency-free — the rules this codebase needs are about
+layering (`src/` never imports `server/`), one logging door (`src/lib/log.js`), no key-shaped
+strings and no `dangerouslySetInnerHTML`; ESLint would only be a longer way to say the same thing.
+`npm run test` uses `node:test`, mounts the planner's handler on an ephemeral port without spawning
+a process, and injects the upstream, so the error paths (415/413/429/400, model missing, prose
+answers, timeouts) are exercised in ~0.5 s.
 
 `npm run compose:check` is the same idea one level up: it reads `docker-compose.yml` textually and
 fails on a `${VAR}` with no default (compose substitutes the blank string and only warns once), on
@@ -369,6 +393,41 @@ Seamly tile and writing a `.val` + `.smis`, and the agent log reaching the clipb
 `npm run art` exists because this environment has no browser: the drawings are reviewed as
 PNGs, and `instant` props on the art components render their finished state for it.
 
+## Architecture
+
+Four layers, one direction. Nothing below imports anything above it, and `npm run lint` fails the
+build if that stops being true.
+
+```
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ src/components/            the board: rail · top bar · board · wardrobe bar   │
+│ src/App.jsx                state, the generate press, popups, the copy seal    │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ src/agents/                orchestra (4 stations) · patternAgent · cutValidator│
+│                            llm.js — the one planner transport + mock fallback  │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ src/engines/               freesewing · seamly (.val) · val · formula · detail │
+│ src/lib/stitch.js          drafted panels → the garment you can look at        │
+│ src/lib/atelier.js         session ledger + the in-browser mock backend        │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ src/data/                  catalogue (500 garments) · blocks · measurements   │
+└───────────────────────────────────────────────────────────────────────────────┘
+
+server/  ── the only process ──  config → log → problem → app → planner (entry)
+```
+
+| concern | where it lives | what enforces it |
+| --- | --- | --- |
+| configuration | `server/config.mjs` (one schema, validated at boot) | `tests/config.test.mjs` |
+| logging | `server/log.mjs` (JSON/pretty, correlation ids, redaction) | `tests/log.test.mjs` |
+| errors | `server/problem.mjs` (RFC 9457 + the v0.1 fields) | `tests/problem.test.mjs` |
+| routes, upstream, rate limit | `server/app.mjs` (no process, no `listen`) | `tests/server.test.mjs` |
+| lifecycle | `server/planner.mjs` (startup, signals, shutdown only) | `npm run planner:check` |
+| the page's logging | `src/lib/log.js` (the only door to `console`) | `npm run lint` |
+
+Operational detail — endpoints, error codes, log fields, metrics, env-var ranges, container
+hardening — is in **[docs/operations.md](docs/operations.md)**.
+
 ## Layout
 
 ```
@@ -382,8 +441,9 @@ src/data/garments.js    the classifier and the fifty glyph studies — 25 innerw
 src/data/garment-catalogue.json   the fixed wardrobe: 500 names, five age bands × two genders
                         × two layers × 25, verbatim, in the order the wardrobe lists them
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
-src/components/         AvatarRail · WardrobeBar · TopBar · Board · GarmentSprite · GarmentGlyph ·
-                        Modal · SizeBar · art/PatternSheet · art/StitchView
+src/components/         AvatarRail · WardrobeBar · TopBar · Board · Modal · SizeBar ·
+                        art/PatternSheet · art/StitchView
+src/lib/log.js          the page's one logging door (dev-only console mirror)
 
 src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
 src/engines/freesewing.js  the published designs, drafted + rendered live (one chunk per design)
@@ -396,29 +456,41 @@ src/agents/patternAgent.js  brief, plan schema, production audit (the shared ins
 src/agents/orchestra.js    the studio: supervisor → drafting agent → validator → release
 src/agents/cutValidator.js the validator's instrument: 17 checks on cut geometry
 src/agents/llm.js        planner transport: local service, edge function, mock, fallback
-server/planner.mjs       the local planner service (node, zero deps): brief in, JSON plan out
+server/planner.mjs       the planner service entrypoint: startup, signals, shutdown
+server/config.mjs        the environment schema — every variable, every bound, validated once
+server/log.mjs           structured logs: JSON/pretty, correlation ids, secret redaction
+server/problem.mjs       RFC 9457 error bodies + the headers every response carries
+server/metrics.mjs       Prometheus counters and gauges, bounded labels
+server/app.mjs           the routes, the upstream call, the rate limiter, CORS (no process)
 server/fake-llm.mjs      OpenAI-compatible stand-in used by `npm run planner:check`
-server/Dockerfile        the planner image
+server/Dockerfile        the planner image: pinned, non-root, /healthz, SIGTERM drain
+tests/                   node:test — config · log · problem · server · stitch · llm · env-example
 Dockerfile               the app: node build → nginx, planner proxied same-origin
 deploy/nginx.conf        static page + /planner/ hop to the planner container
-docker-compose.yml       app · planner · ollama · model-pull
+docker-compose.yml       app · planner · ollama · model-pull (pinned, read-only, healthchecked)
 supabase/functions/loomspire-planner/  the hosted planner (Deno), the optional alternative
-.env.example             VITE_PLANNER_URL / _KEY / _TIMEOUT_MS (copy to .env.local)
+.env.example             every variable, with its range and its default (copy to .env)
 docs/local-stack.md      one-command local stack: services, ports, the model, the limits
+docs/operations.md       endpoints, error codes, log fields, metrics, env ranges, containers
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
-src/assets/icons/       the matted renders (figures, layers, garments)
+src/assets/icons/       the matted renders (layers, engines, garment backs)
 src/components/art/     StitchView · PatternSheet (vector drawings)
 src/lib/stitch.js       the panels sewn back up: front and back views
 tools/matte.py          render → transparent RGBA icon
 tools/sketch.py         colour render → graphite sketch icon (the chooser medium)
 tools/garment_studies.py  the wardrobe's 50 recipes: study → crop → mirror → body proportion
-tools/garment-sprite.py   those studies → src/assets/garment-sprite.svg (80 traced symbols)
+tools/garment-sprite.py   those studies → src/assets/garment-sprite.svg (100 traced symbols,
+                        the QA sheet's source — no longer shipped to the page)
 scripts/sprite-sheet.mjs  the sprite → docs/garment-drawer.png, the QA contact sheet
-src/data/icons.js       icon registry (figure / layer / garment)
+src/data/icons.js       icon registry (layer / engine)
+src/data/sprite.js      the traced garment sprite: tests and the QA sheet only
 src/components/Icons.jsx  interface glyphs (back, reset, copy, check, close, zoom)
 scripts/smoke.jsx       headless render checks
 scripts/flow.jsx        jsdom click-through of the whole flow
 scripts/planner-check.mjs  real HTTP chain test against the local planner
+scripts/lint.mjs        layering, cycles, console, secrets (no dependency, no config)
+scripts/deploy-check.mjs  the container files read the way a platform reads them
+.github/workflows/ci.yml  the whole list above, plus a real docker build
 scripts/flow.mjs        jsdom bootstrap for the flow test
 scripts/preview.jsx     exports artwork SVGs
 scripts/raster.mjs      SVG → PNG contact sheets
