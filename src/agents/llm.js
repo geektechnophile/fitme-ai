@@ -23,17 +23,14 @@
 
 import { MOCK_MODEL, complete as mockComplete } from "./patternAgent.js";
 
-const envOf = () => {
-  try {
-    return import.meta?.env ?? {};
-  } catch {
-    return {};
-  }
-};
+// Vite replaces `import.meta.env` wholesale (dev and build, client and SSR). It must be
+// written literally like this — `import.meta?.env` would defeat the replacement and the
+// live planner would silently never turn on.
+const ENV = import.meta.env || {};
 
 export const PLANNER_CONFIG = {
-  url: envOf().VITE_PLANNER_URL || "",
-  key: envOf().VITE_PLANNER_KEY || "",
+  url: ENV.VITE_PLANNER_URL || "",
+  key: ENV.VITE_PLANNER_KEY || "",
   timeoutMs: 4000,
 };
 
