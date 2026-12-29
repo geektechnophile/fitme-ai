@@ -559,7 +559,7 @@ body {
   flex-direction: column;
   padding: clamp(14px, 2.4vmin, 30px);
   border: 1px solid var(--ink-38);
-  background: var(--paper);
+  background: none;
 }
 
 .modal-wide {
