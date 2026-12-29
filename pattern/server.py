@@ -8,7 +8,10 @@ Endpoints
     GET  /api/health           server + catalog stats
     GET  /api/catalog          the 100 garments
     GET  /api/avatars          the six body profiles with derived measures
+    GET  /api/vlm              the local model: backend, reachability, contract
+    POST /api/extract          brief (+ optional photo) -> validated spec
     POST /api/draft            draft one garment -> job directory + timeline
+    POST /api/draft/spec       draft an *arbitrary* validated spec (AI briefs)
     GET  /api/jobs             every job on disk, newest first
     GET  /api/jobs/{job_id}    one job, read back from its files
     POST /api/sweep            draft all 100 and report QA
@@ -48,6 +51,7 @@ from .ops import OpLog
 from .pipeline import load_job, run
 from .qa import run_qa
 from .spec import GarmentSpec
+from .vlm import extract_spec, get_backend
 
 WEB_DIR = Path(__file__).parent / "web"
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,6 +128,27 @@ class DraftRequest(BaseModel):
     item_id: str = Field(..., description="catalog id, e.g. f-021")
     avatar: str | None = Field(None, description="optional avatar override, e.g. male-l")
     pdf: bool = True
+
+
+class ExtractRequest(BaseModel):
+    brief: str = Field(..., min_length=3, max_length=2000)
+    image_b64: str | None = Field(None, description="base64 photo bytes, no data: prefix")
+    avatar: str | None = None
+    spec_id: str | None = None
+
+
+class SpecDraftRequest(BaseModel):
+    spec: dict
+    pdf: bool = True
+
+
+def _spec_for(req: DraftRequest) -> GarmentSpec:
+    spec = catalog_mod.find(req.item_id)
+    if req.avatar and req.avatar != spec.avatar:
+        if req.avatar.split("-")[0] != spec.gender:
+            raise HTTPException(status_code=400, detail="avatar gender does not match garment gender")
+        spec = GarmentSpec.model_validate({**spec.model_dump(), "avatar": req.avatar})
+    return spec
 
 
 def _safe_job_dir(job_id: str) -> Path:
@@ -211,19 +236,27 @@ def post_draft(req: DraftRequest) -> dict:
 @app.post("/api/draft/stream")
 def post_draft_stream(req: DraftRequest) -> StreamingResponse:
     """Draft a garment and stream the operation timeline as it happens (NDJSON)."""
-    spec = catalog_mod.find(req.item_id)
-    if req.avatar and req.avatar != spec.avatar:
-        if req.avatar.split("-")[0] != spec.gender:
-            raise HTTPException(status_code=400, detail="avatar gender does not match garment gender")
-        spec = GarmentSpec.model_validate({**spec.model_dump(), "avatar": req.avatar})
+    return _stream_spec(_spec_for(req), pdf=req.pdf)
 
+
+@app.post("/api/draft/spec")
+def post_draft_spec(req: SpecDraftRequest) -> StreamingResponse:
+    """Draft a spec that did not come from the catalog - i.e. one an AI just wrote."""
+    try:
+        spec = GarmentSpec.model_validate(req.spec)
+    except Exception as exc:  # noqa: BLE001 - pydantic message is the useful part
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _stream_spec(spec, pdf=req.pdf)
+
+
+def _stream_spec(spec: GarmentSpec, *, pdf: bool = True) -> StreamingResponse:
     job_id = time.strftime("%Y%m%d-%H%M%S") + f"-{spec.id}"
     ops = OpLog(job_id)
     holder: dict[str, object] = {}
 
     def work() -> None:
         try:
-            holder["result"] = run(spec, JOBS_DIR / job_id, job_id=job_id, pdf=req.pdf, ops=ops)
+            holder["result"] = run(spec, JOBS_DIR / job_id, job_id=job_id, pdf=pdf, ops=ops)
         except Exception as exc:  # noqa: BLE001 - reported to the client
             holder["error"] = f"{type(exc).__name__}: {exc}"
 
@@ -249,6 +282,56 @@ def post_draft_stream(req: DraftRequest) -> StreamingResponse:
         yield json.dumps({"type": "done", "job": payload}) + "\n"
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@app.get("/api/vlm")
+def get_vlm() -> dict:
+    """What model is answering, and is it awake. Never raises: offline is a state."""
+    backend = get_backend()
+    probe = backend.health()
+    return {
+        "backend": backend.info.backend,
+        "model": backend.info.name,
+        "licence": backend.info.licence,
+        "url": backend.info.url,
+        "vram_gb": backend.info.vram_gb,
+        "reachable": bool(probe.get("ok")),
+        "detail": probe,
+    }
+
+
+@app.post("/api/extract")
+def post_extract(req: ExtractRequest) -> dict:
+    """Brief and/or photo -> selector fields -> validated spec. Does not draft."""
+    try:
+        result = extract_spec(
+            req.brief,
+            image_b64=req.image_b64,
+            avatar=req.avatar,
+            spec_id=req.spec_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payload = result.as_dict()
+    payload["warnings"] = result.spec.compatibility_warnings()
+    payload["panels_preview"] = _offline_preview(result.spec)
+    return payload
+
+
+def _offline_preview(spec: GarmentSpec) -> dict:
+    """Draft in memory (no files) so the UI can show the silhouette before committing."""
+    try:
+        drafted = draft_blocks(spec, load_body(spec.avatar))
+        report = run_qa(drafted)
+    except Exception as exc:  # noqa: BLE001 - the extraction already succeeded
+        return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+    return {
+        "ok": True,
+        "panels": [p.label for p in drafted.panels],
+        "seams_pass": report.counts()["seams_pass"],
+        "seams_total": report.counts()["seams_total"],
+        "passed": report.passed,
+    }
 
 
 @app.get("/api/jobs")

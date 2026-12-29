@@ -20,6 +20,10 @@ $ python scripts/contact_sheet.py --items f-021,m-010,f-045 --out sheet.png
 
 $ pip install -e '.[ui]' && fitme serve     # studio at http://localhost:8000
 $ fitme assets --out assets                  # avatars.json, garments.json, 100 thumbnails
+
+$ scripts/setup_local_model.sh               # optional: local VLM (ollama + qwen2.5vl)
+$ fitme brief "a relaxed crew neck tee in cotton jersey, short sleeves" \
+      --out out/tee --draft                  # sentence -> pattern, no cloud
 ```
 
 ---
@@ -226,12 +230,81 @@ by one process instead of five.
 Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
 *view* over the same artifacts the CLI writes, never a second source of truth.
 
-## 9. Tests
+## 9. The AI layer — a local VLM that never invents a curve
+
+The requirement document asks for an image→spec VLM and a text→spec LLM. Both are here,
+both run on the machine, neither needs an API key:
+
+```
+brief text ─┐
+            ├─►  local VLM/LLM  ─►  spec.json  ─►  pydantic  ─►  deterministic engine
+photo     ─┘     (Qwen2.5-VL)      8 selectors   validation    blocks, QA, DXF, PDF
+```
+
+The model does **classification, not CAD**. It fills the eight selector fields from the
+requirement doc plus a typed `design` block; the geometry after that is arithmetic. This
+is the only defensible split: a wrong `neckline` is a returned garment, a wrong armscye
+is a wasted bolt.
+
+**Three runtimes, one interface** (`pattern/vlm/`):
+
+| mode | needs | latency | how |
+|---|---|---|---|
+| `ollama` | 6 GB RAM / ~4 GB VRAM | 2–20 s | `scripts/setup_local_model.sh` → `qwen2.5vl:3b` (Apache-2.0, 3.2 GB) |
+| `llama` | ~3 GB VRAM | 1–6 s | `llama-server --mmproj … --jinja` on `:8081` (Q4_K_M + mmproj) |
+| `heuristic` | nothing | 1–5 ms | `pattern/vlm/heuristic.py`, a real brief parser |
+
+`FITME_VLM_BACKEND=auto` prefers llama.cpp, then Ollama, then the parser — so the studio,
+the CLI and CI work with no checkpoint at all. A model that dies mid-request degrades to
+the parser instead of failing the job.
+
+**What keeps a 3B model honest**
+
+* the decoder is constrained to the *same* JSON schema the validator enforces
+  (`prompt.json_schema()` is built from `GarmentSpec`), so illegal keys cannot be sampled;
+* one repair round feeds the validator's own message back to the model;
+* impossible combinations are repaired, not obeyed (a skirt cannot have sleeves —
+  `_settle_block`), mismatched gender/avatar is settled (gender wins, size kept);
+* an unparseable answer is *merged*: every field the model got right is kept, the rest
+  comes from the parser, and `source` records exactly which of `vlm` / `fallback` /
+  `heuristic` produced the spec.
 
 ```console
-$ pytest -q
-915 passed
+$ fitme vlm
+backend : heuristic
+model   : heuristic-brief-parser
+reachable: True offline parser, no model needed
+
+$ fitme brief "women's a line midi skirt in linen, high waist" --out /tmp/skirt
+brief   : women's a line midi skirt in linen, high waist
+backend : heuristic / heuristic-brief-parser (heuristic)
+spec    : ai-e3c116ed Women A Line Midi Skirt
+fields  : skirt skirt / crew neck / none sleeve / midi / 4 cm ease / 150 gsm
+$ fitme brief "…" --out /tmp/skirt --draft
+qa      : seam QA PASS: 2 pass / 0 warn / 0 fail of 2 seams, 3/3 panels ok
 ```
+
+In the studio the same thing is a panel: type a brief, optionally attach a photo, press
+**Read brief**. The eight fields come back with provenance chips
+(`[heuristic] [qwen2.5vl:3b] [2 attempts · repaired] [1840 ms]`), a dry-run drafts the
+silhouette in memory to report panel and seam counts, and **Draft this pattern** streams
+the real job exactly like a catalog item. `POST /api/vlm`, `POST /api/extract` and
+`POST /api/draft/spec` are the endpoints; `fitme-vlm` runs the model as its own gateway
+when the GPU is on another machine.
+
+Full detail — model table, llama.cpp flags, env vars, gateway API, threat model, and how
+to verify the layer without a model — is in [`docs/local-models.md`](docs/local-models.md).
+
+## 10. Tests
+
+```console
+$ pytest
+719 passed, 252 skipped in 63s
+```
+
+971 tests are collected; the 252 skips are shape-driven, not environment-driven — a
+skirt has no bodice to assert on, a tee has no trouser rise. Every test that *can* run
+on this machine runs.
 
 The suite is aimed at the failure modes that matter:
 
@@ -252,9 +325,13 @@ The suite is aimed at the failure modes that matter:
   downloads, refused paths, the NDJSON stream's ordering and completeness, and the log
   endpoints (per-source replay, refused job ids, zip bundle contents);
 * the static assets: 6 x 9 measurements, 100 garments with the exact selector fields,
-  and a thumbnail test that fails if the red cut line has been quantised away.
+  and a thumbnail test that fails if the red cut line has been quantised away;
+* the AI layer: a 15-brief parser table whose every row is drafted and QA'd, the repair
+  loop and its budget, partial/garbage/dead-backend degradation, and the llama.cpp +
+  Ollama wire formats asserted against a real local socket (temperature 0, JSON schema,
+  `data:image/jpeg;base64,…` image part) — all without a checkpoint.
 
-## 10. Limits (read before trusting it)
+## 11. Limits (read before trusting it)
 
 * **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
 * **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
@@ -268,11 +345,17 @@ The suite is aimed at the failure modes that matter:
   therefore not on offer — the catalog names what it actually drafts.
 * **R12/AAMA convention** needs confirming against the CAD system that will receive the
   file. Layer numbers are in one table for exactly that reason.
-* **VLM and Docker layers** are deliberately absent: a bad `spec.json` is a small problem
-  next to a wrong cut line, so the drafting core got built and proved first. The studio
-  ships because it is a pure view over artifacts that already exist.
+* **The AI layer is not a designer.** It classifies a brief into 8 selectors + a design
+  block; it cannot invent a new block, a pocket, or a collar shape. Ambiguous briefs get
+  the ordinary retail default, and the studio shows you which fields were guessed.
+* **Model quality is model quality.** Qwen2.5-VL-3B reads a clear photo and a plain
+  brief well; it will misread a busy mirror selfie. The validator and the parser bound
+  the damage, they do not make the model smarter — raise to `qwen2.5vl:7b` if you need
+  better reading, and check the provenance chips.
+* **No Docker.** One process, one port; the model is a second process only if you choose
+  to split it.
 
-## 11. Layout
+## 12. Layout
 
 ```
 pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
@@ -288,9 +371,12 @@ pattern/server.py     FastAPI: catalog, avatars, draft, NDJSON stream, jobs, swe
 pattern/web/          the studio: index.html, styles.css, app.js (no build step)
 pattern/catalog.py    100 garments
 pattern/assets.py     avatars.json + garments.json + real-sheet thumbnails
-pattern/cli.py        fitme draft | check | catalog | list | show
+pattern/vlm/          brief/photo -> spec: backends, prompt, parser, extractor, gateway
+pattern/cli.py        fitme draft | brief | vlm | check | catalog | list | show
 scripts/contact_sheet.py   render several garments into one sheet
-tests/                915 tests
+scripts/setup_local_model.sh  ollama + qwen2.5vl, with a smoke test
+docs/local-models.md  the model layer: runtimes, flags, contract, limits
+tests/                971 tests
 ```
 
 assets/avatars.json   6 profiles, 9 measurements each

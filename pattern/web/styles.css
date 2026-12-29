@@ -300,3 +300,61 @@ tbody tr:hover { background: #1a212b; }
 }
 .item .thumb.missing { visibility: hidden; }
 .item .meta { min-width: 0; }
+
+/* ---------------------------------------------------------------- ai brief */
+#ai-panel textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+#ai-panel textarea:focus { outline: 1px solid var(--accent); }
+.brief-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.brief-row .btn { flex: 1; }
+.file-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.file-pick:hover { color: var(--fg); border-color: var(--accent); }
+.file-pick.set { color: var(--fg); border-style: solid; }
+.vlm-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.vlm-badge.ok { color: #1a7f37; border-color: #1a7f37; }
+.vlm-badge.off { color: #b06000; border-color: #b06000; }
+.extract-out { margin-top: 10px; font-size: 12px; }
+.extract-out .small { font-size: 11.5px; line-height: 1.45; }
+.field-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 8px 0; }
+.field-grid dt { color: var(--muted); }
+.field-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
+.provenance {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  margin: 8px 0; font-size: 11px; color: var(--muted);
+}
+.provenance .tag { padding: 1px 6px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line); }
+.provenance .tag.warn { color: #b06000; border-color: #b06000; }
+.provenance .tag.good { color: #1a7f37; border-color: #1a7f37; }
+.extract-out .actions { display: flex; gap: 6px; margin-top: 8px; }
+.extract-out .actions .btn { flex: 1; font-size: 12px; }

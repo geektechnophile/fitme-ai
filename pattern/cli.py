@@ -15,6 +15,7 @@ from .measure import body as load_body
 from .pipeline import run
 from .qa import run_qa
 from .spec import GarmentSpec
+from .vlm import extract_spec, get_backend
 
 
 def _load_spec(args) -> GarmentSpec:
@@ -39,6 +40,66 @@ def cmd_draft(args) -> int:
         if name != "spec":
             print(f"  {name:11s} {path}")
     return 0 if result.report.passed else 1
+
+
+def cmd_brief(args) -> int:
+    """Brief (and/or photo) -> spec.json, optionally drafted straight away."""
+    import base64
+
+    image_b64 = None
+    if args.photo:
+        raw = Path(args.photo).read_bytes()
+        if len(raw) > 8 * 1024 * 1024:
+            raise SystemExit("photo is too large (limit 8 MB)")
+        image_b64 = base64.b64encode(raw).decode()
+    started = time.time()
+    result = extract_spec(args.text, image_b64=image_b64, avatar=args.avatar, spec_id=args.id)
+    spec = result.spec
+    elapsed = time.time() - started
+    print(f"brief   : {args.text.strip()[:90]}")
+    print(f"backend : {result.backend} / {result.model} ({result.source})")
+    print(f"spec    : {spec.id} {spec.name}")
+    print(
+        f"fields  : {spec.category} {spec.design.silhouette} / {spec.neckline} neck / "
+        f"{spec.sleeve} sleeve / {spec.length} / {spec.ease_cm:g} cm ease / {spec.fabric_gsm} gsm"
+    )
+    repaired = " (repaired)" if result.repaired else ""
+    print(f"time    : {elapsed * 1000:.0f} ms, {result.attempts} attempt(s){repaired}")
+    for note in result.notes[:6]:
+        print(f"  note  {note}")
+    for err in result.errors[:4]:
+        print(f"  warn  {err}")
+
+    if args.out:
+        out = Path(args.out)
+        from .vlm import write_spec_file
+
+        path = write_spec_file(spec, out)
+        print(f"written : {path}")
+        if args.draft:
+            fres = run(spec, out / "job", pdf=not args.no_pdf)
+            print(f"drafted : {fres.out_dir}")
+            print(f"qa      : {fres.summary}")
+            for name, fpath in fres.files.items():
+                if name != "spec":
+                    print(f"  {name:11s} {fpath}")
+            return 0 if fres.report.passed else 1
+    return 0
+
+
+def cmd_vlm(args) -> int:
+    """Print what the local model layer is doing right now."""
+    backend = get_backend(args.backend)
+    probe = backend.health()
+    print(f"backend : {backend.info.backend}")
+    print(f"model   : {backend.info.name}")
+    print(f"url     : {backend.info.url}")
+    print(f"licence : {backend.info.licence}")
+    print(f"vram    : ~{backend.info.vram_gb:.1f} GB")
+    print(f"reachable: {probe.get('ok')} {probe.get('detail', '')}")
+    if not probe.get("ok"):
+        print("fallback: the deterministic brief parser answers instead (offline, no GPU)")
+    return 0 if probe.get("ok") or backend.info.backend == "heuristic" else 1
 
 
 def cmd_catalog(args) -> int:
@@ -123,6 +184,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, help="output directory")
     p.add_argument("--no-pdf", action="store_true", help="skip the 1:1 PDF")
     p.set_defaults(func=cmd_draft)
+
+    p = sub.add_parser("brief", help="natural-language brief (and/or photo) -> spec.json")
+    p.add_argument("text", help='the brief, e.g. "a relaxed crew neck tee in cotton jersey"')
+    p.add_argument("--photo", help="reference photo (JPEG/PNG) for the vision model")
+    p.add_argument("--avatar", help="force a size, e.g. female-l")
+    p.add_argument("--id", help="spec id (default: derived from the brief)")
+    p.add_argument("--out", help="directory for spec.json (and the drafted job)")
+    p.add_argument("--draft", action="store_true", help="draft the pattern after extracting")
+    p.add_argument("--no-pdf", action="store_true", help="skip the 1:1 PDF when drafting")
+    p.set_defaults(func=cmd_brief)
+
+    p = sub.add_parser("vlm", help="report the local model backend (llama.cpp / ollama / offline)")
+    p.add_argument("--backend", choices=["auto", "llama", "ollama", "heuristic"])
+    p.set_defaults(func=cmd_vlm)
 
     p = sub.add_parser("catalog", help="write the 100-item catalog index")
     p.add_argument("--out", default="catalog.json")

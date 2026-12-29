@@ -29,6 +29,23 @@
       <div class="sizes" id="sizes"><div class="skeleton"></div></div>
     </section>
 
+    <section class="panel" id="ai-panel">
+      <h2>AI brief <span class="vlm-badge" id="vlm-badge">checking…</span></h2>
+      <textarea id="brief" rows="3" spellcheck="false"
+        placeholder="a relaxed crew neck tee in soft cotton jersey, short sleeves, hip length…"></textarea>
+      <div class="brief-row">
+        <label class="file-pick" title="optional reference photo">
+          <input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
+          <span id="photo-name">+ photo</span>
+        </label>
+        <button class="btn" id="extract-btn">Read brief</button>
+      </div>
+      <div class="extract-out" id="extract-out">
+        <p class="muted small">A local VLM (or the offline parser) fills the eight selector fields.
+          The engine then drafts the geometry — the model never invents a curve.</p>
+      </div>
+    </section>
+
     <section class="panel grow">
       <h2>Catalog <span class="muted" id="cat-count"></span></h2>
       <input class="search" id="search" type="search" placeholder="search name, category, id…" autocomplete="off">

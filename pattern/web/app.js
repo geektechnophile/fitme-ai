@@ -16,6 +16,10 @@ const state = {
   ui_console: [],
   busy: false,
   sweep: null,
+  vlm: null,
+  spec: null,
+  extract: null,
+  photo: null,
 };
 
 const fmt = (n, d = 2) =>
@@ -78,6 +82,7 @@ async function boot() {
     renderSizes();
     renderCatalog();
     renderJobsIfVisible();
+    loadVlm();
   } catch (err) {
     toast(`cannot reach the API: ${err.message}`, true);
   }
@@ -205,52 +210,12 @@ async function draft() {
   const btn = $("#draft-btn");
   if (btn) { btn.disabled = true; btn.textContent = "Drafting…"; }
 
-  const body = JSON.stringify({ item_id: state.selected.id, avatar: avatarId(), pdf: true });
   const started = performance.now();
   try {
-    const res = await fetch("/api/draft/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
+    const done = await streamJob("/api/draft/stream", {
+      item_id: state.selected.id, avatar: avatarId(), pdf: true,
     });
-    if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`);
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    let done = null;
-    while (true) {
-      const { value, done: finished } = await reader.read();
-      if (finished) break;
-      buf += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, idx).trim();
-        buf = buf.slice(idx + 1);
-        if (!line) continue;
-        let evt;
-        try { evt = JSON.parse(line); } catch { continue; }
-        if (evt.type === "op") {
-          state.live.push(evt);
-          if (state.tab === "operations") renderPane();
-        } else if (evt.type === "error") {
-          throw new Error(evt.detail);
-        } else if (evt.type === "done") {
-          done = evt.job;
-        }
-      }
-    }
-    if (!done) throw new Error("stream ended without a result");
-    state.job = done;
-    state.live = done.ops?.ops || state.live;
-    state.tab = "pattern";
-    $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === "pattern"));
-    state.jobs.unshift({
-      job_id: done.job_id, spec_id: done.spec_id, garment: done.garment, avatar: done.avatar,
-      created_at: done.created_at, passed: done.passed, counts: done.counts,
-      total_ms: done.total_ms, has_pdf: true,
-    });
-    renderStats({ garments: state.catalog.length, avatars: state.avatars.length });
-    renderPane();
+    adoptJob(done);
     const wall = Math.round(performance.now() - started);
     toast(`${done.garment} drafted in ${wall} ms · ${done.counts.seams_pass}/${done.counts.seams_total} seams pass`);
   } catch (err) {
@@ -262,6 +227,179 @@ async function draft() {
     const b = $("#draft-btn");
     if (b) { b.disabled = false; b.textContent = "Draft pattern"; }
   }
+}
+
+/* --------------------------------------------------------------- ai brief */
+
+async function loadVlm() {
+  const badge = $("#vlm-badge");
+  if (!badge) return;
+  try {
+    const info = await api("/api/vlm");
+    state.vlm = info;
+    const live = info.reachable && info.backend !== "heuristic";
+    badge.textContent = live ? `${info.backend} · ${info.model}` : "offline parser";
+    badge.className = `vlm-badge ${live ? "ok" : "off"}`;
+    badge.title = live
+      ? `${info.model} at ${info.url} (${info.licence})`
+      : "no model reachable — the deterministic brief parser answers instead";
+  } catch {
+    badge.textContent = "no API";
+    badge.className = "vlm-badge off";
+  }
+}
+
+function readPhoto() {
+  const input = $("#photo");
+  const file = input?.files?.[0];
+  if (!file) return Promise.resolve(null);
+  if (file.size > 6 * 1024 * 1024) {
+    toast("photo is too large (6 MB limit)", true);
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || null);
+    reader.onerror = () => reject(new Error("could not read the photo"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function extractBrief() {
+  const brief = $("#brief").value.trim();
+  if (brief.length < 3) return toast("type a brief first", true);
+  const btn = $("#extract-btn");
+  btn.disabled = true;
+  btn.textContent = "Reading…";
+  const box = $("#extract-out");
+  try {
+    const image_b64 = await readPhoto();
+    const out = await api("/api/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ brief, image_b64, avatar: avatarId() }),
+    });
+    state.extract = out;
+    state.spec = out.spec;
+    renderExtract();
+    toast(`${out.spec.name} · ${out.source} in ${Math.round(out.latency_ms)} ms`);
+  } catch (err) {
+    box.innerHTML = `<p class="provenance"><span class="tag warn">failed</span>${esc(err.message)}</p>`;
+    toast(`extract failed: ${err.message}`, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Read brief";
+  }
+}
+
+function renderExtract() {
+  const out = state.extract;
+  const box = $("#extract-out");
+  if (!out) return;
+  const s = out.spec;
+  const tags = [
+    `<span class="tag">${esc(out.source)}</span>`,
+    `<span class="tag">${esc(out.model)}</span>`,
+    `<span class="tag ${out.attempts > 1 ? "warn" : "good"}">${out.attempts} attempt${out.attempts > 1 ? "s" : ""}${out.repaired ? " · repaired" : ""}</span>`,
+    `<span class="tag">${Math.round(out.latency_ms)} ms</span>`,
+  ];
+  if (out.warnings?.length) tags.push(`<span class="tag warn">${esc(out.warnings[0])}</span>`);
+  const prev = out.panels_preview || {};
+  box.innerHTML = `
+    <div class="provenance">${tags.join("")}</div>
+    <dl class="field-grid">
+      <dt>garment</dt><dd>${esc(s.name)} · <span class="muted">${esc(s.id)}</span></dd>
+      <dt>block</dt><dd>${esc(s.design.silhouette)} · ${esc(s.category)} · <span class="muted">${esc(s.avatar)}</span></dd>
+      <dt>neck / sleeve</dt><dd>${esc(s.neckline)} / ${esc(s.sleeve)}</dd>
+      <dt>length</dt><dd>${esc(s.length)} · flare ${fmt(s.design.flare_mm, 0)} mm</dd>
+      <dt>fabric</dt><dd>${s.fabric_gsm} gsm · ${fmt(s.stretch_pct, 0)}% stretch · ${fmt(s.ease_cm, 1)} cm ease</dd>
+      <dt>allowance</dt><dd>${fmt(s.seam_allowance_cm, 1)} cm</dd>
+      <dt>dry run</dt><dd>${prev.ok ? `${prev.seams_pass}/${prev.seams_total} seams · ${prev.panels.length} panels` : "—"}</dd>
+    </dl>
+    <div class="actions">
+      <button class="btn" id="draft-spec">Draft this pattern</button>
+      <button class="btn ghost" id="copy-spec">spec.json</button>
+    </div>`;
+  $("#draft-spec").addEventListener("click", draftSpec);
+  $("#copy-spec").addEventListener("click", () =>
+    copyText(JSON.stringify(state.spec, null, 2), "spec.json copied")
+  );
+}
+
+async function draftSpec() {
+  if (!state.spec || state.busy) return;
+  state.busy = true;
+  state.live = [];
+  state.tab = "operations";
+  $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === "operations"));
+  renderPane();
+  const btn = $("#draft-spec");
+  if (btn) { btn.disabled = true; btn.textContent = "Drafting…"; }
+  try {
+    const done = await streamJob("/api/draft/spec", { spec: state.spec, pdf: true });
+    adoptJob(done);
+    toast(`${done.garment} drafted · ${done.counts.seams_pass}/${done.counts.seams_total} seams pass`);
+  } catch (err) {
+    toast(`draft failed: ${err.message}`, true);
+    state.live.push({ name: "draft failed", status: "ERROR", detail: err.message, duration_ms: 0 });
+    renderPane();
+  } finally {
+    state.busy = false;
+    const b = $("#draft-spec");
+    if (b) { b.disabled = false; b.textContent = "Draft this pattern"; }
+  }
+}
+
+/* ---------------------------------------------------------------- streaming */
+
+async function streamJob(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  let done = null;
+  while (true) {
+    const { value, done: finished } = await reader.read();
+    if (finished) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 1);
+      if (!line) continue;
+      let evt;
+      try { evt = JSON.parse(line); } catch { continue; }
+      if (evt.type === "op") {
+        state.live.push(evt);
+        if (state.tab === "operations") renderPane();
+      } else if (evt.type === "error") {
+        throw new Error(evt.detail);
+      } else if (evt.type === "done") {
+        done = evt.job;
+      }
+    }
+  }
+  if (!done) throw new Error("stream ended without a result");
+  return done;
+}
+
+function adoptJob(done) {
+  state.job = done;
+  state.live = done.ops?.ops || state.live;
+  state.tab = "pattern";
+  $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === "pattern"));
+  state.jobs.unshift({
+    job_id: done.job_id, spec_id: done.spec_id, garment: done.garment, avatar: done.avatar,
+    created_at: done.created_at, passed: done.passed, counts: done.counts,
+    total_ms: done.total_ms, has_pdf: true,
+  });
+  renderStats({ garments: state.catalog.length, avatars: state.avatars.length });
+  renderPane();
 }
 
 /* ------------------------------------------------------------------- tabs */
@@ -609,6 +747,16 @@ function wire() {
     })
   );
   $("#search").addEventListener("input", renderCatalog);
+  $("#extract-btn").addEventListener("click", extractBrief);
+  $("#brief").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) extractBrief();
+  });
+  $("#photo").addEventListener("change", () => {
+    const file = $("#photo").files?.[0];
+    const label = $("#photo-name");
+    label.textContent = file ? file.name.slice(0, 18) : "+ photo";
+    label.parentElement.classList.toggle("set", Boolean(file));
+  });
   $$("#tabs button").forEach((b) =>
     b.addEventListener("click", () => {
       state.tab = b.dataset.tab;
