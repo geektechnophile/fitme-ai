@@ -5,3 +5,7 @@ dist/
 raw-icons/
 *.local
 .DS_Store
+
+# primary sources: keep the books out of the repo, only cite pages in code
+books/
+.book/
