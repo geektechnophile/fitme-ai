@@ -100,13 +100,37 @@ because they are measurements, not photographs.
 `src/data/blocks.js` is the block room: every piece is **drafted in centimetres** from the body
 measurements, with the arithmetic a cutter actually uses — bust/4 plus ease for the torso width,
 a neck drop of neck/6 + 18 mm, an armhole depth derived from the bust, a sleeve cap built on
-that same armhole depth, waist darts folded into the waist seam (so the outline carries its own
-V), the fly and crotch curve on trousers, the half-belt and vent on the coat. Curves are sampled
-Béziers, so a bodice has a real armhole rather than four corners.
+that same armhole depth, darts marked from the seam to their apex, the fly and crotch curve on
+trousers, the half-belt and vent on the coat. Curves are sampled Béziers, so a bodice has a real
+armhole rather than four corners.
+
+**Every garment type has its own cut.** They are not one body block at twelve lengths — the
+construction differs, and so do the pieces:
+
+| Garment | Signature construction |
+| --- | --- |
+| Tee | relaxed body, dropped shoulder, deep armhole, banded crew neck, short set-in sleeve |
+| Shirt | placket front cut 2 with a 1.8 cm button stand, separate back yoke, box pleat, knife-edge leaf collar + stand, cuffed sleeve, chest patch pocket |
+| Robe | kimono wrap front with a long diagonal front edge, shawl band, kimono sleeve, flared skirt panel, sash |
+| Dress | fitted bodice with a side bust dart **and** a waist dart, gathered skirt front/back, cap sleeve |
+| Vest | deep V neckline, pointed hem, cut-away armhole, back strap marks, armhole facing |
+| Trousers | fly extension + pleat + slanted pocket on the front leg, deeper back rise with waist darts, waistband, fly shield, pocket bag, belt loops |
+| Skirt | darted panel (one dart front, two back), curved waistband |
+| Jumpsuit | bodice block joined to trouser legs at a waist seam, with sleeve and waistband |
+| Shorts | short leg with fly, patch pockets, drawcord waistband |
+| Hoodie | **raglan** sleeve (no shoulder seam), two-piece hood (side + centre on fold), kangaroo pocket, rib cuffs and hem band |
+| Coat | lapel front, centre-back seam with an inverted vent, **two-piece sleeve** (upper + under), collar, pocket flap, belt, front facing |
+| Cape | shaped quarter panel with a shoulder dart, hood side + centre, clasp tab |
+
+A smoke check enforces this: it fingerprints each kind's piece list and fails if two kinds are
+ever cut the same way.
 
 `art/PatternSheet.jsx` then lays those pieces out at **one shared scale** — chosen by search so
 the sheet fills its board without overflowing — and annotates them the way a CAD system prints
 its 2D window, because that is the standard a cutter reads:
+
+Every piece also carries an **A/B/C code**, its cut count and its allowance, because that is how
+a cutting ticket refers to them.
 
 | Mark | Meaning |
 | --- | --- |

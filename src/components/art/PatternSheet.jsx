@@ -297,16 +297,21 @@ export default function PatternSheet({ garment, instant = false }) {
               />
             ))}
 
-            {p.holes.map(([hx, hy], k) => (
-              <g key={k} stroke={INK_SOFT} fill="none">
-                <circle cx={(hx - b.minX) * s} cy={(hy - b.minY) * s} r="1.5" strokeWidth="0.6" />
-                <path
-                  d={`M ${(hx - b.minX) * s - 2.8} ${(hy - b.minY) * s} h 5.6 M ${(hx - b.minX) * s} ${(hy - b.minY) * s - 2.8} v 5.6`}
-                  stroke={INK_FAINT}
-                  strokeWidth="0.4"
-                />
-              </g>
-            ))}
+            {(p.darts || []).map((d, k) => {
+              const ax = (d.apex[0] - b.minX) * s;
+              const ay = (d.apex[1] - b.minY) * s;
+              const p1x = (d.a[0] - b.minX) * s;
+              const p1y = (d.a[1] - b.minY) * s;
+              const p2x = (d.b[0] - b.minX) * s;
+              const p2y = (d.b[1] - b.minY) * s;
+              return (
+                <g key={`d${k}`} fill="none" stroke={INK} strokeWidth="0.6">
+                  <path d={`M ${p1x} ${p1y} L ${ax} ${ay} L ${p2x} ${p2y}`} />
+                  <circle cx={ax} cy={ay} r="1.1" fill={INK} stroke="none" />
+                  <line x1={p1x} y1={p1y} x2={p2x} y2={p2y} strokeDasharray="2 1.6" stroke={INK_FAINT} />
+                </g>
+              );
+            })}
 
             {p.onFold && (
               <g stroke={accent} strokeWidth="0.7" fill={accent}>
@@ -334,7 +339,7 @@ export default function PatternSheet({ garment, instant = false }) {
 
             <g fontSize="5.4" fill={INK} letterSpacing="0.8">
               <text x="0" y={h + LABEL_H - 7} stroke="none">
-                {p.label}
+                {p.code} · {p.label}
               </text>
               <text x="0" y={h + LABEL_H - 0.6} fontSize="4.4" fill={INK_SOFT} stroke="none" letterSpacing="0.5">
                 {p.onFold ? `CUT ${p.count} · ON FOLD` : `CUT ${p.count} · SA ${saText}`}

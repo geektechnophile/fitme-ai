@@ -117,6 +117,36 @@ noWordsOutsideSheet("step 4", html(
   />
 ));
 
+// every garment type must be cut from its own construction — if two kinds ever share a
+// piece list, somebody has quietly collapsed the block room back into one shape
+{
+  const byKind = new Map();
+  for (const layer of LAYERS) {
+    for (const garment of garmentsFor("man", layer.id)) {
+      if (!byKind.has(garment.kind)) byKind.set(garment.kind, garment);
+    }
+  }
+
+  const bbox = (pts) => {
+    const xs = pts.map((p2) => p2[0]);
+    const ys = pts.map((p2) => p2[1]);
+    return `${Math.round(Math.max(...xs) - Math.min(...xs))}x${Math.round(Math.max(...ys) - Math.min(...ys))}`;
+  };
+
+  const signatures = new Map();
+  for (const [kind, garment] of byKind) {
+    const panels = garment.pattern.panels;
+    const sig = panels.map((p2) => `${p2.code}${p2.name}:${p2.pts.length}:${bbox(p2.pts)}`).join("|");
+    if (signatures.has(sig)) fail(`${signatures.get(sig)} and ${kind} are cut the same way`);
+    else signatures.set(sig, kind);
+    const codes = panels.map((p2) => p2.code).join("");
+    if (codes !== "ABCDEFGHI".slice(0, panels.length)) fail(`${kind} piece codes are ${codes}`);
+    if (panels.some((p2) => !p2.darts)) fail(`${kind} piece without a dart array`);
+  }
+  if (signatures.size >= 12) out.push(`PASS  12 distinct block constructions (${[...signatures.values()].join(", ")})`);
+  else fail(`only ${signatures.size} distinct block constructions`);
+}
+
 const shell = html(<App />);
 noWords("app shell", shell);
 ok("app shell mounts", shell, ["atelier", "stage", "size-bar", "--zoom"]);
