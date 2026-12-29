@@ -20,10 +20,11 @@ import {
   garmentSymbol,
   hasGarmentSymbol,
 } from "../src/data/icons.js";
-import StepFigure from "../src/components/StepFigure.jsx";
-import StepGarment from "../src/components/StepGarment.jsx";
-import StepEngine from "../src/components/StepEngine.jsx";
-import StepStudio from "../src/components/StepStudio.jsx";
+import AvatarRail from "../src/components/AvatarRail.jsx";
+import TopBar from "../src/components/TopBar.jsx";
+import WardrobeBar from "../src/components/WardrobeBar.jsx";
+import Board from "../src/components/Board.jsx";
+import { sketchFit } from "../src/components/art/GarmentSketch.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
@@ -87,49 +88,77 @@ LAYERS.forEach((l) =>
 OFFERED_ENGINES.forEach((id) =>
   SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
 );
-if (Object.keys(SKETCH_FIGURE_ICONS).length !== 10) fail("step 1 must offer ten bodies (five age bands × two genders)");
-if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("step 2 must offer exactly two layers");
-if (OFFERED_ENGINES.length !== 2) fail(`step 3 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
+if (Object.keys(SKETCH_FIGURE_ICONS).length !== 10) fail("the rail must offer ten bodies (five age bands × two genders)");
+if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("the wardrobe must offer exactly two layers");
+if (OFFERED_ENGINES.length !== 2) fail(`the top bar must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
-// the choosers themselves: thumbnail size, no words, one tile per option
+// The three edges and the middle: rail, wardrobe bar, source bar, board.
 {
-  const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
-  noWords("step 1", step1);
-  if ((step1.match(/thumb-card/g) || []).length !== 10) fail("step 1 should show ten thumbnail cards");
-  if (!/--cols/.test(step1)) fail("step 1 tiles are not laid out by the measured grid");
+  const rail = html(<AvatarRail figures={FIGURES} value={FIGURES[0]} onPick={() => {}} />);
+  noWords("the body rail", rail);
+  if ((rail.match(/class="avatar(?: is-on)?"/g) || []).length !== 10) fail("the rail should show ten avatars");
+  if ((rail.match(/class="avatar is-on"/g) || []).length !== 1) fail("the rail should mark exactly one body as chosen");
+  if ((rail.match(/<img /g) || []).length !== 10) fail("every avatar must be a sketch image");
 
-  // step 2 is the wardrobe: two studies, each with a dropdown of its 25 catalogue names
-  const racks = racksFor(FIGURES[0].id);
-  const step2 = html(<StepGarment figure={FIGURES[0]} layers={LAYERS} racks={racks} onPick={() => {}} />);
-  const cards = (step2.match(/chooser-card/g) || []).length;
-  if (cards !== 2) fail(`step 2 should show two wardrobe cards (has ${cards})`);
-  const selects = (step2.match(/<select /g) || []).length;
-  if (selects !== 2) fail(`step 2 should offer two dropdowns (has ${selects})`);
-  const options = [...step2.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+  const racks = racksFor("woman");
+  const bar = html(
+    <WardrobeBar layers={LAYERS} racks={racks} value={racks.outer[5]} onPick={() => {}} onCopy={() => {}} zoom={1} onZoom={() => {}} />
+  );
+  const selects = (bar.match(/<select /g) || []).length;
+  if (selects !== 2) fail(`the wardrobe bar should offer two dropdowns (has ${selects})`);
+  if ((bar.match(/<img /g) || []).length !== 0) fail("the wardrobe bar carries no icons — it is two dropdowns");
+  const options = [...bar.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
   const named = options.filter(([value]) => value);
-  if (named.length !== 50) fail(`step 2 should list 50 garments (25 innerwear + 25 outerwear), has ${named.length}`);
-  const inner = named.slice(0, RACK_SIZE);
-  const outer = named.slice(RACK_SIZE);
-  if (inner.map(([, name]) => name).join("|") !== racks.inner.map((g) => g.name).join("|")) {
+  if (named.length !== 50) fail(`the bar should list 50 garments (25 innerwear + 25 outerwear), has ${named.length}`);
+  if (named.slice(0, RACK_SIZE).map(([, name]) => name).join("|") !== racks.inner.map((g) => g.name).join("|")) {
     fail("the innerwear dropdown must list the catalogue in file order, verbatim");
   }
-  if (outer.map(([, name]) => name).join("|") !== racks.outer.map((g) => g.name).join("|")) {
+  if (named.slice(RACK_SIZE).map(([, name]) => name).join("|") !== racks.outer.map((g) => g.name).join("|")) {
     fail("the outerwear dropdown must list the catalogue in file order, verbatim");
   }
   if (named.some(([, name]) => /&amp;|undefined|NaN/.test(name))) fail("a dropdown entry does not read as a garment name");
-  // the icons still carry the layer; the dropdowns carry the words, and only the dropdowns
-  if ((step2.match(/data-rack="/g) || []).length !== 4) fail("both cards and both dropdowns must name their layer");
-  noWords("step 2 outside its dropdowns", step2.replace(/<select[\s\S]*?<\/select>/g, " "));
-  if (!/aria-label="Choose the innerwear garment — 25 in the wardrobe"/.test(step2)) {
+  if (!/aria-label="Choose the innerwear garment — 25 in the wardrobe"/.test(bar)) {
     fail("the innerwear dropdown must be named for assistive tech");
   }
-
-  const step3 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
-  noWords("step 3", step3);
-  if ((step3.match(/engine-thumb/g) || []).length !== 2) fail("step 3 should show two source cards");
-  if (!step3.includes("FreeSewing") || !step3.includes("Seamly Lite")) {
-    fail("step 3's accessible names must name both sources");
+  if (!/aria-label="Choose the outerwear garment — 25 in the wardrobe"/.test(bar)) {
+    fail("the outerwear dropdown must be named for assistive tech");
   }
+  noWords("the wardrobe bar outside its dropdowns", bar.replace(/<select[\s\S]*?<\/select>/g, " "));
+  // one garment at a time: choosing it in one dropdown is what releases the other (checked in flow)
+
+  const top = html(
+    <TopBar
+      engines={OFFERED_ENGINES.map((id) => engineById(id))}
+      engineId="freesewing"
+      onEngine={() => {}}
+      onGenerate={() => {}}
+      canGenerate
+      running={false}
+      stages={[]}
+    />
+  );
+  noWords("the top bar", top);
+  if ((top.match(/class="source(?: is-on)?"/g) || []).length !== 2) fail("the top bar should show two sources");
+  if ((top.match(/class="source is-on"/g) || []).length !== 1) fail("exactly one source must be armed");
+  if (!top.includes('aria-label="Draft with FreeSewing (armed)"')) fail("the armed source must say so to assistive tech");
+  if (!top.includes('class="generate is-ready"')) fail("generate must arm itself when a garment is chosen");
+  if (!top.includes('aria-label="Generate the 2D pattern"')) fail("the generate press has no accessible name");
+  if ((top.match(/chain-node/g) || []).length !== AGENTS.length) fail("the top bar must carry one station per agent");
+
+  const inert = html(<TopBar engines={OFFERED_ENGINES.map((id) => engineById(id))} engineId="seamly" onEngine={() => {}} onGenerate={() => {}} canGenerate={false} running={false} />);
+  if (!/class="generate"[^>]*disabled/.test(inert)) fail("generate must be inert until a garment is chosen");
+
+  const empty = html(<Board garment={null} draft={null} running={false} onOpen={() => {}} />);
+  noWords("the empty board", empty);
+  if (!empty.includes("pane-empty")) fail("an empty board should be one dashed plate");
+
+  const chosen = racks.outer[5];
+  const drafting = html(<Board garment={chosen} draft={null} running onOpen={() => {}} />);
+  if (!drafting.includes("output-scan")) fail("the board shows no working state while the agents draft");
+  if (drafting.includes("sheet-tile is-ready")) fail("the board offers a sheet before it exists");
+  if ((drafting.match(/data-flat="/g) || []).length !== 2) fail("the board must draw the garment front and back");
+  if (!drafting.includes('data-flat="front"') || !drafting.includes('data-flat="back"')) fail("front and back must both be drawn");
+  noWordsOutsideSheet("the board while drafting", drafting);
 }
 
 async function studioChecks() {
@@ -305,31 +334,28 @@ async function studioChecks() {
     out.push("PASS  the production sheet carries legend, ticket, tolerances and the QC stamp");
   }
 
-  // the studio screen: chain, output icon, seals — and no words outside the sheet
+  // the board with a sheet on it: the pattern, the two flats, the seals — and no words outside the sheet
   {
     const run = studioRuns[0];
-    const markup = html(
-      <StepStudio
-        garment={run.report.garment}
-        draft={run.report}
-        stages={run.report.stages}
-        running={false}
-        onOpen={() => {}}
-        onCopy={() => {}}
-        copyState="idle"
-      />
-    );
-    noWordsOutsideSheet("step 4 (studio)", markup);
-    if ((markup.match(/chain-node/g) || []).length !== AGENTS.length) fail("step 4 (studio) must show one station per agent");
-    if (!markup.includes("output-tile is-ready")) fail("step 4 (studio) has no pressable output icon");
-    if ((markup.match(/class="copy-seal/g) || []).length < 1) fail("step 4 (studio) has no copy seal");
+    const markup = html(<Board garment={run.report.garment} draft={run.report} running={false} onOpen={() => {}} />);
+    noWordsOutsideSheet("the board", markup);
+    if (!markup.includes("sheet-tile is-ready")) fail("the board has no pressable sheet");
+    if ((markup.match(/data-flat="/g) || []).length !== 2) fail("the board must draw the garment front and back");
+    if (!markup.includes("CUT LINE")) fail("the board's sheet is not the drafted sheet");
 
-    const scanning = html(<StepStudio garment={null} draft={null} stages={[]} running onOpen={() => {}} onCopy={() => {}} copyState="idle" />);
-    noWordsOutsideSheet("step 4 (studio) while drafting", scanning);
-    if (!scanning.includes("output-scan")) fail("step 4 (studio) shows no working state while the agents draft");
-    if (scanning.includes("output-tile is-ready")) fail("step 4 (studio) offers the sheet before it exists");
+    // the flats are the garment's own: front and back differ, and the drawing answers the numbers
+    const front = markup.slice(markup.indexOf('data-flat="front"'), markup.indexOf('data-flat="back"'));
+    if (front === markup.slice(markup.indexOf('data-flat="back"')).slice(0, front.length)) fail("the front and back flats are the same drawing");
+    const cropped = racksFor("woman").outer.find((g) => g.kind === "coat" && g.measurements.length_cm < 90);
+    const long = racksFor("woman").outer.find((g) => g.kind === "coat" && g.measurements.length_cm > 100);
+    const small = sketchFit(cropped);
+    const big = sketchFit(long);
+    if (small.stretch < big.stretch) {
+      out.push(`PASS  the flat answers the length (a ${Math.round(cropped.measurements.length_cm)} cm coat draws at ×${small.stretch}, a ${Math.round(long.measurements.length_cm)} cm one at ×${big.stretch})`);
+    } else fail(`the flats ignore the garment's length (${small.stretch} vs ${big.stretch})`);
+    const viewBoxes = [...markup.matchAll(/viewBox="([^"]+)"/g)].map((m) => m[1]);
+    if (viewBoxes.length >= 2) out.push(`PASS  both flats carry their own frame (${viewBoxes.length} viewBoxes on the board)`);
   }
-
 }
 
 // The wardrobe: twenty-five garments for every body and layer — 10 × 2 × 25 = 500, the whole
@@ -971,16 +997,39 @@ async function plannerTransportChecks() {
 }
 
 const shell = html(<App />);
-noWords("app shell", shell);
-ok("app shell mounts", shell, ["atelier", "stage", "size-bar", "--zoom"]);
-if (!/class="size-bar[^"]*"/.test(shell) || !shell.includes('type="range"')) fail("no size bar in the shell");
-for (const banned of ["<header", "<footer", "<nav", "masthead", "trail", "title="]) {
-  if (banned === "title=") continue; // title attributes are accessibility tooltips, not visible text
-  if (shell.includes(banned)) fail(`app shell still contains ${banned}`);
-}
-if (/<header|<footer|<nav/i.test(shell)) fail("app shell still has header, footer or nav chrome");
-else out.push("PASS  no header, footer or nav chrome");
+{
+  // One board: a rail of bodies, two bars, and the middle where the sheet lands.
+  ok("app shell mounts", shell, ["atelier", "rail", "platen", "bar-top", "bar-bottom", "board", "size-bar", "--zoom"]);
+  if (!/class="size-bar[^"]*"/.test(shell) || !shell.includes('type="range"')) fail("no size bar in the shell");
 
+  const avatars = (shell.match(/class="avatar(?: is-on)?"/g) || []).length;
+  if (avatars === 10) out.push("PASS  the rail carries all ten bodies");
+  else fail(`the rail carries ${avatars} bodies, not 10`);
+
+  const sources = (shell.match(/class="source(?: is-on)?"/g) || []).length;
+  if (sources === 2) out.push("PASS  the top bar arms one of two sources");
+  else fail(`the top bar has ${sources} sources, not 2`);
+  if (/class="generate[^"]*"[^>]*disabled/.test(shell)) out.push("PASS  generate is inert until a garment is chosen");
+  else fail("generate must wait for a garment");
+
+  const drops = (shell.match(/<select /g) || []).length;
+  if (drops === 2) out.push("PASS  the bottom bar is two dropdowns and no icons");
+  else fail(`the bottom bar has ${drops} dropdowns, not 2`);
+  // the wardrobe is filled from the chosen body, so at boot the two dropdowns are placeholders
+  const options = [...shell.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)];
+  const real = options.filter(([, value]) => value).length;
+  if (options.length === 2 && real === 0) out.push("PASS  at boot the bar holds two empty dropdowns — the wardrobe needs a body");
+  else fail(`at boot the bar holds ${options.length} options (${real} named), expected two placeholders`);
+
+  // the bars are the chrome: they are what the board is framed by, and nothing else is
+  const stray = shell.match(/<(header|footer|nav|aside)\b/g) || [];
+  const expected = ["<header", "<footer", "<aside"];
+  const clean = stray.length === 3 && expected.every((tag) => stray.includes(tag));
+  if (clean) out.push("PASS  three framing elements only: the body rail, the top bar, the bottom bar");
+  else fail(`the shell frames itself with ${stray.length} elements: ${stray.join(", ")}`);
+  if (shell.includes("<table") || shell.includes('role="navigation"')) fail("a table or a nav menu crept in");
+  else out.push("PASS  no menu, no table, no navigation");
+}
 
 async function main() {
   await studioChecks();
@@ -993,7 +1042,7 @@ async function main() {
 
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
   if (res.data?.length !== RACK_SIZE) fail(`mock api did not return the ${RACK_SIZE} garments (${res.data?.length})`);
-  const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
+  const report = buildDebugReport(session, { screen: "board", figure: null, layer: null, garment: null, popup: "none" });
   ok("debug bundle sections", report, ["2D PATTERN LOG", "UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 
   console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");

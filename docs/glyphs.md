@@ -1,19 +1,18 @@
 # The wardrobe: one sprite, 100 drawings
 
-The second screen offers **the whole wardrobe of a body** — 25 innerwear + 25 outerwear = **50
-names**, 10 bodies × 50 = the 500-name catalogue — and the drawing side of it is **one SVG sprite of
-100 traced symbols**: 25 innerwear + 25 outerwear studies, each at the drawer's two body
+The bottom bar offers **the whole wardrobe of a body** — 25 innerwear + 25 outerwear = **50 names**,
+10 bodies × 50 = the 500-name catalogue — and the drawing side of it is **one SVG sprite of 100
+traced symbols**: 25 innerwear + 25 outerwear studies, each at the drawer's two body
 proportions. Ten bodies share them: the five adult bodies (teen, adult, senior) draw the adult
 glyph, the five child bodies (infant, kid) the child one, and the pattern underneath is still
 drafted from the individual body's own measurements.
 
-The screen itself is two studies with a **dropdown under each** — the icon says which layer, the
-list says which garment — because fifty drawings at once is a wall, and fifty *names* is a list. The
-sprite is what draws the press: pick a name and the card redraws that garment for a beat before the
-board turns over to the drafting sources.
+The bar itself is two **dropdowns with no icons at all** — fifty drawings at once is a wall, and
+fifty *names* is a list. The sprite is what draws the press: the moment a name is chosen, the
+board fills with that garment's own traced symbol while the pattern is being drafted.
 
 ```
-npm run dev                      # step 1 body → step 2 the wardrobe → step 3 the sources
+npm run dev                      # the rail, the two bars, and generate
 python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg
 node scripts/sprite-sheet.mjs    # sprite → docs/garment-drawer.png (the QA sheet)
 ```
@@ -127,8 +126,8 @@ innerwear, child outerwear, so the two proportions can be compared side by side.
   grain of the paper went with the trace.
 - They are not per body. Ten bodies share two glyphs (adult, child), because the icon shows the
   garment, not the wearer; names, fabrics and drafted numbers still differ per body.
-- They are not 500 files. They are 100 symbols, drawn on demand — a card shows the layer study
-  until a name is picked, and then the garment's own symbol for the beat before the next step.
+- They are not 500 files. They are 100 symbols, drawn on demand — the board draws the garment's
+  own symbol for the beat between the press and the sheet.
 - They are not the pattern. The pattern is drafted from the press, at call time; the glyph only has
   to make the garment recognisable as you press it.
 - They are not labels. The card is uncaptioned; the names live in the dropdowns, the `aria-label`

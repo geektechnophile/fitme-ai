@@ -180,11 +180,11 @@ function envLines(session, context) {
     `url            : ${typeof window !== "undefined" ? window.location.href : "n/a"}`,
     "",
     "--- STATE AT COPY TIME ---",
-    `step           : ${context.step}/4  (${context.stepName})`,
+    `screen         : ${context.screen || "board"} — rail · wardrobe · generate · sheet`,
     `figure         : ${context.figure ? `${context.figure.id} (${context.figure.label})` : "— not chosen —"}`,
     `layer          : ${context.layer ? `${context.layer.id} (${context.layer.label})` : "— not chosen —"}`,
     `garment        : ${context.garment ? `${context.garment.name} [${context.garment.id}]` : "— not chosen —"}`,
-    `engines built  : atelier · freesewing · seamly (3 drafting sources, icon picker on step 4)`,
+    `engines built  : atelier · freesewing · seamly (3 drafting sources, armed in the top bar)`,
     `drafting source: ${context.engine ? `${context.engine.id} (${context.engine.label})` : "— not drafted —"}`,
     `draft panels   : ${context.draft ? context.draft.panels.length : context.garment ? context.garment.pattern.panels.length : 0}`,
     `draft engine   : ${

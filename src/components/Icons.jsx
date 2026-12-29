@@ -91,6 +91,16 @@ export const IconCompass = (props) => (
   </svg>
 );
 
+/** Generate: a needle threaded through the cloth — the press that starts the draft. */
+export const IconGenerate = (props) => (
+  <svg {...base} {...props}>
+    <path d="M19.4 4.6 9.2 14.8" strokeWidth="1.6" />
+    <path d="M9.2 14.8 6.2 17.8" strokeWidth="1.6" strokeOpacity="0.7" />
+    <circle cx="18.2" cy="5.8" r="1.6" strokeOpacity="0.8" />
+    <path d="M4 20c3.4 0 4.6-2.2 7-2.2 1.5 0 2.2.9 3.4.9" strokeOpacity="0.55" />
+  </svg>
+);
+
 export default {
   IconBack,
   IconReset,
@@ -101,4 +111,5 @@ export default {
   IconZoom,
   IconSave,
   IconCompass,
+  IconGenerate,
 };

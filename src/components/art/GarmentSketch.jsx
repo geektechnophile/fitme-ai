@@ -5,7 +5,40 @@ import { motion } from "framer-motion";
  * the placket and buttons live on the front, the yoke seam and centre-back line on
  * the back. That difference is what a cutter actually needs, so the sketch shows it
  * rather than mirroring one drawing.
+ *
+ * The drawing is schematic, but it is not fixed: `fit` stretches it by the garment's own
+ * length and swing, so a cropped jacket and a floor-length robe are not the same picture at
+ * two sizes. `sketchFit(garment)` turns measurements into those two numbers once, for the
+ * board and for anything that wants to draw the same garment.
  */
+
+/** The length each block is drawn at, in centimetres — 1.00 on the sketch. */
+export const SKETCH_REF_LENGTH = {
+  tee: 66,
+  shirt: 76,
+  coat: 109,
+  robe: 118,
+  dress: 101,
+  skirt: 69,
+  trousers: 99,
+  shorts: 49,
+  vest: 66,
+  jumpsuit: 136,
+  hoodie: 68,
+  cape: 87,
+};
+
+const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
+
+/** Measurements → how far to stretch the drawing, vertically (length) and across (swing). */
+export function sketchFit(garment) {
+  const ref = SKETCH_REF_LENGTH[garment?.kind] || 90;
+  const m = garment?.measurements;
+  const stretch = clamp((m?.length_cm ?? ref) / ref, 0.75, 1.28);
+  const sweepRatio = m && m.bust_cm ? m.hem_cm / m.bust_cm : 1.1;
+  const swing = clamp(sweepRatio / 1.1, 0.92, 1.16);
+  return { stretch: Number(stretch.toFixed(3)), swing: Number(swing.toFixed(3)) };
+}
 
 /* ------------------------------------------------------------------ bodies */
 
@@ -301,8 +334,17 @@ export default function GarmentSketch({
   ink = "#241b12",
   ghost = true,
   animate = true,
+  fit = null,
 }) {
   const { body, neck, hem } = paths(kind);
+  // the four edges of the drawing after the fit is applied, so nothing is ever clipped
+  const sy = fit?.stretch ?? 1;
+  const sx = fit?.swing ?? 1;
+  const pivot = { x: 100, y: 46 };
+  const left = pivot.x + (0 - pivot.x) * sx;
+  const top = pivot.y + (0 - pivot.y) * sy;
+  const viewBox = `${left.toFixed(1)} ${top.toFixed(1)} ${(200 * sx).toFixed(1)} ${(272 * sy).toFixed(1)}`;
+  const frame = `translate(${pivot.x} ${pivot.y}) scale(${sx} ${sy}) translate(${-pivot.x} ${-pivot.y})`;
   // A back neckline is a shallow curve where the front has a V, placket or scoop.
   const neckline = side === "front" ? neck : "M78 46 C88 58 112 58 122 46";
   const uid = `g-${kind}-${side}`;
@@ -311,7 +353,7 @@ export default function GarmentSketch({
     : {};
 
   return (
-    <svg viewBox="0 0 200 272" className="sketch garment" role="img" aria-label={`${kind} ${side}`}>
+    <svg viewBox={viewBox} className="sketch garment" role="img" aria-label={`${kind} ${side}`} data-side={side}>
       <defs>
         <linearGradient id={`${uid}-fill`} x1="0.1" y1="0" x2="0.95" y2="1">
           <stop offset="0%" stopColor={accent} stopOpacity="0.42" />
@@ -330,6 +372,7 @@ export default function GarmentSketch({
         </radialGradient>
       </defs>
 
+      <g transform={frame}>
       <ellipse cx="100" cy={hem + 10} rx="70" ry="11" fill={`url(#${uid}-shadow)`} />
 
       {ghost && (
@@ -351,7 +394,7 @@ export default function GarmentSketch({
         <Details kind={kind} side={side} accent={accent} ink={ink} />
         <path d={body} fill="none" stroke={accent} strokeWidth="0.9" strokeOpacity="0.5" transform="translate(1.4,-1)" />
       </g>
-
+      </g>
 
     </svg>
   );

@@ -1,6 +1,6 @@
 # The studio: four agents, one production sheet
 
-Pressing a drafting-source icon on step 3 starts a **department**, not a function. Four
+Pressing **generate** in the top bar starts a **department**, not a function. Four
 agents, each with its own mandate, its own tools and its own lines in the log, take the body,
 the layer and **the garment the user pressed in the drawer** and hand back a stamped pattern:
 

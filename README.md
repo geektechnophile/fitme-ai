@@ -1,35 +1,37 @@
 # Loomspire — a retro-fantasy garment atelier
 
-One page, four steps, everything animated with **Motion for React**. Pick a body thumbnail — five
-age bands × two genders — then pick a garment: the wardrobe shows the innerwear study and the
-outerwear study side by side, each with a dropdown of its own **twenty-five catalogue names**, so
-all **50 garments** for that body (500 in all: 10 bodies × 2 layers × 25, read straight out of
-`src/data/garment-catalogue.json`) are one press away. Pick a drafting source — then four agents
-draft and stamp the pattern, and the output icon opens the **production sheet** in a popup: cut
-lines, seam lines, grain, notches, a cut ticket, tolerances and a QC stamp. The two choices —
-body, garment — are the brief: the pressed garment's construction block and its measurements are
-what FreeSewing or Seamly Lite actually draft.
+One screen, four edges, everything animated with **Motion for React**. A rail of ten bodies down
+the left; a bar of two dropdowns across the bottom — innerwear and outerwear, 25 catalogue names
+each, so all **50 garments** for the chosen body (500 in all: 10 bodies × 2 layers × 25, read
+straight out of `src/data/garment-catalogue.json`) are one press away; a bar across the top with
+the two drafting sources and **generate**; and in the middle the two things the press produces —
+the **2D pattern** the agents drafted, and the **garment itself, front and back**, drawn as
+technical flats that follow its own length and swing.
 
-The interface carries **no words and no chrome** — no header, no footer, no navigation menu, and
-no captions under the studies. The one place words are allowed is the wardrobe's dropdowns, where
-they are the garment names themselves, because fifty names cannot be told apart by eye alone.
-One board fills the screen, every choice is a **graphite sketch** — a photo-real render reduced
-to pencil by `tools/sketch.py` — at thumbnail size, every action is a glyph, and going back is
-a single HUD arrow. Text survives only where it is data (the production sheet, the copied debug
-bundle) or accessibility metadata (`aria-label`).
+Pressing the pattern opens the **production sheet** in a popup: cut lines, seam lines, grain,
+notches, a cut ticket, tolerances and a QC stamp. The brief is the rail plus the wardrobe: the
+pressed garment's construction block and its measurements are what FreeSewing or Seamly Lite
+actually draft, and the four agents — supervisor, drafting agent, validator, release — light up in
+the top bar while it happens.
+
+The interface carries **no words and no chrome** beyond those three edges: no menu, no captions
+under the studies, no labels on the bars. The one place words are allowed is the wardrobe's
+dropdowns, where they are the garment names themselves, because fifty names cannot be told apart
+by eye alone. Every choice is a **graphite sketch** — a photo-real render reduced to pencil by
+`tools/sketch.py` — and every action is a glyph. Text survives only where it is data (the
+production sheet, the copied debug bundle) or accessibility metadata (`aria-label`, `title`).
 
 The skin is a **typewritten sheet**: aged paper, one mono face, hairline and dashed rules
 holding the columns like a typed specification, and nothing painted behind anything — no
-panels, no plates, no fills, no shadows. Motion is a carriage: every screen is typed on from
-the left in six mechanical steps behind a clip mask, and each option exhales three blinking
-caret dots when you hover it. Accents are ribbon inks — red, violet, bottle green, carbon blue
-— one per body.
+panels, no plates, no fills, no shadows. Motion is a carriage: the sheet arrives on the board
+behind a clip reveal, the chain ticks forward one station at a time, and the flats settle a beat
+after it. Accents are ribbon inks — red, violet, bottle green, carbon blue — one per body, and
+the chosen body's accent is the whole page's accent.
 
-Everything is sized from the viewport, and the choosers are deliberately **thumbnail**
-choosers: `useFitTiles({ max })` caps every tile, the grid centres them, and the ten bodies,
-the two layers and the two sources never inflate into posters. A **size bar** — a printer's
-rule in the bottom-left corner — scales everything on the page at once, in both directions:
-turn it down and the thumbnails shrink, turn it up and they grow until the board scrolls.
+Everything is sized from the viewport, and nothing inflates into a poster: the rail divides the
+window's height between ten avatars (`flex: 1 1 0`), so all ten are always visible without a
+scroll; the board takes whatever is left between the bars. A **size bar** — a printer's rule at
+the right end of the bottom bar — scales the page at once, in both directions.
 
 There is no server in the path: every garment, measurement and pattern panel on the page is dummy
 data produced in the browser from a fixed catalogue and a fixed seed, so the app runs offline and
@@ -54,32 +56,33 @@ npm run preview      # serve the build on 0.0.0.0:4173
 
 ---
 
-## What the four steps do
+## The four edges
 
-| Step | Screen | Behaviour |
-| --- | --- | --- |
-| 1 | **Body** | Ten graphite studies at thumbnail size: infant, child, teen, adult and senior, each in two genders. The sketch is the proportion (child or adult); the tile scales it by the age band, so a toddler reads small in the frame. Choosing one advances. |
-| 2 | **Wardrobe** | **Innerwear** (a folded stack of base layers) and **outerwear** (a hooded mantle) as two graphite studies, uncaptioned, each with a dropdown beneath it listing that layer's **twenty-five** catalogue names verbatim, in file order. 25 + 25 = **50 garments per body**, 500 in all; every name is classified to its block and drafted at its own numbers. Picking a name draws that garment on the card for a beat and cuts it. |
-| 3 | **Source** | FreeSewing (brass compass) or Seamly Lite (rolled pattern). Pressing one starts the studio for the pressed garment. |
-| 4 | **Studio** | Four agents run in order — supervisor, drafting agent, validator, release — then the **output icon** is the drafted sheet in miniature. Pressing it opens the production sheet: legend, cut/seam lines, grain, notches, drill holes, fold edges, dimensions, measurements, cut ticket, scale rule, title block and QC stamp. |
+| Edge | What it is |
+| --- | --- |
+| **Left rail** | Ten avatars, five age bands × two genders, small enough that all ten fit the window at once and none of them scroll. The sketch carries the proportion (child or adult) and the tile scales it by the age band, so a toddler reads small in its box. The chosen body is marked by a ribbon tick, not a word. |
+| **Bottom bar** | Two dropdowns and nothing else: **innerwear** and **outerwear**, each listing its **twenty-five** catalogue names verbatim, in file order. 25 + 25 = **50 garments per body**, 500 in all. Choosing one releases the other — one garment is cut at a time — and the right end of the bar holds the ledger: save the Seamly files, copy the debug bundle, and the size rule. |
+| **Top bar** | The two drafting sources as studies (FreeSewing's compass, Seamly Lite's rolled pattern) behaving as a radio group, the **generate** press, and the four agents' stations lighting up from left to right while they work. |
+| **The board** | Before the press: a hatched plate with a compass on it. After it: the **2D pattern** the agents drafted — cut lines, seam lines, grain, notches, dimensions — and beside it the **garment front and back**, two technical flats drawn from the same garment, stretched by its own length and swing so a cropped jacket and a floor-length robe are not the same picture. Pressing the pattern opens the production sheet. |
 
-Going back is the carriage-return lever at the left of the bottom rule (hidden on step 1); it
-walks the flow backwards, so the whole app can be driven without a menu. Nothing in steps 1–3 is
-captioned — the wardrobe's dropdowns are the only words — and the pattern sheet speaks in numbers,
-because a measurement is data.
+Changing the body or the garment clears the sheet, because a draft belongs to what it was made
+for; changing the source clears it too, and generate has to be pressed again. The wardrobe's
+dropdowns are the only words on the board, and the pattern sheet speaks in numbers, because a
+measurement is data.
 
 ## Requirements → where they live
 
 | # | Requirement | Implementation |
 | --- | --- | --- |
-| 1 | Man / woman / boy / girl at thumbnail size, graphite | `src/components/StepFigure.jsx` + `assets/icons/sketch-figure-*.png` (made by `tools/sketch.py`); the grid is capped by `useFitTiles({ max })` |
-| 2 | Innerwear / outerwear, graphite, with a dropdown of the 25 catalogue names under each | `src/components/StepGarment.jsx` + `assets/icons/sketch-layer-*.png`; the names come from `racksFor(body)` (`src/data/catalog.js`) |
+| 1 | Ten bodies (infant → senior, two genders) in a left rail, small enough to fit the window | `src/components/AvatarRail.jsx` + `assets/icons/sketch-figure-*.png` (made by `tools/sketch.py`); the rail divides the height ten ways |
+| 2 | Innerwear and outerwear dropdowns in the bottom bar, no icons | `src/components/WardrobeBar.jsx`; the names come from `racksFor(body)` (`src/data/catalog.js`) |
 | 2b | 500 fixed garments — 10 bodies × 2 layers × 25 — classified, drafted and (when pressed) drawn | the catalogue in `src/data/garment-catalogue.json`, `classify()`/`glyphFor()` in `src/data/garments.js`, `GarmentGlyph.jsx` reading `src/assets/garment-sprite.svg` (traced by `tools/garment-sprite.py`) |
-| 3 | Body + layer + garment produce the 2D pattern, via FreeSewing or Seamly Lite | `src/components/StepEngine.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js`; the pressed garment is passed to `runStudio({ garment })` and drafted by `draftWith(engine, garment)` |
+| 3 | Body + garment produce the 2D pattern, via FreeSewing or Seamly Lite, on a generate press | `src/components/TopBar.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js`; the pressed garment is passed to `runStudio({ garment })` and drafted by `draftWith(engine, garment)` |
+| 3b | The garment itself, front and back, as a 2D flat | `src/components/art/GarmentSketch.jsx` in `src/components/Board.jsx`; `sketchFit(garment)` turns its length and hem into the drawing's stretch |
 | 4 | Multi-agent brain, per-engine agents, cut validator | `src/agents/orchestra.js` (supervisor → drafter → validator → release) and `src/agents/cutValidator.js` |
-| 5 | Production sheet in a popup, opened by the output icon | `src/components/StepStudio.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
-| 6 | Copy the complete debug log (UI + backend + agents) | the copy seal in `StepStudio.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
-| 6 | Dummy data in steps 2 and 3, no backend | `src/data/catalog.js` + the mock resolver in `src/lib/atelier.js` |
+| 5 | Production sheet in a popup, opened by the pattern on the board | `src/components/Board.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
+| 6 | Copy the complete debug log (UI + backend + agents) | the copy seal in `WardrobeBar.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
+| 6 | Dummy data on the board, no backend | `src/data/catalog.js` + the mock resolver in `src/lib/atelier.js` |
 | 7 | Retro look and motion throughout | `src/theme.css` (paper, ink rules, ribbon accents, typed-on clip reveal) and Motion variants in every component |
 | 9 | Typewriter skin, nothing behind anything | `src/theme.css` — one paper ground, `background: none` on every element, structure from rules only |
 | 10 | Size bar that rescales the renders | `src/components/SizeBar.jsx` drives a single `--zoom` variable on `.atelier` |
@@ -99,7 +102,7 @@ Every icon is a rendered 3D object with a real alpha channel, matted from the mo
 - all twelve shot again **from behind** (`back-tee`, `back-shirt`, …) with the construction
   the back actually has: centre-back seams, yokes, half-belts, vents, hoods
 
-and — the drawer — **one SVG sprite of 100 traced garment glyphs** (`assets/garment-sprite.svg`):
+and — the wardrobe — **one SVG sprite of 100 traced garment glyphs** (`assets/garment-sprite.svg`):
 twenty-five innerwear and twenty-five outerwear studies at two body proportions, referenced by the
 wardrobe through `<use href="#g-inner-undervest-adult">` the moment a garment is pressed. No
 per-garment image files.
@@ -112,7 +115,7 @@ erodes and feathers the edge, crops, pads and writes a 640 × 640 RGBA PNG. Newe
 asked for on **solid black** instead, which the `--key=black` mode keys by luminance — that is
 how `tee` came out pixel-clean.
 
-> The drawer's glyphs are fifty *base studies* traced into paths: a garment is a block plus
+> The wardrobe's glyphs are fifty *base studies* traced into paths: a garment is a block plus
 > numbers, so the greatcoat, the storm coat and the carrick — one coat block at three lengths — are
 > the same study cropped at that length. `tools/garment-sprite.py` composes, traces and writes the
 > sprite in about a minute; `docs/glyphs.md` documents every source, prompt and recipe.
@@ -183,7 +186,7 @@ dummy *measurements*, not dummy shapes.
 Rendered samples: a stamped production sheet drafted by **FreeSewing's Carlton** in
 `docs/production-sheet.png`, the same garment drafted from the **Seamly `.val`** in
 `docs/production-sheet-seamly.png`; the atelier's whole set of twelve in `docs/pattern-set.png`;
-the drawer's 100 glyphs in `docs/garment-drawer.png` (drawn from the traced paths); and single
+the wardrobe's 100 glyphs in `docs/garment-drawer.png` (drawn from the traced paths); and single
 sheets from the block room in
 `docs/pattern-coat.png`, `docs/pattern-shirt.png`, `docs/pattern-skirt.png`,
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
@@ -191,8 +194,8 @@ sheets from the block room in
 
 ## Two drafting sources, four agents, one production sheet
 
-Step 3 offers two icons — no words, only `aria-label`s — each backed by a real drafting engine
-and its own agent:
+The top bar offers two source studies — no words, only `aria-label`s — each backed by a real
+drafting engine and its own agent:
 
 | tile | engine | what actually runs |
 | --- | --- | --- |
@@ -268,7 +271,7 @@ The FreeSewing package is code-split per design: pressing the tile fetches core 
 `src/lib/atelier.js` keeps one ring buffer (600 entries) with five channels:
 
 - `ui` — clicks, selections, popups, copy attempts, written by the React app
-- `state` — step transitions
+- `state` — board transitions (body chosen, garment chosen, generate pressed, source armed)
 - `api` — request / response lines from the in-page resolver
   (`GET /api/garments?figure=…&layer=…`, `GET /api/patterns/<id>`) with id, payload size and
   measured latency
@@ -301,7 +304,7 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every screen, every studio run, every engine (86 checks)
+npm run smoke          # every edge of the board, every studio run, every engine (94 checks)
 npm run pattern:check  # 1 000 drafts: every garment, both sources, validator + audit + re-draft
 npm run flow           # mounts the real app in jsdom and clicks it through (82 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (26 checks)
@@ -337,14 +340,15 @@ supervisor is driven with a stubbed plan that names a *different* garment, to pr
 wins and the plan's fit numbers are still used; and without a press, to prove the replay path
 still follows the plan. A plan naming an invented garment is refused.
 
-`npm run flow` mounts `App` in jsdom and clicks the whole flow: four body thumbnails → two layer
-thumbnails → **twenty-five garment thumbnails** (named by `data-garment`) → two
-source icons → the studio chain → the output icon → the production popup, whose title block must
-name the garment that was pressed → back through every step. It asserts the size bar really resizes the thumbnails (measured in a
-stubbed 1200 × 640 board), that every screen is wordless outside the sheet, that the sheet
-prints `FS-CORE` or `SEAMLY` with its stamp and cut ticket, that saving writes the `.val` and
-`.smis`, and that the copy seal puts a bundle with the UI log, the agent log and
-`POST /api/agent/plan` on the clipboard.
+`npm run flow` mounts `App` in jsdom and drives the whole board: ten avatars → a body (which
+fills both dropdowns with 50 names) → a garment from the outerwear dropdown → generate → the
+chain runs → the 2D pattern appears next to the garment's two flats → the pattern opens the
+production popup, whose title block must name the garment that was pressed → a second run on
+Seamly Lite → save → copy. It asserts that generate is inert until a garment is chosen, that
+choosing in one dropdown releases the other, that both flats are drawn and differ, that a new
+body clears the sheet, that nothing but the dropdowns and the sheet carries a word, that the
+sheet prints `FS-CORE` or `SEAMLY` with its stamp and cut ticket, and that the copy seal puts a
+bundle with the UI log, the agent log and `POST /api/agent/plan` on the clipboard.
 
 `npm run smoke` also drafts every garment class with all three engines, asserts that no engine
 repeats a cut or produces a non-finite coordinate, that neither offered source drafts the
@@ -367,7 +371,7 @@ PNGs, and `instant` props on the art components render their finished state for 
 ```
 index.html
 src/main.jsx            fonts (self-hosted) + root
-src/App.jsx             state machine, popups, copy, HUD back
+src/App.jsx             the board: rail, bars, generate, popups, copy
 src/theme.css           the whole look
 src/data/catalog.js     figures, layers, the rack builder (25 per body × layer), names, fabrics
 src/data/garments.js    the classifier and the fifty glyph studies — 25 innerwear, 25 outerwear —
@@ -375,8 +379,8 @@ src/data/garments.js    the classifier and the fifty glyph studies — 25 innerw
 src/data/garment-catalogue.json   the fixed wardrobe: 500 names, five age bands × two genders
                         × two layers × 25, verbatim, in the order the wardrobe lists them
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
-src/components/         StepFigure · StepGarment (the wardrobe) · GarmentSprite · GarmentGlyph ·
-                        StepEngine · StepStudio · Modal · SizeBar
+src/components/         AvatarRail · WardrobeBar · TopBar · Board · GarmentSprite · GarmentGlyph ·
+                        Modal · SizeBar · art/PatternSheet · art/GarmentSketch
 
 src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
 src/engines/freesewing.js  the published designs, drafted + rendered live (one chunk per design)
@@ -428,7 +432,7 @@ scripts/raster.mjs      SVG → PNG contact sheets
   told apart by eye at 300 px, and a name is the one thing that distinguishes "Womens Tailored
   High-Waist Wide-Leg Trousers" from "Womens Wide-Leg Linen Culotte Pants". Everything else — the
   bodies, the layers, the sources — is still a graphite study with a name only for assistive tech.
-- The drawer's glyphs are traced studies of garments, not of the exact numbers behind them: the
+- The wardrobe's glyphs are traced studies of garments, not of the exact numbers behind them: the
   length variants are the same photograph cropped at that length, and ten bodies share two
   proportions (adult, child) — `tools/garment-sprite.py`. They are vector paths, so they stay crisp
   at every size the rule offers; the drafted sheet is still the precise artefact.
