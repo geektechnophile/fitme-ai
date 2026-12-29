@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pypdf import PdfReader
 
-from pattern.exporters import OVERLAP, PAGE_H, PAGE_W, PDF_MARGIN, layout, tiles, write_pdf
+from pattern.cad import OVERLAP, PAGE_H, PAGE_W, PDF_MARGIN, layout, tiles, write_pdf
 
 MM_TO_PT = 72.0 / 25.4
 

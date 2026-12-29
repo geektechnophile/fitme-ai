@@ -22,10 +22,10 @@ from typing import Any
 
 from PIL import Image
 
-from .blocks import draft
+from .cad import layout, write_png
 from .catalog import build_catalog
-from .exporters import layout, write_png
-from .measure import all_avatars, body
+from .drafter.blocks import draft
+from .drafter.measure import all_avatars, body
 
 SCHEMA = "1.0"
 THUMB_WIDTH = 460

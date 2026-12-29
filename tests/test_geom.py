@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from pattern.geom import (
+from pattern.drafter.geom import (
     Cubic,
     Line,
     dist,

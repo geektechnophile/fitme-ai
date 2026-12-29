@@ -28,7 +28,7 @@ not CAD.
 | `llama` (llama.cpp) | ~3 GB VRAM (Q4_K_M) | 1–6 s | good | smallest footprint, GPU box |
 | `heuristic` | nothing | 1–5 ms | rules | CI, offline, air-gapped, no model yet |
 
-The last row is not a stub: `pattern/vlm/heuristic.py` is a real parser that reads
+The last row is not a stub: `pattern/selector/heuristic.py` is a real parser that reads
 category, silhouette, neckline, sleeve, length, fabric, ease, seam allowance, flare and
 hem width from the brief. It is the *fallback*, and it is what answers when no model is
 reachable — so the studio, the CLI and the tests never depend on a checkpoint.
@@ -106,7 +106,7 @@ fitme vlm
 `--jinja` matters: it enables `response_format: json_schema`, so sampling is
 *constrained* to the spec schema. A 3B model then cannot emit an unknown key or an
 illegal enum — the grammar and the pydantic contract are built from the same object
-(`pattern/vlm/prompt.py: json_schema()`).
+(`pattern/selector/prompt.py: json_schema()`).
 
 ---
 
@@ -132,7 +132,7 @@ CPU-only box and the model lives on the machine with the GPU:
 
 ```bash
 pip install -e '.[ui]'                      # the gateway needs fastapi + uvicorn
-fitme-vlm                                   # FastAPI on 0.0.0.0:8090
+fitme-vlm                                   # FastAPI on 0.0.0.0:8090   (stage 1 only)
 FITME_VLM_BACKEND=ollama fitme-vlm --port 8090
 ```
 
@@ -143,7 +143,7 @@ POST /extract       {"brief": "...", "image_b64": "...", "avatar": "female-m"}
 POST /extract/batch ["brief", "brief", ...]
 ```
 
-The studio does **not** require it: `pattern.server` calls `pattern.vlm.extract_spec`
+The studio does **not** require it: `pattern.pipeline.select()` calls `pattern.selector.extract_spec`
 in-process, so `fitme serve` is one process with one port. Start the gateway only when
 you want to split the model across machines, then point the studio at it with
 `FITME_VLM_BACKEND=llama|ollama` and the URL variables above.

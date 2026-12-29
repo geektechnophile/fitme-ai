@@ -10,7 +10,7 @@ Design rules this package follows:
   error message;
 * the runtime is a *local* server (llama.cpp or Ollama) reached over HTTP, so the
   drafting engine never imports torch and never holds a GPU;
-* if no model is reachable the deterministic :mod:`pattern.vlm.heuristic` parser
+* if no model is reachable the deterministic :mod:`pattern.selector.heuristic` parser
   answers instead, so the whole pipeline still works offline and in CI.
 """
 

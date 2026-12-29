@@ -4,8 +4,8 @@ import json
 
 import pytest
 
+from pattern.drafter.qa import run_qa
 from pattern.pipeline import run, stitch_pairs
-from pattern.qa import run_qa
 
 
 def test_run_writes_the_full_artifact_set(tmp_path, top_spec):
@@ -62,8 +62,8 @@ def test_svg_is_valid_and_layered(tmp_path, top_spec):
 
 
 def test_pairs_helper_matches_panel_geometry(tmp_path, top_spec):
-    from pattern.blocks import draft
-    from pattern.measure import body
+    from pattern.drafter.blocks import draft
+    from pattern.drafter.measure import body
 
     d = draft(top_spec, body(top_spec.avatar))
     pairs = stitch_pairs(d, run_qa(d))

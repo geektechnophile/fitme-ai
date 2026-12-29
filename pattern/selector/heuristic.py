@@ -12,7 +12,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 
-from ..spec import GarmentSpec
+from ..contracts.spec import GarmentSpec
 
 #: keyword -> (category, garment_type)
 _CATEGORY: list[tuple[tuple[str, ...], str, str]] = [

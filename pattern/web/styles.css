@@ -358,3 +358,19 @@ tbody tr:hover { background: #1a212b; }
 .provenance .tag.good { color: #1a7f37; border-color: #1a7f37; }
 .extract-out .actions { display: flex; gap: 6px; margin-top: 8px; }
 .extract-out .actions .btn { flex: 1; font-size: 12px; }
+
+/* ------------------------------------------------------------- stages */
+.stage-strip { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.stage-strip .stage {
+  display: inline-flex; flex-direction: column; line-height: 1.15;
+  padding: 3px 7px; border-radius: 7px; background: var(--bg-2);
+  border: 1px solid var(--line); font-size: 10.5px;
+}
+.stage-strip .stage b { font-weight: 600; color: var(--fg); }
+.stage-strip .stage em { font-style: normal; color: var(--muted); }
+.stage-strip .arrow { color: var(--muted); font-size: 11px; }
+.stage-tag {
+  font-size: 9px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); min-width: 22px; text-align: center;
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 3px;
+}

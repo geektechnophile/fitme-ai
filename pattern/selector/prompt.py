@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ..spec import GarmentSpec
+from ..contracts.spec import GarmentSpec
 
 #: One line per value the model may emit. Keeping this short is what makes a 3B
 #: model usable: the vocabulary is closed, so the JSON schema and the prompt agree.

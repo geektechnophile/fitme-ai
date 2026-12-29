@@ -1,33 +1,29 @@
-"""Panels: a closed boundary of tagged analytic edges, plus its cut shape.
+"""A panel: a closed loop of tagged analytic edges, plus the metadata to cut it.
 
-A panel knows the three things a cutter cares about:
+This is the drafter's output type, and it is deliberately a **net** object: the stitch
+line (where the seam is sewn) is the only geometry the drafter is responsible for.
+Seam allowances, notches, grainlines and label placement are the CAD stage's job
+(:mod:`pattern.cad.allowances`); the small accessors below delegate to it so callers do
+not have to care which component owns the math, and so there is exactly one
+implementation of it.
 
-* the **stitch line** (where the seam is sewn) - the analytic boundary;
-* the **cut line** (where the scissors go) - a mitred offset of the stitch line with a
-  per-edge allowance, so hems, seams, folds and necklines can all differ on one panel;
-* the **markings** - notches on the cut line at matched arc-length fractions, a
-  grainline clipped to the shape, internal dart/fold lines and a piece label.
-
-Because the cut line is *derived*, it can never drift out of sync with the seam lines.
-Every seam-length claim downstream rests on that.
+Because the cut line is *derived* from this boundary, it can never drift out of sync
+with the seam lines. Every seam-length claim downstream rests on that.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import Polygon
 
 from .geom import (
     AnyEdge,
     Cubic,
     Line,
     Pt,
-    add,
     dist,
     is_ccw,
-    mul,
-    offset_polyline,
     perp_left,
     perp_right,
     signed_area,
@@ -176,16 +172,21 @@ class Panel:
     def ccw(self, tol: float = 0.02) -> bool:
         return is_ccw(self.boundary(tol))
 
+    # -- cut geometry: owned by pattern.cad.allowances, delegated here ------ #
     def cut_boundary(self, tol: float = 0.02, miter_limit: float = 4.0) -> list[Pt]:
-        """The cutting line: mitred offset of the stitch boundary, per-edge allowance."""
-        pts = self.boundary(tol)
-        tags = self.segment_tags(tol)
-        offsets = [self.sa_of(t) for t in tags]
-        return offset_polyline(pts, offsets, self.ccw(tol), True, miter_limit)
+        from ..cad.allowances import cut_boundary
+
+        return cut_boundary(self, tol, miter_limit)
 
     def cut_polygon(self, tol: float = 0.02) -> Polygon:
-        poly = Polygon(self.cut_boundary(tol))
-        return poly if poly.is_valid else poly.buffer(0)
+        from ..cad.allowances import cut_polygon
+
+        return cut_polygon(self, tol)
+
+    def allowance_widths(self) -> tuple[float, float]:
+        from ..cad.allowances import allowance_width
+
+        return allowance_width(self)
 
     def area(self, tol: float = 0.02) -> float:
         return abs(signed_area(self.boundary(tol)))
@@ -249,51 +250,22 @@ class Panel:
         return point, self.outward_normal(tag, t, e)
 
     def notch_lines(self) -> list[tuple[Pt, Pt]]:
-        """Short slits starting on the cut line and running into the allowance."""
-        out: list[tuple[Pt, Pt]] = []
-        for tag, frac in self.notch_specs:
-            if not self.has_tag(tag):
-                continue
-            p, nrm = self.point_and_normal(tag, frac)
-            sa = self.sa_of(tag)
-            depth = max(4.0, min(sa, 8.0) + 2.0) if sa > 0 else 4.0
-            start = add(p, mul(nrm, sa))
-            out.append((start, add(p, mul(nrm, sa - depth))))
-        return out
+        """Notch slits - cut into the allowance by the CAD stage."""
+        from ..cad.allowances import notch_lines
+
+        return notch_lines(self)
 
     def grain_line(self, trim: float = 12.0) -> tuple[Pt, Pt] | None:
-        """Longest vertical (or horizontal) chord through the cut shape."""
-        if self.grain == "none":
-            return None
-        poly = self.cut_polygon(0.05)
-        if poly.is_empty:
-            return None
-        minx, miny, maxx, maxy = poly.bounds
-        if self.grain == "horizontal":
-            y = (miny + maxy) / 2.0
-            probe = LineString([(minx - 100, y), (maxx + 100, y)])
-        else:
-            x = (minx + maxx) / 2.0
-            probe = LineString([(x, miny - 100), (x, maxy + 100)])
-        inter = poly.intersection(probe)
-        if inter.is_empty:
-            return None
-        segs = [inter] if inter.geom_type == "LineString" else list(getattr(inter, "geoms", []))
-        segs = [s for s in segs if s.geom_type == "LineString" and s.length > 0]
-        if not segs:
-            return None
-        best = max(segs, key=lambda s: s.length)
-        (x0, y0), (x1, y1) = list(best.coords)[0], list(best.coords)[-1]
-        if best.length > 2 * trim + 10:
-            if self.grain == "horizontal":
-                x0, x1 = x0 + trim, x1 - trim
-            else:
-                y0, y1 = y0 + trim, y1 - trim
-        return ((x0, y0), (x1, y1))
+        """Grainline - the CAD stage's marking, derived from the cut shape."""
+        from ..cad.allowances import grain_line
+
+        return grain_line(self, trim)
 
     def label_point(self) -> Pt:
-        p = self.cut_polygon(0.05).representative_point()
-        return (p.x, p.y)
+        """A point inside the cut shape, for the piece label."""
+        from ..cad.allowances import label_point
+
+        return label_point(self)
 
     def cut_note(self) -> str:
         return f"CUT {self.cut_count} ON FOLD" if self.on_fold else f"CUT {self.cut_count}"

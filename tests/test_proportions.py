@@ -15,10 +15,10 @@ import math
 import pytest
 from shapely.geometry import Point, Polygon
 
-from pattern.blocks import draft
 from pattern.catalog import build_catalog
-from pattern.geom import dist
-from pattern.measure import Ease, Fabric, body
+from pattern.drafter.blocks import draft
+from pattern.drafter.geom import dist
+from pattern.drafter.measure import Ease, Fabric, body
 
 CATALOG = build_catalog()
 

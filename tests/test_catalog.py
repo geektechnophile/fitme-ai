@@ -6,10 +6,10 @@ import time
 
 import pytest
 
-from pattern.blocks import draft
 from pattern.catalog import build_catalog, catalog_index, find
-from pattern.measure import body
-from pattern.qa import run_qa
+from pattern.drafter.blocks import draft
+from pattern.drafter.measure import body
+from pattern.drafter.qa import run_qa
 
 CATALOG = build_catalog()
 

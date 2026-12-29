@@ -16,16 +16,16 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from pattern.blocks import draft
+from pattern.cad import write_png
 from pattern.catalog import build_catalog, find
-from pattern.exporters import write_png
-from pattern.measure import body
-from pattern.qa import run_qa
+from pattern.drafter.blocks import draft
+from pattern.drafter.measure import body
+from pattern.drafter.qa import run_qa
 
 
 def specs_from_briefs(briefs: list[str]) -> list:
     """Run the local VLM/parser on each brief - the same path the studio uses."""
-    from pattern.vlm import extract_spec
+    from pattern.selector import extract_spec
 
     specs = []
     for brief in briefs:

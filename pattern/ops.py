@@ -21,6 +21,7 @@ class Op:
     duration_ms: float = 0.0
     detail: str = ""
     level: str = "INFO"
+    stage: str = ""  # selector | drafter | cad | job
     started_at: float = field(default_factory=time.time)
 
     def as_dict(self) -> dict:
@@ -39,8 +40,8 @@ class OpLog:
 
     # ------------------------------------------------------------------ #
     @contextmanager
-    def step(self, name: str, detail: str = "") -> Iterator[Op]:
-        op = Op(name=name, detail=detail)
+    def step(self, name: str, detail: str = "", stage: str = "") -> Iterator[Op]:
+        op = Op(name=name, detail=detail, stage=stage)
         started = time.perf_counter()
         try:
             yield op
@@ -59,14 +60,20 @@ class OpLog:
 
     # ------------------------------------------------------------------ #
     def add(
-        self, name: str, detail: str = "", status: str = "OK", duration_ms: float = 0.0, level: str = "INFO"
+        self,
+        name: str,
+        detail: str = "",
+        status: str = "OK",
+        duration_ms: float = 0.0,
+        level: str = "INFO",
+        stage: str = "",
     ) -> Op:
-        op = Op(name=name, status=status, detail=detail, duration_ms=duration_ms, level=level)
+        op = Op(name=name, status=status, detail=detail, duration_ms=duration_ms, level=level, stage=stage)
         self.ops.append(op)
         return op
 
-    def warn(self, name: str, detail: str) -> Op:
-        return self.add(name, detail=detail, status="WARN", level="WARN")
+    def warn(self, name: str, detail: str, stage: str = "") -> Op:
+        return self.add(name, detail=detail, status="WARN", level="WARN", stage=stage)
 
     # ------------------------------------------------------------------ #
     @property

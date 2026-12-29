@@ -8,6 +8,7 @@ Endpoints
     GET  /api/health           server + catalog stats
     GET  /api/catalog          the 100 garments
     GET  /api/avatars          the six body profiles with derived measures
+    GET  /api/stages           the three components (selector -> drafter -> cad)
     GET  /api/vlm              the local model: backend, reachability, contract
     POST /api/extract          brief (+ optional photo) -> validated spec
     POST /api/draft            draft one garment -> job directory + timeline
@@ -44,14 +45,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import catalog as catalog_mod
-from .blocks import draft as draft_blocks
-from .measure import all_avatars
-from .measure import body as load_body
+from .contracts.spec import GarmentSpec
+from .drafter.blocks import draft as draft_blocks
+from .drafter.measure import all_avatars
+from .drafter.measure import body as load_body
+from .drafter.qa import run_qa
 from .ops import OpLog
-from .pipeline import load_job, run
-from .qa import run_qa
-from .spec import GarmentSpec
-from .vlm import extract_spec, get_backend
+from .pipeline import describe_stages, load_job, run
+from .selector import extract_spec, get_backend
 
 WEB_DIR = Path(__file__).parent / "web"
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,6 +141,8 @@ class ExtractRequest(BaseModel):
 class SpecDraftRequest(BaseModel):
     spec: dict
     pdf: bool = True
+    #: stage-1 provenance, so an AI job keeps the model that wrote it in the record
+    provenance: dict | None = None
 
 
 def _spec_for(req: DraftRequest) -> GarmentSpec:
@@ -246,17 +249,19 @@ def post_draft_spec(req: SpecDraftRequest) -> StreamingResponse:
         spec = GarmentSpec.model_validate(req.spec)
     except Exception as exc:  # noqa: BLE001 - pydantic message is the useful part
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _stream_spec(spec, pdf=req.pdf)
+    return _stream_spec(spec, pdf=req.pdf, provenance=req.provenance)
 
 
-def _stream_spec(spec: GarmentSpec, *, pdf: bool = True) -> StreamingResponse:
+def _stream_spec(spec: GarmentSpec, *, pdf: bool = True, provenance: dict | None = None) -> StreamingResponse:
     job_id = time.strftime("%Y%m%d-%H%M%S") + f"-{spec.id}"
     ops = OpLog(job_id)
     holder: dict[str, object] = {}
 
     def work() -> None:
         try:
-            holder["result"] = run(spec, JOBS_DIR / job_id, job_id=job_id, pdf=pdf, ops=ops)
+            holder["result"] = run(
+                spec, JOBS_DIR / job_id, job_id=job_id, pdf=pdf, ops=ops, provenance=provenance
+            )
         except Exception as exc:  # noqa: BLE001 - reported to the client
             holder["error"] = f"{type(exc).__name__}: {exc}"
 
@@ -282,6 +287,12 @@ def _stream_spec(spec: GarmentSpec, *, pdf: bool = True) -> StreamingResponse:
         yield json.dumps({"type": "done", "job": payload}) + "\n"
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@app.get("/api/stages")
+def get_stages() -> dict:
+    """The three components, their artifacts, and what breaks without each one."""
+    return describe_stages()
 
 
 @app.get("/api/vlm")

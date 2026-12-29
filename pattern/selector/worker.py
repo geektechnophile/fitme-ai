@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - entry poin
     backend = get_backend()
     print(f"fitme-vlm   : http://localhost:{args.port}")
     print(f"backend     : {backend.info.backend} / {backend.info.name} ({backend.info.url})")
-    uvicorn.run("pattern.vlm.worker:app", host=args.host, port=args.port, log_level="info")
+    uvicorn.run("pattern.selector.worker:app", host=args.host, port=args.port, log_level="info")
     return 0
 
 

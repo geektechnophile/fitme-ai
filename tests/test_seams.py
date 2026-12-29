@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from pattern.blocks import draft
-from pattern.measure import all_avatars, body
-from pattern.qa import check_seams, run_qa
+from pattern.drafter.blocks import draft
+from pattern.drafter.measure import all_avatars, body
+from pattern.drafter.qa import check_seams, run_qa
 
 from .conftest import make_spec
 

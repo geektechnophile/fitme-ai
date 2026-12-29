@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from pattern.spec import Design
+from pattern.contracts.spec import Design
 
 from .conftest import make_spec
 

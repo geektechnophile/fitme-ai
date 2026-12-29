@@ -5,7 +5,7 @@ from __future__ import annotations
 import ezdxf
 import pytest
 
-from pattern.exporters import LAYERS, write_dxf
+from pattern.cad import LAYERS, write_dxf
 
 
 @pytest.fixture

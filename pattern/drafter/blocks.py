@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..contracts.spec import GarmentSpec
 from .geom import (
     AnyEdge,
     Cubic,
@@ -33,7 +34,6 @@ from .geom import (
 )
 from .measure import Body, Ease, Fabric
 from .panel import Panel
-from .spec import GarmentSpec
 
 NECK_DROP = {"crew": 62.0, "scoop": 105.0, "v": 150.0, "square": 105.0, "collar": 40.0, "band": 35.0}
 BAND_HEIGHT = {"crew": 28.0, "scoop": 28.0, "v": 28.0, "square": 28.0, "collar": 45.0, "band": 35.0}

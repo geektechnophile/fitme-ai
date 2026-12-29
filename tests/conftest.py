@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from pattern.blocks import draft
 from pattern.catalog import find
-from pattern.measure import body
-from pattern.spec import Design, GarmentSpec
+from pattern.contracts.spec import Design, GarmentSpec
+from pattern.drafter.blocks import draft
+from pattern.drafter.measure import body
 
 
 def make_spec(**kwargs) -> GarmentSpec:

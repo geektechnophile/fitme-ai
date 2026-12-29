@@ -1,4 +1,12 @@
-"""Command line entry point: draft a spec, a catalog item, or the whole catalog."""
+"""Command line entry point.
+
+One verb per component, plus the all-in-one runner:
+
+    fitme select  "a relaxed crew neck tee ..."  --out job   # 1: model -> spec.json
+    fitme drafter --item f-021 --out job                     # 2: spec -> panels.json
+    fitme cad     --panels job/panels.json --out job          # 3: panels -> DXF/PDF
+    fitme draft   --item f-021 --out job                      # all three
+"""
 
 from __future__ import annotations
 
@@ -9,13 +17,13 @@ import time
 from pathlib import Path
 
 from . import catalog as catalog_mod
+from . import pipeline
 from .assets import write_assets
-from .blocks import draft as draft_blocks
-from .measure import body as load_body
-from .pipeline import run
-from .qa import run_qa
-from .spec import GarmentSpec
-from .vlm import extract_spec, get_backend
+from .contracts.spec import GarmentSpec
+from .drafter.blocks import draft as draft_blocks
+from .drafter.measure import body as load_body
+from .drafter.qa import run_qa
+from .selector import extract_spec, get_backend
 
 
 def _load_spec(args) -> GarmentSpec:
@@ -29,7 +37,7 @@ def _load_spec(args) -> GarmentSpec:
 def cmd_draft(args) -> int:
     spec = _load_spec(args)
     started = time.time()
-    result = run(spec, args.out, pdf=not args.no_pdf)
+    result = pipeline.run(spec, args.out, pdf=not args.no_pdf)
     elapsed = time.time() - started
     print(f"job    : {spec.id} {spec.name} ({spec.avatar})")
     print(f"output : {result.out_dir}")
@@ -72,12 +80,12 @@ def cmd_brief(args) -> int:
 
     if args.out:
         out = Path(args.out)
-        from .vlm import write_spec_file
+        from .selector import write_spec_file
 
         path = write_spec_file(spec, out)
         print(f"written : {path}")
         if args.draft:
-            fres = run(spec, out / "job", pdf=not args.no_pdf)
+            fres = pipeline.run(spec, out / "job", pdf=not args.no_pdf)
             print(f"drafted : {fres.out_dir}")
             print(f"qa      : {fres.summary}")
             for name, fpath in fres.files.items():
@@ -100,6 +108,64 @@ def cmd_vlm(args) -> int:
     if not probe.get("ok"):
         print("fallback: the deterministic brief parser answers instead (offline, no GPU)")
     return 0 if probe.get("ok") or backend.info.backend == "heuristic" else 1
+
+
+def cmd_select(args) -> int:
+    """Component 1 alone: brief (and/or photo) -> spec.json."""
+    import base64
+
+    image_b64 = None
+    if args.photo:
+        raw = Path(args.photo).read_bytes()
+        if len(raw) > 8 * 1024 * 1024:
+            raise SystemExit("photo is too large (limit 8 MB)")
+        image_b64 = base64.b64encode(raw).decode()
+    spec, payload = pipeline.select(
+        args.text, args.out, image_b64=image_b64, avatar=args.avatar, spec_id=args.id
+    )
+    print(f"stage   : 1 · selector   ({payload['backend']} / {payload['model']})")
+    print(f"source  : {payload['source']}  attempts {payload['attempts']}")
+    print(f"spec    : {spec.id} {spec.name}")
+    print(f"written : {Path(args.out) / 'spec.json'}")
+    print(f"next    : fitme drafter --spec {Path(args.out) / 'spec.json'} --out {args.out}")
+    return 0
+
+
+def cmd_drafter(args) -> int:
+    """Component 2 alone: spec + measurements -> panels.json + stitch_pairs.json."""
+    spec = _load_spec(args)
+    draft, report = pipeline.draft_stage(spec, args.out)
+    print("stage   : 2 · drafter")
+    print(f"panels  : {len(draft.panels)} net pieces, {len(draft.pairs)} seam pairs")
+    print(f"qa      : {pipeline.summary_line(report)}")
+    print(f"written : {Path(args.out) / 'panels.json'}, {Path(args.out) / 'stitch_pairs.json'}")
+    print(f"next    : fitme cad --panels {Path(args.out) / 'panels.json'} --out {args.out}")
+    return 0 if report.passed else 1
+
+
+def cmd_cad(args) -> int:
+    """Component 3 alone: panels.json -> allowances, notches, DXF, PDF, SVG."""
+    panels = Path(args.panels)
+    if not panels.exists():
+        raise SystemExit(f"no panels.json at {panels} - run `fitme drafter` first")
+    files = pipeline.cad_from_panels(panels, args.out, pdf=not args.no_pdf)
+    print("stage   : 3 · cad")
+    for key, path in files.items():
+        print(f"  {key:11s} {path}")
+    return 0
+
+
+def cmd_stages(_args) -> int:
+    """Print the three components and the artifact each one owns."""
+    info = pipeline.describe_stages()
+    for stage in info["stages"]:
+        print(f"{stage['order']}. {stage['key']:9s} {stage['module']}")
+        print(f"   in       {stage['in']}")
+        print(f"   out      {stage['out']}")
+        print(f"   skip it  {stage['skip_cost']}")
+        if stage.get("model"):
+            print(f"   model    {stage['model']}")
+    return 0
 
 
 def cmd_catalog(args) -> int:
@@ -185,7 +251,30 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-pdf", action="store_true", help="skip the 1:1 PDF")
     p.set_defaults(func=cmd_draft)
 
-    p = sub.add_parser("brief", help="natural-language brief (and/or photo) -> spec.json")
+    p = sub.add_parser("select", help="stage 1: brief/photo -> spec.json (local VLM or parser)")
+    p.add_argument("text", help="the brief")
+    p.add_argument("--photo", help="reference photo (JPEG/PNG)")
+    p.add_argument("--avatar", help="force a size, e.g. female-l")
+    p.add_argument("--id", help="spec id (default: derived from the brief)")
+    p.add_argument("--out", required=True, help="job directory")
+    p.set_defaults(func=cmd_select)
+
+    p = sub.add_parser("drafter", help="stage 2: spec -> panels.json + stitch_pairs.json")
+    p.add_argument("--spec", help="path to a spec.json")
+    p.add_argument("--item", help="catalog id, e.g. f-021")
+    p.add_argument("--out", required=True, help="job directory")
+    p.set_defaults(func=cmd_drafter)
+
+    p = sub.add_parser("cad", help="stage 3: panels.json -> allowances, DXF, PDF, SVG")
+    p.add_argument("--panels", required=True, help="path to panels.json")
+    p.add_argument("--out", required=True, help="where the exports land")
+    p.add_argument("--no-pdf", action="store_true", help="skip the 1:1 PDF")
+    p.set_defaults(func=cmd_cad)
+
+    p = sub.add_parser("stages", help="print the three components and their artifacts")
+    p.set_defaults(func=cmd_stages)
+
+    p = sub.add_parser("brief", help="all-in-one: brief -> spec -> panels -> DXF (alias of draft --brief)")
     p.add_argument("text", help='the brief, e.g. "a relaxed crew neck tee in cotton jersey"')
     p.add_argument("--photo", help="reference photo (JPEG/PNG) for the vision model")
     p.add_argument("--avatar", help="force a size, e.g. female-l")

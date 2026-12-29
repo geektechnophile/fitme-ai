@@ -21,7 +21,11 @@ $ python scripts/contact_sheet.py --items f-021,m-010,f-045 --out sheet.png
 $ pip install -e '.[ui]' && fitme serve     # studio at http://localhost:8000
 $ fitme assets --out assets                  # avatars.json, garments.json, 100 thumbnails
 
-$ scripts/setup_local_model.sh               # optional: local VLM (ollama + qwen2.5vl)
+$ fitme select "a relaxed crew neck tee in cotton jersey" --out out/tee   # stage 1
+$ fitme drafter --spec out/tee/spec.json --out out/tee                    # stage 2
+$ fitme cad --panels out/tee/panels.json --out out/tee                    # stage 3
+
+$ scripts/setup_local_model.sh               # optional: local model (ollama + qwen2.5vl)
 $ fitme brief "a relaxed crew neck tee in cotton jersey, short sleeves" \
       --out out/tee --draft                  # sentence -> pattern, no cloud
 ```
@@ -67,7 +71,42 @@ Where the two sides share geometry (shoulder, side seam, hem, waist, waistband),
 are given **identical coordinates**, so equality is structural, not numerical. There is
 no "scale the panel to fit" step anywhere: that is what silently distorts cut shapes.
 
-## 3. The blocks are shaped like clothes, not like triangles
+## 3. Three components, three contracts
+
+The pipeline is the requirement document's three jobs, and each crossing is a file with
+a schema — not a function call that quietly depends on the stage before it.
+
+```
+brief / photo ──► 1 · selector ──spec.json──► 2 · drafter ──panels.json──► 3 · cad ──► DXF/PDF
+                  pattern.selector            pattern.drafter             pattern.cad
+```
+
+| # | component | its one job | what breaks if you skip it | artifact |
+|---|---|---|---|---|
+| 1 | **selector** — Qwen2.5-VL, or the offline parser | text/photo → selectors + typed `design` block | every parameter typed by hand | `spec.json` |
+| 2 | **drafter** — analytic blocks | spec + body → matched **net** panels + the seam contract | no panels, and no proof the paired seam lengths agree | `panels.json`, `stitch_pairs.json` |
+| 3 | **cad** — `ezdxf` + `shapely` | allowances, notches, grainlines → AAMA DXF, 1:1 PDF | a cutter gets raw outlines it cannot safely cut | `.dxf`, `.pdf`, `.svg`, `cut_report.json` |
+
+Each stage runs alone, which is the whole point of the split:
+
+```console
+$ fitme select  "women's a line midi skirt in linen" --out out/skirt   # 1
+$ fitme drafter --spec out/skirt/spec.json --out out/skirt             # 2
+$ fitme cad     --panels out/skirt/panels.json --out out/skirt         # 3
+$ fitme draft   --item f-021 --out out/dress                           # all three
+$ fitme stages                                                          # the map above
+```
+
+The drafter emits **net** geometry and computes no allowance; the CAD stage owns the cut
+line, the notches and the grainline and verifies them (`cut_report.json`). That is
+enforced, not just documented: `panel.cut_boundary()` delegates to
+`pattern.cad.allowances`, a round trip through `panels.json` changes no edge length at
+all, and `fitme cad` on a job drafted yesterday reproduces the same DXF polylines vertex
+for vertex. Full detail, including why the drafter is native rather than GarmentCode or
+Seamly2D, is in [`docs/architecture.md`](docs/architecture.md).
+
+
+## 4. The blocks are shaped like clothes, not like triangles
 
 A seam can match perfectly and still be wrong: two equal triangles pass every seam
 check ever written. So the block geometry is pinned to drafting conventions and then
@@ -90,7 +129,7 @@ Cut-shape consequences, all now asserted per garment: the cut polygon is valid (
 self-intersection), it contains its stitch line, every cut vertex sits within a sane
 multiple of its allowance, no hem corner is oblique, and grainlines are vertical.
 
-## 4. Cut lines are derived, never drawn twice
+## 5. Cut lines are derived, never drawn twice
 
 The cut line is a mitred offset of the stitch boundary with a **per-edge allowance**, so
 one panel can carry 10 mm seams, 30 mm hems, a 6 mm neckline and a 0 mm fold edge:
@@ -110,7 +149,7 @@ Details that cost real bugs to get right, all covered by tests:
   stitch line, with the allowance width re-measured from the geometry (max error
   0.008 mm across all 100 garments).
 
-## 5. Artifacts per job
+## 6. Artifacts per job
 
 ```
 out/<job>/
@@ -140,7 +179,7 @@ Vendor AAMA profiles disagree about individual layer numbers, so treat the table
 integration point rather than a truth claim. Both the sew line *and* the cut line are in
 the file so a receiving CAD system never adds a second allowance.
 
-## 6. Blocks and the catalog
+## 7. Blocks and the catalog
 
 | block | panels | matched by |
 |---|---|---|
@@ -158,7 +197,7 @@ Body profiles (`pattern/measure.py`) are EN 13402-aligned S/M/L for both genders
 every derived measure written as a documented proportional rule, so a measured table can
 be substituted without touching the blocks.
 
-## 7. Static assets — thumbnails that cannot lie
+## 8. Static assets — thumbnails that cannot lie
 
 The requirement document asks for `avatars.json` and `garments.json` with a thumbnail
 per garment. Generated assets usually rot, so the thumbnails here are **renders of the
@@ -177,7 +216,7 @@ test asserts red pixels survive), and the palette is fixed to the sheet's own in
 colours so 16-colour quantisation cannot drop the cut line either. The studio serves
 them from `GET /thumbs/{id}.png`, so the catalog list shows the shapes you are picking.
 
-## 8. The studio (watch every operation)
+## 9. The studio (watch every operation)
 
 `fitme serve` runs one FastAPI process that serves a zero-build vanilla-JS studio and
 streams the drafting pipeline over NDJSON, so **every operation is visible while it
@@ -228,9 +267,13 @@ an `index.json`). That is the requirement document's log-aggregator contract, sa
 by one process instead of five.
 
 Every job is a directory of plain files (`ops.json`, `manifest.json`) — the studio is a
-*view* over the same artifacts the CLI writes, never a second source of truth.
+*view* over the same artifacts the CLI writes, never a second source of truth. Since the
+refactor into three components, the job directory is also the contract *between* them:
+`spec.json` (1→2), `panels.json` + `stitch_pairs.json` (2→3), and `manifest.json` records
+each stage with its artifacts and a short sha256 of every file. The Operations tab now
+tags every line with the stage that produced it.
 
-## 9. The AI layer — a local VLM that never invents a curve
+## 10. The AI layer — a local VLM that never invents a curve
 
 The requirement document asks for an image→spec VLM and a text→spec LLM. Both are here,
 both run on the machine, neither needs an API key:
@@ -246,13 +289,13 @@ requirement doc plus a typed `design` block; the geometry after that is arithmet
 is the only defensible split: a wrong `neckline` is a returned garment, a wrong armscye
 is a wasted bolt.
 
-**Three runtimes, one interface** (`pattern/vlm/`):
+**Three runtimes, one interface** (`pattern/selector/`):
 
 | mode | needs | latency | how |
 |---|---|---|---|
 | `ollama` | 6 GB RAM / ~4 GB VRAM | 2–20 s | `scripts/setup_local_model.sh` → `qwen2.5vl:3b` (Apache-2.0, 3.2 GB) |
 | `llama` | ~3 GB VRAM | 1–6 s | `llama-server --mmproj … --jinja` on `:8081` (Q4_K_M + mmproj) |
-| `heuristic` | nothing | 1–5 ms | `pattern/vlm/heuristic.py`, a real brief parser |
+| `heuristic` | nothing | 1–5 ms | `pattern/selector/heuristic.py`, a real brief parser |
 
 `FITME_VLM_BACKEND=auto` prefers llama.cpp, then Ollama, then the parser — so the studio,
 the CLI and CI work with no checkpoint at all. A model that dies mid-request degrades to
@@ -301,14 +344,14 @@ model as its own gateway when the GPU is on another machine.
 Full detail — model table, llama.cpp flags, env vars, gateway API, threat model, and how
 to verify the layer without a model — is in [`docs/local-models.md`](docs/local-models.md).
 
-## 10. Tests
+## 11. Tests
 
 ```console
 $ pytest
-719 passed, 252 skipped in 63s
+734 passed, 252 skipped in 87s
 ```
 
-971 tests are collected; the 252 skips are shape-driven, not environment-driven — a
+986 tests are collected; the 252 skips are shape-driven, not environment-driven — a
 skirt has no bodice to assert on, a tee has no trouser rise. Every test that *can* run
 on this machine runs.
 
@@ -335,9 +378,13 @@ The suite is aimed at the failure modes that matter:
 * the AI layer: a 15-brief parser table whose every row is drafted and QA'd, the repair
   loop and its budget, partial/garbage/dead-backend degradation, and the llama.cpp +
   Ollama wire formats asserted against a real local socket (temperature 0, JSON schema,
-  `data:image/jpeg;base64,…` image part) — all without a checkpoint.
+  `data:image/jpeg;base64,…` image part) — all without a checkpoint;
+* the **component contracts**: a JSON round trip that changes no edge length, stage 2
+  running with no model and writing no cut file, stage 3 re-exporting a finished job with
+  identical DXF polylines, the drafter delegating (not duplicating) the cut math, a CAD
+  check that *can* fail a folded mitre, and notches that provably start on the cut line.
 
-## 11. Limits (read before trusting it)
+## 12. Limits (read before trusting it)
 
 * **No 3D.** This is a 2D drafting engine. No avatar mesh, no cloth simulation, no GLB.
 * **Patterns are geometrically consistent, not fit-tested.** Seam matching proves the
@@ -361,28 +408,25 @@ The suite is aimed at the failure modes that matter:
 * **No Docker.** One process, one port; the model is a second process only if you choose
   to split it.
 
-## 12. Layout
+## 13. Layout
 
 ```
-pattern/geom.py       analytic edges, Gauss-Legendre length, mitred offsets, solver
-pattern/panel.py      tagged boundary -> stitch line, cut line, notches, grainline
-pattern/measure.py    body profiles, proportional derivations, ease/fabric model
-pattern/spec.py       pydantic spec: selector fields + design block + coherence rules
-pattern/blocks.py     bodice, sleeve, skirt, trouser, bands; seam contract
-pattern/qa.py         independent seam + cut-shape verification
-pattern/exporters.py  SVG, PNG, AAMA DXF R12, 1:1 tiled PDF, measurement chart
-pattern/pipeline.py   one spec -> the full artifact set, logging every operation
-pattern/ops.py        operation timeline (timed, injectable, JSON-serialisable)
-pattern/server.py     FastAPI: catalog, avatars, draft, NDJSON stream, jobs, sweep
+pattern/contracts/    the artifacts that cross a boundary: spec, panels, stitch pairs, cut check
+pattern/selector/     COMPONENT 1  brief/photo -> spec: backends, prompt, parser, extractor
+pattern/drafter/      COMPONENT 2  spec + body -> net panels; geom, measure, blocks, qa
+pattern/cad/          COMPONENT 3  allowances, checks, layout, svg, png, dxf, pdf, chart
+pattern/pipeline.py   the three stages, run in order, with a manifest per job
+pattern/ops.py        operation timeline (timed, stage-tagged, JSON-serialisable)
+pattern/server.py     FastAPI: catalog, avatars, draft, NDJSON stream, jobs, stages, sweep
 pattern/web/          the studio: index.html, styles.css, app.js (no build step)
 pattern/catalog.py    100 garments
 pattern/assets.py     avatars.json + garments.json + real-sheet thumbnails
-pattern/vlm/          brief/photo -> spec: backends, prompt, parser, extractor, gateway
-pattern/cli.py        fitme draft | brief | vlm | check | catalog | list | show
-scripts/contact_sheet.py   render several garments into one sheet
+pattern/cli.py        fitme select | drafter | cad | draft | brief | stages | vlm | check …
+scripts/contact_sheet.py   render several garments (or briefs) into one sheet
 scripts/setup_local_model.sh  ollama + qwen2.5vl, with a smoke test
+docs/architecture.md  the three components, their contracts, and why not GarmentCode
 docs/local-models.md  the model layer: runtimes, flags, contract, limits
-tests/                971 tests
+tests/                986 tests
 ```
 
 assets/avatars.json   6 profiles, 9 measurements each

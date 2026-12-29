@@ -19,11 +19,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pattern import server
-from pattern.blocks import draft as draft_blocks
-from pattern.measure import body as load_body
-from pattern.qa import run_qa
-from pattern.spec import GarmentSpec
-from pattern.vlm import (
+from pattern.contracts.spec import GarmentSpec
+from pattern.drafter.blocks import draft as draft_blocks
+from pattern.drafter.measure import body as load_body
+from pattern.drafter.qa import run_qa
+from pattern.selector import (
     MAX_REPAIRS,
     BackendError,
     HeuristicBackend,
@@ -33,8 +33,8 @@ from pattern.vlm import (
     get_backend,
     prompt,
 )
-from pattern.vlm.heuristic import garment_name, parse_brief
-from pattern.vlm.worker import create_app as create_worker
+from pattern.selector.heuristic import garment_name, parse_brief
+from pattern.selector.worker import create_app as create_worker
 
 # --------------------------------------------------------------------------- #
 # 1. the parser
@@ -159,7 +159,7 @@ class StubBackend:
         self.replies = list(replies)
         self.seen: list[str] = []
         self.images: list[str | None] = []
-        from pattern.vlm.backends import ModelInfo
+        from pattern.selector.backends import ModelInfo
 
         self.info = ModelInfo(name="stub-3b", backend="stub", url="in-process", licence="test")
 

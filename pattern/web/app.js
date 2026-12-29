@@ -187,9 +187,24 @@ function renderHead() {
       </div>
     </div>
     <div class="head-actions">
+      ${stageStrip(state.job?.stages)}
       <button class="btn primary" id="draft-btn">Draft pattern</button>
     </div>`;
   $("#draft-btn").addEventListener("click", () => draft(false));
+}
+
+const STAGE_LABELS = { selector: "1 · select", drafter: "2 · draft", cad: "3 · cad" };
+
+function stageStrip(stages) {
+  if (!stages?.length) return "";
+  return `<div class="stage-strip">${stages
+    .map(
+      (s) =>
+        `<span class="stage" title="${esc(s.name)} — ${esc(s.detail || "")}">
+           <b>${esc(STAGE_LABELS[s.key] || s.key)}</b>
+           <em>${fmt(s.duration_ms, 0)} ms</em></span>`
+    )
+    .join('<span class="arrow">›</span>')}</div>`;
 }
 
 function draftHint() {
@@ -336,7 +351,19 @@ async function draftSpec() {
   const btn = $("#draft-spec");
   if (btn) { btn.disabled = true; btn.textContent = "Drafting…"; }
   try {
-    const done = await streamJob("/api/draft/spec", { spec: state.spec, pdf: true });
+    const src = state.extract || {};
+    const provenance = {
+      source: src.source || "catalog",
+      backend: src.backend || "",
+      model: src.model || "",
+      attempts: src.attempts || 1,
+      repaired: Boolean(src.repaired),
+      latency_ms: src.latency_ms || 0,
+      notes: src.notes || [],
+      errors: src.errors || [],
+      warnings: src.warnings || [],
+    };
+    const done = await streamJob("/api/draft/spec", { spec: state.spec, pdf: true, provenance });
     adoptJob(done);
     toast(`${done.garment} drafted · ${done.counts.seams_pass}/${done.counts.seams_total} seams pass`);
   } catch (err) {
@@ -399,6 +426,7 @@ function adoptJob(done) {
     total_ms: done.total_ms, has_pdf: true,
   });
   renderStats({ garments: state.catalog.length, avatars: state.avatars.length });
+  if (state.selected) renderHead();
   renderPane();
 }
 
@@ -443,6 +471,9 @@ function renderPattern(pane, job) {
         ${file("spec.json", "spec.json")}
         ${file("stitch_pairs.json", "stitch_pairs.json")}
         ${file("qa_report.json", "qa_report.json")}
+        ${file("cut_report.json", "cut_report.json")}
+        ${file("panels.json", "panels.json")}
+        ${file("spec.provenance.json", "spec.provenance.json")}
       </div>
       <div class="section-title">job</div>
       <table>
@@ -452,6 +483,7 @@ function renderPattern(pane, job) {
           <tr><td>panels</td><td class="num">${job.qa.panels.length}</td></tr>
           <tr><td>seams</td><td class="num">${job.counts.seams_pass} pass / ${job.counts.seams_warn} warn / ${job.counts.seams_fail} fail</td></tr>
           <tr><td>operations</td><td class="num">${job.ops.ops.length} in ${fmt(job.total_ms, 0)} ms</td></tr>
+          <tr><td>cut shapes</td><td class="num">${job.cut ? `${job.cut.panels.filter((c) => c.verdict !== "FAIL").length}/${job.cut.panels.length} valid` : "—"}</td></tr>
           <tr><td>verdict</td><td class="num"><span class="badge ${job.passed ? "PASS" : "FAIL"}">${job.passed ? "PASS" : "FAIL"}</span></td></tr>
         </tbody>
       </table>
@@ -561,6 +593,7 @@ function renderOperations(pane) {
     .map(
       (o, idx) => `<div class="op ${o.status || "OK"} ${state.busy && idx === ops.length - 1 ? "running" : ""}">
         <span class="dot"></span>
+        <span class="stage-tag" title="component ${esc(o.stage || "")}">${esc((o.stage || "").slice(0, 3))}</span>
         <span class="nm">${esc(o.name)}</span>
         <span class="dt" title="${esc(o.detail || "")}">${esc(o.detail || "")}</span>
         <span class="ms ${o.duration_ms ? "" : "zero"}">${o.duration_ms ? fmt(o.duration_ms, 0) + " ms" : "—"}</span>

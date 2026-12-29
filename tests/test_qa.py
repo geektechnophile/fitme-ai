@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from pattern.blocks import draft
-from pattern.measure import body
-from pattern.qa import check_panel, run_qa, summary_line
+from pattern.drafter.blocks import draft
+from pattern.drafter.measure import body
+from pattern.drafter.qa import check_panel, run_qa, summary_line
 
 from .conftest import make_spec
 

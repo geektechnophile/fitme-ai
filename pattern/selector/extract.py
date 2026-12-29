@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from ..spec import GarmentSpec
+from ..contracts.spec import GarmentSpec
 from . import prompt
 from .backends import Backend, BackendError, HeuristicBackend, get_backend
 from .heuristic import garment_name, parse_brief

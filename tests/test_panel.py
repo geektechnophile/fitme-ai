@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 from shapely.geometry import Point
 
-from pattern.geom import Cubic, Line, dist
-from pattern.panel import EdgeContinuityError, Panel
+from pattern.drafter.geom import Cubic, Line, dist
+from pattern.drafter.panel import EdgeContinuityError, Panel
 
 
 def square_panel(sa: float = 10.0) -> Panel:

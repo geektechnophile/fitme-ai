@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .spec import Design, GarmentSpec
+from .contracts.spec import Design, GarmentSpec
 
 # (name, category, spec kwargs) - 50 male
 _MALE: list[tuple[str, str, dict[str, Any]]] = [
