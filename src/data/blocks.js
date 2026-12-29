@@ -64,7 +64,7 @@ export function blockMetrics(m) {
  * Torso front or back. One function, because the two differ only in neckline,
  * shoulder slope, dart placement and where the closure sits.
  */
-function torso(M, { front = true, length, flare = 1, waistSeam = true }) {
+function torso(M, { front = true, length, flare = 1, waistSeam = true, buttons = false }) {
   const bustQ = (M.bust_cm + M.ease_cm) / 4;
   const waistQ = (M.waist_cm + M.ease_cm) / 4;
   const hipQ = (M.hip_cm + M.ease_cm) / 4;
@@ -102,9 +102,17 @@ function torso(M, { front = true, length, flare = 1, waistSeam = true }) {
     pts.push([0, L]);
   }
 
+  // buttonholes march down the centre front, the way a cutter marks them
+  const marks = [];
+  if (buttons) {
+    const step = (L - 14) / Math.max(3, Math.round((L - 14) / 9));
+    for (let y = 9; y <= L - 5; y += step) marks.push([1.6, r1(y)]);
+  }
+
   return {
     pts,
     holes: [[dartApex[0], dartApex[1]]],
+    marks,
     notches: [
       [r1(bustQ - 1.6), r1(ad - 3.2), 34],
       [r1(dartX + dartW / 2 + 1.4), waistY, 90],
@@ -257,6 +265,7 @@ const piece = (name, label, count, onFold, geo, extra = {}) => ({
   onFold,
   pts: geo.pts,
   holes: geo.holes || [],
+  marks: geo.marks || [],
   notches: geo.notches || [],
   ...extra,
 });
@@ -283,7 +292,7 @@ export function draft(kind, rawM) {
     case "shirt": {
       const L = M.length_cm;
       return [
-        piece("front", "SHIRT FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: false, flare: 1.04 })),
+        piece("front", "SHIRT FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: false, flare: 1.04, buttons: true })),
         piece("back", "SHIRT BACK", 1, true, torso(M, { front: false, length: L, waistSeam: false, flare: 1.04 })),
         piece("yoke", "BACK YOKE", 1, true, { pts: [[0, 0], [r1((M.bust_cm + M.ease_cm) / 4 + 0.8), 0], [r1((M.bust_cm + M.ease_cm) / 4 + 0.8), 11], [0, 9]], notches: [[0, 5, 90]] }),
         piece("sleeve", "SLEEVE", 2, false, sleeve(M, { length: M.sleeve_cm, capDepth: 0.82, cuff: M.wrist_cm + 2 })),
@@ -296,7 +305,7 @@ export function draft(kind, rawM) {
     case "robe": {
       const L = M.length_cm;
       return [
-        piece("front", "ROBE FRONT", 2, false, torso(M, { front: true, length: r1(L * 0.62), waistSeam: false, flare: 1.2 })),
+        piece("front", "ROBE FRONT", 2, false, torso(M, { front: true, length: r1(L * 0.62), waistSeam: false, flare: 1.2, buttons: true })),
         piece("back", "ROBE BACK", 1, true, torso(M, { front: false, length: r1(L * 0.62), waistSeam: false, flare: 1.2 })),
         piece("skirtf", "SKIRT FRONT", 2, false, skirt(M, { length: r1(L * 0.42), flare: 1.3, front: true })),
         piece("skirtb", "SKIRT BACK", 2, false, skirt(M, { length: r1(L * 0.42), flare: 1.3, front: false })),
@@ -316,7 +325,7 @@ export function draft(kind, rawM) {
     case "vest": {
       const L = M.length_cm;
       return [
-        piece("front", "VEST FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: true, flare: 0.98 })),
+        piece("front", "VEST FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: true, flare: 0.98, buttons: true })),
         piece("back", "VEST BACK", 1, true, torso(M, { front: false, length: L, waistSeam: true, flare: 0.98 })),
         piece("facing", "ARMHOLE FACING", 2, false, facing(M)),
         piece("strap", "BACK STRAP", 1, false, band(r1((M.waist_cm + M.ease_cm) / 4), 4.5)),
@@ -370,7 +379,7 @@ export function draft(kind, rawM) {
     case "coat": {
       const L = M.length_cm;
       return [
-        piece("front", "COAT FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: false, flare: outer ? 1.14 : 1.06 })),
+        piece("front", "COAT FRONT", 2, false, torso(M, { front: true, length: L, waistSeam: false, flare: outer ? 1.14 : 1.06, buttons: true })),
         piece("back", "COAT BACK", 1, true, torso(M, { front: false, length: L, waistSeam: false, flare: outer ? 1.14 : 1.06 })),
         piece("lapel", "LAPEL", 2, false, lapel(r1(M.back_length_cm * 0.78))),
         piece("sleeve", "COAT SLEEVE", 2, false, sleeve(M, { length: r1(M.sleeve_cm * 1.02), capDepth: 0.86, cuff: M.wrist_cm + 4 })),

@@ -285,6 +285,18 @@ export default function PatternSheet({ garment, instant = false }) {
               return <line key={k} x1={px - dx} y1={py - dy} x2={px + dx} y2={py + dy} stroke={INK} strokeWidth="1.2" />;
             })}
 
+            {(p.marks || []).map(([mx, my], k) => (
+              <line
+                key={`b${k}`}
+                x1={(mx - b.minX) * s - 1.6}
+                y1={(my - b.minY) * s}
+                x2={(mx - b.minX) * s + 1.6}
+                y2={(my - b.minY) * s}
+                stroke={INK_SOFT}
+                strokeWidth="0.9"
+              />
+            ))}
+
             {p.holes.map(([hx, hy], k) => (
               <g key={k} stroke={INK_SOFT} fill="none">
                 <circle cx={(hx - b.minX) * s} cy={(hy - b.minY) * s} r="1.5" strokeWidth="0.6" />
