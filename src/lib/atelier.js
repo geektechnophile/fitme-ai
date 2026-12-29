@@ -11,7 +11,7 @@
 const MAX_ENTRIES = 600;
 const START = Date.now();
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 export const BACKEND_LABEL = "mock-resolver (in-browser, no network)";
 
 export function createSession() {
@@ -166,6 +166,7 @@ function envLines(session, context) {
     `figure         : ${context.figure ? `${context.figure.id} (${context.figure.label})` : "— not chosen —"}`,
     `layer          : ${context.layer ? `${context.layer.id} (${context.layer.label})` : "— not chosen —"}`,
     `garment        : ${context.garment ? `${context.garment.name} [${context.garment.id}]` : "— not chosen —"}`,
+    `engines built  : atelier · freesewing · seamly (3 drafting sources, icon picker on step 4)`,
     `drafting source: ${context.engine ? `${context.engine.id} (${context.engine.label})` : "— not drafted —"}`,
     `draft panels   : ${context.draft ? context.draft.panels.length : context.garment ? context.garment.pattern.panels.length : 0}`,
     `planner        : ${context.agent ? `${context.agent.model} · ${context.agent.prompt}+${context.agent.completion} tok · hash ${context.agent.hash}` : "— not run —"}`,

@@ -19,8 +19,9 @@ export default function EngineRail({ engineId, onPick, busy = false }) {
       className="engine-rail"
       role="group"
       aria-label="Drafting source"
-      initial={{ opacity: 0, x: -12 }}
-      animate={{ opacity: 1, x: 0 }}
+      data-engine-rail="3"
+      initial={false}
+      animate={{ x: 0 }}
       transition={{ duration: 0.3 }}
     >
       {ENGINES.map((engine, i) => {
@@ -35,9 +36,11 @@ export default function EngineRail({ engineId, onPick, busy = false }) {
             aria-label={`Draft with ${engine.label}`}
             title={engine.label}
             onClick={() => onPick(engine.id)}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            data-engine={engine.id}
+            initial={false}
+            animate={{ y: 0 }}
             transition={{ duration: 0.28, delay: 0.05 + i * 0.05 }}
+            whileHover={{ y: -3 }}
             whileTap={{ scale: 0.94 }}
           >
             {icon ? <img src={icon} alt="" draggable="false" /> : <IconCompass />}

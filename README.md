@@ -210,7 +210,7 @@ Two harnesses run without a browser:
 
 ```bash
 npm run smoke   # renders every screen of every figure × layer × garment (45 checks)
-npm run flow    # mounts the real app in jsdom and clicks through it (60 checks)
+npm run flow    # mounts the real app in jsdom and clicks through it (61 checks)
 npm run art     # rasterises the vector drawings to .smoke/svg/*.png
 ```
 

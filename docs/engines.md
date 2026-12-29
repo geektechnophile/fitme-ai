@@ -111,7 +111,7 @@ the audit, the repair path and the logging all stay.
 
 ```bash
 npm run smoke   # 45 checks, including the three engines and the Seamly round trip
-npm run flow    # 60 checks, including the rail: pick a source, watch the cut change
+npm run flow    # 61 checks, including the rail: pick a source, watch the cut change
 ```
 
 What they assert, concretely:

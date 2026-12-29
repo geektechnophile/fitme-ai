@@ -112,6 +112,13 @@ export async function run() {
       (rail.textContent || "").trim() === "",
     (rail?.textContent || "").slice(0, 40)
   );
+  check(
+    "the rail sits inside the drafting layout with named engines",
+    !!rail &&
+      rail.parentElement?.classList.contains("draft-layout") &&
+      [...rail.querySelectorAll("[data-engine]")].map((b) => b.getAttribute("data-engine")).join(",") === "atelier,freesewing,seamly",
+    [...(rail?.querySelectorAll("[data-engine]") || [])].map((b) => b.getAttribute("data-engine")).join(",")
+  );
   const pressed = rail ? [...rail.querySelectorAll('[aria-pressed="true"]')] : [];
   check(
     "one source is pressed, the atelier by default",
