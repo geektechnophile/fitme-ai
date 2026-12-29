@@ -27,6 +27,14 @@
 
 import { draftVal } from "./val.js";
 import { SEAMLY_TEMPLATES, seamlyTemplateSource } from "./seamly-patterns.js";
+import {
+  describeMeasurements,
+  describePanels,
+  inputFingerprint,
+  panelFingerprint,
+  startDetail,
+  totalArea,
+} from "./detail.js";
 
 /* --------------------------------------------------------------- measurements */
 
@@ -147,11 +155,40 @@ export const valName = (garment) => `loomspire-${garment.kind}-${garment.figureI
  * @returns {{panels: Array, trace: string[], stats: object, files: object}}
  */
 export function draftSeamly(garment) {
+  const detail = startDetail("seamly", garment);
   const template = templateFor(garment.kind);
   const increments = seamlyIncrements(garment);
   const measurements = seamlyMeasurements(garment);
   const val = toVal(garment);
+
+  detail.phase(
+    "template",
+    `${SEAMLY_TEMPLATES[template].file} written for this garment · ${(val.match(/<draw /g) || []).length} draw(s) · ${
+      (val.match(/<point /g) || []).length
+    } points · ${(val.match(/<spline /g) || []).length} spline(s) · ${val.length} bytes`,
+    { file: SEAMLY_TEMPLATES[template].file, bytes: val.length }
+  );
+  detail.phase(
+    "measurements",
+    `${Object.keys(measurements).length} SeamlyMe measurements · ${describeMeasurements(garment.measurements)}`,
+    { measurements }
+  );
+  detail.phase(
+    "increments",
+    Object.entries(increments)
+      .map(([k, v]) => `#${k} ${v}`)
+      .join(" · "),
+    { increments }
+  );
+
   const drafted = draftVal(val, measurements);
+  for (const draw of drafted.drawStats) {
+    detail.phase(
+      `eval ${draw.name}`,
+      `${draw.points} points · ${draw.lines} line(s) · ${draw.splines} spline(s) · ${draw.notches} notch(es) · ${draw.formulas} formula(s) → ${draw.pts} points`,
+      { kind: "draw", draw: draw.name, formulas: draw.formulas, pts: draw.pts, ms: draw.ms }
+    );
+  }
 
   const panels = drafted.panels.map((panel) => ({
     ...panel,
@@ -170,8 +207,25 @@ export function draftSeamly(garment) {
     `Seamly2D is desktop-only (Qt/C++, GPL-3.0): the file is the interface — open this .val with the .smis beside it and it drafts the same pieces.`,
   ];
 
+  const record = detail.finish({
+    inputHash: inputFingerprint(garment),
+    fingerprint: panelFingerprint(panels),
+    panelLines: describePanels(panels),
+    file: SEAMLY_TEMPLATES[template].file,
+    bytes: val.length,
+    draws: drafted.drawStats,
+    increments,
+    formulas,
+    measurementsUsed: Object.keys(measurements).length,
+    panels: panels.length,
+    points: panels.reduce((n, p) => n + p.pts.length, 0),
+    notches: panels.reduce((n, p) => n + (p.notches || []).length, 0),
+    area: totalArea(panels),
+  });
+
   return {
     panels,
+    detail: record,
     trace,
     stats: {
       engine: "Seamly2D .val",

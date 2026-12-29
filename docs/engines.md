@@ -148,6 +148,36 @@ Everything lands in the session log under the `agent:` channel, and the planner 
 logged like any other backend call (`POST /api/agent/plan`, token counts, response hash). The
 debug bundle has a dedicated **AGENT LOG** section beside the UI and backend logs.
 
+### The 2D generation log
+
+The sheet is drawn at render time, so the log can prove it. Each engine returns a *detail record*
+(`src/engines/detail.js`): a stopwatch and one entry per phase, with the note the phase wants a
+reader to have. `draftWith()` (`src/engines/index.js`) replays that record into the `pattern:`
+channel — one line per phase, one per piece, one for the geometry — and then fingerprints it.
+
+| what is logged | FreeSewing | Seamly |
+| --- | --- | --- |
+| the source | `import carlton · 87 ms · cold · fetched now (dynamic import)` | `template · 1 ms · bodice.val written for this garment · 3 draw(s) · 21 points · 5 321 bytes` |
+| how the numbers become geometry | `options carlton`, `draft carlton · 26 parts`, `render carlton · 85 510 bytes`, `parse carlton · 14 panels / 377 points` | `increments`, then one `eval` phase per draw (`8 points · 2 splines · 10 formulas → 28 points`) |
+| the files | — | `files written · …val (5 321 B) + ….smis (2 105 B)` |
+| the result | `geometry · 14 panels · 377 points · 26 notches · 27 942 cm² · hash 7b4db1b1` | `geometry · 3 panels · 75 points · 6 notches · 13 399 cm² · hash dec60c3e` |
+
+The fingerprint is two FNV-1a passes over every piece's points (geometry) and over the garment's
+measurements and options (inputs). Comparing this draft against the previous draft of the same
+garment with the same source classifies it in one line:
+
+| inputs | geometry | verdict | what it means |
+| --- | --- | --- | --- |
+| changed | changed | `DYNAMIC ✓` | the options really drive the cut — this is what the app is supposed to do |
+| identical | identical | `REPEAT` | deterministic: the same numbers reproduce the same sheet, and every phase re-ran (nothing was read from a cache) |
+| changed | identical | `CLAMPED ⚠` | an option is outside the design's range and is being thrown away |
+| identical | changed | `NON-DETERMINISTIC ⚠` | the draft is not reproducible here — a bug, named as one |
+
+The copied bundle gets a **2D PATTERN LOG** section before the UI log: every phase line with its
+timestamp, a table of every draft in the session (source, panels, points, notches, area, both
+hashes, milliseconds, verdict), the current draft's phase table, and a `VERDICT` block that ends
+with the sentence the question was asking for.
+
 **Three providers, one contract.** `src/agents/llm.js` puts a transport behind the loop:
 
 | provider | when | what it is |
@@ -228,7 +258,7 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 70 checks: the engines, the studio, the FreeSewing designs, the .val
+npm run smoke          # 79 checks: the engines, the studio, the 2D generation log, the .val
 npm run pattern:check  # 320 drafts: every garment, both sources, validator + audit + re-draft
 npm run flow           # 74 checks, including the sources: pick one, watch the sheet change
 npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
@@ -240,6 +270,11 @@ What they assert, concretely:
   per piece, finite coordinates, positive area, piece codes `A, B, C…` in order;
 - every engine keeps twelve *distinct* cuts, and neither offered source ever produces the
   atelier's cut — the picker changes the geometry, or it is decoration;
+- the 2D generation log: every engine phase is reported with a finite duration and a note, the
+  import and the parse are named apart, identical inputs reproduce the identical geometry hash
+  (labelled a deterministic repeat), an 8 cm ease change moves it (labelled dynamic), the Seamly
+  engine narrates `.val → eval → panels` and its written files, and the copied bundle carries the
+  section with its per-draft table and verdict;
 - the FreeSewing sheet names the package that drafted it (`@freesewing/simon@4.11.0`), carries
   FreeSewing's own part names (`COLLAR`, `SLEEVE`, `YOKE`), and re-drafts when the ease or the
   length changes — measured, not asserted;

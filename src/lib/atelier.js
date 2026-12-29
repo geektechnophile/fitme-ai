@@ -16,7 +16,7 @@ export const BACKEND_LABEL = "mock-resolver (in-browser, no network)";
 
 export function createSession() {
   const id = `sess_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
-  return { id, startedAt: START, entries: [], seq: 0, requestSeq: 0 };
+  return { id, startedAt: START, entries: [], seq: 0, requestSeq: 0, drafts: [] };
 }
 
 export function record(session, channel, message, meta) {
@@ -187,6 +187,17 @@ function envLines(session, context) {
     `engines built  : atelier · freesewing · seamly (3 drafting sources, icon picker on step 4)`,
     `drafting source: ${context.engine ? `${context.engine.id} (${context.engine.label})` : "— not drafted —"}`,
     `draft panels   : ${context.draft ? context.draft.panels.length : context.garment ? context.garment.pattern.panels.length : 0}`,
+    `draft engine   : ${
+      context.draft?.detail
+        ? `${context.draft.detail.engine}${context.draft.detail.file ? ` · ${context.draft.detail.file}` : ""}${
+            context.draft.detail.designs ? ` · ${context.draft.detail.designs.map((d) => `${d.slug}@${d.version}`).join(" + ")}` : ""
+          } · ${context.draft.detail.panels} panels in ${context.draft.detail.elapsed} ms`
+        : "— not generated —"
+    }`,
+    `draft hashes   : ${
+      context.draft?.fingerprint ? `geometry ${context.draft.fingerprint} · inputs ${context.draft.inputHash} · verdict ${context.draft.draftVerdict || "—"}` : "—"
+    }`,
+    `draft repeats  : ${(session.drafts || []).length} draft(s) this session · ${(session.drafts || []).filter((d) => d.verdict === "repeat").length} deterministic repeat(s)`,
     `planner        : ${context.agent ? `${context.agent.provider} · ${context.agent.model} · ${context.agent.prompt}+${context.agent.completion} tok · hash ${context.agent.hash}` : "— not run —"}`,
     `planner route  : ${context.planner || "—"}${context.agent?.fallback ? ` · last call fell back (${context.agent.fallback})` : ""}`,
     `agent passes   : ${context.agent ? `${context.agent.passes} draft pass(es), audit ${context.agent.audit}` : "—"}`,
@@ -225,12 +236,117 @@ export function buildDebugReport(session, context) {
 
   return [
     ...envLines(session, context),
+    ...patternLines(session, context),
     ...section("UI LOG (front-end events)", uiEntries),
     ...section("AGENT LOG (planner, tools, audit)", agentEntries),
     ...section("BACKEND LOG (mock resolver)", apiEntries),
     ...timeline,
     "==================== END OF BUNDLE ====================",
   ].join("\n");
+}
+
+/* --------------------------------------------------- 2D pattern generation log */
+
+/** The verdict, in words a bug report can be read with. */
+const VERDICT_TEXT = {
+  first: "first draft of this garment — nothing to compare against yet",
+  dynamic: "DYNAMIC ✓ inputs changed, geometry changed with them",
+  repeat: "DETERMINISTIC REPEAT · same inputs, same geometry — re-drafted, not cached",
+  clamped: "CLAMPED ⚠ inputs changed, geometry did not — a knob is outside the design's range",
+  noise: "NON-DETERMINISTIC ⚠ same inputs, different geometry",
+};
+
+const VERDICT_SHORT = {
+  first: "first",
+  dynamic: "DYNAMIC",
+  repeat: "REPEAT",
+  clamped: "CLAMPED ⚠",
+  noise: "NOISY ⚠",
+};
+
+const DRAFT_COLUMNS = ["#", "src", "kind", "garment", "panels", "pts", "notch", "area", "hash", "inputs", "ms", "verdict"];
+
+function draftRow(record) {
+  return [
+    record.serial,
+    record.code,
+    record.kind,
+    record.name,
+    record.panels,
+    record.points,
+    record.notches,
+    record.area ? `${record.area} cm²` : "—",
+    record.hash,
+    record.inputHash,
+    record.elapsed,
+    VERDICT_SHORT[record.verdict] || record.verdict,
+  ];
+}
+
+/** Renders a small fixed-width table, so the bundle stays readable in a monospace box. */
+function table(columns, rows) {
+  const widths = columns.map((c, i) => Math.max(String(c).length, ...rows.map((r) => String(r[i]).length)));
+  const line = (cells) => cells.map((cell, i) => String(cell).padEnd(widths[i])).join("  ");
+  return [line(columns), widths.map((w) => "─".repeat(w)).join("  "), ...rows.map(line)];
+}
+
+/**
+ * The 2D section of the bundle: what each engine actually did, step by step, and whether the
+ * sheet was generated this time or served from somewhere. This is the section that answers
+ * *"is it generating dynamically every time?"* without reading any other part of the log.
+ */
+function patternLines(session, context) {
+  const entries = session.entries.filter((e) => e.channel === "pattern");
+  const drafts = session.drafts || [];
+  const detail = context.draft?.detail || null;
+  const lines = [`--- 2D PATTERN LOG (how the sheet was generated, ${entries.length} lines) ---`];
+
+  if (!entries.length) lines.push("(no engine phases recorded — the sheet was not drafted in this session)");
+  entries.forEach((entry) => {
+    lines.push(stamp(entry));
+    const extra = metaLine(entry);
+    if (extra) lines.push(extra);
+  });
+  lines.push("");
+
+  if (drafts.length) {
+    lines.push(`--- DRAFTS IN THIS SESSION (${drafts.length}) ---`);
+    lines.push(...table(DRAFT_COLUMNS, drafts.map(draftRow)));
+    lines.push("");
+  }
+
+  if (detail) {
+    lines.push(`--- ENGINE PHASES · ${detail.engine}${detail.file ? ` · ${detail.file}` : ""}${detail.designs ? ` · ${detail.designs.map((d) => `${d.slug}@${d.version}`).join(" + ")}` : ""} ---`);
+    const rows = (detail.phases || []).map((phase, index) => [
+      `${index + 1}/${detail.phases.length}`,
+      phase.name,
+      `${phase.ms} ms`,
+      phase.note,
+    ]);
+    if (rows.length) lines.push(...table(["step", "phase", "time", "what it did"], rows));
+    else lines.push("(the engine returned no phases)");
+    lines.push("");
+  }
+
+  /* ------------------------------------------------------------ the verdict */
+  const last = drafts[drafts.length - 1];
+  if (last) {
+    const repeats = drafts.filter((d) => d.verdict === "repeat").length;
+    lines.push("--- VERDICT ---");
+    lines.push(`last draft     : #${last.serial} · ${last.code} · ${last.garment} · ${last.steps} engine step(s) in ${last.elapsed} ms`);
+    lines.push(`inputs         : ${last.inputHash}${last.clamped?.length ? ` (clamped: ${last.clamped.join(", ")})` : ""}`);
+    lines.push(`geometry       : ${last.hash} · ${last.panels} panels · ${last.points} points · ${last.notches} notches`);
+    lines.push(`verdict        : ${VERDICT_TEXT[last.verdict] || last.verdict}`);
+    lines.push(`re-drafts      : ${repeats} of ${drafts.length} reproduced identical geometry with identical inputs`);
+    lines.push(
+      `source         : ${last.source} · ${
+        drafts.length > 1 ? `${drafts.length} drafts this session, ${new Set(drafts.map((d) => d.hash)).size} distinct geometry hash(es)` : "1 draft this session"
+      }`
+    );
+    lines.push("");
+  }
+
+  return lines;
 }
 
 /* --------------------------------------------------------------- clipboard */

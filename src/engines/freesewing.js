@@ -27,6 +27,14 @@
  */
 
 import { FS_BLOCKS, FS_LOADERS, clampToDesign, fsMeasureOverrides, fsMeasurements, fsOptions, pickMeasurements } from "./fs-body.js";
+import {
+  describeMeasurements,
+  describePanels,
+  inputFingerprint,
+  panelFingerprint,
+  startDetail,
+  totalArea,
+} from "./detail.js";
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -208,6 +216,9 @@ const CODE = (i) => {
 
 /* -------------------------------------------------------------------- draft */
 
+/** Which design packages this page has already fetched — so the log can say cold or warm. */
+const LOADED = new Set();
+
 async function loadDesign(slug) {
   const loader = FS_LOADERS[slug];
   if (!loader) throw new Error(`unknown FreeSewing design \`${slug}\``);
@@ -221,17 +232,49 @@ async function loadDesign(slug) {
  * Drafts one FreeSewing design for this garment and returns both its panels and the
  * numbers it was drafted from (so the sheet can print them, and the trace can prove it).
  */
-async function draftDesign(slug, garment, body, block) {
+async function draftDesign(slug, garment, body, block, detail) {
+  const cold = !LOADED.has(slug);
   const Design = await loadDesign(slug);
+  LOADED.add(slug);
+  const version = Design.designConfig?.data?.version || Design.designConfig?.version || "4.x";
+  detail.phase(
+    `import ${slug}`,
+    `${cold ? "cold" : "warm"} · @freesewing/${slug}@${version} — ${cold ? "fetched now (dynamic import)" : "already in memory from an earlier draft"}`,
+    { cold, pkg: `@freesewing/${slug}`, version }
+  );
+
   const probe = new Design({});
+  const requested = fsOptions(slug, garment, body);
   const measurements = pickMeasurements(probe, { ...body, ...fsMeasureOverrides(block, garment, body) });
-  const options = clampToDesign(probe, fsOptions(slug, garment, body));
+  const options = clampToDesign(probe, requested);
+  const clamped = Object.keys(requested).filter((k) => requested[k] !== options[k]);
+  detail.phase(
+    `options ${slug}`,
+    `${Object.keys(measurements).length} measurements in, ${Object.keys(options).length} options resolved${
+      clamped.length ? ` · clamped: ${clamped.join(", ")}` : ""
+    }`,
+    { options, clamped }
+  );
 
   const pattern = new Design({ measurements, options, units: "metric" });
   pattern.draft();
 
   const errors = (pattern.setStores?.[0]?.logs?.error) || [];
+  const warns = (pattern.setStores?.[0]?.logs?.warn) || [];
+  const parts = Object.keys(pattern.parts?.[0] || {}).length;
+  detail.phase(
+    `draft ${slug}`,
+    `FreeSewing drafted ${parts} part${parts === 1 ? "" : "s"} · ${errors.length} error(s) · ${warns.length} warning(s)`,
+    { parts, errors: errors.length, warnings: warns.length, firstError: errors[0] || null }
+  );
+
   const svg = pattern.render();
+  detail.phase(
+    `render ${slug}`,
+    `FreeSewing rendered ${String(svg).length} bytes of SVG · sheet ${Math.round(pattern.width)}×${Math.round(pattern.height)} cm`,
+    { svgBytes: String(svg).length, width: Math.round(pattern.width), height: Math.round(pattern.height) }
+  );
+
   const stacks = readStacks(svg).filter((s) => s.fabrics.length);
 
   const panels = [];
@@ -256,11 +299,18 @@ async function draftDesign(slug, garment, body, block) {
     });
   }
 
+  const notches = panels.reduce((n, p) => n + p.notches.length, 0);
+  detail.phase(
+    `parse ${slug}`,
+    `SVG → ${panels.length} panel${panels.length === 1 ? "" : "s"} · ${panels.reduce((n, p) => n + p.pts.length, 0)} points · ${notches} notch(es)`,
+    { panels: panels.length, points: panels.reduce((n, p) => n + p.pts.length, 0), notches }
+  );
+
   const config = pattern.getConfig();
   return {
     slug,
     name: Design.designConfig?.name || slug,
-    version: Design.designConfig?.data?.version || Design.designConfig?.version || "4.x",
+    version,
     measurements,
     options,
     panels,
@@ -283,7 +333,14 @@ export async function draftFreesewing(garment) {
   const block = FS_BLOCKS[garment.kind];
   if (!block) throw new Error(`no FreeSewing block for kind \`${garment.kind}\``);
 
+  const detail = startDetail("freesewing", garment);
   const body = fsMeasurements(garment.measurements);
+  detail.phase(
+    "body model",
+    `${Object.keys(body).length} FreeSewing measurements derived from the garment's 9 numbers · ${describeMeasurements(garment.measurements)}`,
+    { measurements: body }
+  );
+
   const slugs = block.designs(garment.measurements);
   const drafted = [];
   const panels = [];
@@ -291,7 +348,7 @@ export async function draftFreesewing(garment) {
   const version = (await import("@freesewing/core")).version;
 
   for (const slug of slugs) {
-    const run = await draftDesign(slug, garment, body, block);
+    const run = await draftDesign(slug, garment, body, block, detail);
     const kept = run.panels.filter((p) => !(block.drop || []).some((re) => re.test(p.name)));
     kept.forEach((p) =>
       panels.push({ ...p, label: block.rename?.[p.label] || p.label, code: CODE(panels.length) })
@@ -327,7 +384,29 @@ export async function draftFreesewing(garment) {
   const errors = drafted.flatMap((d) => d.errors).slice(0, 3);
   if (errors.length) trace.push(`freesewing logged ${errors.length} issue(s): ${errors[0]}`);
 
+  const record = detail.finish({
+    inputHash: inputFingerprint(garment),
+    fingerprint: panelFingerprint(panels),
+    panelLines: describePanels(panels),
+    designs: drafted.map((d) => ({
+      slug: d.slug,
+      name: d.name,
+      version: d.version,
+      parts: d.parts,
+      svgBytes: d.svgLength,
+      width: Math.round(d.width),
+      height: Math.round(d.height),
+    })),
+    options: drafted[0].options,
+    measurementsUsed: Object.keys(drafted[0].measurements).length,
+    panels: panels.length,
+    points: panels.reduce((n, p) => n + p.pts.length, 0),
+    notches: panels.reduce((n, p) => n + p.notches.length, 0),
+    area: totalArea(panels),
+  });
+
   return {
+    detail: record,
     panels,
     trace,
     stats: {

@@ -25,6 +25,13 @@
 
 import { draft as atelierDraft } from "../data/blocks.js";
 import { draftSeamly } from "./seamly.js";
+import {
+  describeMeasurements,
+  describePanels,
+  diffMeasurements,
+  inputFingerprint,
+  panelFingerprint,
+} from "./detail.js";
 
 /* ---------------------------------------------------------------- atelier leg */
 
@@ -119,20 +126,180 @@ export function engineById(id) {
   return ENGINES.find((e) => e.id === id) || ENGINES[0];
 }
 
+/* ------------------------------------------------------- the draft's own log */
+
 /**
- * Drafts a garment with one engine.
+ * What this page has already drafted, so the log can answer the question the sheet cannot:
+ * *is this generated every time, or is it being read from somewhere?*
+ *
+ * Keyed by source + garment. A re-draft with the same numbers must reproduce the same
+ * fingerprint (that is what "deterministic" means, and it is how we prove nothing is cached:
+ * every phase ran again). A re-draft with different numbers must **not** reproduce it.
+ */
+const LAST_DRAFT = new Map();
+let draftSeq = 0;
+
+/** Clears the memory between runs (tests, replays). */
+export function resetDraftMemory() {
+  LAST_DRAFT.clear();
+  draftSeq = 0;
+}
+
+const totalPoints = (panels) => panels.reduce((n, p) => n + p.pts.length, 0);
+
+/**
+ * Drafts a garment with one engine, and narrates how the sheet was made.
+ *
  * @param {string} engineId
  * @param {object} garment
- * @returns {{engineId: string, engine: object, panels: Array, trace: string[], stats: object, files: object|null}}
+ * @param {object} [options]
+ * @param {(message: string, meta?: object) => void} [options.log] - one line per step, for the
+ *   copied bundle (the `pattern` channel). Without it the draft is silent and nothing changes.
+ * @param {(record: object) => void} [options.onRecord] - the compact record per draft, for the
+ *   bundle's summary table.
+ * @returns {Promise<{engineId, engine, panels, trace, stats, files, meta, detail, fingerprint, inputHash, elapsed}>}
  */
-export async function draftWith(engineId, garment) {
+export async function draftWith(engineId, garment, options = {}) {
+  const log = typeof options.log === "function" ? options.log : () => {};
+  const onRecord = typeof options.onRecord === "function" ? options.onRecord : () => {};
   const engine = engineById(engineId);
   const started = Date.now();
-  const result = engine.load ? await engine.load(garment) : engine.draft(garment);
+  const key = `${engine.id}:${garment.id}`;
+  const previous = LAST_DRAFT.get(key) || null;
+  const inputHash = inputFingerprint(garment);
+  draftSeq += 1;
+  const serial = draftSeq;
+
+  log(`draft #${serial} requested · ${engine.code} · ${garment.kind} “${garment.name}” · ${garment.figureId}/${garment.layerId}`, {
+    engine: engine.id,
+    kind: garment.kind,
+    garment: garment.id,
+    inputs: inputHash,
+    measurements: describeMeasurements(garment.measurements),
+  });
+
+  let result;
+  try {
+    result = engine.load ? await engine.load(garment) : engine.draft(garment);
+  } catch (error) {
+    log(`draft #${serial} FAILED · ${engine.code} · ${error.message}`, { engine: engine.id, error: String(error.message || error) });
+    throw error;
+  }
+
+  const normalized = normalize(result, engine.id);
+  const elapsed = Date.now() - started;
+  const detail = result.detail || null;
+  const fingerprint = detail?.fingerprint || panelFingerprint(normalized.panels);
+  const phases = detail?.phases || [];
+
+  phases.forEach((phase, index) => {
+    const meta = {};
+    if (phase.clamped?.length) meta.clamped = phase.clamped.join(", ");
+    if (phase.cold !== undefined) meta.package = phase.cold ? "fetched now" : "already loaded";
+    log(`step ${index + 1}/${phases.length} · ${phase.name} · ${phase.ms} ms · ${phase.note}`, Object.keys(meta).length ? meta : undefined);
+  });
+
+  if (normalized.files) {
+    log(
+      `files written · ${normalized.files.names.val} (${normalized.files.val.length} B) + ${normalized.files.names.smis} (${normalized.files.smis.length} B)`,
+      { val: normalized.files.names.val, smis: normalized.files.names.smis }
+    );
+  }
+
+  describePanels(normalized.panels).forEach((line) => log(`piece · ${line}`));
+
+  log(
+    `geometry · ${normalized.panels.length} panels · ${totalPoints(normalized.panels)} points · ${normalized.stats.notches || 0} notches · ${
+      detail?.area ? `${detail.area} cm²` : "area n/a"
+    } · hash ${fingerprint}`,
+    { hash: fingerprint, panels: normalized.panels.length, points: totalPoints(normalized.panels) }
+  );
+
+  /* ------------------------------------ the verdict: drafted, or served from somewhere? */
+  let verdict = "first";
+  if (previous) {
+    const sameInputs = previous.inputHash === inputHash;
+    const sameGeometry = previous.fingerprint === fingerprint;
+    const moved = diffMeasurements(previous.measurements, garment.measurements);
+    if (!sameInputs && !sameGeometry) {
+      verdict = "dynamic";
+      log(
+        `DYNAMIC ✓ inputs changed (${moved || "garment changed"}) → new geometry ${fingerprint} (was ${previous.fingerprint}) · every step above ran again`,
+        { verdict, from: previous.fingerprint, to: fingerprint, changed: moved }
+      );
+    } else if (sameInputs && sameGeometry) {
+      verdict = "repeat";
+      log(
+        `REPEAT · identical inputs → identical geometry ${fingerprint} · drafted again from scratch (no cache: ${phases.length} steps re-ran)`,
+        { verdict, hash: fingerprint, steps: phases.length }
+      );
+    } else if (!sameInputs && sameGeometry) {
+      verdict = "clamped";
+      log(
+        `CHECK ⚠ inputs changed (${moved}) but the geometry hash did not move — a fit knob is outside the design's range and was clamped`,
+        { verdict, hash: fingerprint, changed: moved }
+      );
+    } else {
+      verdict = "noise";
+      log(
+        `CHECK ⚠ identical inputs produced a different hash (${previous.fingerprint} → ${fingerprint}) — the draft is not deterministic here`,
+        { verdict, from: previous.fingerprint, to: fingerprint }
+      );
+    }
+  } else {
+    log(`first draft of this garment with ${engine.code} in this session · hash ${fingerprint} · nothing was read from disk`, {
+      verdict,
+      hash: fingerprint,
+    });
+  }
+
+  LAST_DRAFT.set(key, {
+    fingerprint,
+    inputHash,
+    measurements: { ...garment.measurements },
+    at: Date.now(),
+    serial,
+  });
+  log(`draft #${serial} finished · ${engine.code} · ${elapsed} ms · ${normalized.panels.length} panels · ${verdict}`, {
+    engine: engine.id,
+    ms: elapsed,
+    verdict,
+    hash: fingerprint,
+  });
+
+  onRecord({
+    serial,
+    engine: engine.id,
+    code: engine.code,
+    garment: garment.id,
+    name: garment.name,
+    kind: garment.kind,
+    figure: garment.figureId,
+    layer: garment.layerId,
+    panels: normalized.panels.length,
+    points: totalPoints(normalized.panels),
+    notches: normalized.stats.notches || 0,
+    area: detail?.area || null,
+    hash: fingerprint,
+    inputHash,
+    verdict,
+    elapsed,
+    steps: phases.length,
+    source: detail?.designs
+      ? detail.designs.map((d) => `@freesewing/${d.slug}@${d.version}`).join(" + ")
+      : detail?.file || normalized.stats.engine || engine.code,
+    clamped: phases.flatMap((p) => p.clamped || []),
+  });
+
   return {
-    ...normalize(result, engine.id),
+    ...normalized,
     engine,
-    elapsed: Date.now() - started,
+    elapsed,
+    detail,
+    fingerprint,
+    inputHash,
+    verdict,
+    serial,
   };
 }
 

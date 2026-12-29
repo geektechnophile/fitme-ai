@@ -27,7 +27,7 @@ import StepStudio from "../src/components/StepStudio.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
-import { ENGINES, OFFERED_ENGINES, draftWith, engineById } from "../src/engines/index.js";
+import { ENGINES, OFFERED_ENGINES, draftWith, engineById, resetDraftMemory } from "../src/engines/index.js";
 import { toVal, toSmis, seamlyMeasurements, seamlyIncrements, draftSeamly } from "../src/engines/seamly.js";
 import { draftVal } from "../src/engines/val.js";
 import { draftFreesewing, readStacks, flattenD } from "../src/engines/freesewing.js";
@@ -693,6 +693,73 @@ async function plannerChecks() {
 }
 
 // ---------------------------------------------------------------------------
+// the 2D pattern log: is the sheet generated every time, or served from somewhere?
+// ---------------------------------------------------------------------------
+async function draftLogChecks() {
+  resetDraftMemory();
+  const garment = garmentsFor("woman", "outer").find((g) => g.kind === "coat") || garmentsFor("woman", "outer")[0];
+  const lines = [];
+  const records = [];
+  const log = (message, meta) => lines.push({ message, meta });
+  const options = { log, onRecord: (r) => records.push(r) };
+
+  const first = await draftWith("freesewing", garment, options);
+  const again = await draftWith("freesewing", garment, options);
+  const moved = await draftWith("freesewing", { ...garment, measurements: { ...garment.measurements, ease_cm: garment.measurements.ease_cm + 8 } }, options);
+
+  // 1. every engine reports its phases, and every phase says what it cost
+  const phases = first.detail?.phases || [];
+  if (phases.length >= 4 && phases.every((p) => p.name && Number.isFinite(p.ms) && p.note)) {
+    out.push(`PASS  the engine reports each generation step (${phases.map((p) => p.name).join(" → ")})`);
+  } else fail(`the engine phases are incomplete: ${JSON.stringify(phases).slice(0, 200)}`);
+  if (phases.some((p) => /import/.test(p.name)) && phases.some((p) => /parse/.test(p.name))) {
+    out.push("PASS  the log names the import (fetch) and the parse (SVG → panels) separately");
+  } else fail("the import and parse phases were not reported apart");
+
+  // 2. the same inputs must reproduce the same geometry — that is how we know nothing is cached
+  if (first.fingerprint === again.fingerprint && again.verdict === "repeat") {
+    out.push(`PASS  a repeat draft reproduces ${first.fingerprint} exactly and is labelled a deterministic repeat`);
+  } else fail(`the repeat draft changed geometry (${first.fingerprint} → ${again.fingerprint}, ${again.verdict})`);
+
+  // 3. different fit numbers must move the geometry, and say so
+  if (moved.fingerprint !== first.fingerprint && moved.verdict === "dynamic") {
+    out.push(`PASS  changing ease by 8 cm moves the geometry (${first.fingerprint} → ${moved.fingerprint}) and is labelled DYNAMIC`);
+  } else fail(`the geometry did not move when ease changed (${first.fingerprint} → ${moved.fingerprint}, ${moved.verdict})`);
+
+  // 4. the log itself carries the verdict, so a pasted bundle needs no interpretation
+  const dynamic = lines.find((l) => l.meta?.verdict === "dynamic");
+  const repeat = lines.find((l) => l.meta?.verdict === "repeat");
+  if (dynamic && /inputs changed/.test(dynamic.message) && repeat && /identical inputs/.test(repeat.message)) {
+    out.push("PASS  the pattern log prints both verdicts in words (inputs changed / identical inputs)");
+  } else fail("the pattern log does not explain the verdict");
+  if (records.length === 3 && records.every((r) => r.hash && r.inputHash && r.steps > 0 && r.source)) {
+    out.push("PASS  each draft leaves a record (source, hashes, steps) for the bundle's draft table");
+  } else fail(`draft records are incomplete: ${JSON.stringify(records).slice(0, 200)}`);
+
+  // 5. the Seamly engine narrates its own pipeline the same way
+  resetDraftMemory();
+  const seamyLines = [];
+  const seamly = await draftWith("seamly", garment, { log: (m, meta) => seamyLines.push({ m, meta }) });
+  const seamlyPhases = seamly.detail?.phases || [];
+  if (seamlyPhases.some((p) => /template/.test(p.name)) && seamlyPhases.some((p) => /^eval /.test(p.name)) && seamly.fingerprint) {
+    out.push(`PASS  the Seamly engine logs .val → eval → panels (${seamlyPhases.map((p) => p.name).join(" → ")})`);
+  } else fail(`the Seamly phases are incomplete: ${JSON.stringify(seamlyPhases).slice(0, 200)}`);
+  if (seamyLines.some((l) => /files written/.test(l.m))) out.push("PASS  the log records the .val + .smis it wrote");
+  else fail("the log did not record the files the Seamly engine wrote");
+
+  // 6. the copied bundle gets a dedicated section, before the UI log
+  const session = createSession();
+  resetDraftMemory();
+  await draftWith("freesewing", garment, { log: (m, meta) => (session.entries.push({ seq: 0, t: 0, channel: "pattern", message: m, meta })), onRecord: (r) => session.drafts.push(r) });
+  const bundle = buildDebugReport(session, { step: 5, stepName: "studio", figure: null, layer: null, garment, popup: "none", engine: engineById("freesewing"), draft: { ...first, verdict: { stamp: "QC" } } });
+  const at = bundle.indexOf("--- 2D PATTERN LOG");
+  const uiAt = bundle.indexOf("--- UI LOG");
+  if (at > 0 && uiAt > at && bundle.includes("--- VERDICT ---") && bundle.includes("--- DRAFTS IN THIS SESSION")) {
+    out.push("PASS  the bundle has a 2D pattern log section, with a per-draft table and a verdict");
+  } else fail("the 2D pattern log is missing from the bundle");
+}
+
+// ---------------------------------------------------------------------------
 // the planner transport: live edge function first, deterministic mock as the floor
 // ---------------------------------------------------------------------------
 async function plannerTransportChecks() {
@@ -859,11 +926,12 @@ async function main() {
   await freesewingChecks();
   await seamlyChecks();
   await plannerChecks();
+  await draftLogChecks();
 
   const res = await apiGetGarments(session, { figureId: "woman", layerId: "outer", resolve: () => garmentsFor("woman", "outer") });
   if (res.data?.length !== 20) fail(`mock api did not return the twenty garments (${res.data?.length})`);
   const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
-  ok("debug bundle sections", report, ["UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
+  ok("debug bundle sections", report, ["2D PATTERN LOG", "UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 
   console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");
   console.log(`\n${out.filter((l) => l.startsWith("PASS")).length} checks passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);

@@ -137,6 +137,8 @@ export default function App({ planner: injectedPlanner } = {}) {
         garment: garm,
         engineId: nextEngine,
         log: (message, meta) => record(s, "agent", message, meta),
+        draftLog: (message, meta) => record(s, "pattern", message, meta),
+        onDraft: (record) => s.drafts.push(record),
         request: (prompt) => apiAgentPlan(s, { prompt, planner: planner.current }),
         onStage: ({ stages: live }) => setStages(live),
       });

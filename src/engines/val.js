@@ -305,8 +305,23 @@ export function draftVal(xml, measurements = {}, increments = {}) {
     scope.increments[name.replace(/^#/, "")] = value;
   }
 
+  const drawStats = [];
   const panels = doc.draws.map((draw, index) => {
+    const started = Date.now();
     const drafted = draftDraw(draw, scope);
+    const kinds = { points: 0, lines: 0, splines: 0, notches: (draw.notches || []).length };
+    for (const calc of draw.calcs) {
+      if (calc.name === "point") kinds.points += 1;
+      else if (calc.name === "line") kinds.lines += 1;
+      else if (calc.name === "spline") kinds.splines += 1;
+    }
+    drawStats.push({
+      name: drafted.name,
+      ms: Date.now() - started,
+      formulas: drafted.uses.length,
+      pts: drafted.pts.length,
+      ...kinds,
+    });
     return {
       code: String.fromCharCode(65 + index),
       name: drafted.name,
@@ -322,5 +337,13 @@ export function draftVal(xml, measurements = {}, increments = {}) {
     };
   });
 
-  return { panels, draws: doc.draws, increments: scope.increments, unit: doc.unit, measurements: doc.measurements };
+  return {
+    panels,
+    draws: doc.draws,
+    drawStats,
+    increments: scope.increments,
+    unit: doc.unit,
+    measurements: doc.measurements,
+    formulaCount: panels.reduce((n, p) => n + (p.formulas || 0), 0),
+  };
 }

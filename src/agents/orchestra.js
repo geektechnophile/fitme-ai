@@ -64,6 +64,10 @@ function defaultKind(layerId) {
  * @param {(p: {system: string, user: string}) => Promise<object>} [args.request]
  * @param {(message: string, meta?: object) => void} [args.log]
  * @param {(stage: object) => void} [args.onStage] - live stage updates for the UI chain
+ * @param {(message: string, meta?: object) => void} [args.draftLog] - how each 2D pattern was
+ *   generated: every engine phase, every piece, and the dynamic/repeat verdict
+ * @param {(record: object) => void} [args.onDraft] - one compact record per draft, for the
+ *   bundle's draft table
  */
 export async function runStudio({
   figure,
@@ -73,6 +77,8 @@ export async function runStudio({
   request = async (prompt) => complete(prompt),
   log = () => {},
   onStage = () => {},
+  draftLog = () => {},
+  onDraft = () => {},
   maxPasses = 3,
 }) {
   const trace = [];
@@ -174,7 +180,7 @@ export async function runStudio({
     stage("drafter", attempts === 1 ? "running" : `retry ${attempts}`);
 
     const patched = { ...garment, measurements: { ...garment.measurements, ease_cm: ease, sa_cm: sa } };
-    const draft = await draftWith(engineId, patched);
+    const draft = await draftWith(engineId, patched, { log: draftLog, onRecord: onDraft });
     say("drafter", `${engine.label} · pass ${attempts} · ${draft.panels.length} pieces · ${draft.elapsed}ms`, {
       engine: engine.code,
       ease,
@@ -238,6 +244,11 @@ export async function runStudio({
     stats: best.draft.stats,
     /* which design / which .val actually drafted the sheet */
     meta: best.draft.meta,
+    /* how it was generated: phases, fingerprints, and whether the geometry moved */
+    detail: best.draft.detail,
+    fingerprint: best.draft.fingerprint,
+    inputHash: best.draft.inputHash,
+    draftVerdict: best.draft.verdict,
     garment: best.patched,
 
     // the department's own record

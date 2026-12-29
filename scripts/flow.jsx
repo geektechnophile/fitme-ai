@@ -253,9 +253,37 @@ export async function run() {
     "planner        :",
     "planner route  :",
     "engines built  :",
+    "2D PATTERN LOG",
+    "DRAFTS IN THIS SESSION",
+    "--- VERDICT ---",
+    "draft engine   :",
+    "draft hashes   :",
   ]) {
     check(`bundle contains "${needle}"`, copied.includes(needle));
   }
+
+  /* the exact question: was the sheet generated each time, and does the bundle say how? */
+  check("the pattern log counts the drafts of this session", /--- DRAFTS IN THIS SESSION \([2-9]\) ---/.test(copied));
+  check(
+    "the pattern log prints one line per engine phase",
+    /step 1\/\d+ · \w[^·]*· \d+ ms · /.test(copied),
+    (copied.match(/pattern step 1\/[^\n]*/) || ["none"])[0]
+  );
+  check("the pattern log prints each piece with its size", /pattern piece · [A-Z] .+ cm²/.test(copied));
+  check(
+    "the pattern log fingerprints the geometry",
+    /pattern geometry · \d+ panels · \d+ points · \d+ notches · \d+ cm² · hash [0-9a-f]{8}/.test(copied),
+    (copied.match(/pattern geometry[^\n]*/) || ["none"])[0]
+  );
+  check(
+    "both sources narrated their own draft",
+    /pattern draft #\d+ requested · FS-CORE/.test(copied) && /pattern draft #\d+ requested · SEAMLY/.test(copied)
+  );
+  check(
+    "the verdict block answers whether it is generated every time",
+    /verdict        : (first draft|DYNAMIC|DETERMINISTIC REPEAT|CLAMPED|NON-DETERMINISTIC)/.test(copied),
+    (copied.match(/verdict        : [^\n]*/) || ["none"])[0]
+  );
   check("the bundle records the validator's verdict", /RELEASED/.test(copied) || /QC /.test(copied));
   if (typeof process !== "undefined" && process.env.SHOW_BUNDLE) console.log(copied);
 

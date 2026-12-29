@@ -259,16 +259,32 @@ The FreeSewing package is code-split per design: pressing the tile fetches core 
 
 ## The mock backend and the debug bundle
 
-`src/lib/atelier.js` keeps one ring buffer (600 entries) with three channels:
+`src/lib/atelier.js` keeps one ring buffer (600 entries) with five channels:
 
 - `ui` — clicks, selections, popups, copy attempts, written by the React app
 - `state` — step transitions
 - `api` — request / response lines from the in-page resolver
   (`GET /api/garments?figure=…&layer=…`, `GET /api/patterns/<id>`) with id, payload size and
   measured latency
+- `agent` — the studio: the brief, the plan, the drafting pass, the validator's findings, the stamp
+- `pattern` — **how the 2D sheet was generated**, step by step, and whether it was generated at all
 
 The copy button serialises a bundle with a header (session id, version, timestamp, user agent,
-viewport, URL), the state at copy time, the UI log, the backend log and a merged timeline.
+viewport, URL), the state at copy time — including the draft's engine, geometry hash, input hash
+and verdict — then a **2D PATTERN LOG** section, the UI log, the agent log, the backend log and a
+merged timeline.
+
+The pattern log is the answer to *"is this sheet generated every time, or is it loaded?"* Every
+draft prints each engine phase with its own timing (`import carlton · 87 ms · fetched now`, `render
+carlton · 27 ms · 85 510 bytes of SVG`, `eval front · 2 ms · 8 points · 2 splines · 10 formulas`),
+every piece with its size and area, and then a fingerprint of the geometry. A second draft of the
+same garment with the same numbers must reproduce that fingerprint (`REPEAT · identical inputs →
+identical geometry · drafted again from scratch`), and a draft with different numbers must not
+(`DYNAMIC ✓ inputs changed (ease_cm 12→20) → new geometry 6ec469fe (was 7b4db1b1)`). A changed
+input that does *not* move the geometry is reported as `CLAMPED ⚠` — a fit knob the design threw
+away — and identical inputs that *do* move it as `NON-DETERMINISTIC ⚠`. The bundle ends the
+section with a table of every draft in the session and the verdict in words, so the whole
+question is answered without reading any other part of the log.
 Clipboard access goes through `navigator.clipboard.writeText()` with a `document.execCommand`
 fallback, and the method used is itself logged. With the chrome gone the buffer is no longer
 displayed — the seal is the way to get it — which is exactly the requirement: the *complete*
@@ -279,7 +295,7 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every screen, every studio run, every engine (70 checks)
+npm run smoke          # every screen, every studio run, every engine (79 checks)
 npm run pattern:check  # 320 drafts: every garment, both sources, validator + audit + re-draft
 npm run flow           # mounts the real app in jsdom and clicks it through (74 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
