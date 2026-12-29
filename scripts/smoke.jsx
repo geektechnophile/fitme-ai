@@ -79,7 +79,7 @@ if (new Set(FIGURES.map((f) => f.code)).size !== 10) fail("two bodies share a tw
 OFFERED_ENGINES.forEach((id) =>
   SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
 );
-if (OFFERED_ENGINES.length !== 2) fail(`the top bar must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
+if (OFFERED_ENGINES.length !== 3) fail(`the top bar must offer exactly three sources (has ${OFFERED_ENGINES.length})`);
 
 // The three edges and the middle: rail, wardrobe bar, source bar, board.
 {
@@ -132,7 +132,9 @@ if (OFFERED_ENGINES.length !== 2) fail(`the top bar must offer exactly two sourc
     />
   );
   noWords("the top bar", top);
-  if ((top.match(/class="source(?: is-on)?"/g) || []).length !== 2) fail("the top bar should show two sources");
+  if ((top.match(/class="source(?: is-on)?"/g) || []).length !== OFFERED_ENGINES.length) {
+    fail("the top bar should show one source per offered engine");
+  }
   if ((top.match(/class="source is-on"/g) || []).length !== 1) fail("exactly one source must be armed");
   if (!top.includes('aria-label="Draft with FreeSewing (armed)"')) fail("the armed source must say so to assistive tech");
   if (!top.includes('class="generate is-ready"')) fail("generate must arm itself when a garment is chosen");
@@ -520,7 +522,7 @@ async function engineChecks() {
   };
 
   let drafted = 0;
-  const geometry = { atelier: new Set(), freesewing: new Set(), seamly: new Set() };
+  const geometry = Object.fromEntries(ENGINES.map((e) => [e.id, new Set()]));
   for (const [kind, garment] of kinds) {
     const perEngine = {};
     for (const engine of ENGINES) {
@@ -539,19 +541,27 @@ async function engineChecks() {
       }
       geometry[engine.id].add(sig(result.panels));
     }
-    // the picker has to change the cut, or it is decoration — and neither source may be
-    // the atelier's block in disguise
-    if (sig(perEngine.atelier.panels) === sig(perEngine.freesewing.panels)) fail(`${kind}: FreeSewing drafts the same cut as the atelier`);
-    if (sig(perEngine.atelier.panels) === sig(perEngine.seamly.panels)) fail(`${kind}: Seamly drafts the same cut as the atelier`);
-    if (sig(perEngine.freesewing.panels) === sig(perEngine.seamly.panels)) fail(`${kind}: both sources draft the same cut`);
+    // the picker has to change the cut, or it is decoration — no two sources, and no source
+    // and the atelier's own block, may land on the same geometry for a kind
+    for (const a of ENGINES) {
+      for (const b of ENGINES) {
+        if (a.id >= b.id) continue;
+        if (sig(perEngine[a.id].panels) === sig(perEngine[b.id].panels)) {
+          fail(`${kind}: ${a.label} and ${b.label} draft the same cut`);
+        }
+      }
+    }
   }
-  out.push(`PASS  three engines draft all ${kinds.size} kinds (${drafted} drafts, ${await perEngineCount(kinds, ENGINES)} pieces)`);
+  out.push(
+    `PASS  ${ENGINES.length} engines draft all ${kinds.size} kinds (${drafted} drafts, ${await perEngineCount(kinds, ENGINES)} pieces)`
+  );
   if (geometry.atelier.size < kinds.size) fail("atelier engine repeats a construction across kinds");
   // FreeSewing legitimately reuses one published design for two garment classes (carlton
   // coats and robes); what must not repeat is the *cut*, which the fit numbers separate.
-  if (geometry.freesewing.size < kinds.size) fail("FreeSewing engine repeats a cut across kinds");
-  if (geometry.seamly.size < kinds.size) fail("Seamly engine repeats a cut across kinds");
-  else out.push(`PASS  each engine keeps ${kinds.size} distinct cuts`);
+  for (const engine of ENGINES) {
+    if (geometry[engine.id].size < kinds.size) fail(`${engine.label} engine repeats a cut across kinds`);
+  }
+  out.push(`PASS  each engine keeps ${kinds.size} distinct cuts`);
 }
 
 async function perEngineCount(kinds, engines) {
@@ -1011,8 +1021,8 @@ const shell = html(<App />);
   else fail(`the rail carries ${avatars} bodies, not 10`);
 
   const sources = (shell.match(/class="source(?: is-on)?"/g) || []).length;
-  if (sources === 2) out.push("PASS  the top bar arms one of two sources");
-  else fail(`the top bar has ${sources} sources, not 2`);
+  if (sources === OFFERED_ENGINES.length) out.push(`PASS  the top bar arms one of ${sources} sources`);
+  else fail(`the top bar has ${sources} sources, not ${OFFERED_ENGINES.length}`);
   if (/class="generate[^"]*"[^>]*disabled/.test(shell)) out.push("PASS  generate is inert until a garment is chosen");
   else fail("generate must wait for a garment");
 

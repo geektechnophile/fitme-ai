@@ -37,6 +37,11 @@ const bbox = (view) => {
 
 test("a panel is recognised by the name its engine gave it", () => {
   assert.equal(roleOf("simon.frontRight"), "front");
+  /* a skirt half is a body panel for the view it belongs to: `skirt_back` is the *back* of a
+   * skirt, not a nameless "skirt" — else the back view of a dress loses its skirt */
+  assert.equal(roleOf("skirt_back"), "back");
+  assert.equal(roleOf("skirt_front"), "front");
+  assert.equal(roleOf("pant_back"), "back");
   assert.equal(roleOf("carlton.back"), "back");
   assert.equal(roleOf("carlton.tail"), "back");
   assert.equal(roleOf("huey.sleeve"), "sleeve");

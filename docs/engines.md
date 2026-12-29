@@ -1,6 +1,6 @@
 # Drafting sources: the engines, the studio and the planner
 
-Step 3 shows **two** rendered tiles at thumbnail size, and the choice is real: pressing one sends
+Step 3 shows **three** rendered tiles at thumbnail size, and the choice is real: pressing one sends
 the body and the layer to the studio, whose agents draft through that engine, validate the
 cutting shapes and stamp the sheet with the source that produced it (`BLOCK COAT · FS-CORE`).
 
@@ -8,24 +8,25 @@ No tile shows a word. The name of each engine lives in its `aria-label`/`title` 
 copied debug bundle.
 
 ```
- A · FreeSewing                  B · Seamly Lite
- the published designs,          a .val written for this
- drafted live: teagan, simon,    garment and evaluated by
- carlton, bella, sandy, titan,   formula — points, splines,
+ A · FreeSewing                  B · Seamly Lite                  C · GarmentCode
+ the published designs,          a .val written for this          its own garment programs,
+ drafted live: teagan, simon,    garment and evaluated by         ported: body parameters,
+ carlton, bella, sandy, titan,   formula — points, splines,       design tree, panel arithmetic
  huey, brian, aaron              details, increments
 ```
 
-A third engine still exists and is not offered on screen: the **atelier block room**
-(`src/data/blocks.js`, eleven hand-built constructions). It drafts the catalogue the supervisor
-chooses from, and it is the reference the other two are measured against in the tests — which is
-why `docs/engines.png` and the verification below still speak of three.
+A fourth engine still exists and is not offered on screen: the **atelier block room**
+(`src/data/blocks.js`, twelve hand-built constructions). It drafts the catalogue the supervisor
+chooses from, and it is the reference the other three are measured against in the tests — which is
+why the verification below speaks of four.
 
-**Nothing on this sheet is pre-generated.** Both offered sources compute their geometry at the
+**Nothing on this sheet is pre-generated.** Every offered source computes its geometry at the
 moment the studio asks for it, from the garment's own measurements and fit, and the sheet prints
-which design — or which `.val` — did it (`DRAFTED LIVE · FREESEWING 4.11.0 · CARLTON`). There are
-no pattern assets in this repository: no SVG, no PNG, no coordinates table of finished pieces.
-The only drawings checked in are the icon sprite, and the patterns in `docs/*.png` are renders of
-what the engines produced when the documentation was made.
+which design — or which `.val`, or which composition of garment programs — did it
+(`DRAFTED LIVE · FREESEWING 4.11.0 · CARLTON`, `drafted live · garmentcode 3b3c23c (port) ·
+upper:FittedShirt + bottom:Skirt2`). There are no pattern assets in this repository: no SVG, no PNG,
+no coordinates table of finished pieces. The only drawings checked in are the icon sprite, and the
+patterns in `docs/*.png` are renders of what the engines produced when the documentation was made.
 
 ## 1. Atelier block room (default)
 
@@ -115,15 +116,40 @@ reader could evaluate them (they use the node types above), but they would not b
 the atelier ships formula-driven templates instead and keeps the application's vocabulary,
 schema and evaluation model.
 
-## Attribution and the two upstreams
+## 4. GarmentCode — its garment programs, ported
+
+The boundary here is different again, and worth stating precisely because it is the one most easily
+overclaimed: **GarmentCode is a Python research codebase** (MIT,
+[maria-korosteleva/GarmentCode](https://github.com/maria-korosteleva/GarmentCode), pinned at
+`3b3c23c`). It needs `numpy`, `scipy`, `shapely`, a SMPL body mesh and a cloth simulation, so it
+cannot run in a browser — but the part that *decides* a pattern is not the solver, it is a body
+parameter file, a design tree, and the arithmetic of eight component programs.
+
+Those three are ported:
+
+| file | ports | what it does |
+| --- | --- | --- |
+| `src/engines/gc-body.js` | `assets/bodies/body_params.py` + `assets/design_params/*.yaml` | the 26 published body keys plus the six `_derived` ones (`_waist_level`, `_leg_length`, `_bust_line`, `_hip_inclination`, `_armscye_depth`, `_base_sleeve_balance`), and the design tree as `{v}` leaves that a garment class patches |
+| `src/engines/gc-panels.js` | `tee.py`, `bodice.py`, `sleeves.py`, `skirt_paneled.py`, `circle_skirt.py`, `pants.py`, `bands.py`, `collars.py` | one function per program: the same vertices, the same `tan(shoulder_incl)` on the shoulder edge, the same hip inclination shift, the same crotch extension, the same circle-skirt radius, the same seven neckline shapes |
+| `src/engines/garmentcode.js` | `meta_garment.py` | composes a garment class from the programs, flips GarmentCode's y-up centimetres into this page's y-down panel model, and narrates the draft |
+
+Three things are deliberately not literal, and `docs/garmentcode.md` lists them with the reasons:
+darts are drawn rather than cut out of the outline, the sleeve cap is built from the armhole's chord
+rather than by projecting the armhole onto a cylinder (that needs the mesh), and nothing is
+simulated. Every draft's trace ends with that sentence, so the sheet never claims more than it did.
+
+## Attribution and the three upstreams
 
 | upstream | licence | what we use | how |
 | --- | --- | --- | --- |
 | [FreeSewing](https://codeberg.org/freesewing/freesewing) 4.11.0 | MIT | `@freesewing/core`, `config`, `library`, eight published designs (`aaron`, `bella`, `brian`, `carlton`, `huey`, `sandy`, `simon`, `teagan`, `titan`) | npm dependencies, pinned exactly, imported at runtime; no code copied into this repository |
 | [Seamly2D](https://github.com/FashionFreedom/Seamly2D) (`develop`) | GPL-3.0 | the `.val` pattern schema, the SeamlyMe `.smis` measurement schema, the formula vocabulary (`#increments`, `Line_A_B`, degrees trig) | re-implemented from the published format; **no Seamly code, binary or asset is included** — it is a desktop application we exchange files with, not a library we link |
+| [GarmentCode](https://github.com/maria-korosteleva/GarmentCode) `3b3c23c` | MIT | the body parameters, the design parameter tree, and the panel arithmetic of eight garment programs | **ported** to JavaScript (source files named above), with the MIT notice reproduced in [`NOTICE`](../NOTICE); no Python, mesh or simulator is included, and the port's three departures from the published code are documented in [docs/garmentcode.md](garmentcode.md) |
 
 The `.val` templates in `src/engines/seamly-patterns.js` are the atelier's own work, written to
-Seamly's schema. Nothing GPL-licensed is vendored, which is why this repository's licence is not
+Seamly's schema. The GarmentCode port is a derivative work of MIT-licensed code, so its notice is
+reproduced rather than merely cited — that is the one upstream whose *source* this repository
+carries in modified form. Nothing GPL-licensed is vendored, which is why this repository's licence is not
 affected by the Seamly2D side of the table; the FreeSewing packages carry their MIT notice in
 `node_modules` and are credited on every sheet that they draft.
 
@@ -258,18 +284,19 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 79 checks: the engines, the studio, the 2D generation log, the .val
-npm run pattern:check  # 1 000 drafts: every garment, both sources, validator + audit + re-draft
-npm run flow           # 74 checks, including the sources: pick one, watch the sheet change
-npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
+npm run smoke          # 84 checks: the engines, the studio, the 2D generation log, the .val
+npm run test           # 82 unit cases, including the GarmentCode port's own claims
+npm run pattern:check  # 1 500 drafts: every garment, three sources, validator + audit + re-draft
+npm run flow           # 93 checks, including all three sources: arm one, watch the sheet change
+npm run planner:check  # 26 checks over real HTTP: fake model → planner → the client transport
 ```
 
 What they assert, concretely:
 
-- all three engines draft all twelve kinds: ≥2 pieces (a vest is two, a cape is two), ≥3 points
+- all four engines draft all twelve kinds: ≥2 pieces (a vest is two, a cape is two), ≥3 points
   per piece, finite coordinates, positive area, piece codes `A, B, C…` in order;
-- every engine keeps twelve *distinct* cuts, and neither offered source ever produces the
-  atelier's cut — the picker changes the geometry, or it is decoration;
+- every engine keeps twelve *distinct* cuts, and no two sources ever produce the same cut — the
+  picker changes the geometry, or it is decoration;
 - the 2D generation log: every engine phase is reported with a finite duration and a note, the
   import and the parse are named apart, identical inputs reproduce the identical geometry hash
   (labelled a deterministic repeat), an 8 cm ease change moves it (labelled dynamic), the Seamly
@@ -288,7 +315,7 @@ What they assert, concretely:
 - an unsupported Seamly node (`type="nonsenseNode"`) is reported by name rather than drafted;
 - `endLine` points walk through the formula engine, precedence/powers/unary minus evaluate
   correctly, and the trigonometry Seamly patterns use (`sqrt`, `sin`, `cos`, `pi`) is there;
-- `npm run pattern:check` walks 1 000 drafts (500 garments × both sources) and requires every one
+- `npm run pattern:check` walks 1 500 drafts (500 garments × three sources) and requires every one
   to pass the validator and the production audit, to name its source, and to re-draft when the
   body changes;
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is

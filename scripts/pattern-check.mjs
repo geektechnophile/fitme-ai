@@ -2,14 +2,15 @@
 /**
  * `npm run pattern:check` — is every garment on the rack actually drafted, live?
  *
- * The two drafting sources are no longer hand-built look-alikes: one runs the published
- * FreeSewing designs, the other evaluates a Seamly `.val` by formula. Both are therefore
+ * The three drafting sources are no longer hand-built look-alikes: one runs the published
+ * FreeSewing designs, one evaluates a Seamly `.val` by formula, one runs GarmentCode's garment
+ * programs (ported). All three are therefore
  * capable of failing for reasons that have nothing to do with the atelier's own drawing code
  * — a measurement FreeSewing needs that the body model does not hand over, an option outside
  * the range a design declares, a `.val` node the reader does not implement.
  *
- * This script walks the whole catalogue (10 bodies × 2 layers × 25 garments × both sources =
- * 1 000 drafts), and
+ * This script walks the whole catalogue (10 bodies × 2 layers × 25 garments × three sources =
+ * 1 500 drafts), and
  * checks the two things that matter:
  *
  *   1. every draft produces panels, and they pass the cut validator and the production audit;
@@ -23,7 +24,7 @@ import { draftWith } from "../src/engines/index.js";
 import { validateCut } from "../src/agents/cutValidator.js";
 import { auditPanels } from "../src/agents/patternAgent.js";
 
-const ENGINES = ["freesewing", "seamly"];
+const ENGINES = ["freesewing", "seamly", "garmentcode"];
 
 const out = [];
 const fail = (message) => {
@@ -39,7 +40,7 @@ const signature = (panels) =>
 const started = Date.now();
 let drafts = 0;
 const designs = new Map();
-const byEngine = { freesewing: 0, seamly: 0 };
+const byEngine = Object.fromEntries(ENGINES.map((id) => [id, 0]));
 
 for (const engine of ENGINES) {
   for (const figure of FIGURES) {
@@ -95,7 +96,9 @@ for (const engine of ENGINES) {
 }
 
 if (!process.exitCode) {
-  pass(`${drafts} drafts (${byEngine.freesewing} FreeSewing, ${byEngine.seamly} Seamly) — all released by the validator and the audit`);
+  pass(
+    `${drafts} drafts (${ENGINES.map((id) => `${byEngine[id]} ${id}`).join(", ")}) — all released by the validator and the audit`
+  );
   pass(`every draft re-drafts when the garment's own numbers change`);
   pass(`drafted by ${designs.size} real sources: ${[...designs.keys()].join(", ")}`);
 }

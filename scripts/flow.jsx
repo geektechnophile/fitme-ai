@@ -227,6 +227,23 @@ export async function run() {
     saved.join(", ")
   );
 
+  /* --------------------------------------------------- the GarmentCode run */
+  /* The third source is not a file hand-off and not a published design: it is GarmentCode's own
+   * garment programs, ported. It has to arm, draft, print its own stamp, and sew two views. */
+  const gcSource = [...document.querySelectorAll(".source")].find((b) => b.dataset.engine === "garmentcode");
+  check("the top bar offers a third source", !!gcSource);
+  await act(async () => gcSource.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  check("the third source arms", gcSource.getAttribute("aria-checked") === "true");
+  await act(async () => document.querySelector(".generate").dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  const gcReady = await wait(() => document.querySelector(".sheet-tile.is-ready .pattern-sheet"), 12000);
+  const gcText = sheetText(gcReady);
+  check("pressing generate with GarmentCode drafts through its own agent", /GC-JS/.test(gcText), gcText.slice(0, 90));
+  check("the GarmentCode sheet names the programs that drafted it", /GARMENTCODE/i.test(gcText), gcText.slice(0, 140));
+  check("the GarmentCode draft is released", !/NOT RELEASED/.test(gcText), gcText.slice(-90));
+  const gcFlats = await wait(() => (document.querySelectorAll("[data-flat]").length === 2 ? document.querySelectorAll("[data-flat]") : null));
+  check("the board sews both views of the GarmentCode cut", gcFlats.length === 2, `${gcFlats.length} views`);
+  check("the GarmentCode draft offers no .val — it has no files", !document.querySelector(".save-seal"));
+
   /* --------------------------------------------------------------- bundle */
   let copied = "";
   Object.defineProperty(window.navigator, "clipboard", {
@@ -277,8 +294,10 @@ export async function run() {
     (copied.match(/pattern geometry[^\n]*/) || ["none"])[0]
   );
   check(
-    "both sources narrated their own draft",
-    /pattern draft #\d+ requested · FS-CORE/.test(copied) && /pattern draft #\d+ requested · SEAMLY/.test(copied)
+    "all three sources narrated their own draft",
+    /pattern draft #\d+ requested · FS-CORE/.test(copied) &&
+      /pattern draft #\d+ requested · SEAMLY/.test(copied) &&
+      /pattern draft #\d+ requested · GC-JS/.test(copied)
   );
   check(
     "the verdict block answers whether it is generated every time",

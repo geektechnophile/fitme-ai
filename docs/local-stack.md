@@ -142,10 +142,10 @@ brief's `layer`/`kind`, so it proves the transport, not the intelligence.
 ## 5. What the tests cover
 
 ```bash
-npm run smoke          # 70 checks: every screen, the 16 studio runs, every engine, the planner's fallbacks
-npm run pattern:check  # 1 000 drafts: every garment, both sources, no DOM needed
-npm run flow           # 74 checks: the real app in jsdom, clicked through end to end
-npm run planner:check  # 20 checks: the HTTP chain — fake model → planner → the client transport
+npm run smoke          # 84 checks: every screen, the 60 studio runs, every engine, the planner's fallbacks
+npm run pattern:check  # 1 500 drafts: every garment, three sources, no DOM needed
+npm run flow           # 93 checks: the real app in jsdom, clicked through end to end
+npm run planner:check  # 26 checks: the HTTP chain — fake model → planner → the client transport
 ```
 
 `npm run planner:check` spawns `server/fake-llm.mjs` and `server/planner.mjs` on spare ports and
