@@ -8,7 +8,8 @@ individual body's own measurements.
 
 ```
 npm run dev                      # step 1 body → step 2 layer → step 3 the drawer
-python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg + docs/garment-drawer.png
+python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg
+node scripts/sprite-sheet.mjs    # sprite → docs/garment-drawer.png (the QA sheet)
 ```
 
 There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 657 kB
@@ -105,8 +106,9 @@ Three steps, one hand:
 The result is real geometry, not a raster in a wrapper: **321 kB for forty symbols at 384 px**
 (657 kB for all eighty), scaled by the browser rather than resampled, and identical at every size
 the size bar offers. Two tone levels are what keep it a pencil drawing rather than a silhouette.
-`docs/garment-drawer.png` is the QA contact sheet, drawn from the traced paths themselves — the
-four rows are adult innerwear, adult outerwear, child innerwear, child outerwear.
+`docs/garment-drawer.png` is the QA contact sheet, rendered from the sprite by
+`node scripts/sprite-sheet.mjs` — the four rows are adult innerwear, adult outerwear, child
+innerwear, child outerwear, so the two proportions can be compared side by side.
 
 ## What the glyphs are not
 

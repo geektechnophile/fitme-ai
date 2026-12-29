@@ -359,6 +359,7 @@ tools/matte.py          render → transparent RGBA icon
 tools/sketch.py         colour render → graphite sketch icon (the chooser medium)
 tools/garment_studies.py  the drawer's 40 recipes: study → crop → mirror → body proportion
 tools/garment-sprite.py   those studies → src/assets/garment-sprite.svg (80 traced symbols)
+scripts/sprite-sheet.mjs  the sprite → docs/garment-drawer.png, the QA contact sheet
 src/data/icons.js       icon registry (figure / layer / garment)
 src/components/Icons.jsx  interface glyphs (back, reset, copy, check, close, zoom)
 scripts/smoke.jsx       headless render checks
