@@ -512,13 +512,15 @@ export default function PatternSheet({
           <g transform={`translate(${SHEET_W - 128} ${BAND * 0.52}) rotate(-3)`}>
             <rect x="-58" y="-17" width="116" height="34" fill="none" stroke={released === false ? INK : accent} strokeWidth="1.4" />
             <rect x="-55" y="-14" width="110" height="28" fill="none" stroke={released === false ? INK : accent} strokeWidth="0.5" />
-            <text x="0" y="-3" textAnchor="middle" fontSize="7.2" fill={released === false ? INK : accent} letterSpacing="2.2">
+            <text x="0" y="-4.5" textAnchor="middle" fontSize="7.2" fill={released === false ? INK : accent} letterSpacing="2.2">
               {released === false ? "NOT RELEASED" : "RELEASED"}
             </text>
-            <text x="0" y="7" textAnchor="middle" fontSize="4.6" fill={INK_SOFT} letterSpacing="1.2">
+            {/* the three lines inside the stamp are spaced off the box edges, not off each
+                other: the QC line carries the verdict and the validator line has to clear it */}
+            <text x="0" y="3.8" textAnchor="middle" fontSize="4.4" fill={INK_SOFT} letterSpacing="1">
               {stamp || "QC"}
             </text>
-            <text x="0" y="10.5" textAnchor="middle" fontSize="3.4" fill={INK_FAINT} letterSpacing="0.9">
+            <text x="0" y="11" textAnchor="middle" fontSize="3.1" fill={INK_FAINT} letterSpacing="0.8">
               VALIDATOR · CUT AUTHENTICITY
             </text>
           </g>

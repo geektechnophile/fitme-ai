@@ -269,6 +269,8 @@ async function studioChecks() {
       if (!text.includes(needle)) fail(`the production sheet is missing "${needle}"`);
     }
     if (!text.includes(run.report.garment.name.toUpperCase())) fail("the sheet does not name the garment in its title block");
+    if (!text.includes(run.layer.label.toUpperCase())) fail(`the sheet does not print the layer's name (${run.layer.label})`);
+    if (!text.includes(run.figure.label.toUpperCase())) fail("the sheet does not print the body it was cut for");
     if (!text.includes(run.report.verdict.stamp)) fail("the sheet does not carry the validator's stamp");
     if (!run.report.panels.every((p) => text.includes(p.label))) fail("the cut ticket does not list every piece");
     const rejected = html(
