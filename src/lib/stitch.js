@@ -210,6 +210,19 @@ function buildView(panels, kind, side) {
   const yoke = side === "back" ? take("yoke")[0] : null;
   if (yoke) seams.push(line(-halfW * 0.92, top + yoke.h, halfW * 0.92, top + yoke.h));
 
+  /* the shoulder is where the body is widest *at the top* — not at the hem. A dress flares below
+   * the bust and a cape below the shoulders, so hanging sleeves off the widest point of either
+   * leaves them floating in mid air beside the skirt. */
+  const shoulderHalf = (() => {
+    const line = top + Math.max(1.5, bodyH * 0.12);
+    const xs = shapes
+      .filter((s) => s.role === bodyRole)
+      .flatMap((s) => s.pts)
+      .filter(([, y]) => y <= line)
+      .map(([x]) => x);
+    return xs.length > 2 ? (Math.max(...xs) - Math.min(...xs)) / 2 : halfW;
+  })();
+
   /* the sleeve: outboard of the shoulder, one mirrored from the other */
   const sleeve = take("sleeve")[0] || take("under-sleeve")[0] || null;
   if (sleeve) {
@@ -217,12 +230,12 @@ function buildView(panels, kind, side) {
     // mirroring the panel first and translating it afterwards lands it on top of the body
     // tuck the sleeve cap into the armhole: butted edge to edge it floats, because the armhole
     // is a curve and the sleeve's cap is the other half of that curve
-    const left = translate(sleeve.pts, -halfW - sleeve.w * 0.86, top + sleeve.h * 0.02);
+    const left = translate(sleeve.pts, -shoulderHalf - sleeve.w * 0.86, top + sleeve.h * 0.02);
     shapes.push({ pts: left, role: "sleeve" });
     shapes.push({ pts: mirrorX(left, 0), role: "sleeve", mirrored: true });
     const armhole = Math.min(sleeve.h, bodyH);
-    seams.push(line(-halfW, top, -halfW, top + armhole));
-    seams.push(line(halfW, top, halfW, top + armhole));
+    seams.push(line(-shoulderHalf, top, -shoulderHalf, top + armhole));
+    seams.push(line(shoulderHalf, top, shoulderHalf, top + armhole));
   }
 
   /* the hood, above the neckline and centred.
