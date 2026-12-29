@@ -175,7 +175,7 @@ export default function PatternSheet({ garment, instant = false }) {
     ["SLEEVE", m.sleeve_cm],
     ["SHOULDER", m.shoulder_cm],
     ["HEM", m.hem_cm],
-  ];
+  ].filter(([, value]) => value !== 0 && value !== "0");
 
   const draw = (i) =>
     instant
@@ -256,11 +256,14 @@ export default function PatternSheet({ garment, instant = false }) {
             {panel.onFold && (
               <g stroke={accent} strokeWidth="0.7" fill={accent}>
                 <line x1={-5} y1={0} x2={-5} y2={h} strokeDasharray="3 2.4" />
-                <path d={`M -8.6 ${h * 0.3} l 2.4 2.4 M -8.6 ${h * 0.3 + 2.4} l 2.4 -2.4`} fill="none" />
+                <path
+                  d={`M -12 ${h * 0.22} l 4 0 M -12 ${h * 0.22} l 1.8 -1.6 M -12 ${h * 0.22} l 1.8 1.6 M -12 ${h * 0.78} l 4 0 M -8 ${h * 0.78} l -1.8 -1.6 M -8 ${h * 0.78} l -1.8 1.6`}
+                  fill="none"
+                />
                 <text
-                  x={-8.4}
-                  y={h * 0.7}
-                  transform={`rotate(-90 -8.4 ${h * 0.7})`}
+                  x={-13.5}
+                  y={h * 0.5}
+                  transform={`rotate(-90 -13.5 ${h * 0.5})`}
                   textAnchor="middle"
                   stroke="none"
                   fontSize="4.5"
@@ -302,7 +305,7 @@ export default function PatternSheet({ garment, instant = false }) {
             <text x={SPEC_W} y="0" fontSize="6.2" fill={INK} textAnchor="end" letterSpacing="0.3">
               {value}
             </text>
-            <line x1="0" y1="4" x2={SPEC_W} y2="4" stroke={INK_FAINT} strokeWidth="0.4" strokeDasharray="1.6 2.4" />
+            <line x1="0" y1="5.5" x2={SPEC_W} y2="5.5" stroke={INK_FAINT} strokeWidth="0.4" strokeDasharray="1.6 2.4" />
           </g>
         ))}
 
