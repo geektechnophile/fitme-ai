@@ -7,6 +7,11 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import App from "../src/App.jsx";
+import { createMockPlanner } from "../src/agents/llm.js";
+
+// The harness must never depend on ambient .env: it drives the deterministic planner even
+// when a developer has VITE_PLANNER_URL set for the dev server.
+const harnessPlanner = createMockPlanner({ reason: "harness" });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wait = async (fn, timeout = 4000) => {
@@ -51,7 +56,7 @@ export async function run() {
   window.Element.prototype.getBoundingClientRect = () => box;
 
   const root = createRoot(document.getElementById("root"));
-  await act(async () => root.render(<App />));
+  await act(async () => root.render(<App planner={harnessPlanner} />));
 
   check("four figure cards", document.querySelectorAll(".figure-card").length === 4, `${document.querySelectorAll(".figure-card").length}`);
   check("figure icons are images", document.querySelectorAll(".figure-card img").length === 4);
@@ -207,6 +212,8 @@ export async function run() {
     "AGENT LOG",
     "drafting source:",
     "planner        :",
+    "planner route  :",
+    "engines built  :",
     "POST /api/agent/plan",
     "audit ",
   ]) {

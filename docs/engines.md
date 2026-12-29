@@ -101,11 +101,52 @@ Everything lands in the session log under the `agent:` channel, and the planner 
 logged like any other backend call (`POST /api/agent/plan`, token counts, response hash). The
 debug bundle has a dedicated **AGENT LOG** section beside the UI and backend logs.
 
-**The model is a mock.** `complete()` is a deterministic, in-browser function over the prompt: the
-same brief always yields the same JSON, with a hash and token counts. There is no network call,
-no key in the client, and no data leaving the page — the rule the whole app runs on. Swapping
-`complete` for a `fetch()` to a server-side model changes nothing else in the loop: the schema,
-the audit, the repair path and the logging all stay.
+**Two providers, one contract.** `src/agents/llm.js` puts a transport behind the loop:
+
+| provider | when | what it is |
+| --- | --- | --- |
+| `mock` | default, and as the floor for every failure | `complete()` in `patternAgent.js`: deterministic arithmetic over the brief, same brief → same JSON, hash + token counts, no network |
+| `supabase-edge` | when `VITE_PLANNER_URL` / `VITE_PLANNER_KEY` are in the build | `supabase/functions/loomspire-planner`: holds the model key server-side, returns the same `{text, usage, hash, model}` |
+
+The live provider is tried first; if it is unreachable, slow (4 s), out of credits, unkeyed
+(`503 missing_key`) or answers in prose, the request **degrades to the mock** and the reason is
+written into the agent log and the copied bundle. A missing service can never break a screen —
+that is the rule the whole app is built on. The harnesses inject the mock explicitly, so they
+never depend on ambient `.env`.
+
+### The edge function
+
+`supabase/functions/loomspire-planner/index.ts` (deployed, `verify_jwt: false`):
+
+- `GET` → `{ ok, function, version, model, hasKey }` — deploy/health check, costs no tokens.
+- `POST { brief, pass }` → `{ text, usage, hash, model, provider, latency }`.
+- The caller **cannot send a system prompt**, only a structured brief, so the endpoint cannot be
+  used as a general-purpose model proxy on your account.
+- The model is called with `temperature: 0`, `max_tokens: 400`, `response_format: json_object`,
+  and the first balanced JSON object is extracted defensively anyway.
+- CORS echoes the origin (`ALLOWED_ORIGINS`, default `*`), an `apikey` header is required (it is
+  the project's *publishable* key — public by design), and a best-effort rate limit of 20 calls a
+  minute per client address keeps a stray tab from running up a bill.
+
+```bash
+# deploy / update
+supabase functions deploy loomspire-planner --project-ref <ref>
+
+# the only secret that matters — add it in the dashboard
+#   Project → Edge Functions → Secrets → LLM_API_KEY
+# or:
+supabase secrets set LLM_API_KEY=<provider key> LLM_MODEL=gpt-4o-mini   --project-ref <ref>
+
+# verify: hasKey should flip to true and POST should return a plan
+curl -s https://<ref>.supabase.co/functions/v1/loomspire-planner   -H "apikey: <publishable key>"
+```
+
+Client side, copy `.env.example` to `.env.local` (git-ignored) and set the two `VITE_` values.
+Without them the app is exactly as it was: fully offline, mock planner, no network at all.
+
+> The browser, not the server, makes the call — so a preview embedded in a network-restricted
+> iframe will fall back to the mock. The bundle says which one answered: `planner : mock · …`
+> versus `planner : supabase-edge · …`, plus `planner route` with the function host.
 
 ## Verification
 
@@ -130,6 +171,10 @@ What they assert, concretely:
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is
   rejected, out-of-range numbers are clamped rather than trusted, a thin plan is defaulted and
   reported, and the audit passes a clean draft while catching a 2 cm ease on a coat;
+- the planner transport: an unconfigured build never leaves the page; a live function supplies
+  the plan (only a brief is posted, never a system prompt, and the publishable key travels as
+  `apikey`); `503 missing_key`, a throwing fetch and a prose answer all fall back to the mock
+  with the reason recorded; the mock's own answer passes the agent's schema;
 - in jsdom: three tiles, icon-only, exactly one `aria-pressed`, the sheet's printed source
   changes when a tile is pressed, the FreeSewing outline differs from the atelier's, the Seamly
   tile adds the save seal, saving writes a `.val` and a `.smis`, and switching back restores the

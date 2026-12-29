@@ -111,28 +111,46 @@ export async function apiGetPattern(session, { garmentId, name, resolve }) {
  * page can run the deterministic in-browser model (see src/agents/patternAgent.js) while
  * the log keeps the shape of a real inference request — no key, no network, no surprise.
  */
-export async function apiAgentPlan(session, { prompt, complete, model, pass = 0 }) {
+export async function apiAgentPlan(session, { prompt, planner, pass = 0 }) {
   const id = requestId(session);
   const route = "/api/agent/plan";
   const started = performance.now();
   record(session, "api", `→ POST ${route}`, {
     id,
-    model,
+    planner: planner?.label || "mock",
+    mode: planner?.mode || "mock",
+    host: planner?.host || "in-browser",
     pass,
     chars: prompt.system.length + prompt.user.length,
     temperature: 0,
   });
-  await sleep(LATENCY.plan + ((session.requestSeq * 29) % 70));
-  const answer = complete(prompt);
+  const answer = await planner.request(prompt);
   const duration = Math.round(performance.now() - started);
-  record(session, "api", `← 200 OK ${route} ${duration}ms`, {
-    id,
-    model,
-    prompt_tokens: answer.usage.prompt_tokens,
-    completion_tokens: answer.usage.completion_tokens,
-    hash: answer.hash,
-    json: true,
-  });
+
+  if (!answer || !answer.text) {
+    record(session, "api", `← 502 ${route} ${duration}ms`, { id, error: "planner returned nothing" });
+    throw new Error("planner returned nothing");
+  }
+
+  if (answer.fallback) {
+    record(session, "api", `← 200 ${route} ${duration}ms · fell back to mock`, {
+      id,
+      provider: answer.provider,
+      fallback: answer.fallback,
+      prompt_tokens: answer.usage.prompt_tokens,
+      completion_tokens: answer.usage.completion_tokens,
+    });
+  } else {
+    record(session, "api", `← 200 OK ${route} ${duration}ms`, {
+      id,
+      provider: answer.provider,
+      model: answer.model,
+      prompt_tokens: answer.usage.prompt_tokens,
+      completion_tokens: answer.usage.completion_tokens,
+      hash: answer.hash,
+      json: true,
+    });
+  }
   return answer;
 }
 
@@ -169,7 +187,8 @@ function envLines(session, context) {
     `engines built  : atelier · freesewing · seamly (3 drafting sources, icon picker on step 4)`,
     `drafting source: ${context.engine ? `${context.engine.id} (${context.engine.label})` : "— not drafted —"}`,
     `draft panels   : ${context.draft ? context.draft.panels.length : context.garment ? context.garment.pattern.panels.length : 0}`,
-    `planner        : ${context.agent ? `${context.agent.model} · ${context.agent.prompt}+${context.agent.completion} tok · hash ${context.agent.hash}` : "— not run —"}`,
+    `planner        : ${context.agent ? `${context.agent.provider} · ${context.agent.model} · ${context.agent.prompt}+${context.agent.completion} tok · hash ${context.agent.hash}` : "— not run —"}`,
+    `planner route  : ${context.planner || "—"}${context.agent?.fallback ? ` · last call fell back (${context.agent.fallback})` : ""}`,
     `agent passes   : ${context.agent ? `${context.agent.passes} draft pass(es), audit ${context.agent.audit}` : "—"}`,
     `open popup     : ${context.popup || "none"}`,
     `ledger entries : ${session.entries.length}`,

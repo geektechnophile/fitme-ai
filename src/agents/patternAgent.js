@@ -96,6 +96,7 @@ export function buildPrompt({ garment, engineId, pass = 0 }) {
     '{"engine":string,"style":string,"adjust":{"ease_cm":number,"sa_cm":number},"expect":string[],"rationale":string,"confidence":number}. ' +
     "No prose, no markdown. Numbers are centimetres.";
   const brief = {
+    task: "plan a draft",
     kind: garment.kind,
     name: garment.name,
     figure: garment.figureId,
@@ -113,7 +114,7 @@ export function buildPrompt({ garment, engineId, pass = 0 }) {
     },
     pass,
   };
-  return { system, user: JSON.stringify(brief) };
+  return { system, user: JSON.stringify(brief), brief, pass };
 }
 
 /* ------------------------------------------------------------------ validate */
@@ -260,10 +261,11 @@ export async function runPatternAgent({ garment, engineId, log = () => {}, reque
 
   const prompt = buildPrompt({ garment, engineId });
   let answer = await request(prompt);
-  say("think", `plan requested · ${MOCK_MODEL.id} · ${answer.usage.prompt_tokens}→${answer.usage.completion_tokens} tok · hash ${answer.hash}`, {
-    model: MOCK_MODEL.id,
-    hash: answer.hash,
-  });
+  say(
+    "think",
+    `plan answered · ${answer.provider ?? "mock"} · ${answer.model ?? MOCK_MODEL.id} · ${answer.usage.prompt_tokens}→${answer.usage.completion_tokens} tok · hash ${answer.hash}${answer.fallback ? ` · fell back (${answer.fallback})` : ""}`,
+    { provider: answer.provider ?? "mock", model: answer.model ?? MOCK_MODEL.id, hash: answer.hash, fallback: answer.fallback || null }
+  );
 
   let parsed = null;
   let validation = { ok: false, repairs: ["no answer"], warnings: [], plan: null };
@@ -364,7 +366,9 @@ export async function runPatternAgent({ garment, engineId, log = () => {}, reque
     attempts,
     trace,
     usage: {
-      model: MOCK_MODEL.id,
+      model: answer.model ?? MOCK_MODEL.id,
+      provider: answer.provider ?? "mock",
+      fallback: answer.fallback || null,
       prompt: answer.usage.prompt_tokens,
       completion: answer.usage.completion_tokens,
       hash: answer.hash,

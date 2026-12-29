@@ -14,7 +14,8 @@ import {
   ui,
 } from "./lib/atelier.js";
 import { DEFAULT_ENGINE, downloadPanels, engineById } from "./engines/index.js";
-import { MOCK_MODEL, complete, runPatternAgent } from "./agents/patternAgent.js";
+import { runPatternAgent } from "./agents/patternAgent.js";
+import { createPlanner, describePlanner } from "./agents/llm.js";
 import StepFigure from "./components/StepFigure.jsx";
 import StepLayer from "./components/StepLayer.jsx";
 import StepGarments from "./components/StepGarments.jsx";
@@ -27,9 +28,14 @@ import { IconBack, IconCheck } from "./components/Icons.jsx";
 
 const STEP_NAMES = { 1: "choose a body", 2: "choose a layer", 3: "choose a garment", 4: "read the draft" };
 
-export default function App() {
+export default function App({ planner: injectedPlanner } = {}) {
   const session = useRef(null);
   if (!session.current) session.current = createSession();
+
+  // live planner when the build carries VITE_PLANNER_URL/KEY, otherwise the deterministic
+  // in-browser model; either way `request()` never throws and records any fallback
+  const planner = useRef(null);
+  if (!planner.current) planner.current = injectedPlanner || createPlanner();
 
   const [step, setStep] = useState(1);
   const [figure, setFigure] = useState(null);
@@ -105,13 +111,18 @@ export default function App() {
   const runDraft = useCallback(async (target, engine, pass = 0) => {
     const s = session.current;
     setPlanning(true);
-    ui(s, `planner invoked · ${engineById(engine).label}`, { garment: target.id, engine, model: MOCK_MODEL.id });
+    ui(s, `planner invoked · ${engineById(engine).label}`, {
+      garment: target.id,
+      engine,
+      planner: planner.current.label,
+      mode: planner.current.mode,
+    });
     try {
       const report = await runPatternAgent({
         garment: target,
         engineId: engine,
         log: (message, meta) => record(s, "agent", message, meta),
-        request: (prompt) => apiAgentPlan(s, { prompt, complete, model: MOCK_MODEL.id, pass }),
+        request: (prompt) => apiAgentPlan(s, { prompt, planner: planner.current, pass }),
       });
       setDraft(report);
       state(
@@ -194,10 +205,13 @@ export default function App() {
       garment,
       popup: popup || "none",
       engine: draft?.engine || engineById(engineId),
+      planner: describePlanner(planner.current),
       draft,
       agent: draft
         ? {
+            provider: draft.usage.provider,
             model: draft.usage.model,
+            fallback: draft.usage.fallback,
             prompt: draft.usage.prompt,
             completion: draft.usage.completion,
             hash: draft.usage.hash,

@@ -174,9 +174,19 @@ failures move the fit numbers and draft again (max three passes). The sheet prin
 came from (`BLOCK COAT · FS-CORE`) and the agent's pass count and audit score, so the two are
 never confused.
 
-The model is a **mock**: a deterministic in-browser function over the prompt, with a hash and
-token counts, logged as `POST /api/agent/plan`. No key, no network, no data leaving the page —
-swapping it for a server-side `fetch()` changes nothing else in the loop.
+The planner has two providers behind one contract (`src/agents/llm.js`):
+
+- **`supabase-edge`** — `supabase/functions/loomspire-planner`, a Deno edge function that holds
+  the model key server-side, accepts only a structured *brief* (never a system prompt, so it
+  cannot be used as a general model proxy), forces JSON, and returns `{text, usage, hash, model}`.
+  Enable it by copying `.env.example` → `.env.local` and setting `VITE_PLANNER_URL` /
+  `VITE_PLANNER_KEY` (the project's *publishable* key — public by design).
+- **`mock`** — the deterministic in-browser model, which is also the floor: unreachable, slow
+  (4 s), unkeyed (`503 missing_key`) or prose answers degrade to it and the reason lands in the
+  agent log and the copied bundle. So the page still runs with zero network, exactly as before.
+
+The bundle prints which one answered (`planner : mock · …` / `planner : supabase-edge · …`) and
+the function host, so there is never any doubt about whether a call left the browser.
 
 Seamly2D is a desktop application and cannot run in a browser, so that tile is honest about it:
 it writes the `.val` + `.smis` pair (the save seal appears while it is selected) and draws the
@@ -209,8 +219,8 @@ log lands on the clipboard in one press.
 Two harnesses run without a browser:
 
 ```bash
-npm run smoke   # renders every screen of every figure × layer × garment (45 checks)
-npm run flow    # mounts the real app in jsdom and clicks through it (61 checks)
+npm run smoke   # renders every screen of every figure × layer × garment (53 checks)
+npm run flow    # mounts the real app in jsdom and clicks through it (63 checks)
 npm run art     # rasterises the vector drawings to .smoke/svg/*.png
 ```
 
@@ -233,8 +243,9 @@ really contains the UI log, the backend log and both mock routes.
 engine repeats a construction or produces a non-finite coordinate, that FreeSewing's cut is never
 the atelier's, that the Seamly round trip reproduces the atelier's cut exactly, that the `.val`
 carries one `<draw>`/`<detail>` per piece with the real allowance and a `foldLine` on fold pieces,
-that `endLine` points resolve through the formula engine, and that the planner is deterministic,
-schema-checked and clamped. `npm run flow` drives the rail itself: three icon-only tiles, one
+that `endLine` points resolve through the formula engine, that the planner is deterministic,
+schema-checked and clamped, and that the live-planner transport posts only a brief (never a
+system prompt) and falls back to the mock on `503 missing_key`, a dead fetch or a prose answer. `npm run flow` drives the rail itself: three icon-only tiles, one
 `aria-pressed`, the printed source changing, the cut changing, the save seal appearing on the
 Seamly tile and writing a `.val` + `.smis`, and the agent log reaching the clipboard bundle.
 
@@ -256,7 +267,10 @@ src/engines/index.js     engine registry: atelier · freesewing · seamly, one p
 src/engines/freesewing.js  @freesewing/core draft (code-split)
 src/engines/seamly.js    .val writer + reader, .smis writer
 src/engines/formula.js   Seamly-style expression evaluator
-src/agents/patternAgent.js  mock planner, schema checks, production audit, repair loop
+src/agents/patternAgent.js  agent loop: brief, schema checks, production audit, repair
+src/agents/llm.js        planner transport: live edge function, deterministic mock, fallback
+supabase/functions/loomspire-planner/  the planner edge function (Deno), versioned here
+.env.example             VITE_PLANNER_URL / VITE_PLANNER_KEY (copy to .env.local)
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
 src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)

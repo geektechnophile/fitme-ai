@@ -18,7 +18,8 @@ import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/
 import { ENGINES, draftWith } from "../src/engines/index.js";
 import { parseVal, toVal, toSmis, seamlyMeasurements, draftSeamly } from "../src/engines/seamly.js";
 import { evaluate } from "../src/engines/formula.js";
-import { auditPanels, buildPrompt, complete, validatePlan } from "../src/agents/patternAgent.js";
+import { auditPanels, buildPrompt, complete, validatePlan, runPatternAgent } from "../src/agents/patternAgent.js";
+import { createPlanner } from "../src/agents/llm.js";
 
 const out = [];
 const fail = (message) => {
@@ -316,6 +317,107 @@ async function plannerChecks() {
   else fail("the audit let a 2 cm ease through on a coat");
 }
 
+// ---------------------------------------------------------------------------
+// the planner transport: live edge function first, deterministic mock as the floor
+// ---------------------------------------------------------------------------
+async function plannerTransportChecks() {
+  const garment = garmentsFor("woman", "outer")[2];
+  const prompt = buildPrompt({ garment, engineId: "atelier" });
+
+  if (prompt.brief && typeof prompt.brief === "object" && JSON.stringify(prompt.brief).length > 40) {
+    out.push("PASS  the brief is structured JSON, not a prose prompt");
+  } else fail("buildPrompt did not produce a brief object");
+
+  // 1. no configuration at all → mock, never a network call
+  {
+    const planner = createPlanner({ url: "", key: "" });
+    const answer = await planner.request(prompt);
+    if (planner.mode === "mock" && answer.provider === "mock" && JSON.parse(answer.text)) {
+      out.push("PASS  an unconfigured build plans with the mock and nothing else");
+    } else fail(`unconfigured planner ran in ${planner.mode} mode`);
+  }
+
+  // 2. a live function that answers → the plan comes from the edge, not the mock
+  {
+    let seen = null;
+    const fetchImpl = async (url, init) => {
+      seen = { url, body: JSON.parse(init.body), headers: init.headers };
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify({
+            engine: "atelier",
+            style: "relaxed",
+            adjust: { ease_cm: 12, sa_cm: 1.5 },
+            expect: ["closed", "ease-floor"],
+            rationale: "live answer",
+            confidence: 0.9,
+          }),
+          usage: { prompt_tokens: 111, completion_tokens: 39 },
+          hash: 123456,
+          model: "stub-model",
+        }),
+        { status: 200 }
+      );
+    };
+    const planner = createPlanner({ url: "https://example.supabase.co/functions/v1/loomspire-planner", key: "pk_pub", fetchImpl });
+    const answer = await planner.request(prompt);
+    const plan = JSON.parse(answer.text);
+    const okBody = seen && seen.body.brief && seen.body.brief.kind === garment.kind && !seen.body.system;
+    if (
+      planner.mode === "live" &&
+      answer.provider === "supabase-edge" &&
+      answer.model === "stub-model" &&
+      answer.usage.completion_tokens === 39 &&
+      plan.adjust.ease_cm === 12 &&
+      okBody &&
+      seen.headers.apikey === "pk_pub" &&
+      !JSON.stringify(seen.body).includes("You are Loomspire")
+    ) {
+      out.push("PASS  a live edge function supplies the plan; only a brief is sent, never a system prompt");
+    } else {
+      fail(`live planner path broken (${JSON.stringify({ mode: planner.mode, provider: answer.provider, body: seen?.body?.kind })} )`);
+    }
+    // the loop runs end to end on the live answer
+    const report = await runPatternAgent({ garment, engineId: "atelier", request: planner.request });
+    if (report.panels.length === garment.pattern.panels.length && report.usage.provider === "supabase-edge") {
+      out.push(`PASS  the agent loop runs on a live plan (${report.attempts} pass, audit ${report.audit.checks.filter((c) => c.pass).length}/${report.audit.checks.length})`);
+    } else fail("the agent loop did not consume the live plan");
+  }
+
+  // 3. the function has no model key yet → 503 missing_key → fall back to the mock
+  {
+    const fetchImpl = async () => new Response(JSON.stringify({ error: "no key", code: "missing_key" }), { status: 503 });
+    const planner = createPlanner({ url: "https://example.supabase.co/functions/v1/loomspire-planner", key: "pk_pub", fetchImpl });
+    const answer = await planner.request(prompt);
+    if (answer.provider === "mock" && answer.fallback === "missing_key") out.push("PASS  an unkeyed function degrades to the mock and names the reason");
+    else fail(`missing_key fallback wrong (${answer.provider} / ${answer.fallback})`);
+  }
+
+  // 4. a broken network / a model answering in prose must not break a screen
+  {
+    const throwing = async () => {
+      throw Object.assign(new Error("boom"), { name: "TypeError" });
+    };
+    const a = await createPlanner({ url: "https://example.supabase.co/f/x", key: "k", fetchImpl: throwing }).request(prompt);
+    const prose = async () => new Response("I think a relaxed fit would suit this coat nicely.", { status: 200 });
+    const b = await createPlanner({ url: "https://example.supabase.co/f/x", key: "k", fetchImpl: prose }).request(prompt);
+    if (a.provider === "mock" && b.provider === "mock" && Boolean(JSON.parse(b.text))) {
+      out.push("PASS  a dead fetch and a non-JSON answer both fall back to the mock");
+    } else fail("planner failure paths leaked");
+    if (a.fallback && b.fallback) out.push(`PASS  both fallbacks are named in the log (${a.fallback} / ${b.fallback})`);
+    else fail("fallback reasons are not recorded");
+  }
+
+  // 5. a prose *reply* that still validates is rejected by the agent's schema, not by luck
+  {
+    const planner = createPlanner({ url: "", key: "" });
+    const answer = await planner.request(prompt);
+    const validated = validatePlan(JSON.parse(answer.text));
+    if (validated.ok) out.push("PASS  the mock's own answer passes the schema");
+    else fail("the mock produced an answer its own validator rejects");
+  }
+}
+
 const shell = html(<App />);
 noWords("app shell", shell);
 ok("app shell mounts", shell, ["atelier", "stage", "size-bar", "--zoom"]);
@@ -329,6 +431,7 @@ else out.push("PASS  no header, footer or nav chrome");
 
 
 async function main() {
+  await plannerTransportChecks();
   await engineChecks();
   await seamlyChecks();
   await plannerChecks();

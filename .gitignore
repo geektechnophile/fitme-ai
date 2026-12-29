@@ -5,6 +5,9 @@ dist/
 .vite/
 raw-icons/
 *.local
+.env
+.env.*
+!.env.example
 .DS_Store
 
 # primary sources: keep the books out of the repo, only cite pages in code
