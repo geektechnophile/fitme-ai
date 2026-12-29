@@ -101,20 +101,47 @@ Everything lands in the session log under the `agent:` channel, and the planner 
 logged like any other backend call (`POST /api/agent/plan`, token counts, response hash). The
 debug bundle has a dedicated **AGENT LOG** section beside the UI and backend logs.
 
-**Two providers, one contract.** `src/agents/llm.js` puts a transport behind the loop:
+**Three providers, one contract.** `src/agents/llm.js` puts a transport behind the loop:
 
 | provider | when | what it is |
 | --- | --- | --- |
+| `local-planner` | the default in the Docker image and in dev: `VITE_PLANNER_URL=/planner/plan`, no key | `server/planner.mjs`, forwarding to a model on your machine (Ollama by default) |
+| `edge` | the URL is absolute and a publishable key is set | `supabase/functions/loomspire-planner`, the same contract on a Deno edge function |
 | `mock` | default, and as the floor for every failure | `complete()` in `patternAgent.js`: deterministic arithmetic over the brief, same brief → same JSON, hash + token counts, no network |
-| `supabase-edge` | when `VITE_PLANNER_URL` / `VITE_PLANNER_KEY` are in the build | `supabase/functions/loomspire-planner`: holds the model key server-side, returns the same `{text, usage, hash, model}` |
 
-The live provider is tried first; if it is unreachable, slow (4 s), out of credits, unkeyed
-(`503 missing_key`) or answers in prose, the request **degrades to the mock** and the reason is
-written into the agent log and the copied bundle. A missing service can never break a screen —
-that is the rule the whole app is built on. The harnesses inject the mock explicitly, so they
-never depend on ambient `.env`.
+The live provider is tried first; if it is unreachable, slow (`VITE_PLANNER_TIMEOUT_MS`, 4 s by
+default, 20 s in the Docker build), out of credits, unkeyed (`503 missing_key`) or answers in
+prose, the request **degrades to the mock** and the reason is written into the agent log and the
+copied bundle. A missing service can never break a screen — that is the rule the whole app is
+built on. The harnesses inject the mock explicitly (or a relative URL with no key for the local
+case), so they never depend on ambient `.env`.
 
-### The edge function
+A key is optional now: the local planner needs none, the hosted function wants the project's
+*publishable* key. See [local-stack.md](local-stack.md) for the containers, ports and model
+inventory.
+
+### The local planner service
+
+`server/planner.mjs` — one file, plain `node:http`, no dependencies, so its container is a few
+megabytes of runtime. It is the same contract as the edge function below:
+
+- `GET /health` → `{ ok, service, version, mode: "local", model, upstream, upstreamUp, modelsSeen, timeoutMs, rateLimit }`, costs no tokens.
+- `POST /plan { brief, pass }` → `{ text, usage, hash, model, provider: "local-planner", latency }`.
+- **Brief only.** A `system` or `messages` field in the body is ignored; there is no way to make
+  it a general model proxy. Bodies over 8 kB are `413`, more than 20 plans a minute per address is
+  `429`.
+- JSON is forced with `response_format: json_object` (retried once without it if the server
+  rejects the field) and the first balanced object is extracted from the reply anyway — small
+  local models wander.
+- Failures are `502 upstream` / `502 not_json` / `504`, and the browser turns each into a mock
+  fallback with the reason recorded.
+- At boot it probes the upstream and makes a one-token warm-up call, so the first real plan does
+  not pay for the weight load.
+
+Any OpenAI-compatible server works — Ollama (the compose default), llama.cpp, LM Studio, vLLM —
+via `LLM_BASE_URL`, with an optional `LLM_API_KEY` for gateways that want a bearer token.
+
+### The edge function (the optional hosted variant)
 
 `supabase/functions/loomspire-planner/index.ts` (deployed, `verify_jwt: false`):
 
@@ -141,18 +168,22 @@ supabase secrets set LLM_API_KEY=<provider key> LLM_MODEL=gpt-4o-mini   --projec
 curl -s https://<ref>.supabase.co/functions/v1/loomspire-planner   -H "apikey: <publishable key>"
 ```
 
-Client side, copy `.env.example` to `.env.local` (git-ignored) and set the two `VITE_` values.
-Without them the app is exactly as it was: fully offline, mock planner, no network at all.
+This path is not used by the local stack: nothing in `docker-compose.yml` references the hosted
+function, and the Docker image is built with a relative `/planner/plan`. To choose it, copy
+`.env.example` to `.env.local` (git-ignored) and set an absolute `VITE_PLANNER_URL` plus
+`VITE_PLANNER_KEY` (the *publishable* key). Leave both empty and the app is fully offline: no
+network at all, mock planner.
 
 > The browser, not the server, makes the call — so a preview embedded in a network-restricted
-> iframe will fall back to the mock. The bundle says which one answered: `planner : mock · …`
-> versus `planner : supabase-edge · …`, plus `planner route` with the function host.
+> iframe will fall back to the mock. The bundle says which one answered: `planner : mock · …`,
+> `planner : local · …` or `planner : edge · …`, plus `planner route` with the host it reached.
 
 ## Verification
 
 ```bash
-npm run smoke   # 45 checks, including the three engines and the Seamly round trip
-npm run flow    # 61 checks, including the rail: pick a source, watch the cut change
+npm run smoke          # 55 checks, including the three engines and the Seamly round trip
+npm run flow           # 63 checks, including the rail: pick a source, watch the cut change
+npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
 ```
 
 What they assert, concretely:
@@ -171,10 +202,16 @@ What they assert, concretely:
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is
   rejected, out-of-range numbers are clamped rather than trusted, a thin plan is defaulted and
   reported, and the audit passes a clean draft while catching a 2 cm ease on a coat;
-- the planner transport: an unconfigured build never leaves the page; a live function supplies
-  the plan (only a brief is posted, never a system prompt, and the publishable key travels as
+- the planner transport: an unconfigured build never leaves the page; a keyless, relative
+  `/planner/plan` (the Docker shape) is live and gets labelled `local`; a live function supplies
+  the plan and only a brief is posted, never a system prompt (the publishable key travels as
   `apikey`); `503 missing_key`, a throwing fetch and a prose answer all fall back to the mock
   with the reason recorded; the mock's own answer passes the agent's schema;
+- `npm run planner:check`, over real sockets: `/health` reports the upstream, a valid host and a
+  valid model tag; a plan round-trips and validates; a forged `system` is ignored; 8 kB is
+  `413`, the 21st plan in a minute is `429`, prose is `502 not_json`, a `500` upstream is `502`
+  and a hung one is `504`; the client transport consumes the real service and the mock catches
+  each failure;
 - in jsdom: three tiles, icon-only, exactly one `aria-pressed`, the sheet's printed source
   changes when a tile is pressed, the FreeSewing outline differs from the atelier's, the Seamly
   tile adds the save seal, saving writes a `.val` and a `.smis`, and switching back restores the

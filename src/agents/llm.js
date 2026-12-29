@@ -4,8 +4,9 @@
  * Two ways to answer the agent's one question ("what fit numbers and checks do you expect
  * for this garment?"), behind one contract:
  *
- *   live  → POST { brief } to the Loomspire Supabase edge function
- *           (supabase/functions/loomspire-planner), which holds the model key server-side
+ *   live  → POST { brief } to the local planner service (server/planner.mjs, the default
+ *           in Docker) or to the Supabase edge function, both of which hold the model
+ *           server-side; the browser only ever sends a brief
  *   mock  → the deterministic in-browser model in patternAgent.js
  *
  * The live planner is used when `VITE_PLANNER_URL` and `VITE_PLANNER_KEY` are present in the
@@ -28,10 +29,14 @@ import { MOCK_MODEL, complete as mockComplete } from "./patternAgent.js";
 // live planner would silently never turn on.
 const ENV = import.meta.env || {};
 
+// A model on your own machine is slower to first token than an API, so the ceiling is a build
+// knob: 4 s by default (a hosted function), 20 s in the Docker image (a 1.5B model on CPU).
+const TIMEOUT_MS = Math.min(60000, Math.max(1000, Number(ENV.VITE_PLANNER_TIMEOUT_MS) || 4000));
+
 export const PLANNER_CONFIG = {
   url: ENV.VITE_PLANNER_URL || "",
   key: ENV.VITE_PLANNER_KEY || "",
-  timeoutMs: 4000,
+  timeoutMs: TIMEOUT_MS,
 };
 
 /** Where the planner is pointing, for logs and the debug bundle — never the key itself. */
@@ -49,20 +54,23 @@ export function describePlanner(planner) {
  * @param {Function} [options.fetchImpl] - injectable for tests
  */
 export function createLivePlanner({ url, key, fetchImpl = globalThis.fetch, timeoutMs = PLANNER_CONFIG.timeoutMs } = {}) {
-  const enabled = Boolean(url && key && typeof fetchImpl === "function");
+  // A key is optional: the local planner service needs none, the hosted function wants the
+  // project's publishable key. A relative `url` (/planner/plan) is served by the same origin.
+  const enabled = Boolean(url && typeof fetchImpl === "function");
   let host = "";
   try {
-    host = url ? new URL(url).host : "";
+    host = url ? new URL(url, "http://local").host : "";
   } catch {
-    host = "";
+    host = url || "";
   }
+  const label = /^https?:\/\//.test(url || "") ? "edge" : "local";
   return {
     id: "live",
-    label: "supabase-edge",
+    label,
     mode: "live",
     enabled,
     host,
-    reason: enabled ? "" : "no VITE_PLANNER_URL / VITE_PLANNER_KEY in this build",
+    reason: enabled ? "" : "no VITE_PLANNER_URL in this build",
     /**
      * @returns {Promise<{text: string, usage: object, hash: number, model: string, provider: string, latency: number}|null>}
      * null means "this provider could not answer" — the caller decides what to do.
@@ -77,8 +85,7 @@ export function createLivePlanner({ url, key, fetchImpl = globalThis.fetch, time
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            apikey: key,
-            Authorization: `Bearer ${key}`,
+            ...(key ? { apikey: key, Authorization: `Bearer ${key}` } : {}),
           },
           body: JSON.stringify({ brief: prompt.brief ?? JSON.parse(prompt.user), pass: prompt.pass ?? 0 }),
           signal: controller?.signal,
@@ -91,11 +98,11 @@ export function createLivePlanner({ url, key, fetchImpl = globalThis.fetch, time
           } catch {
             /* keep the status code */
           }
-          return { error: code, status: response.status, provider: "supabase-edge", latency: Date.now() - started };
+          return { error: code, status: response.status, provider: label, latency: Date.now() - started };
         }
         const data = JSON.parse(text);
         if (!data || typeof data.text !== "string") {
-          return { error: "empty_answer", provider: "supabase-edge", latency: Date.now() - started };
+          return { error: "empty_answer", provider: label, latency: Date.now() - started };
         }
         return {
           text: data.text,
@@ -104,12 +111,12 @@ export function createLivePlanner({ url, key, fetchImpl = globalThis.fetch, time
             completion_tokens: Number(data.usage?.completion_tokens) || 0,
           },
           hash: Number(data.hash) || 0,
-          model: String(data.model || "edge"),
-          provider: "supabase-edge",
+          model: String(data.model || label),
+          provider: String(data.provider || label),
           latency: Date.now() - started,
         };
       } catch (error) {
-        return { error: error?.name === "AbortError" ? "timeout" : String(error).slice(0, 80), provider: "supabase-edge", latency: Date.now() - started };
+        return { error: error?.name === "AbortError" ? "timeout" : String(error).slice(0, 80), provider: label, latency: Date.now() - started };
       } finally {
         clearTimeout(timer);
       }
@@ -144,7 +151,7 @@ export function createMockPlanner({ complete = mockComplete, reason = "offline b
  * Live-first, mock-always-available.
  *
  * `request()` never throws and never returns null: it returns the answer plus `provider`
- * (`supabase-edge` or `mock`) and, when it had to fall back, `fallback`.
+ * (`local-planner`, `edge` or `mock`) and, when it had to fall back, `fallback`.
  */
 export function createPlanner({ url = PLANNER_CONFIG.url, key = PLANNER_CONFIG.key, fetchImpl, timeoutMs } = {}) {
   const live = createLivePlanner({ url, key, fetchImpl, timeoutMs });

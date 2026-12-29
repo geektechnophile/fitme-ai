@@ -24,12 +24,21 @@ itself (`useFitTiles`) and gives each tile an explicit pixel size, so the rule w
 directions: turn it down and the renders shrink, turn it up and they grow until the board
 scrolls.
 
-There is no server. Every garment, measurement and pattern panel on the page is dummy data
-produced in the browser from a fixed seed, so the app runs offline and the same body + layer
-always returns the same ten garments.
+There is no server in the path: every garment, measurement and pattern panel on the page is dummy
+data produced in the browser from a fixed seed, so the app runs offline and the same body + layer
+always returns the same ten garments. The one optional exception is the **planner** — a small
+local model service that proposes wearing ease, seam allowance and the checks to expect for a
+garment. It runs on your own machine (in Docker, in `server/`), it never holds a key in the
+browser, and when it is absent the page uses its deterministic mock instead. See
+[docs/local-stack.md](docs/local-stack.md).
 
 ```bash
+# everything local, model included — one command, no account, no key
+docker compose up --build     # http://localhost:8080
+
+# or by hand, with the model service on this machine
 npm install
+npm run planner      # server/planner.mjs on :8787 (needs an Ollama-compatible upstream)
 npm run dev          # http://localhost:5173
 npm run build        # static bundle in dist/
 npm run preview      # serve the build on 0.0.0.0:4173
@@ -174,19 +183,35 @@ failures move the fit numbers and draft again (max three passes). The sheet prin
 came from (`BLOCK COAT · FS-CORE`) and the agent's pass count and audit score, so the two are
 never confused.
 
-The planner has two providers behind one contract (`src/agents/llm.js`):
+### The planner runs on your machine
 
-- **`supabase-edge`** — `supabase/functions/loomspire-planner`, a Deno edge function that holds
-  the model key server-side, accepts only a structured *brief* (never a system prompt, so it
-  cannot be used as a general model proxy), forces JSON, and returns `{text, usage, hash, model}`.
-  Enable it by copying `.env.example` → `.env.local` and setting `VITE_PLANNER_URL` /
-  `VITE_PLANNER_KEY` (the project's *publishable* key — public by design).
-- **`mock`** — the deterministic in-browser model, which is also the floor: unreachable, slow
-  (4 s), unkeyed (`503 missing_key`) or prose answers degrade to it and the reason lands in the
-  agent log and the copied bundle. So the page still runs with zero network, exactly as before.
+The agent's one question — *what ease, what allowance, which checks?* — goes to a model you host
+yourself. `docker compose up --build` is the whole setup: nginx serves the page and proxies
+`/planner/` to `server/planner.mjs`, which talks to Ollama on the same Docker network. Same
+origin, no CORS, no key anywhere in the client.
 
-The bundle prints which one answered (`planner : mock · …` / `planner : supabase-edge · …`) and
-the function host, so there is never any doubt about whether a call left the browser.
+**Exactly one model is deployed:** `qwen2.5:1.5b-instruct`, ~1 GB, on CPU, swappable with
+`LLM_MODEL` (`qwen2.5:7b-instruct`, `llama3.2:3b`, …). Its only job is the plan JSON —
+`adjust.ease_cm`, `adjust.sa_cm`, `expect[]`, `rationale`, `confidence`. It is never asked for
+geometry: the block room, FreeSewing, Seamly, the audit and the repair loop are all deterministic
+code. Full inventory, ports and knobs: [docs/local-stack.md](docs/local-stack.md).
+
+Behind one contract (`src/agents/llm.js`) there are three providers:
+
+| provider | when | what it is |
+| --- | --- | --- |
+| `local-planner` | `VITE_PLANNER_URL` points at `/planner/plan` (the Docker image, or `npm run planner` behind the Vite proxy) | `server/planner.mjs`: brief-only, forces JSON, extracts the first balanced object, rate-limits 20/min, returns `{text, usage, hash, model, provider, latency}` |
+| `edge` | the URL is absolute and a publishable key is set | `supabase/functions/loomspire-planner`, the same contract on a Deno edge function, kept as the hosted alternative |
+| `mock` | default, and the floor for every failure | deterministic arithmetic in the browser — unreachable, slow, unkeyed (`503 missing_key`) or prose answers degrade to it, and the reason lands in the agent log and the copied bundle |
+
+A key is optional: the local planner needs none, the hosted function wants the project's
+*publishable* key. The local planner also **warms the model at boot** and the browser's ceiling is
+a build knob (`VITE_PLANNER_TIMEOUT_MS`, 4 s by default, 20 s in the Docker image), because a
+model on CPU is slower to first token than an API.
+
+The bundle prints which one answered (`planner : local · …`, `planner : edge · …`,
+`planner : mock · …`), the host it reached and why it fell back, so there is never any doubt about
+whether a call left the browser.
 
 Seamly2D is a desktop application and cannot run in a browser, so that tile is honest about it:
 it writes the `.val` + `.smis` pair (the save seal appears while it is selected) and draws the
@@ -216,13 +241,21 @@ log lands on the clipboard in one press.
 
 ## Verification
 
-Two harnesses run without a browser:
+Three harnesses run without a browser:
 
 ```bash
-npm run smoke   # renders every screen of every figure × layer × garment (53 checks)
-npm run flow    # mounts the real app in jsdom and clicks through it (63 checks)
-npm run art     # rasterises the vector drawings to .smoke/svg/*.png
+npm run smoke          # renders every screen of every figure × layer × garment (55 checks)
+npm run flow           # mounts the real app in jsdom and clicks through it (63 checks)
+npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
+npm run art            # rasterises the vector drawings to .smoke/svg/*.png
 ```
+
+`npm run planner:check` spawns `server/fake-llm.mjs` (an OpenAI-compatible stand-in, not a model)
+and `server/planner.mjs`, then drives the real transport in `src/agents/llm.js` over HTTP against
+them — health, a valid plan, a forged system prompt ignored, the 8 kB cap, the rate limit, and
+prose / `500` / timeout each surfacing as `502`/`504` then as a mock fallback carrying its reason.
+The Docker image has not been built in this environment (no daemon here); the compose file and
+both Dockerfiles are validated by inspection and by running the same server and proxy directly.
 
 `npm run smoke` fails on a thrown component, a missing garment (`10` per body + layer), a
 duplicate id, degenerate panel geometry, a debug bundle missing its UI/backend sections, any
@@ -245,7 +278,8 @@ the atelier's, that the Seamly round trip reproduces the atelier's cut exactly, 
 carries one `<draw>`/`<detail>` per piece with the real allowance and a `foldLine` on fold pieces,
 that `endLine` points resolve through the formula engine, that the planner is deterministic,
 schema-checked and clamped, and that the live-planner transport posts only a brief (never a
-system prompt) and falls back to the mock on `503 missing_key`, a dead fetch or a prose answer. `npm run flow` drives the rail itself: three icon-only tiles, one
+system prompt), works with **no key at all** against a relative `/planner/plan`, and falls back to
+the mock on `503 missing_key`, a dead fetch or a prose answer. `npm run flow` drives the rail itself: three icon-only tiles, one
 `aria-pressed`, the printed source changing, the cut changing, the save seal appearing on the
 Seamly tile and writing a `.val` + `.smis`, and the agent log reaching the clipboard bundle.
 
@@ -268,9 +302,16 @@ src/engines/freesewing.js  @freesewing/core draft (code-split)
 src/engines/seamly.js    .val writer + reader, .smis writer
 src/engines/formula.js   Seamly-style expression evaluator
 src/agents/patternAgent.js  agent loop: brief, schema checks, production audit, repair
-src/agents/llm.js        planner transport: live edge function, deterministic mock, fallback
-supabase/functions/loomspire-planner/  the planner edge function (Deno), versioned here
-.env.example             VITE_PLANNER_URL / VITE_PLANNER_KEY (copy to .env.local)
+src/agents/llm.js        planner transport: local service, edge function, mock, fallback
+server/planner.mjs       the local planner service (node, zero deps): brief in, JSON plan out
+server/fake-llm.mjs      OpenAI-compatible stand-in used by `npm run planner:check`
+server/Dockerfile        the planner image
+Dockerfile               the app: node build → nginx, planner proxied same-origin
+deploy/nginx.conf        static page + /planner/ hop to the planner container
+docker-compose.yml       app · planner · ollama · model-pull
+supabase/functions/loomspire-planner/  the hosted planner (Deno), the optional alternative
+.env.example             VITE_PLANNER_URL / _KEY / _TIMEOUT_MS (copy to .env.local)
+docs/local-stack.md      one-command local stack: services, ports, the model, the limits
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
 src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)
@@ -279,6 +320,7 @@ src/data/icons.js       icon registry (figure / layer / garment)
 src/components/Icons.jsx  interface glyphs (back, reset, copy, check, close, zoom)
 scripts/smoke.jsx       headless render checks
 scripts/flow.jsx        jsdom click-through of the whole flow
+scripts/planner-check.mjs  real HTTP chain test against the local planner
 scripts/flow.mjs        jsdom bootstrap for the flow test
 scripts/preview.jsx     exports artwork SVGs
 scripts/raster.mjs      SVG → PNG contact sheets
@@ -301,6 +343,11 @@ scripts/raster.mjs      SVG → PNG contact sheets
 - The Seamly2D tile writes and reads Seamly's file format; it does not run Seamly. A `.val` that
   uses point types beyond `single`/`endLine` is reported in `parseVal().warnings` rather than
   silently dropped.
-- The planner is a mock with a fixed schema. It is a real loop (brief → plan → validate → draft →
-  audit → repair), but the "model" is deterministic arithmetic over the prompt, so the same
-  garment and engine always produce the same plan.
+- The planner is a real loop (brief → plan → validate → draft → audit → repair) with a real model
+  when one is running: `qwen2.5:1.5b-instruct` on your machine, brief-only, JSON-forced, and
+  validated before its numbers are used. With no model it degrades to deterministic arithmetic in
+  the browser, so the same garment and engine always produce the same plan offline.
+- A 1.5B model is small on purpose: it fits in CPU and memory and its answers are checked anyway.
+  It keeps writing the rationale, not the geometry.
+- Docker is not installed in the environment this was written in, so the image build is the one
+  step that has not been executed here; everything the containers run is exercised outside them.

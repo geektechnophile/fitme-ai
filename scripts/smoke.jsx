@@ -365,7 +365,7 @@ async function plannerTransportChecks() {
     const okBody = seen && seen.body.brief && seen.body.brief.kind === garment.kind && !seen.body.system;
     if (
       planner.mode === "live" &&
-      answer.provider === "supabase-edge" &&
+      answer.provider === "edge" &&
       answer.model === "stub-model" &&
       answer.usage.completion_tokens === 39 &&
       plan.adjust.ease_cm === 12 &&
@@ -379,9 +379,56 @@ async function plannerTransportChecks() {
     }
     // the loop runs end to end on the live answer
     const report = await runPatternAgent({ garment, engineId: "atelier", request: planner.request });
-    if (report.panels.length === garment.pattern.panels.length && report.usage.provider === "supabase-edge") {
+    if (report.panels.length === garment.pattern.panels.length && report.usage.provider === "edge") {
       out.push(`PASS  the agent loop runs on a live plan (${report.attempts} pass, audit ${report.audit.checks.filter((c) => c.pass).length}/${report.audit.checks.length})`);
     } else fail("the agent loop did not consume the live plan");
+  }
+
+  // 2b. the local planner: a relative URL and no key at all
+  {
+    let seen = null;
+    const fetchImpl = async (url, init) => {
+      seen = { url, headers: init.headers, body: JSON.parse(init.body) };
+      return new Response(
+        JSON.stringify({
+          text: JSON.stringify({ engine: "atelier", style: "classic", adjust: { ease_cm: 10, sa_cm: 1.2 }, expect: [], rationale: "local", confidence: 0.7 }),
+          usage: { prompt_tokens: 90, completion_tokens: 22 },
+          hash: 42,
+          model: "qwen2.5:1.5b-instruct",
+          provider: "local-planner",
+        }),
+        { status: 200 }
+      );
+    };
+    const planner = createPlanner({ url: "/planner/plan", key: "", fetchImpl });
+    const answer = await planner.request(prompt);
+    const local = planner.mode === "live" && answer.provider === "local-planner" && planner.label === "local";
+    const noKey = seen && !seen.headers.apikey && !seen.headers.Authorization;
+    if (local && noKey && JSON.parse(answer.text).adjust.sa_cm === 1.2) {
+      out.push("PASS  a relative URL and no key drive the local planner, same contract");
+    } else fail(`local planner path broken (${JSON.stringify({ mode: planner.mode, provider: answer.provider, label: planner.label, headers: seen?.headers })} )`);
+  }
+
+  // 2c. the timeout ceiling: 4 s by default (a hosted API), 20 s in the Docker build (a CPU model)
+  {
+    const { PLANNER_CONFIG } = await import("../src/agents/llm.js");
+    // the ceiling is a build knob, clamped to 1–60 s; whatever this build set, both must agree
+    const expected = Math.min(60000, Math.max(1000, Number(import.meta.env.VITE_PLANNER_TIMEOUT_MS) || 4000));
+    let aborted = false;
+    const slow = (url, init) =>
+      new Promise((resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+    const planner = createPlanner({ url: "/planner/plan", key: "", fetchImpl: slow, timeoutMs: 40 });
+    const answer = await planner.request(prompt);
+    if (PLANNER_CONFIG.timeoutMs === expected && aborted && answer.provider === "mock" && answer.fallback === "timeout") {
+      out.push(`PASS  a plan that outlives its ${expected} ms ceiling aborts and falls back to the mock`);
+    } else {
+      fail(`timeout ceiling not honoured (${JSON.stringify({ configured: PLANNER_CONFIG.timeoutMs, aborted, provider: answer.provider, fallback: answer.fallback })} )`);
+    }
   }
 
   // 3. the function has no model key yet → 503 missing_key → fall back to the mock

@@ -1,0 +1,85 @@
+# Loomspire — everything local, including the model.
+#
+#   docker compose up --build          # first run pulls the model (~1 GB) and builds the app
+#   open http://localhost:8080
+#
+# Four services, no cloud, no API key, no account:
+#   app       the built page (nginx) on :8080
+#   planner   server/planner.mjs — brief in, JSON plan out, rate limited, brief-only
+#   ollama    the model server (OpenAI-compatible surface on /v1)
+#   model-pull one-shot: waits for ollama, then pulls ${LLM_MODEL}
+#
+# On a machine with no model yet, `docker compose up app planner` still gives a working
+# page: the planner reports the upstream as down and the browser uses its deterministic
+# mock planner instead (the bundle says so: `planner : mock · …`).
+
+name: loomspire
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: loomspire-ollama
+    volumes:
+      - ollama-models:/root/.ollama
+    # uncomment to poke at the model from the host (curl :11434/api/tags)
+    # ports: ["11434:11434"]
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_MAX_LOADED_MODELS: 1
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+    restart: unless-stopped
+
+  model-pull:
+    image: ollama/ollama:latest
+    container_name: loomspire-model-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint:
+      - sh
+      - -lc
+      - >
+        echo "pulling ${LLM_MODEL}"; ollama pull "${LLM_MODEL}" && ollama list;
+    restart: "no"
+
+  planner:
+    build:
+      context: ./server
+    container_name: loomspire-planner
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      PORT: 8787
+      LLM_BASE_URL: http://ollama:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:1.5b-instruct}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-45000}
+      ALLOWED_ORIGINS: "*"
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      args:
+        # same origin: nginx proxies /planner/ to the planner service
+        VITE_PLANNER_URL: /planner/plan
+        VITE_PLANNER_KEY: ""
+        # first token from a 1.5B model on CPU; the hosted default would be 4000
+        VITE_PLANNER_TIMEOUT_MS: ${VITE_PLANNER_TIMEOUT_MS:-20000}
+    container_name: loomspire-app
+    depends_on:
+      planner:
+        condition: service_started
+    ports:
+      - "${APP_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  ollama-models:
