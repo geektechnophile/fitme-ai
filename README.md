@@ -74,10 +74,10 @@ Every icon is a rendered 3D object with a real alpha channel, matted from the mo
 
 - four wooden artist's mannequins — man, woman, boy, girl (`figure-*.png`)
 - a folded stack of base layers and a hooded mantle (`layer-*.png`)
-- eleven garments on an invisible ghost mannequin, front pose (`tee`, `robe`, `dress`, `vest`,
-  `trousers`, `skirt`, `jumpsuit`, `shorts`, `hoodie`, `coat`, `cape`)
-- ten of those garments shot again **from behind** (`back-tee`, `back-robe`, …) with the
-  construction the back actually has: centre-back seams, yokes, half-belts, vents, hoods
+- twelve garments on an invisible ghost mannequin, front pose (`tee`, `shirt`, `robe`, `dress`,
+  `vest`, `trousers`, `skirt`, `jumpsuit`, `shorts`, `hoodie`, `coat`, `cape`)
+- all twelve shot again **from behind** (`back-tee`, `back-shirt`, …) with the construction
+  the back actually has: centre-back seams, yokes, half-belts, vents, hoods
 
 They live in `src/assets/icons/` and are imported through `src/data/icons.js`, so Vite bundles
 them and nothing is fetched at runtime. `tools/matte.py` turns a render into an icon: it finds
@@ -87,10 +87,9 @@ erodes and feathers the edge, crops, pads and writes a 640 × 640 RGBA PNG. Newe
 asked for on **solid black** instead, which the `--key=black` mode keys by luminance — that is
 how `tee` came out pixel-clean.
 
-> Three renders are still queued, and the harnesses print them: the `shirt` front (its first
-> attempt had the checkerboard bleeding through the cloth) and the `shirt` / `shorts` backs.
-> Until they land those three plates fall back to the vector drawings, which is why the smoke
-> run ends with a `NOTE` instead of a `FAIL`.
+> Every kind now has both poses: 18 front icons (four bodies, two layers, twelve garments) and
+> 12 backs. `npm run smoke` prints a `NOTE` naming any kind that is ever added without a render,
+> and falls back to the vector drawing for that plate instead of failing.
 
 Patterns are the exception, and deliberately so: the drafting sheet and the small front/back
 construction drawings stay as vector geometry (`art/PatternSheet.jsx`, `art/GarmentSketch.jsx`)

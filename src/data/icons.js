@@ -27,12 +27,15 @@ import backSkirt from "../assets/icons/back-skirt.png";
 import backTee from "../assets/icons/back-tee.png";
 import backTrousers from "../assets/icons/back-trousers.png";
 import backVest from "../assets/icons/back-vest.png";
+import backShirt from "../assets/icons/back-shirt.png";
+import backShorts from "../assets/icons/back-shorts.png";
 import cape from "../assets/icons/cape.png";
 import coat from "../assets/icons/coat.png";
 import dress from "../assets/icons/dress.png";
 import hoodie from "../assets/icons/hoodie.png";
 import jumpsuit from "../assets/icons/jumpsuit.png";
 import robe from "../assets/icons/robe.png";
+import shirt from "../assets/icons/shirt.png";
 import shorts from "../assets/icons/shorts.png";
 import skirt from "../assets/icons/skirt.png";
 import tee from "../assets/icons/tee.png";
@@ -51,13 +54,11 @@ export const LAYER_ICONS = {
   outer: layerOuter,
 };
 
-// TODO: shirt — its render came back with the checkerboard bleeding through the cloth;
-// it is being re-rendered on solid black (tools/matte.py --key=black). Until then the
-// shirt falls back to the vector drawing.
 /**
  * Back poses. The rack shows fronts; the "back view" plate needs an actual back —
  * mirroring the front render is not a back, it is a lie with a seam down the middle.
- * Kinds missing here fall back to the vector back drawing.
+ * Every kind now has one; the drawing is used only if a kind is ever added without a
+ * render (see `garmentBackIcon`).
  */
 export const BACK_ICONS = {
   cape: backCape,
@@ -66,6 +67,8 @@ export const BACK_ICONS = {
   hoodie: backHoodie,
   jumpsuit: backJumpsuit,
   robe: backRobe,
+  shirt: backShirt,
+  shorts: backShorts,
   skirt: backSkirt,
   tee: backTee,
   trousers: backTrousers,
@@ -80,6 +83,7 @@ export const GARMENT_ICONS = {
   jumpsuit,
   robe,
   shorts,
+  shirt,
   skirt,
   tee,
   trousers,
