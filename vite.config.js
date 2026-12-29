@@ -14,6 +14,21 @@ const plannerProxy = {
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // the sprite chunk is 650 kB of traced paths on purpose (222 kB gzipped); anything that
+    // grows past that is a drawing that needs another look, so the limit sits just above it
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        // the garment sprite is 650 kB of traced paths and never changes with the app: give it
+        // its own chunk so the page code stays small and the browser caches the drawings apart
+        manualChunks(id) {
+          if (id.includes("garment-sprite.svg")) return "garment-sprite";
+          return undefined;
+        },
+      },
+    },
+  },
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: true, proxy: plannerProxy },
   preview: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: true, proxy: plannerProxy },
 });

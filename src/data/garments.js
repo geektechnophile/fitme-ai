@@ -83,6 +83,13 @@ export const GARMENT_TABLE = {
   ],
 };
 
+/**
+ * Four bodies, two proportions. The drawer's glyph is drawn once per proportion class — an
+ * adult's garment and a child's — because the icon shows the garment, not the wearer; the
+ * pattern underneath is drafted from the individual body's own measurements either way.
+ */
+export const BODY_CLASS = { man: "adult", woman: "adult", boy: "child", girl: "child" };
+
 /** Short label for a layer, used in aria-labels and logs. */
 export const LAYER_NAMES = { inner: "innerwear garment", outer: "outerwear garment" };
 

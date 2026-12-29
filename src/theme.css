@@ -424,13 +424,28 @@ body {
   border-color: var(--ink-20);
 }
 
-.garment-thumb .thumb-icon img {
-  filter: contrast(1.02) opacity(0.88);
+/* the drawer's glyph is a <use> of one traced symbol, so size and ink are all it needs:
+   no filter, no image decode, and it stays crisp at any zoom */
+.garment-thumb .garment-glyph {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0.9;
+  transition: opacity 0.14s steps(2), transform 0.14s steps(2);
 }
 
-.garment-thumb:hover .thumb-icon img,
-.garment-thumb:focus-visible .thumb-icon img {
-  filter: contrast(1.1) opacity(1);
+.garment-thumb:hover .garment-glyph,
+.garment-thumb:focus-visible .garment-glyph {
+  opacity: 1;
+  transform: scale(1.015);
+}
+
+.garment-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .garment-thumb .pick-mark {

@@ -2,7 +2,7 @@
 
 One page, five steps, everything animated with **Motion for React**. Pick a body thumbnail,
 pick **innerwear garment** or **outerwear garment**, pick one of the **twenty garments** on that
-rack (160 garments in all: 4 bodies × 2 layers × 20), pick a drafting source — then four agents
+rack (160 tiles in all: 4 bodies × 2 layers × 20, drawn from one sprite of 80 glyphs), pick a drafting source — then four agents
 draft and stamp the pattern, and the output icon opens the **production sheet** in a popup: cut
 lines, seam lines, grain, notches, a cut ticket, tolerances and a QC stamp. The three choices —
 body, layer, garment — are the brief: the pressed garment's construction block and its
@@ -69,7 +69,7 @@ is captioned — the pattern sheet speaks in numbers, because a measurement is d
 | --- | --- | --- |
 | 1 | Man / woman / boy / girl at thumbnail size, graphite | `src/components/StepFigure.jsx` + `assets/icons/sketch-figure-*.png` (made by `tools/sketch.py`); the grid is capped by `useFitTiles({ max })` |
 | 2 | Innerwear garment / outerwear garment, graphite | `src/components/StepLayer.jsx` + `assets/icons/sketch-layer-*.png`; the names live in `LAYERS` (`src/data/catalog.js`) |
-| 2b | Twenty garment icons per body and layer (160), photoreal graphite | `src/components/StepGarment.jsx` + `src/assets/icons/garment/*.png` (made by `tools/garment-icons.py`), the ledger in `src/data/garments.js` |
+| 2b | Twenty garment icons per body and layer (160 tiles, 80 glyphs), photoreal traced to vector | `src/components/StepGarment.jsx` + `src/components/GarmentGlyph.jsx` reading `src/assets/garment-sprite.svg` (traced by `tools/garment-sprite.py`), the ledger in `src/data/garments.js` |
 | 3 | Body + layer + garment produce the 2D pattern, via FreeSewing or Seamly Lite | `src/components/StepEngine.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js`; the pressed garment is passed to `runStudio({ garment })` and drafted by `draftWith(engine, garment)` |
 | 4 | Multi-agent brain, per-engine agents, cut validator | `src/agents/orchestra.js` (supervisor → drafter → validator → release) and `src/agents/cutValidator.js` |
 | 5 | Production sheet in a popup, opened by the output icon | `src/components/StepStudio.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
@@ -94,8 +94,9 @@ Every icon is a rendered 3D object with a real alpha channel, matted from the mo
 - all twelve shot again **from behind** (`back-tee`, `back-shirt`, …) with the construction
   the back actually has: centre-back seams, yokes, half-belts, vents, hoods
 
-and — new in this round — **160 garment studies** for the drawer, one per garment per body
-(`assets/icons/garment/inner-undervest-man.png`, …), drawn by `tools/garment-icons.py`.
+and — the drawer — **one SVG sprite of 80 traced garment glyphs** (`assets/garment-sprite.svg`):
+twenty innerwear and twenty outerwear garments at two body proportions, referenced by every one of
+the drawer's 160 tiles through `<use href="#g-inner-undervest-adult">`. No per-garment image files.
 
 They live in `src/assets/icons/` and are imported through `src/data/icons.js`, so Vite bundles
 them and nothing is fetched at runtime. `tools/matte.py` turns a render into an icon: it finds
@@ -105,11 +106,10 @@ erodes and feathers the edge, crops, pads and writes a 640 × 640 RGBA PNG. Newe
 asked for on **solid black** instead, which the `--key=black` mode keys by luminance — that is
 how `tee` came out pixel-clean.
 
-> The drawer's 160 files are forty *base studies* redrawn four ways: a garment is a block plus
-> numbers, so the greatcoat, the storm coat and the carrick — one coat block at three lengths —
-> are the same study cropped at that length, and each body redraws it at its own proportion.
-> `tools/garment-icons.py` holds the recipe table and re-runs in a minute; `docs/glyphs.md`
-> documents every source and prompt.
+> The drawer's glyphs are forty *base studies* traced into paths: a garment is a block plus
+> numbers, so the greatcoat, the storm coat and the carrick — one coat block at three lengths — are
+> the same study cropped at that length. `tools/garment-sprite.py` composes, traces and writes the
+> sprite in about a minute; `docs/glyphs.md` documents every source, prompt and recipe.
 >
 > Every kind now has both poses: 18 front icons (four bodies, two layers, twelve garments) and
 > 12 backs. `npm run smoke` prints a `NOTE` naming any kind that is ever added without a render,
@@ -175,7 +175,8 @@ The garment data is still dummy — deterministic from the fixed seed in `catalo
 dummy *measurements*, not dummy shapes.
 
 Rendered samples: a stamped production sheet in `docs/production-sheet.png`; the whole set of
-twelve in `docs/pattern-set.png`; the drawer's 160 studies in `docs/garment-drawer.png`; and single sheets in
+twelve in `docs/pattern-set.png`; the drawer's 80 glyphs in `docs/garment-drawer.png` (drawn from
+the traced paths); and single sheets in
 `docs/pattern-coat.png`, `docs/pattern-shirt.png`, `docs/pattern-skirt.png`,
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
@@ -270,8 +271,8 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every screen, every studio run, every engine (53 checks)
-npm run flow           # mounts the real app in jsdom and clicks it through (72 checks)
+npm run smoke          # every screen, every studio run, every engine (54 checks)
+npm run flow           # mounts the real app in jsdom and clicks it through (74 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
 npm run art            # rasterises the vector drawings to .smoke/svg/*.png
 ```
@@ -284,7 +285,7 @@ The Docker image has not been built in this environment (no daemon here); the co
 both Dockerfiles are validated by inspection and by running the same server and proxy directly.
 
 `npm run smoke` fails on a thrown component, a catalogue that has drifted (twenty garments per
-body + layer, unique ids, names and cuts, a thumbnail for every one, 160 in all, real geometry,
+body + layer, unique ids, names and cuts, a symbol for every one, a sprite of 80 with no missing id, real geometry,
 every garment above its layer's ease floor), any
 **visible word** outside the sheet, a sheet that has lost its legend, cut ticket, tolerances or
 QC stamp, a shell without the size bar, or any `<header>`, `<footer>` or `<nav>`.
@@ -331,7 +332,8 @@ src/data/catalog.js     figures, layers, the rack builder (20 per body × layer)
 src/data/garments.js    the garment ledger: 40 entries — 20 innerwear, 20 outerwear — each with
                         its construction block, length, sleeve, sweep and room
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
-src/components/         StepFigure · StepLayer · StepGarment · StepEngine · StepStudio · Modal · SizeBar
+src/components/         StepFigure · StepLayer · StepGarment · GarmentSprite · GarmentGlyph ·
+                        StepEngine · StepStudio · Modal · SizeBar
 
 src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
 src/engines/freesewing.js  @freesewing/core draft (code-split)
@@ -355,7 +357,8 @@ src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)
 tools/matte.py          render → transparent RGBA icon
 tools/sketch.py         colour render → graphite sketch icon (the chooser medium)
-tools/garment-icons.py  the drawer: 40 base studies → 160 thumbnails (crops per garment)
+tools/garment_studies.py  the drawer's 40 recipes: study → crop → mirror → body proportion
+tools/garment-sprite.py   those studies → src/assets/garment-sprite.svg (80 traced symbols)
 src/data/icons.js       icon registry (figure / layer / garment)
 src/components/Icons.jsx  interface glyphs (back, reset, copy, check, close, zoom)
 scripts/smoke.jsx       headless render checks
@@ -374,10 +377,12 @@ scripts/raster.mjs      SVG → PNG contact sheets
   length, sleeve, sweep and room. Two garments share a block when they really are one block at two
   lengths (the greatcoat and the carrick), and `npm run smoke` fails if two of them ever draft the
   same panels.
-- The drawer's icons are studies of garments, not of the exact numbers behind them: the length
-  variants are the same photograph cropped at that length, and every body redraws the study at its
-  own proportion (`tools/garment-icons.py`). The drafted sheet is the precise artefact; the icon is
-  the thing you point at.
+- The drawer's glyphs are traced studies of garments, not of the exact numbers behind them: the
+  length variants are the same photograph cropped at that length, and four bodies share two
+  proportions (adult, child) — `tools/garment-sprite.py`. They are vector paths, so they stay crisp
+  at every size the rule offers; the drafted sheet is still the precise artefact.
+- The sprite is inlined into the page rather than fetched: `<use href="#id">` does not resolve
+  across documents, so `sprite.svg#id` would draw nothing. One file, 657 kB, one parsing cost.
 - The chooser icons are derived, not drawn: `tools/sketch.py` maps each colour render's
   luminance and contour onto one warm black and multiplies its alpha by the ink density, so the
   photo-real form survives as pencil and the background stays genuinely transparent. Re-run it

@@ -1,4 +1,9 @@
-"""Render the garment drawer: 4 bodies × 2 layers × 20 garments = 160 graphite studies.
+"""Compose the garment drawer's studies: 40 garments, drawn at two body proportions.
+
+This is the *source* step, not the output step. `tools/garment-sprite.py` traces what this
+module composes into one SVG sprite (80 symbols); no per-garment image files are written.
+
+The old header, for the record: 4 bodies × 2 layers × 20 garments = 160 graphite studies.
 
 The drawer is not 160 separately photographed garments — it is **forty base studies**, and
 each of the twenty garments on a rack is one of them. Two things are true and worth stating:
@@ -15,12 +20,11 @@ Sources, in order of preference:
     raw-icons/<layer>-<slug>.png   a fresh study shot on a black ground (matte'd here)
     src/assets/icons/<kind>.png    the per-block renders the atelier already ships
 
-Output: src/assets/icons/garment/<layer>-<slug>-<body>.png at --size square, transparent,
-one ink — the same medium as every other chooser icon (`tools/sketch.py`).
+Two proportion classes stand in for the four bodies: **adult** (man, woman) and **child**
+(boy, girl). They are the same garment cut at two proportions, which is exactly what the
+drawer shows — 40 garments × 2 classes = the sprite's 80 symbols.
 
-    python3 tools/garment-icons.py                 # all 160
-    python3 tools/garment-icons.py --sheet         # + docs/garment-drawer.png contact sheet
-    python3 tools/garment-icons.py --only inner-undervest-man
+    python3 tools/garment-sprite.py      # compose + trace + write src/assets/garment-sprite.svg
 """
 import argparse
 import sys
@@ -50,6 +54,11 @@ BODY_SCALE = {
     "girl": (0.85, 0.90),
 }
 
+# the four bodies are drawn as two proportion classes: the drawer's glyph does not care
+# whether the wearer is a man or a woman, only whether the coat is an adult's or a child's
+CLASSES = {"adult": ("man", "woman"), "child": ("boy", "girl")}
+CLASS_SCALE = {"adult": BODY_SCALE["man"], "child": BODY_SCALE["boy"]}
+
 # crop = (top, bottom) as fractions of the study's silhouette height; wide = width factor;
 # flip = mirror, which is how the same block is turned into a different garment (a wrap front
 # opens the other way) without pretending it is a different block
@@ -66,36 +75,36 @@ RECIPES = {
         "gown": ("kind:dress", 0.0, 1.0, 1.0, False),
         "circle-skirt": ("kind:skirt", 0.0, 1.0, 1.0, False),
         "trousers": ("kind:trousers", 0.0, 1.0, 1.0, False),
-        "leggings": ("kind:trousers", 0.0, 0.92, 0.82, False),
+        "leggings": ("raw:inner-leggings", 0.0, 1.0, 1.0, False),
         "shorts": ("kind:shorts", 0.0, 1.0, 1.0, False),
         "suit": ("kind:jumpsuit", 0.0, 1.0, 1.0, False),
-        "waistcoat": ("kind:vest", 0.0, 0.84, 1.0, False),
+        "waistcoat": ("raw:inner-waistcoat", 0.0, 1.0, 1.0, False),
         "hood": ("kind:hoodie", 0.0, 1.0, 1.0, False),
         "robe": ("kind:robe", 0.0, 0.95, 1.0, False),
-        "stays": ("kind:vest", 0.0, 0.56, 0.9, False),
-        "pinafore": ("kind:dress", 0.0, 0.8, 1.06, False),
-        "chemise": ("kind:robe", 0.0, 0.86, 0.94, True),
+        "stays": ("raw:inner-stays", 0.0, 1.0, 1.0, False),
+        "pinafore": ("raw:inner-pinafore", 0.0, 1.0, 1.0, False),
+        "chemise": ("raw:inner-chemise", 0.0, 1.0, 1.0, False),
     },
     "outer": {
         "greatcoat": ("raw:outer-greatcoat", 0.0, 1.0, 1.0, False),
-        "carrick": ("raw:outer-greatcoat", 0.0, 0.78, 1.0, False),
+        "carrick": ("raw:outer-carrick", 0.0, 1.0, 1.0, False),
         "stormcoat": ("kind:coat", 0.0, 1.0, 1.0, False),
         "cloak": ("kind:cape", 0.0, 1.0, 1.0, False),
-        "mantle": ("kind:cape", 0.0, 0.6, 1.0, False),
+        "mantle": ("raw:outer-mantle", 0.0, 1.0, 1.0, False),
         "ritual-robe": ("kind:robe", 0.0, 1.0, 1.04, True),
         "open-robe": ("kind:robe", 0.0, 0.8, 1.0, False),
         "gilet": ("kind:vest", 0.0, 1.0, 1.0, False),
-        "field-vest": ("kind:vest", 0.0, 0.72, 1.04, False),
+        "field-vest": ("raw:outer-field-vest", 0.0, 1.0, 1.0, False),
         "hooded-coat": ("kind:hoodie", 0.0, 1.0, 1.02, False),
         "hearth-hood": ("kind:hoodie", 0.0, 0.8, 1.0, False),
         "overshirt": ("kind:shirt", 0.0, 1.0, 1.0, True),
-        "shacket": ("kind:shirt", 0.0, 0.82, 1.06, False),
+        "shacket": ("raw:outer-shacket", 0.0, 1.0, 1.0, False),
         "coverall": ("kind:jumpsuit", 0.0, 1.0, 1.04, False),
         "over-trousers": ("kind:trousers", 0.0, 1.0, 1.12, False),
         "overdress": ("kind:dress", 0.0, 1.0, 1.02, False),
         "surcoat": ("kind:dress", 0.0, 0.78, 1.0, True),
         "apron-skirt": ("kind:skirt", 0.0, 0.95, 1.05, False),
-        "poncho": ("kind:cape", 0.0, 0.8, 1.15, False),
+        "poncho": ("raw:outer-poncho", 0.0, 1.0, 1.0, False),
         "over-tunic": ("raw:inner-tunic", 0.0, 1.0, 1.08, True),
     },
 }
@@ -151,12 +160,13 @@ def study(ref):
 
 
 def compose(ref, top, bottom, wide, flip, body, size):
+    """One garment at one body's proportion, on a transparent square."""
     img = study(ref)
     w, h = img.size
     img = img.crop((0, int(h * top), w, max(int(h * top) + 4, int(h * bottom))))
     if flip:
         img = img.transpose(Image.FLIP_LEFT_RIGHT)
-    bw, bh = BODY_SCALE[body]
+    bw, bh = CLASS_SCALE.get(body, BODY_SCALE.get(body, (1.0, 1.0)))
     # the garment is redrawn at the body's proportion about its hem, so a boy's coat keeps
     # its hem and loses its width, rather than floating
     target_w = max(8, int(img.size[0] * wide * bw))
@@ -167,62 +177,23 @@ def compose(ref, top, bottom, wide, flip, body, size):
     return canvas
 
 
-def contact_sheet(size=112):
-    cols, gap, pad = 20, 8, 96
-    rows = len(LAYERS) * len(BODIES)
-    cell = size + gap
-    sheet = Image.new("RGB", (pad + cols * cell, 60 + rows * (cell + 18)), (246, 242, 234))
-    draw = ImageDraw.Draw(sheet)
-    try:
-        font = ImageFont.truetype("DejaVuSans.ttf", 11)
-    except OSError:  # pragma: no cover - font fallback
-        font = ImageFont.load_default()
-    row = 0
+def studies():
+    """Every garment the drawer shows, with the recipe that draws it.
+
+    Yields `(layer, slug, body_class, reference, crop_top, crop_bottom, wide, flip)`; the
+    sprite tool consumes exactly this, and it is the only place the 80 are enumerated.
+    """
     for layer in LAYERS:
-        for body in BODIES:
-            y = 40 + row * (cell + 18)
-            draw.text((10, y + cell // 2), f"{body}\n{layer}", fill=(24, 24, 24), font=font)
-            for col, slug in enumerate(RECIPES[layer]):
-                path = OUT / f"{layer}-{slug}-{body}.png"
-                if not path.exists():
-                    continue
-                tile = Image.open(path).convert("RGBA")
-                tile = tile.resize((size, size), Image.LANCZOS)
-                x = pad + col * cell
-                sheet.paste(tile, (x, y), tile)
-            row += 1
-    out = ROOT / "docs" / "garment-drawer.png"
-    out.parent.mkdir(exist_ok=True)
-    sheet.save(out)
-    print(f"{out} · {sheet.size[0]}×{sheet.size[1]} · {rows} racks of {cols}")
+        for slug, (ref, top, bottom, wide, flip) in RECIPES[layer].items():
+            for body_class in CLASSES:
+                yield layer, slug, body_class, ref, top, bottom, wide, flip
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="160 graphite garment thumbnails")
-    parser.add_argument("--size", type=int, default=320)
-    parser.add_argument("--only", default=None, help="one output name, e.g. inner-undervest-man")
-    parser.add_argument("--sheet", action="store_true", help="also write docs/garment-drawer.png")
-    parser.add_argument("--tone", type=float, default=0.56)
+    parser = argparse.ArgumentParser(description="compose the drawer's studies (no files written)")
+    parser.add_argument("--size", type=int, default=1024)
     args = parser.parse_args(argv)
-
-    OUT.mkdir(parents=True, exist_ok=True)
-    made = 0
-    for layer in LAYERS:
-        for slug, (ref, top, bottom, wide, flip) in RECIPES[layer].items():
-            for body in BODIES:
-                name = f"{layer}-{slug}-{body}"
-                if args.only and args.only != name:
-                    continue
-                square = compose(ref, top, bottom, wide, flip, body, 1024)
-                tmp = ROOT / ".garment-key" / f"{name}.png"
-                tmp.parent.mkdir(exist_ok=True)
-                square.save(tmp)
-                out = OUT / f"{name}.png"
-                sketch.sketch(str(tmp), str(out), size=args.size, tone=args.tone)
-                made += 1
-    print(f"{made} thumbnail(s) · {args.size}px · {OUT.relative_to(ROOT)}")
-    if args.sheet:
-        contact_sheet()
+    print(f"{len(list(studies()))} studies · {len(RECIPES['inner'])} innerwear + {len(RECIPES['outer'])} outerwear × {len(CLASSES)} classes")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { LAYER_NAMES } from "../data/garments.js";
-import { garmentThumb } from "../data/icons.js";
+import { garmentSymbol } from "../data/icons.js";
+import GarmentGlyph from "./GarmentGlyph.jsx";
 import { stepMotion } from "./motion.js";
 import { useFitTiles } from "./useFitTiles.js";
 
@@ -8,8 +9,8 @@ import { useFitTiles } from "./useFitTiles.js";
  * Step 3 — the drawer.
  *
  * Twenty garments, chosen for the body and the layer that were pressed before it: twenty
- * small graphite studies of the actual garments, five to a row, so the whole rack is on
- * screen at once. Nothing is captioned — the garment's name is in the `aria-label`/`title`
+ * small garments drawn from one sprite, five to a row, so the whole rack is on screen at
+ * once. Nothing is captioned — the garment's name is in the `aria-label`/`title`
  * and on the sheet it produces.
  *
  * The press matters: it is the *garment* that decides what gets cut. The studio's
@@ -50,7 +51,7 @@ export default function StepGarment({ figure, layer, garments, onPick, zoom = 1 
           >
             <span className="card-glow" />
             <span className="thumb-icon">
-              <img src={garmentThumb(garment.figureId, garment.layerId, garment.slug)} alt="" draggable="false" />
+              <GarmentGlyph symbol={garmentSymbol(garment.figureId, garment.layerId, garment.slug)} />
             </span>
             <span className="pick-mark" aria-hidden="true">
               <i />

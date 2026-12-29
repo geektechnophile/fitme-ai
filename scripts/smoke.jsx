@@ -13,10 +13,11 @@ import {
   SKETCH_ENGINE_ICONS,
   SKETCH_FIGURE_ICONS,
   SKETCH_LAYER_ICONS,
-  GARMENT_THUMB_COUNT,
+  GARMENT_SYMBOL_COUNT,
   garmentBackIcon,
   garmentIcon,
-  garmentThumb,
+  garmentSymbol,
+  hasGarmentSymbol,
 } from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
@@ -102,7 +103,7 @@ if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (h
   const step3 = html(<StepGarment figure={FIGURES[0]} layer={LAYERS[1]} garments={rack} onPick={() => {}} />);
   noWords("step 3 (the drawer)", step3);
   if ((step3.match(/garment-thumb/g) || []).length !== 20) fail(`step 3 should show twenty garment cards (has ${(step3.match(/garment-thumb/g) || []).length})`);
-  if ((step3.match(/<img /g) || []).length !== 20) fail("every garment card must carry its graphite study");
+  if ((step3.match(/<use /g) || []).length !== 20) fail("every garment card must reference the sprite");
   if ((step3.match(/data-garment="/g) || []).length !== 20) fail("every garment card must name the garment it presses");
   if (!/aria-label="Choose a /.test(step3) || /aria-label="Choose a innerwear/.test(step3)) {
     fail("the drawer's accessible names must read naturally (choose a … garment)");
@@ -339,19 +340,42 @@ async function studioChecks() {
         fail(`${tag} carries a garment under the layer's ease floor`);
       }
       if (!garments.every((g) => g.layerId === layer.id && g.figureId === figure.id)) fail(`${tag} carries a garment from another rack`);
-      const thumbs = garments.map((g) => garmentThumb(figure.id, layer.id, g.slug));
-      if (thumbs.some((src) => !src)) fail(`${tag} is missing a graphite study`);
-      if (new Set(thumbs).size !== 20) fail(`${tag} shows the same study twice`);
-      tiles += thumbs.filter(Boolean).length;
+      const symbols = garments.map((g) => garmentSymbol(figure.id, layer.id, g.slug));
+      if (symbols.some((id) => !hasGarmentSymbol(id))) fail(`${tag} points at a symbol the sprite does not carry`);
+      if (new Set(symbols).size !== 20) fail(`${tag} shows the same glyph twice`);
+      tiles += symbols.length;
       // the gender must reach the numbers, not only the name
       const other = FIGURES.find((f) => f.id !== figure.id && f.kind !== figure.kind);
       const peer = garmentsFor(other.id, layer.id).find((g) => g.slug === garments[0].slug);
       if (peer && cut(peer) === cut(garments[0])) fail(`${tag} drafts the same cut as ${other.id}`);
     }
   }
-  if (tiles !== 160) fail(`the drawer should hold 160 studies (found ${tiles})`);
-  if (GARMENT_THUMB_COUNT !== 160) fail(`icons.js resolves ${GARMENT_THUMB_COUNT} garment studies`);
-  out.push(`PASS  twenty garments per body × layer (${tiles} distinct graphite studies, no repeated cut)`);
+  if (tiles !== 160) fail(`the drawer should hold 160 tiles (found ${tiles})`);
+  out.push(`PASS  twenty garments per body × layer (${tiles} tiles, no repeated cut)`);
+}
+
+// one sprite, eighty symbols: 40 garments at the drawer's two proportions. Four bodies share
+// them — a man and a woman draw the same glyph, a boy and a girl draw the same glyph, and the
+// adult and the child never draw the same one.
+{
+  if (GARMENT_SYMBOL_COUNT !== 80) fail(`the sprite should carry 80 symbols (has ${GARMENT_SYMBOL_COUNT})`);
+  const symbols = new Set();
+  for (const layer of LAYERS) {
+    for (const slug of garmentsFor("man", layer.id).map((g) => g.slug)) {
+      const adult = garmentSymbol("man", layer.id, slug);
+      const woman = garmentSymbol("woman", layer.id, slug);
+      const child = garmentSymbol("boy", layer.id, slug);
+      const girl = garmentSymbol("girl", layer.id, slug);
+      if (adult !== woman) fail(`${slug}: man and woman should share a glyph`);
+      if (child !== girl) fail(`${slug}: boy and girl should share a glyph`);
+      if (adult === child) fail(`${slug}: the adult and the child glyph must differ`);
+      if (!hasGarmentSymbol(adult) || !hasGarmentSymbol(child)) fail(`${slug}: a symbol is missing from the sprite`);
+      symbols.add(adult);
+      symbols.add(child);
+    }
+  }
+  if (symbols.size !== 80) fail(`the drawer uses ${symbols.size} symbols, the sprite carries 80`);
+  out.push(`PASS  one sprite, ${symbols.size} traced symbols, two proportions for four bodies`);
 }
 
 // every garment type must be cut from its own construction — if two kinds ever share a

@@ -114,12 +114,23 @@ export async function run() {
   const rack = await wait(() => (document.querySelectorAll(".garment-thumb").length === 20 ? [...document.querySelectorAll(".garment-thumb")] : null));
   check("step 3 shows twenty garments for a woman's outerwear", rack?.length === 20, `${rack?.length}`);
   check(
-    "every garment carries its own graphite study",
-    rack?.every((b) => b.querySelector("img")),
-    rack?.filter((b) => !b.querySelector("img")).length + " without an image"
+    "every garment is drawn from the one sprite",
+    rack?.every((b) => b.querySelector("use")),
+    rack?.filter((b) => !b.querySelector("use")).length + " without a glyph"
   );
-  const thumbs = () => [...document.querySelectorAll(".garment-thumb img")].map((img) => img.getAttribute("src"));
-  check("the twenty studies are twenty different files", new Set(thumbs()).size === 20, `${new Set(thumbs()).size} unique`);
+  const glyphs = () => [...document.querySelectorAll(".garment-thumb use")].map((use) => use.getAttribute("href"));
+  check("the twenty glyphs are twenty different symbols", new Set(glyphs()).size === 20, `${new Set(glyphs()).size} unique`);
+  check(
+    "the sprite is in the document, once",
+    document.querySelectorAll(".garment-sprite svg").length === 1 &&
+      (document.querySelector(".garment-sprite").innerHTML.match(/<symbol /g) || []).length === 80,
+    `${document.querySelectorAll(".garment-sprite svg").length} sprite(s)`
+  );
+  check(
+    "a glyph resolves inside the document, not to an external file",
+    glyphs().every((href) => href?.startsWith("#") && document.querySelector(`symbol${href}`) !== null),
+    glyphs().slice(0, 3).join(", ")
+  );
   check(
     "the tiles name the garment they press, not just the block",
     rack?.map((b) => b.getAttribute("data-garment")).join(",") ===

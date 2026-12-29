@@ -190,8 +190,8 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 53 checks, including the three engines, the studio and the Seamly round trip
-npm run flow           # 72 checks, including the sources: pick one, watch the sheet change
+npm run smoke          # 54 checks, including the three engines, the studio and the Seamly round trip
+npm run flow           # 74 checks, including the sources: pick one, watch the sheet change
 npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
 ```
 

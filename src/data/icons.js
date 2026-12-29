@@ -138,24 +138,32 @@ export const SKETCH_ENGINE_ICONS = {
  * Icon-only by rule — the engine's name lives in the button's `aria-label`/`title` and in
  * the debug bundle, never on screen.
  */
-/* ------------------------------------------------------------- garments (160) */
+/* ---------------------------------------------------------- garments (80) */
 
 /**
- * The garment drawer's thumbnails: **4 bodies × 2 layers × 20 garments = 160** graphite
- * studies, one file each, at `src/assets/icons/garment/<layer>-<slug>-<body>.png`.
+ * The garment drawer's glyphs live in **one** SVG sprite: `src/assets/garment-sprite.svg`,
+ * 80 traced symbols — 20 innerwear + 20 outerwear, each drawn at the two body proportions
+ * the drawer uses (adult, child). No per-garment images, no base64: every glyph is two
+ * traced paths filled with the atelier's ink (see `tools/garment-sprite.py`).
  *
- * They are collected with `import.meta.glob` rather than 160 hand-written imports: the
- * drawer is data, the files are named by the garment's own id, and a missing file simply
- * renders nothing (the smoke test fails instead, because every tile must have an image).
- * Vite resolves these to bundled URLs at build time, so nothing is fetched at runtime.
+ * The sprite is imported as raw source and inlined once by `GarmentSprite`, because a
+ * `<use href="#id">` only resolves inside its own document — an external `.svg#id`
+ * reference is not supported by browsers.
  */
-const GARMENT_THUMBS = import.meta.glob("../assets/icons/garment/*.png", { eager: true, query: "?url", import: "default" });
+import spriteSource from "../assets/garment-sprite.svg?raw";
+import { BODY_CLASS } from "./garments.js";
 
-export const garmentThumb = (figureId, layerId, slug) =>
-  GARMENT_THUMBS[`../assets/icons/garment/${layerId}-${slug}-${figureId}.png`] || null;
+export const GARMENT_SPRITE = spriteSource;
 
-/** How many thumbnails the drawer actually has — quoted by the docs and the contact sheet. */
-export const GARMENT_THUMB_COUNT = Object.keys(GARMENT_THUMBS).length;
+/** How many symbols the sprite carries — the docs and the smoke test quote this. */
+export const GARMENT_SYMBOL_COUNT = (spriteSource.match(/<symbol /g) || []).length;
+
+/** The symbol for one garment on one body: two bodies share a class, so two share a glyph. */
+export const garmentSymbol = (figureId, layerId, slug) =>
+  `g-${layerId}-${slug}-${BODY_CLASS[figureId] || "adult"}`;
+
+/** Does the sprite actually carry that symbol? Used by the tests. */
+export const hasGarmentSymbol = (symbol) => spriteSource.includes(`id="${symbol}"`);
 
 export const ENGINE_ICONS = {
   atelier: engineAtelier,

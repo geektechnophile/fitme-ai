@@ -11,6 +11,7 @@ import StepLayer from "./components/StepLayer.jsx";
 import StepGarment from "./components/StepGarment.jsx";
 import StepEngine from "./components/StepEngine.jsx";
 import StepStudio from "./components/StepStudio.jsx";
+import GarmentSprite from "./components/GarmentSprite.jsx";
 import Modal from "./components/Modal.jsx";
 import SizeBar from "./components/SizeBar.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
@@ -261,6 +262,8 @@ export default function App({ planner: injectedPlanner } = {}) {
       className={`atelier step-${step}`}
       style={{ "--accent": ambientAccent, "--ink": figure?.ink || "#241b12", "--zoom": zoom }}
     >
+      <GarmentSprite />
+
       <main className="stage">
         <AnimatePresence mode="wait">
           {step === 1 && <StepFigure key="step-1" figures={FIGURES} onPick={pickFigure} zoom={zoom} />}
