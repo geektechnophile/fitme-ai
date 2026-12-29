@@ -25,13 +25,16 @@ const defaultMode = process.env.FAKE_LLM_MODE || "";
 function planFor(brief, mode) {
   if (mode === "prose") return "I would cut this coat with a bit more room, maybe twelve centimetres, and use a firmer interfacing.";
   const outer = brief?.layer === "outer";
-  const fitted = /dress|vest|skirt|trousers|jumpsuit/.test(String(brief?.kind || ""));
+  const shortlist = Array.isArray(brief?.candidates) ? brief.candidates.map((c) => c.kind || c).filter(Boolean) : [];
+  const kind = shortlist.length ? shortlist[0] : brief?.kind || "garment";
+  const fitted = /dress|vest|skirt|trousers|jumpsuit/.test(String(kind));
   return JSON.stringify({
     engine: brief?.engine || "atelier",
+    kind,
     style: outer ? "relaxed" : "classic",
     adjust: { ease_cm: outer ? 12 : 6, sa_cm: outer ? 1.5 : 1 },
     expect: fitted ? ["closed", "min-size", "darts", "ease-floor"] : ["closed", "min-size", "notches", "balance", "ease-floor"],
-    rationale: `${brief?.kind || "garment"} in ${brief?.fabric || "cloth"} → ${outer ? "room for layering" : "close to the body"}`,
+    rationale: `${kind} in ${brief?.fabric || "cloth"} → ${outer ? "room for layering" : "close to the body"}`,
     confidence: 0.82,
   });
 }

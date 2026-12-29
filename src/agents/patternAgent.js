@@ -64,16 +64,21 @@ export function complete(prompt) {
   const brief = JSON.parse(prompt.user);
   const seed = hash(prompt.system + prompt.user);
   const style = STYLES[seed % STYLES.length];
-  const wantsDarts = /(dress|vest|skirt|trousers)/.test(brief.kind);
+  // the supervisor offers a shortlist; the mock picks from it the way a planner would —
+  // deterministically, so the same body + layer always returns the same garment
+  const shortlist = Array.isArray(brief.candidates) ? brief.candidates.map((c) => c.kind).filter(Boolean) : [];
+  const kind = shortlist.length ? shortlist[(seed >>> 3) % shortlist.length] : brief.kind;
+  const wantsDarts = /(dress|vest|skirt|trousers)/.test(kind);
   const plan = {
     engine: brief.engine,
+    kind,
     style: style.id,
     adjust: {
       ease_cm: style.ease,
       sa_cm: style.sa,
     },
     expect: wantsDarts ? ["closed", "min-size", "notches", "darts", "ease-floor"] : ["closed", "min-size", "notches", "balance", "ease-floor"],
-    rationale: `${brief.kind} in ${brief.fabric} for the ${brief.layer} layer → ${style.note}`,
+    rationale: `${kind} in ${brief.fabric} for the ${brief.layer} layer → ${style.note}`,
     confidence: Number((0.55 + ((seed >>> 8) % 40) / 100).toFixed(2)),
   };
   return {
@@ -90,11 +95,12 @@ export function complete(prompt) {
  * The prompt for one knitting-together of UI state. Kept short and structured: the mock
  * reads it as JSON, a real model would read it as a user turn.
  */
-export function buildPrompt({ garment, engineId, pass = 0 }) {
+export function buildPrompt({ garment, engineId, pass = 0, candidates = [] }) {
   const system =
     "You are Loomspire's pattern planner. Answer with one JSON object only: " +
-    '{"engine":string,"style":string,"adjust":{"ease_cm":number,"sa_cm":number},"expect":string[],"rationale":string,"confidence":number}. ' +
-    "No prose, no markdown. Numbers are centimetres.";
+    '{"engine":string,"kind":string,"style":string,"adjust":{"ease_cm":number,"sa_cm":number},"expect":string[],"rationale":string,"confidence":number}. ' +
+    "No prose, no markdown. Numbers are centimetres. " +
+    "Choose kind from the brief's candidates — that garment is what gets cut.";
   const brief = {
     task: "plan a draft",
     kind: garment.kind,
@@ -105,6 +111,7 @@ export function buildPrompt({ garment, engineId, pass = 0 }) {
     gsm: garment.gsm,
     stretch: garment.stretch,
     engine: engineId,
+    ...(candidates.length ? { candidates } : {}),
     measurements: {
       bust: garment.measurements.bust_cm,
       waist: garment.measurements.waist_cm,
@@ -134,6 +141,7 @@ export function validatePlan(plan) {
   }
   const out = {
     engine: typeof plan.engine === "string" ? plan.engine : null,
+    kind: typeof plan.kind === "string" ? plan.kind.slice(0, 24).toLowerCase() : null,
     style: typeof plan.style === "string" ? plan.style.slice(0, 24) : "unknown",
     adjust: {},
     expect: Array.isArray(plan.expect) ? plan.expect.filter((x) => typeof x === "string").slice(0, 8) : [],
@@ -238,141 +246,15 @@ export function auditPanels(panels, garment) {
 /* ---------------------------------------------------------------------- loop */
 
 /**
- * Runs the agent for one (garment, engine) pair.
+ * The single-agent entry point, kept for scripts and replays: it is the studio with the
+ * garment already chosen. The multi-agent graph lives in `./orchestra.js`; this wrapper
+ * defers the import so the two modules can share this file's brief, schema and audit
+ * without a circular import at module init.
  *
- * @param {object} args
- * @param {object} args.garment
- * @param {string} args.engineId
- * @param {(message: string, meta?: object) => void} [args.log]
- * @param {(prompt: {system: string, user: string}) => Promise<{text: string, usage: object, hash: number, latency: number}>} [args.request]
- * @returns {Promise<object>} the agent's report, including the drafted panels
+ * @param {object} args - { garment, engineId, request?, log?, onStage? }
+ * @returns {Promise<object>} the studio report (panels, plan, verdict, audit, usage, trace)
  */
-export async function runPatternAgent({ garment, engineId, log = () => {}, request = async (prompt) => complete(prompt) }) {
-  const trace = [];
-  const say = (kind, message, meta) => {
-    trace.push({ kind, message, meta });
-    log(message, { kind, ...meta });
-  };
-
-  say("brief", `brief ${garment.kind} · ${garment.figureId}/${garment.layerId} · engine ${engineId}`, {
-    fabric: garment.fabric,
-    gsm: garment.gsm,
-  });
-
-  const prompt = buildPrompt({ garment, engineId });
-  let answer = await request(prompt);
-  say(
-    "think",
-    `plan answered · ${answer.provider ?? "mock"} · ${answer.model ?? MOCK_MODEL.id} · ${answer.usage.prompt_tokens}→${answer.usage.completion_tokens} tok · hash ${answer.hash}${answer.fallback ? ` · fell back (${answer.fallback})` : ""}`,
-    { provider: answer.provider ?? "mock", model: answer.model ?? MOCK_MODEL.id, hash: answer.hash, fallback: answer.fallback || null }
-  );
-
-  let parsed = null;
-  let validation = { ok: false, repairs: ["no answer"], warnings: [], plan: null };
-  try {
-    parsed = JSON.parse(answer.text);
-    validation = validatePlan(parsed);
-  } catch (error) {
-    validation = { ok: false, repairs: [`answer was not JSON: ${error.message}`], warnings: [], plan: null };
-  }
-
-  if (validation.warnings?.length) {
-    say("guard", `plan warnings · ${validation.warnings.slice(0, 3).join("; ")}`, { warnings: validation.warnings });
-  }
-  if (!validation.ok) {
-    say("repair", `plan rejected · ${validation.repairs.slice(0, 2).join("; ")}`, { repairs: validation.repairs });
-    const repairPrompt = buildPrompt({ garment, engineId, pass: 1 });
-    repairPrompt.user = `${repairPrompt.user}`;
-    repairPrompt.system = `${repairPrompt.system} Previous answer was invalid: ${validation.repairs.join("; ")}. Return corrected JSON only.`;
-    answer = await request(repairPrompt);
-    try {
-      parsed = JSON.parse(answer.text);
-      validation = validatePlan(parsed);
-      say("think", `repaired plan · hash ${answer.hash}`, { retry: true });
-    } catch (error) {
-      validation = { ok: false, repairs: [`repair also failed: ${error.message}`], warnings: [], plan: null };
-    }
-  }
-
-  const plan = validation.plan || {
-    engine: engineId,
-    style: "fallback",
-    adjust: { ease_cm: garment.measurements.ease_cm, sa_cm: garment.measurements.sa_cm },
-    expect: [],
-    rationale: "planner unavailable — drafting with the garment's own fit numbers",
-    confidence: 0,
-  };
-  if (plan.engine !== engineId) {
-    say("guard", `plan suggested ${plan.engine ?? "nothing"}; the picker keeps ${engineId}`, { plan: plan.engine, ui: engineId });
-  }
-  say("plan", `${plan.style} · ease ${plan.adjust.ease_cm} cm · sa ${plan.adjust.sa_cm} cm · ${plan.confidence}`, {
-    rationale: plan.rationale,
-    expect: plan.expect,
-  });
-
-  let attempts = 0;
-  let best = null;
-  let audit = null;
-  let ease = plan.adjust.ease_cm;
-  let sa = plan.adjust.sa_cm;
-
-  while (attempts < 3) {
-    attempts += 1;
-    const patched = {
-      ...garment,
-      measurements: { ...garment.measurements, ease_cm: ease, sa_cm: sa },
-    };
-    const draft = await draftWith(engineId, patched);
-    say("tool", `draft ${engineId} · pass ${attempts} · ${draft.panels.length} pieces · ${draft.elapsed}ms`, {
-      ease,
-      sa,
-      panels: draft.panels.length,
-    });
-    audit = auditPanels(draft.panels, patched);
-    say("observe", `audit ${audit.pass ? "pass" : "fail"} · ${audit.checks.filter((c) => c.pass).length}/${audit.checks.length}`, {
-      failures: audit.failures.map((f) => `${f.id}: ${f.detail}`),
-    });
-    if (!best || (audit.failures.length < best.audit.failures.length)) best = { draft, audit, patched, ease, sa };
-    if (audit.pass) break;
-    // The repair is the agent's own decision, bounded by the plan's clamps — and only for
-    // checks a fit number can actually move. A geometry imbalance is reported, not papered over.
-    const failing = audit.failures.map((f) => f.id);
-    const actionable = failing.filter((f) => REPAIRABLE.includes(f));
-    if (!actionable.length) {
-      say("observe", `no repairable check among ${failing.join(", ")} — reporting as drafted`, { failing });
-      break;
-    }
-    if (actionable.includes("ease-floor")) ease = clamp(ease + 4, 0, 24);
-    else if (actionable.includes("notches") || actionable.includes("min-size")) ease = clamp(ease + 2, 0, 24);
-    else sa = clamp(sa + 0.2, 0, 3);
-    say("repair", `adjusting → ease ${ease} cm · sa ${sa} cm`, { failing, actionable });
-  }
-
-  say(
-    "final",
-    `${best.audit.pass ? "clean" : "best effort"} · ${best.draft.panels.length} pieces · ease ${best.ease} cm · ${attempts} pass${attempts > 1 ? "es" : ""}`,
-    { checks: best.audit.checks.map((c) => `${c.id}:${c.pass ? "ok" : "no"}`) }
-  );
-
-  return {
-    engineId,
-    engine: best.draft.engine,
-    panels: best.draft.panels,
-    files: best.draft.files,
-    stats: best.draft.stats,
-    garment: best.patched,
-    plan,
-    audit: best.audit,
-    attempts,
-    trace,
-    usage: {
-      model: answer.model ?? MOCK_MODEL.id,
-      provider: answer.provider ?? "mock",
-      fallback: answer.fallback || null,
-      prompt: answer.usage.prompt_tokens,
-      completion: answer.usage.completion_tokens,
-      hash: answer.hash,
-    },
-    draftTrace: best.draft.trace,
-  };
+export async function runPatternAgent(args) {
+  const { runStudio } = await import("./orchestra.js");
+  return runStudio(args);
 }

@@ -47,7 +47,7 @@ Seamly drafts, the audit, the packing — is deterministic code.
 
 | model | where it runs | its purpose |
 | --- | --- | --- |
-| `qwen2.5:1.5b-instruct` (default) | `ollama` container | the only learned model. Given the brief it answers with `{engine, style, adjust:{ease_cm, sa_cm}, expect[], rationale, confidence}` — the fit numbers and the checks the agent should confirm. Roughly 1 GB on disk, fine on CPU |
+| `qwen2.5:1.5b-instruct` (default) | `ollama` container | the only learned model. Given the brief (body, layer, fabric, measurements and the ten-garment shortlist) it answers with `{engine, kind, style, adjust:{ease_cm, sa_cm}, expect[], rationale, confidence}`: which garment the supervisor should cut, and the fit numbers the drafting agent should use. Roughly 1 GB on disk, fine on CPU |
 | `fake-planner-1` | `server/fake-llm.mjs` | **not a model.** A deterministic OpenAI-compatible stand-in with fault modes (`prose`, `slow`, `500`) so the HTTP chain can be tested without weights |
 | mock planner | the browser, `src/agents/patternAgent.js` | **not a model.** Arithmetic over the brief. The offline floor, the test baseline, and what answers when nothing else can |
 | `gpt-4o-mini` | Supabase edge function, only if you set it up | **optional.** Same JSON contract, same brief-only rule. See §6 |
@@ -121,7 +121,7 @@ brief's `layer`/`kind`, so it proves the transport, not the intelligence.
 ## 5. What the tests cover
 
 ```bash
-npm run smoke          # 55 checks: every screen, all three engines, the planner's schema + fallbacks
+npm run smoke          # 51 checks: every screen, the 16 studio runs, every engine, the planner's fallbacks
 npm run flow           # 63 checks: the real app in jsdom, clicked through end to end
 npm run planner:check  # 20 checks: the HTTP chain — fake model → planner → the client transport
 ```

@@ -83,7 +83,7 @@ export const ENGINES = [
   {
     id: "freesewing",
     code: "FS-CORE",
-    label: "FreeSewing core",
+    label: "FreeSewing",
     hint: "the same garment drafted through @freesewing/core",
     load: async (garment) => {
       const mod = await import("./freesewing.js");
@@ -93,14 +93,22 @@ export const ENGINES = [
   {
     id: "seamly",
     code: "SEAMLY",
-    label: "Seamly2D pattern file",
-    hint: "the block written out as a Seamly2D .val and read back",
+    label: "Seamly Lite",
+    hint: "the block written out as a Seamly2D .val + .smis and read back",
     draft: draftSeamly,
   },
 ];
 
 export const ENGINE_IDS = ENGINES.map((e) => e.id);
-export const DEFAULT_ENGINE = ENGINES[0].id;
+
+/**
+ * What the chooser actually offers. The atelier block room is still the house's own cut and
+ * still drafts the start sheet and every catalogue thumbnail, but it is not a *choice* on
+ * the drafting screen any more: the studio is asked for a FreeSewing cut or a Seamly one,
+ * and each of those is produced by its own agent.
+ */
+export const OFFERED_ENGINES = ["freesewing", "seamly"];
+export const DEFAULT_ENGINE = "freesewing";
 
 export function engineById(id) {
   return ENGINES.find((e) => e.id === id) || ENGINES[0];

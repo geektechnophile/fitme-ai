@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
  *
  * At 100 % the tiles exactly fill the board; past that the board itself scrolls.
  */
-export function useFitTiles({ count, wideCols, zoom = 1, gap = 8, min = 46 }) {
+export function useFitTiles({ count, wideCols, zoom = 1, gap = 8, min = 46, max = Infinity }) {
   const [node, setNode] = useState(null);
   const ref = useCallback((el) => setNode(el), []);
   const [box, setBox] = useState({ w: 0, h: 0, cols: wideCols });
@@ -39,8 +39,12 @@ export function useFitTiles({ count, wideCols, zoom = 1, gap = 8, min = 46 }) {
   }, [node, measure]);
 
   const rows = Math.max(1, Math.ceil(count / box.cols));
-  const tileW = box.w ? Math.max(min, (box.w - gap * (box.cols - 1)) / box.cols) : 0;
-  const tileH = box.h ? Math.max(min, (box.h - gap * (rows - 1)) / rows) : 0;
+  // `max` is what keeps a chooser a *thumbnail* chooser: the tiles stop growing and the
+  // board centres them, instead of four images inflating to fill a wide screen
+  const fitW = box.w ? Math.max(min, (box.w - gap * (box.cols - 1)) / box.cols) : 0;
+  const fitH = box.h ? Math.max(min, (box.h - gap * (rows - 1)) / rows) : 0;
+  const tileW = Math.min(max, fitW);
+  const tileH = Math.min(max, fitH);
 
   const style =
     tileW && tileH

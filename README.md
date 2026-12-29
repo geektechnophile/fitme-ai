@@ -1,14 +1,15 @@
 # Loomspire — a retro-fantasy garment atelier
 
-One page, four steps, everything animated with **Motion for React**. Pick a body, pick a
-layer, pick one of ten garments, then read the drafting sheet — with a pattern block and
-front / back views that each open in their own popup, and a copy seal that puts the whole
-UI *and* backend log on the clipboard.
+One page, four steps, everything animated with **Motion for React**. Pick a body thumbnail,
+pick innerwear or outerwear, pick a drafting source — then four agents draft and stamp the
+pattern, and the output icon opens the **production sheet** in a popup: cut lines, seam lines,
+grain, notches, a cut ticket, tolerances and a QC stamp.
 
 The interface carries **no words and no chrome**: no header, no footer, no navigation menu.
-One board fills the screen, every choice is a photo-real 3D render on a transparent
-background, every action is a glyph, and going back is a single HUD arrow. Text survives only
-where it is data (the copied debug bundle) or accessibility metadata (`aria-label`).
+One board fills the screen, every choice is a **graphite sketch** — a photo-real render reduced
+to pencil by `tools/sketch.py` — at thumbnail size, every action is a glyph, and going back is
+a single HUD arrow. Text survives only where it is data (the production sheet, the copied debug
+bundle) or accessibility metadata (`aria-label`).
 
 The skin is a **typewritten sheet**: aged paper, one mono face, hairline and dashed rules
 holding the columns like a typed specification, and nothing painted behind anything — no
@@ -17,12 +18,11 @@ the left in six mechanical steps behind a clip mask, and each option exhales thr
 caret dots when you hover it. Accents are ribbon inks — red, violet, bottle green, carbon blue
 — one per body.
 
-Everything is sized from the viewport, so the four figures, the two layers, the ten garments,
-the drafting sheet and its three plates all fit on one screen. A **size bar** — a printer's
-rule in the bottom-left corner — scales every render on the page at once. The board measures
-itself (`useFitTiles`) and gives each tile an explicit pixel size, so the rule works in both
-directions: turn it down and the renders shrink, turn it up and they grow until the board
-scrolls.
+Everything is sized from the viewport, and the choosers are deliberately **thumbnail**
+choosers: `useFitTiles({ max })` caps every tile, the grid centres them, and the four bodies,
+the two layers and the two sources never inflate into posters. A **size bar** — a printer's
+rule in the bottom-left corner — scales everything on the page at once, in both directions:
+turn it down and the thumbnails shrink, turn it up and they grow until the board scrolls.
 
 There is no server in the path: every garment, measurement and pattern panel on the page is dummy
 data produced in the browser from a fixed seed, so the app runs offline and the same body + layer
@@ -50,10 +50,10 @@ npm run preview      # serve the build on 0.0.0.0:4173
 
 | Step | Screen | Behaviour |
 | --- | --- | --- |
-| 1 | **Body** | Four photo-real mannequin renders: man, woman, boy, girl, four across the screen. Choosing one clears the board and advances. |
-| 2 | **Layer** | Inner vs outer, as a folded stack of base layers and a hooded mantle. The choice changes the block rules downstream. |
-| 3 | **Garment** | Ten garments for that body + layer in a five-by-two board, one render each. A row of blinking cells covers the mocked fetch. |
-| 4 | **Draft** | The 2D pattern window beside three plates — pattern, front view, back view — each opening its own popup, with the copy seal underneath. |
+| 1 | **Body** | Four graphite studies at thumbnail size: man, woman, boy, girl. Choosing one advances. |
+| 2 | **Layer** | Innerwear (a base-layer tee) and outerwear (a hooded mantle), same two thumbnails. |
+| 3 | **Source** | FreeSewing (brass compass) or Seamly Lite (rolled pattern). Pressing one starts the studio. |
+| 4 | **Studio** | Four agents run in order — supervisor, drafting agent, validator, release — then the **output icon** is the drafted sheet in miniature. Pressing it opens the production sheet: legend, cut/seam lines, grain, notches, drill holes, fold edges, dimensions, measurements, cut ticket, scale rule, title block and QC stamp. |
 
 Going back is the carriage-return lever at the left of the bottom rule (hidden on step 1); it
 walks the flow backwards, so the whole app can be driven without a menu. Nothing in steps 1–4
@@ -63,11 +63,12 @@ is captioned — the pattern sheet speaks in numbers, because a measurement is d
 
 | # | Requirement | Implementation |
 | --- | --- | --- |
-| 1 | Four figure icons, menu disappears on selection | `src/components/StepFigure.jsx` + `assets/icons/figure-*.png`; exit animation via `<AnimatePresence mode="wait">` in `App.jsx` |
-| 2 | Inner / outer garment icons | `src/components/StepLayer.jsx` + `assets/icons/layer-*.png` |
-| 3 | List of ten garments for the choice | `src/components/StepGarments.jsx` + `assets/icons/<kind>.png`; catalogue built by `garmentsFor()` in `src/data/catalog.js` |
-| 4 | 2D pattern plus front/back views, each in its own popup | `src/components/StepPattern.jsx`, `art/PatternSheet.jsx`, `art/GarmentSketch.jsx`, `src/components/Modal.jsx` |
-| 5 | Copy the complete debug log (UI + backend) | the copy seal in `StepPattern.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
+| 1 | Man / woman / boy / girl at thumbnail size, graphite | `src/components/StepFigure.jsx` + `assets/icons/sketch-figure-*.png` (made by `tools/sketch.py`); the grid is capped by `useFitTiles({ max })` |
+| 2 | Innerwear / outerwear, graphite | `src/components/StepLayer.jsx` + `assets/icons/sketch-layer-*.png` |
+| 3 | FreeSewing / Seamly Lite icons to generate the pattern | `src/components/StepEngine.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js` |
+| 4 | Multi-agent brain, per-engine agents, cut validator | `src/agents/orchestra.js` (supervisor → drafter → validator → release) and `src/agents/cutValidator.js` |
+| 5 | Production sheet in a popup, opened by the output icon | `src/components/StepStudio.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
+| 6 | Copy the complete debug log (UI + backend + agents) | the copy seal in `StepStudio.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
 | 6 | Dummy data in steps 3 and 4, no backend | `src/data/catalog.js` + the mock resolver in `src/lib/atelier.js` |
 | 7 | Retro look and motion throughout | `src/theme.css` (paper, ink rules, ribbon accents, typed-on clip reveal) and Motion variants in every component |
 | 9 | Typewriter skin, nothing behind anything | `src/theme.css` — one paper ground, `background: none` on every element, structure from rules only |
@@ -164,24 +165,34 @@ Rendered samples: the whole set of twelve in `docs/pattern-set.png`, and single 
 `docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
 
-## Three drafting sources, one sheet (and an agent driving them)
+## Two drafting sources, four agents, one production sheet
 
-The drafting screen carries a rail of three rendered tiles on its left edge — no words, just
-`aria-label`s. They are three real ways of cutting the same garment:
+Step 3 offers two icons — no words, only `aria-label`s — each backed by a real drafting engine
+and its own agent:
 
 | tile | engine | what actually runs |
 | --- | --- | --- |
-| paper pattern + chalk + rule | **atelier block room** (default) | `src/data/blocks.js` — the eleven hand-built constructions |
-| brass compass | **FreeSewing core** | `@freesewing/core` 4.10.2: a `Design`/`Part`/`Path` draft per garment type, its own store and log, measured paths sampled onto the sheet |
-| rolled pattern tied with twine | **Seamly2D file** | the block written as a Seamly `.val` (0.2.2) + SeamlyMe `.smis`, then read back through our own parser and formula engine |
+| brass compass | **FreeSewing** | `@freesewing/core` 4.10.2: a `Design`/`Part`/`Path` draft per garment type, its own store and log, measured paths sampled onto the sheet |
+| rolled pattern tied with twine | **Seamly Lite** | the block written as a Seamly `.val` (0.2.2) + SeamlyMe `.smis`, then read back through our own parser and formula engine — the save seal hands you the file pair |
 
-Pressing a tile re-drafts the garment through an **agent** (`src/agents/patternAgent.js`): it asks
-the model for a JSON plan (fit style, ease, allowance, expected checks), validates it, drafts
-through the chosen engine, then runs a production audit — closed pieces, minimum sizes, cut
-counts, notch coverage, darts, front/back balance, ease floor per layer, hem sweep. Repairable
-failures move the fit numbers and draft again (max three passes). The sheet prints the source it
-came from (`BLOCK COAT · FS-CORE`) and the agent's pass count and audit score, so the two are
-never confused.
+Pressing one starts the **studio** (`src/agents/orchestra.js`): four agents, each with its own
+mandate and its own log lines.
+
+| agent | responsibility |
+| --- | --- |
+| **supervisor** | writes the brief (body, layer, fabric, measurements, the ten-garment shortlist), asks the planner for fit intents, and **chooses the garment** — but only one that is on the rack; an invented kind is refused |
+| **drafting agent** | one per engine, isolated: it can only call its own `draftWith()` |
+| **validator** | runs the production audit *and* `validateCut()` — 17 geometry checks on the cutting shapes themselves (closed pieces, piece codes, allowance, fold edges, notches, grain, front/back balance, hem swing, darts). Its verdict is arithmetic, not opinion, and no other agent can overrule it |
+| **release** | stamps the sheet: `RELEASED` only when both the cut checks and the audit pass, otherwise `NOT RELEASED` with the findings still printed |
+
+The validator is also the only agent allowed to send work back: a miss a *fit number* can move
+(balance, hem swing, allowance, ease floor) becomes a new ease/allowance for the drafting agent,
+bounded at three passes. Geometry it cannot fix is reported, never nudged into passing.
+Details, contracts and the full check table: [docs/agents.md](docs/agents.md).
+
+The atelier block room (`src/data/blocks.js`, eleven hand-built constructions) is still the
+house's own cut — it drafts the catalogue and is the reference both engines are measured
+against — but it is no longer a choice on screen.
 
 ### The planner runs on your machine
 
@@ -213,14 +224,14 @@ The bundle prints which one answered (`planner : local · …`, `planner : edge 
 `planner : mock · …`), the host it reached and why it fell back, so there is never any doubt about
 whether a call left the browser.
 
-Seamly2D is a desktop application and cannot run in a browser, so that tile is honest about it:
-it writes the `.val` + `.smis` pair (the save seal appears while it is selected) and draws the
-sheet from the file it read back. Details, and what is *not* claimed about FreeSewing's own
-published designs, are in [docs/engines.md](docs/engines.md). `docs/engines.png` shows the same
-coat and trousers drafted by all three engines, left to right.
+Seamly2D is a desktop application and cannot run in a browser, so that agent is honest about
+it: it writes the `.val` + `.smis` pair (the save seal appears when the draft carries files) and
+draws the sheet from the file it read back. Details, and what is *not* claimed about
+FreeSewing's own published designs, are in [docs/engines.md](docs/engines.md).
+`docs/engines.png` shows the same coat and trousers drafted by all three engines, left to right.
 
 The FreeSewing dependency is code-split: 191 kB / 59 kB gzipped, fetched by dynamic `import()`
-only when that tile is pressed. The default draft never pays for it.
+only when the FreeSewing agent is asked for a draft. A Seamly run never pays for it.
 
 ## The mock backend and the debug bundle
 
@@ -244,8 +255,8 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # renders every screen of every figure × layer × garment (55 checks)
-npm run flow           # mounts the real app in jsdom and clicks through it (63 checks)
+npm run smoke          # every screen, every studio run, every engine (51 checks)
+npm run flow           # mounts the real app in jsdom and clicks it through (63 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
 npm run art            # rasterises the vector drawings to .smoke/svg/*.png
 ```
@@ -257,20 +268,25 @@ prose / `500` / timeout each surfacing as `502`/`504` then as a mock fallback ca
 The Docker image has not been built in this environment (no daemon here); the compose file and
 both Dockerfiles are validated by inspection and by running the same server and proxy directly.
 
-`npm run smoke` fails on a thrown component, a missing garment (`10` per body + layer), a
-duplicate id, degenerate panel geometry, a debug bundle missing its UI/backend sections, any
-**visible word** outside the pattern sheet, a pattern sheet that has lost its legend, piece
-names or centimetres, a shell without the size bar, or any `<header>`, `<footer>` or `<nav>`.
+`npm run smoke` fails on a thrown component, a catalogue that has drifted (ten garments per
+body + layer, unique ids and kinds, real geometry, every one above its layer's ease floor), any
+**visible word** outside the sheet, a sheet that has lost its legend, cut ticket, tolerances or
+QC stamp, a shell without the size bar, or any `<header>`, `<footer>` or `<nav>`.
 
-`npm run flow` additionally asserts that each of the four steps and each of the three popups
-renders wordless once mounted (SVG stripped, since the sheet is data), that the figure, layer
-and garment tiles all resolve to image elements, that the size bar really drives `--zoom`, that
-the front and back popups load **different** renders, that the HUD lever is absent on step 1
-and walks the flow back afterwards, that the size bar really resizes the tiles (measured in a stubbed 1200 × 640 board),
-and that the copy seal puts a complete bundle on the clipboard.
-`npm run flow` mounts `App` in jsdom, clicks a figure, a layer and a garment, opens all
-three popups, presses the copy button (with a stubbed clipboard) and asserts that the bundle
-really contains the UI log, the backend log and both mock routes.
+`npm run smoke` also runs the **studio** for every body × layer × offered engine (16 runs): each
+one must release, finish all four stations, cut a garment that is actually on the rack, and keep
+piece codes sequential. The validator is tested as an instrument: two-point pieces, NaN
+coordinates and duplicate codes are refused, a clean cut passes. Separately, the supervisor is
+driven with a stubbed plan to prove it cuts the kind the plan names, and with a plan naming an
+invented garment to prove the rack wins.
+
+`npm run flow` mounts `App` in jsdom and clicks the whole flow: four body thumbnails → two layer
+thumbnails → two source icons → the studio chain → the output icon → the production popup →
+back through every step. It asserts the size bar really resizes the thumbnails (measured in a
+stubbed 1200 × 640 board), that every screen is wordless outside the sheet, that the sheet
+prints `FS-CORE` or `SEAMLY` with its stamp and cut ticket, that saving writes the `.val` and
+`.smis`, and that the copy seal puts a bundle with the UI log, the agent log and
+`POST /api/agent/plan` on the clipboard.
 
 `npm run smoke` also drafts every garment with all three engines (36 drafts), asserts that no
 engine repeats a construction or produces a non-finite coordinate, that FreeSewing's cut is never
@@ -295,13 +311,15 @@ src/App.jsx             state machine, popups, copy, HUD back
 src/theme.css           the whole look
 src/data/catalog.js     figures, layers, 12 kinds, 10-per-set catalogue, panel geometry
 src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
-src/components/         StepFigure · StepLayer · StepGarments · StepPattern · Modal · SizeBar · motion
-src/components/EngineRail.jsx  the three-tile drafting-source picker
+src/components/         StepFigure · StepLayer · StepEngine · StepStudio · Modal · SizeBar · motion
+
 src/engines/index.js     engine registry: atelier · freesewing · seamly, one panel model
 src/engines/freesewing.js  @freesewing/core draft (code-split)
 src/engines/seamly.js    .val writer + reader, .smis writer
 src/engines/formula.js   Seamly-style expression evaluator
-src/agents/patternAgent.js  agent loop: brief, schema checks, production audit, repair
+src/agents/patternAgent.js  brief, plan schema, production audit (the shared instruments)
+src/agents/orchestra.js    the studio: supervisor → drafting agent → validator → release
+src/agents/cutValidator.js the validator's instrument: 17 checks on cut geometry
 src/agents/llm.js        planner transport: local service, edge function, mock, fallback
 server/planner.mjs       the local planner service (node, zero deps): brief in, JSON plan out
 server/fake-llm.mjs      OpenAI-compatible stand-in used by `npm run planner:check`
@@ -316,6 +334,7 @@ src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, 
 src/assets/icons/       the matted renders (figures, layers, garments)
 src/components/art/     GarmentSketch · PatternSheet (vector drawings)
 tools/matte.py          render → transparent RGBA icon
+tools/sketch.py         colour render → graphite sketch icon (the chooser medium)
 src/data/icons.js       icon registry (figure / layer / garment)
 src/components/Icons.jsx  interface glyphs (back, reset, copy, check, close, zoom)
 scripts/smoke.jsx       headless render checks
@@ -330,7 +349,14 @@ scripts/raster.mjs      SVG → PNG contact sheets
 
 - Measurements are illustrative, not graded: the sheet is a sketch, and no block is solved.
 - The ten garments per set are deterministic, so the catalogue is small on purpose — it is
-  test data, not a wardrobe.
+  test data, not a wardrobe. The supervisor picks one of them per body + layer; there is no
+  garment chooser on screen any more.
+- The chooser icons are derived, not drawn: `tools/sketch.py` maps each colour render's
+  luminance and contour onto one warm black and multiplies its alpha by the ink density, so the
+  photo-real form survives as pencil and the background stays genuinely transparent. Re-run it
+  after any new render.
+- The validator judges geometry, not taste: a cut can be released and still be an ugly garment.
+  That is the honest split — the model proposes fit, the code proves the shape.
 - Without labels the page leans on hover (solid rule, ribbon underline, blinking caret) and the
   single carriage lever; screen readers get names through `aria-label` on every control.
 - The board fits the viewport down to about 900 × 560; below that it deliberately starts to

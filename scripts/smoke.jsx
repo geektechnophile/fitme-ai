@@ -7,18 +7,28 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIGURES, LAYERS, garmentsFor } from "../src/data/catalog.js";
-import { FIGURE_ICONS, LAYER_ICONS, garmentBackIcon, garmentIcon } from "../src/data/icons.js";
+import {
+  FIGURE_ICONS,
+  LAYER_ICONS,
+  SKETCH_ENGINE_ICONS,
+  SKETCH_FIGURE_ICONS,
+  SKETCH_LAYER_ICONS,
+  garmentBackIcon,
+  garmentIcon,
+} from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
 import StepLayer from "../src/components/StepLayer.jsx";
-import StepGarments from "../src/components/StepGarments.jsx";
-import StepPattern from "../src/components/StepPattern.jsx";
+import StepEngine from "../src/components/StepEngine.jsx";
+import StepStudio from "../src/components/StepStudio.jsx";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
-import { ENGINES, draftWith } from "../src/engines/index.js";
+import { ENGINES, OFFERED_ENGINES, draftWith, engineById } from "../src/engines/index.js";
 import { parseVal, toVal, toSmis, seamlyMeasurements, draftSeamly } from "../src/engines/seamly.js";
 import { evaluate } from "../src/engines/formula.js";
 import { auditPanels, buildPrompt, complete, validatePlan, runPatternAgent } from "../src/agents/patternAgent.js";
+import { AGENTS, runStudio } from "../src/agents/orchestra.js";
+import { validateCut } from "../src/agents/cutValidator.js";
 import { createPlanner } from "../src/agents/llm.js";
 
 const out = [];
@@ -59,68 +69,240 @@ const html = (node) => renderToStaticMarkup(node);
 const session = createSession();
 ui(session, "smoke run");
 
-// icons: every figure and layer must have its own render
-FIGURES.forEach((f) => (FIGURE_ICONS[f.id] ? out.push(`PASS  figure icon ${f.id}`) : fail(`no photo icon for ${f.id}`)));
-LAYERS.forEach((l) => (LAYER_ICONS[l.id] ? out.push(`PASS  layer icon ${l.id}`) : fail(`no photo icon for ${l.id}`)));
+// ---------------------------------------------------------------- sketches
+// Step 1–3 are choosers of *graphite* thumbnails: one medium, one ink, real alpha.
+FIGURES.forEach((f) =>
+  SKETCH_FIGURE_ICONS[f.id] ? out.push(`PASS  graphite figure ${f.id}`) : fail(`no sketch for figure ${f.id}`)
+);
+LAYERS.forEach((l) =>
+  SKETCH_LAYER_ICONS[l.id] ? out.push(`PASS  graphite layer ${l.id}`) : fail(`no sketch for layer ${l.id}`)
+);
+OFFERED_ENGINES.forEach((id) =>
+  SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
+);
+if (Object.keys(SKETCH_FIGURE_ICONS).length !== 4) fail("step 1 must offer exactly four bodies");
+if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("step 2 must offer exactly two layers");
+if (OFFERED_ENGINES.length !== 2) fail(`step 3 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
-const missingGarments = [];
-const missingBacks = [];
-for (const figure of FIGURES) {
+// the choosers themselves: thumbnail size, no words, one tile per option
+{
   const step1 = html(<StepFigure figures={FIGURES} onPick={() => {}} />);
   noWords("step 1", step1);
-  if ((step1.match(/figure-card/g) || []).length !== 4) fail("step 1 should show four figure cards");
+  if ((step1.match(/thumb-card/g) || []).length !== 4) fail("step 1 should show four thumbnail cards");
+  if (!/--cols/.test(step1)) fail("step 1 tiles are not laid out by the measured grid");
 
-  const step2 = html(<StepLayer figure={figure} layers={LAYERS} onPick={() => {}} onBack={() => {}} />);
-  noWords(`step 2 (${figure.id})`, step2);
-  if ((step2.match(/layer-card/g) || []).length !== 2) fail(`step 2 should show two layer cards (${figure.id})`);
+  const step2 = html(<StepLayer figure={FIGURES[0]} layers={LAYERS} onPick={() => {}} />);
+  noWords("step 2", step2);
+  if ((step2.match(/thumb-card/g) || []).length !== 2) fail("step 2 should show two thumbnail cards");
 
-  for (const layer of LAYERS) {
-    const garments = garmentsFor(figure.id, layer.id);
-    if (garments.length !== 10) fail(`ten garments for ${figure.id}/${layer.id} (got ${garments.length})`);
-    if (new Set(garments.map((g) => g.id)).size !== 10) fail(`duplicate ids for ${figure.id}/${layer.id}`);
-
-    const rack = html(<StepGarments figure={figure} layer={layer} garments={garments} loading={false} onPick={() => {}} onBack={() => {}} />);
-    noWords(`step 3 (${figure.id}/${layer.id})`, rack);
-    if ((rack.match(/rack-card/g) || []).length !== 10) fail(`rack should show ten tiles (${figure.id}/${layer.id})`);
-
-    garments.forEach((garment) => {
-      if (!garmentIcon(garment.kind) && !missingGarments.includes(garment.kind)) missingGarments.push(garment.kind);
-      const step4 = html(
-        <StepPattern figure={figure} layer={layer} garment={garment} onOpen={() => {}} onCopy={() => {}} copyState="idle" onBack={() => {}} />
-      );
-      if (!step4.includes("copy-seal")) fail(`no copy seal for ${garment.id}`);
-      if ((step4.match(/class="tile"/g) || []).length !== 3) fail(`three plates for ${garment.id}`);
-      if (!garment.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite)))) {
-        fail(`panel geometry ${garment.id}`);
-      }
-      const sheet = html(<PatternSheet garment={garment} instant />);
-      const sheetText = visibleText(sheet);
-      if (!sheet.includes("<text")) fail(`pattern sheet for ${garment.kind} carries no annotation`);
-      for (const needle of ["CUT LINE", "SEAM", "GRAIN", "NOTCH", "MEASUREMENTS", "BUST", "WAIST", "LENGTH"]) {
-        if (!sheetText.includes(needle)) fail(`pattern sheet for ${garment.kind} is missing "${needle}"`);
-      }
-      if (!/\d+ CM/.test(sheetText)) fail(`pattern sheet for ${garment.kind} carries no centimetres`);
-      if (garment.pattern.panels.some((p) => !sheetText.includes(p.label))) {
-        fail(`pattern sheet for ${garment.kind} does not name every piece`);
-      }
-      const back = garmentBackIcon(garment.kind);
-      if (!back && !missingBacks.includes(garment.kind)) missingBacks.push(garment.kind);
-    });
-    const loading = html(<StepGarments figure={figure} layer={layer} garments={[]} loading onPick={() => {}} onBack={() => {}} />);
-    if (!loading.includes("load-cell")) fail(`loading state for ${figure.id}/${layer.id}`);
+  const step3 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
+  noWords("step 3", step3);
+  if ((step3.match(/engine-thumb/g) || []).length !== 2) fail("step 3 should show two source cards");
+  if (!step3.includes("FreeSewing") || !step3.includes("Seamly Lite")) {
+    fail("step 3's accessible names must name both sources");
   }
 }
-noWordsOutsideSheet("step 4", html(
-  <StepPattern
-    figure={FIGURES[0]}
-    layer={LAYERS[0]}
-    garment={garmentsFor(FIGURES[0].id, LAYERS[0].id)[0]}
-    onOpen={() => {}}
-    onCopy={() => {}}
-    copyState="idle"
-    onBack={() => {}}
-  />
-));
+
+async function studioChecks() {
+  // ------------------------------------------------------------- the studio
+  // One run per body × layer × offered engine: the agents must release a valid cut every time.
+  const studioRuns = [];
+  for (const engineId of OFFERED_ENGINES) {
+    for (const figure of FIGURES) {
+      for (const layer of LAYERS) {
+        const report = await runStudio({ figure, layer, engineId });
+        studioRuns.push({ figure, layer, engineId, report });
+        const tag = `${engineId}/${figure.id}/${layer.id}`;
+        if (!report.verdict.pass) fail(`${tag}: validator rejected the cut (${report.verdict.findings.map((f) => f.id).join(", ")})`);
+        if (!report.released) fail(`${tag}: not released`);
+        if (report.panels.length < 3) fail(`${tag}: only ${report.panels.length} pieces`);
+        if (report.agents.length !== AGENTS.length || report.agents.some((a) => a.status !== "done")) {
+          fail(`${tag}: the agent chain did not finish (${report.agents.map((a) => `${a.id}:${a.status}`).join(" ")})`);
+        }
+        const catalogue = garmentsFor(figure.id, layer.id).map((g) => g.kind);
+        if (!catalogue.includes(report.garment.kind)) fail(`${tag}: supervisor chose ${report.garment.kind}, not in the shortlist`);
+        const codes = report.panels.map((p) => p.code).join("");
+        if (codes !== `ABCDEFGHI`.slice(0, report.panels.length)) fail(`${tag}: piece codes are ${codes}`);
+      }
+    }
+  }
+  out.push(
+    `PASS  ${studioRuns.length} studio runs released a validated ${OFFERED_ENGINES.join("/")} cut ` +
+      `(${studioRuns.filter((r) => r.report.attempts > 1).length} needed a repair pass)`
+  );
+
+  // the supervisor really chooses from the shortlist it was given
+  {
+    const figure = FIGURES[1];
+    const layer = LAYERS[1];
+    const asked = [];
+    const report = await runStudio({
+      figure,
+      layer,
+      engineId: "freesewing",
+      request: async (prompt) => {
+        asked.push(prompt.brief);
+        const kinds = prompt.brief.candidates.map((c) => c.kind);
+        return {
+          text: JSON.stringify({
+            engine: "freesewing",
+            kind: kinds[2],
+            style: "relaxed",
+            adjust: { ease_cm: 13, sa_cm: 1.5 },
+            expect: ["closed"],
+            rationale: "smoke",
+            confidence: 0.9,
+          }),
+          usage: { prompt_tokens: 12, completion_tokens: 12 },
+          hash: 7,
+          model: "stub",
+          provider: "stub",
+        };
+      },
+    });
+    const wanted = asked[0].candidates.map((c) => c.kind)[2];
+    if (report.garment.kind !== wanted) fail(`supervisor ignored the plan's kind (${report.garment.kind} vs ${wanted})`);
+    else out.push(`PASS  the supervisor cuts the garment the plan names (${wanted})`);
+    if (!asked[0].candidates || asked[0].candidates.length !== 10) fail("the brief did not carry the shortlist");
+    if (report.usage.model !== "stub") fail("the studio did not report the model that answered");
+  }
+
+  // a plan naming a garment that is not on the rack must not be able to smuggle one in
+  {
+    const report = await runStudio({
+      figure: FIGURES[0],
+      layer: LAYERS[0],
+      engineId: "seamly",
+      request: async () => ({
+        text: JSON.stringify({
+          engine: "seamly",
+          kind: "spacesuit",
+          style: "odd",
+          adjust: { ease_cm: 6, sa_cm: 1 },
+          expect: [],
+          rationale: "invented",
+          confidence: 0.4,
+        }),
+        usage: { prompt_tokens: 5, completion_tokens: 5 },
+        hash: 3,
+        model: "stub",
+        provider: "stub",
+      }),
+    });
+    const catalogue = garmentsFor(FIGURES[0].id, LAYERS[0].id).map((g) => g.kind);
+    if (!catalogue.includes(report.garment.kind)) fail("a plan could smuggle in a garment that is not on the rack");
+    else out.push("PASS  a garment the plan invents is refused; the supervisor falls back to the layer's default");
+  }
+
+  // the validator is an instrument, not a rubber stamp
+  {
+    const garment = garmentsFor("woman", "outer").find((g) => g.kind === "coat");
+    const clean = await draftWith("freesewing", garment);
+    const good = validateCut(clean.panels, garment);
+    if (!good.pass) fail(`validator rejects a clean FreeSewing coat (${good.findings.map((f) => f.id).join(", ")})`);
+
+    const broken = clean.panels.map((p, i) => (i === 0 ? { ...p, pts: p.pts.slice(0, 2) } : p));
+    if (validateCut(broken, garment).pass) fail("validator accepted a piece with two points");
+
+    const runaway = clean.panels.map((p, i) => (i === 0 ? { ...p, pts: p.pts.map(([x, y]) => [x, i ? y : Number.NaN]) } : p));
+    if (validateCut(runaway, garment).pass) fail("validator accepted a NaN coordinate");
+
+    const noFold = clean.panels.map((p) => ({ ...p, onFold: false }));
+    const folds = validateCut(noFold, garment);
+    if (!folds.pass) fail("a cut with no fold pieces should still pass (nothing on the fold to check)");
+
+    const oneCode = clean.panels.map((p) => ({ ...p, code: "A" }));
+    if (validateCut(oneCode, garment).pass) fail("validator accepted duplicate piece codes");
+
+    out.push("PASS  the validator catches broken geometry and passes a sound cut");
+  }
+
+  // the sheet the output icon opens: a production drawing, not a sketch
+  {
+    const run = studioRuns[0];
+    const sheet = html(
+      <PatternSheet
+        garment={run.report.garment}
+        panels={run.report.panels}
+        measurements={run.report.garment.measurements}
+        source={run.report.engine.code}
+        agent={{ passes: run.report.attempts, checks: `${run.report.audit.checks.filter((c) => c.pass).length}/${run.report.audit.checks.length}` }}
+        stamp={run.report.verdict.stamp}
+        released={run.report.released}
+        figure={run.figure}
+        layer={run.layer}
+        production
+      />
+    );
+    const text = visibleText(sheet);
+    for (const needle of ["CUT LINE", "SEAM", "GRAIN", "NOTCH", "MEASUREMENTS", "CUT TICKET", "LOOMSPIRE", "PATTERN SERVICE", "RELEASED", "SCALE 1:", "TOLERANCE"]) {
+      if (!text.includes(needle)) fail(`the production sheet is missing "${needle}"`);
+    }
+    if (!text.includes(run.report.garment.name.toUpperCase())) fail("the sheet does not name the garment in its title block");
+    if (!text.includes(run.report.verdict.stamp)) fail("the sheet does not carry the validator's stamp");
+    if (!run.report.panels.every((p) => text.includes(p.label))) fail("the cut ticket does not list every piece");
+    const rejected = html(
+      <PatternSheet
+        garment={run.report.garment}
+        panels={run.report.panels}
+        stamp="QC REJECT 2"
+        released={false}
+        production
+      />
+    );
+    if (!visibleText(rejected).includes("NOT RELEASED")) {
+      fail("the sheet has no rejected state — a cut that fails QC must print as such");
+    }
+    out.push("PASS  the production sheet carries legend, ticket, tolerances and the QC stamp");
+  }
+
+  // the studio screen: chain, output icon, seals — and no words outside the sheet
+  {
+    const run = studioRuns[0];
+    const markup = html(
+      <StepStudio
+        garment={run.report.garment}
+        draft={run.report}
+        stages={run.report.stages}
+        running={false}
+        onOpen={() => {}}
+        onCopy={() => {}}
+        copyState="idle"
+      />
+    );
+    noWordsOutsideSheet("step 4", markup);
+    if ((markup.match(/chain-node/g) || []).length !== AGENTS.length) fail("step 4 must show one station per agent");
+    if (!markup.includes("output-tile is-ready")) fail("step 4 has no pressable output icon");
+    if ((markup.match(/class="copy-seal/g) || []).length < 1) fail("step 4 has no copy seal");
+
+    const scanning = html(<StepStudio garment={null} draft={null} stages={[]} running onOpen={() => {}} onCopy={() => {}} copyState="idle" />);
+    noWordsOutsideSheet("step 4 while drafting", scanning);
+    if (!scanning.includes("output-scan")) fail("step 4 shows no working state while the agents draft");
+    if (scanning.includes("output-tile is-ready")) fail("step 4 offers the sheet before it exists");
+  }
+
+}
+
+// the catalogue the supervisor chooses from: ten garments per body and layer, unique,
+// with real geometry — the studio can only pick from what is actually on the rack
+{
+  for (const figure of FIGURES) {
+    for (const layer of LAYERS) {
+      const garments = garmentsFor(figure.id, layer.id);
+      const tag = `${figure.id}/${layer.id}`;
+      if (garments.length !== 10) fail(`ten garments for ${tag} (got ${garments.length})`);
+      if (new Set(garments.map((g) => g.id)).size !== 10) fail(`duplicate ids for ${tag}`);
+      if (new Set(garments.map((g) => g.kind)).size !== 10) fail(`two garments of the same kind for ${tag}`);
+      if (garments.some((g) => !g.pattern.panels.every((p) => Array.isArray(p.pts) && p.pts.length >= 3 && p.pts.every((pt) => pt.every(Number.isFinite))))) {
+        fail(`panel geometry ${tag}`);
+      }
+      if (garments.some((g) => (layer.id === "outer" ? g.measurements.ease_cm < 10 : g.measurements.ease_cm < 4))) {
+        fail(`${tag} carries a garment under the layer's ease floor`);
+      }
+    }
+  }
+  out.push("PASS  ten garments per body × layer, all distinct kinds, all above the ease floor");
+}
 
 // every garment type must be cut from its own construction — if two kinds ever share a
 // piece list, somebody has quietly collapsed the block room back into one shape
@@ -478,6 +660,7 @@ else out.push("PASS  no header, footer or nav chrome");
 
 
 async function main() {
+  await studioChecks();
   await plannerTransportChecks();
   await engineChecks();
   await seamlyChecks();
@@ -488,12 +671,6 @@ async function main() {
   const report = buildDebugReport(session, { step: 1, stepName: "choose a body", figure: null, layer: null, garment: null, popup: "none" });
   ok("debug bundle sections", report, ["UI LOG", "BACKEND LOG", "MERGED TIMELINE", "LOOMSPIRE DEBUG BUNDLE"]);
 
-  if (missingGarments.length) {
-    console.log(`NOTE  garment photos still to render: ${missingGarments.join(", ")} (these fall back to the drawn sketch)`);
-  }
-  if (missingBacks.length) {
-    console.log(`NOTE  back poses still to render: ${missingBacks.join(", ")} (these fall back to the drawn back)`);
-  }
   console.log(out.filter((l) => !l.startsWith("PASS")).join("\n") || "(no failures)");
   console.log(`\n${out.filter((l) => l.startsWith("PASS")).length} checks passed, ${out.filter((l) => l.startsWith("FAIL")).length} failed`);
 }

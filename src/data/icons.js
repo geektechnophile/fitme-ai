@@ -99,6 +99,40 @@ export const garmentIcon = (kind) => GARMENT_ICONS[kind] || null;
 /** The back pose for a kind, or null when only the drawing exists. */
 export const garmentBackIcon = (kind) => BACK_ICONS[kind] || null;
 
+/* ------------------------------------------------------------------- sketch */
+
+/**
+ * The chooser icons are **graphite**: every body, layer and engine offered in steps 1–3 is
+ * the photo-real render reduced to a pencil study by `tools/sketch.py` — one ink, real
+ * transparency, the contour kept and the colour thrown away. The chooser speaks one
+ * medium; the drafting sheet speaks another (line and dimension).
+ */
+import sketchFigureMan from "../assets/icons/sketch-figure-man.png";
+import sketchFigureWoman from "../assets/icons/sketch-figure-woman.png";
+import sketchFigureBoy from "../assets/icons/sketch-figure-boy.png";
+import sketchFigureGirl from "../assets/icons/sketch-figure-girl.png";
+import sketchLayerInner from "../assets/icons/sketch-layer-inner.png";
+import sketchLayerOuter from "../assets/icons/sketch-layer-outer.png";
+import sketchEngineFreesewing from "../assets/icons/sketch-engine-freesewing.png";
+import sketchEngineSeamly from "../assets/icons/sketch-engine-seamly.png";
+
+export const SKETCH_FIGURE_ICONS = {
+  man: sketchFigureMan,
+  woman: sketchFigureWoman,
+  boy: sketchFigureBoy,
+  girl: sketchFigureGirl,
+};
+
+export const SKETCH_LAYER_ICONS = {
+  inner: sketchLayerInner,
+  outer: sketchLayerOuter,
+};
+
+export const SKETCH_ENGINE_ICONS = {
+  freesewing: sketchEngineFreesewing,
+  seamly: sketchEngineSeamly,
+};
+
 /**
  * The drafting-source picker on the pattern screen: one rendered tile per engine.
  * Icon-only by rule — the engine's name lives in the button's `aria-label`/`title` and in

@@ -1,19 +1,24 @@
-# Drafting sources: the three engines and the planner
+# Drafting sources: the engines, the studio and the planner
 
-The pattern screen has a rail with three rendered tiles. Each tile is a different way of getting
-a cut onto the table, and the choice is real: the sheet is redrawn by an agent that plans, drafts
-and audits, then prints which source produced the piece list (`BLOCK COAT · FS-CORE`).
+Step 3 shows **two** rendered tiles at thumbnail size, and the choice is real: pressing one sends
+the body and the layer to the studio, whose agents draft through that engine, validate the
+cutting shapes and stamp the sheet with the source that produced it (`BLOCK COAT · FS-CORE`).
 
 No tile shows a word. The name of each engine lives in its `aria-label`/`title` and in the
 copied debug bundle.
 
 ```
- A · atelier block room      B · FreeSewing core        C · Seamly2D pattern file
- src/data/blocks.js          @freesewing/core 4.10.2    .val 0.2.2 + .smis
- 11 hand-built               proportional block         the block goes out as a
- constructions, the          rules drafted through      Seamly file and comes back
- house's own cut             FreeSewing Parts/Paths     through our own parser
+ A · FreeSewing               B · Seamly Lite
+ @freesewing/core 4.10.2      .val 0.2.2 + .smis
+ proportional block rules     the block goes out as a
+ drafted through Parts/Paths  Seamly file and comes back
+                              through our own parser
 ```
+
+A third engine still exists and is not offered on screen: the **atelier block room**
+(`src/data/blocks.js`, eleven hand-built constructions). It drafts the catalogue the supervisor
+chooses from, and it is the reference the other two are measured against in the tests — which is
+why `docs/engines.png` and the verification below still speak of three.
 
 `docs/engines.png` is the same coat and the same trousers (bust 106, ease +12) drafted by all
 three, left to right in that order. They are *not* the same drawing: the atelier cuts from its
@@ -84,18 +89,22 @@ The block itself is the atelier's construction. Seamly is the delivery and hand-
 is exactly what a browser can offer for a desktop application — and the round trip is verified:
 same outlines, same labels, same fold flags, same cut counts.
 
-## The agent
+## The studio
 
-`src/agents/patternAgent.js` is the LLM leg. It is an agentic loop, not a single prompt:
+`src/agents/orchestra.js` is the department that answers a press on a source tile — four agents,
+each with its own mandate and tools. The full contract, the validator's 17 checks and the repair
+rules are in [agents.md](agents.md); in one table:
 
-| stage | what happens |
-| --- | --- |
-| brief | the chosen body, layer, garment, fabric and engine become one JSON brief |
-| think | the model answers with a *plan*: style, wearing ease, seam allowance, expected checks, confidence |
-| validate | the plan is checked against a schema; out-of-range numbers are clamped and logged, a non-object answer is rejected and repaired once |
-| act | `draftWith(engine, garment)` runs the plan's numbers through the chosen engine |
-| observe | a production audit: closed pieces, minimum sizes, cut counts, notch coverage, darts where the kind needs them, front/back balance, ease floor per layer, hem sweep vs waist |
-| repair | if a *repairable* check fails, ease/allowance move within the plan's clamps and the engine drafts again (max three passes); a geometry imbalance is reported, not papered over |
+| stage | agent | what happens |
+| --- | --- | --- |
+| brief | supervisor | the chosen body, layer, fabric, measurements, the ten-garment shortlist and the engine become one JSON brief |
+| think | supervisor | the model answers with a *plan*: the kind to cut, style, wearing ease, seam allowance, expected checks, confidence |
+| choose | supervisor | the plan's `kind` is honoured only if that garment is on the rack; otherwise the layer's default is used and the refusal is logged |
+| validate plan | supervisor | schema-checked and clamped; a non-object answer is rejected and asked again once |
+| act | drafting agent | `draftWith(engine, garment)` runs the plan's numbers through that agent's own engine, and nothing else's |
+| observe | validator | the production audit **and** `validateCut()` — 17 checks on the cutting geometry itself |
+| repair | validator → drafter | if an `error` check can be moved by a fit number, ease/allowance change and the engine drafts again (max three passes); anything a number cannot fix is reported |
+| release | release | stamps the sheet `RELEASED`, or `NOT RELEASED` with the findings still printed |
 
 Everything lands in the session log under the `agent:` channel, and the planner call itself is
 logged like any other backend call (`POST /api/agent/plan`, token counts, response hash). The
@@ -181,8 +190,8 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 55 checks, including the three engines and the Seamly round trip
-npm run flow           # 63 checks, including the rail: pick a source, watch the cut change
+npm run smoke          # 51 checks, including the three engines, the studio and the Seamly round trip
+npm run flow           # 63 checks, including the sources: pick one, watch the sheet change
 npm run planner:check  # 20 checks over real HTTP: fake model → planner → the client transport
 ```
 
@@ -202,6 +211,8 @@ What they assert, concretely:
 - the planner is deterministic (same brief → same answer → same hash), a prose answer is
   rejected, out-of-range numbers are clamped rather than trusted, a thin plan is defaulted and
   reported, and the audit passes a clean draft while catching a 2 cm ease on a coat;
+- the validator as an instrument: a two-point piece, a NaN coordinate and duplicate piece codes
+  are all refused, and a clean cut passes;
 - the planner transport: an unconfigured build never leaves the page; a keyless, relative
   `/planner/plan` (the Docker shape) is live and gets labelled `local`; a live function supplies
   the plan and only a brief is posted, never a system prompt (the publishable key travels as
@@ -212,9 +223,10 @@ What they assert, concretely:
   `413`, the 21st plan in a minute is `429`, prose is `502 not_json`, a `500` upstream is `502`
   and a hung one is `504`; the client transport consumes the real service and the mock catches
   each failure;
-- in jsdom: three tiles, icon-only, exactly one `aria-pressed`, the sheet's printed source
-  changes when a tile is pressed, the FreeSewing outline differs from the atelier's, the Seamly
-  tile adds the save seal, saving writes a `.val` and a `.smis`, and switching back restores the
-  atelier cut;
+- in jsdom: two source tiles, icon-only, named only for assistive tech; pressing one starts the
+  studio; all four stations finish; the output icon holds the sheet and prints the source that
+  drafted it; the Seamly run adds the save seal and saving writes a `.val` and a `.smis`;
+- the studio, 16 times over (body × layer × offered engine): every run releases, the chain
+  finishes, the chosen garment is on the rack, and piece codes stay sequential;
 - the copied bundle contains the agent log, the planner line, `POST /api/agent/plan` and the
   drafting source.

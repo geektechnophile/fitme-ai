@@ -202,14 +202,29 @@ function Dimension({ x1, y1, x2, y2, value }) {
  * carries the agent's revised fit numbers, so the spec column always agrees with the cut
  * that was actually drafted.
  */
-export default function PatternSheet({ garment, instant = false, panels, source, agent, measurements }) {
+export default function PatternSheet({
+  garment,
+  instant = false,
+  panels,
+  source,
+  agent,
+  measurements,
+  stamp,
+  released = null,
+  checks = null,
+  figure = null,
+  layer = null,
+  production = false,
+}) {
   if (!garment) return null;
 
   const pieces = panels && panels.length ? panels : garment.pattern.panels;
   const sourceCode = source || "ATELIER";
   const agentNote = agent ? `AGENT ${agent.passes}P · ${agent.checks}` : null;
   const { placed, s, height } = fitScale(pieces);
-  const SHEET_H = Math.max(196, Math.round(height) + 52);
+
+  // the production band: a title block, the cut ticket and the QC stamp along the bottom
+  const BAND = production ? 114 : 0;
   const M = blockMetrics(measurements || garment.measurements);
   const accent = garment.accent;
   const saCm = pieces[0]?.saCm ?? M.sa_cm ?? 1;
@@ -217,6 +232,8 @@ export default function PatternSheet({ garment, instant = false, panels, source,
   const saText = `${saCm.toFixed(1)} CM`;
 
   const barCm = Math.max(10, Math.ceil(46 / s / 10) * 10);
+
+  const sheetH = Math.max(196, Math.round(height) + 52);
 
   const rows = [
     ["BUST", M.bust_cm],
@@ -230,6 +247,11 @@ export default function PatternSheet({ garment, instant = false, panels, source,
     ["ARMHOLE", M.armhole_cm],
     ["HEM", M.hem_cm],
   ].filter(([, v]) => v !== 0);
+
+  // the cut ticket starts under the measurement/stat column and lists every piece
+  const TICKET_TOP = 30 + rows.length * 11 + 96;
+  const ticketBottom = TICKET_TOP + 22 + pieces.length * 8.6;
+  const SHEET_H = Math.max(sheetH, ticketBottom + 12) + BAND;
 
   const draw = (i) =>
     instant
@@ -246,8 +268,18 @@ export default function PatternSheet({ garment, instant = false, panels, source,
       className="pattern-sheet"
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={`${garment.name} pattern: ${pieces.length} pieces, ${totalParts} cut parts, 1 to ${s.toFixed(2)} scale, bust ${M.bust_cm} centimetres`}
+      aria-label={`${garment.name} pattern: ${pieces.length} pieces, ${totalParts} cut parts, 1 to ${s.toFixed(2)} scale, bust ${M.bust_cm} centimetres${stamp ? `, ${stamp}` : ""}${released === false ? ", not released" : ""}`}
     >
+      {/* --------------------------------------------------------- QC stamp */}
+      {stamp && (
+        <g transform={`translate(${SHEET_W} 6)`} textAnchor="end">
+          <text x="0" y="0" fontSize="5.6" letterSpacing="1.2" fill={released === false ? INK : accent}>
+            {released === false ? "NOT RELEASED" : "RELEASED"} · {stamp}
+          </text>
+          <line x1="-104" y1="3" x2="0" y2="3" stroke={released === false ? INK : accent} strokeWidth="0.7" />
+        </g>
+      )}
+
       {/* ------------------------------------------------------------- legend */}
       <g transform={`translate(0 ${13})`} fill={INK_SOFT} stroke={INK_SOFT} fontSize="5" letterSpacing="1.05">
         <line x1="0" y1="-1.7" x2="13" y2="-1.7" strokeWidth="1" />
@@ -362,7 +394,7 @@ export default function PatternSheet({ garment, instant = false, panels, source,
       })}
 
       {/* --------------------------------------------------------- scale rule */}
-      <g transform={`translate(2 ${SHEET_H - 11})`} stroke={INK} fill={INK_SOFT} fontSize="4.4" letterSpacing="0.8">
+      <g transform={`translate(2 ${SHEET_H - 11 - BAND})`} stroke={INK} fill={INK_SOFT} fontSize="4.4" letterSpacing="0.8">
         <line x1="0" y1="0" x2={barCm * s} y2="0" strokeWidth="1" />
         {Array.from({ length: barCm / 10 + 1 }, (_, i) => (
           <line key={i} x1={i * 10 * s} y1={i % (barCm / 10) === 0 ? -2.8 : -1.7} x2={i * 10 * s} y2="0" strokeWidth="0.8" />
@@ -408,15 +440,90 @@ export default function PatternSheet({ garment, instant = false, panels, source,
           </g>
         ))}
 
+        {/* which source drafted this, and what the agent needed to get there */}
         <text x="0" y={30 + rows.length * 11 + 42} fontSize="4.4" fill={INK_FAINT} letterSpacing="0.9">
           BLOCK {garment.kind.toUpperCase()} · {sourceCode}
         </text>
         {agentNote && (
-          <text x="0" y={38 + rows.length * 11 + 42} fontSize="4.4" fill={accent} letterSpacing="0.9">
+          <text x="0" y={30 + rows.length * 11 + 51} fontSize="4.4" fill={accent} letterSpacing="0.9">
             {agentNote}
           </text>
         )}
       </g>
+
+      {/* ------------------------------------------------------- cut ticket */}
+      <g transform={`translate(${SPEC_X} ${TICKET_TOP})`} fontSize="4.6" letterSpacing="0.7">
+        <line x1="0" y1="0" x2={SPEC_W} y2="0" stroke={INK} strokeWidth="0.9" />
+        <text x="0" y="-5" fill={accent} fontSize="4.8" letterSpacing="1.2">
+          CUT TICKET
+        </text>
+        <text x={SPEC_W} y="-5" fill={INK_SOFT} textAnchor="end" letterSpacing="0.8">
+          {totalParts} PARTS
+        </text>
+        {pieces.map((p, i) => (
+          <g key={`t${p.code}`} transform={`translate(0 ${12 + i * 8.6})`}>
+            <text x="0" y="0" fill={INK} fontSize="5" letterSpacing="0.4">
+              {p.code}
+            </text>
+            <text x="12" y="0" fill={INK_SOFT} fontSize="4.3" letterSpacing="0.3">
+              {String(p.label).slice(0, 17)}
+            </text>
+            <text x={SPEC_W} y="0" fill={INK} textAnchor="end" fontSize="4.6">
+              ×{p.count}
+            </text>
+            <line x1="0" y1="3" x2={SPEC_W} y2="3" stroke={INK_FAINT} strokeWidth="0.35" strokeDasharray="1.4 2.6" />
+          </g>
+        ))}
+      </g>
+
+      {/* --------------------------------------------------- production band */}
+      {production && (
+        <g transform={`translate(0 ${SHEET_H - BAND})`}>
+          <line x1="0" y1="0" x2={SHEET_W} y2="0" stroke={INK} strokeWidth="0.9" />
+
+          {/* title block */}
+          <g transform="translate(0 20)" fontSize="4.6" letterSpacing="0.8">
+            <text x="0" y="0" fill={accent} fontSize="5.4" letterSpacing="1.6">
+              LOOMSPIRE · PATTERN SERVICE
+            </text>
+            <text x="0" y="17" fill={INK} fontSize="10" letterSpacing="0.6">
+              {garment.name.toUpperCase()}
+            </text>
+            <text x="0" y="29" fill={INK_SOFT} fontSize="4.4" letterSpacing="0.5">
+              {garment.kind.toUpperCase()} · {(figure?.label || garment.figureId || "").toUpperCase()} / {(layer?.label || garment.layerId || "").toUpperCase()} · {garment.fabric.toUpperCase()} {garment.gsm ? `${garment.gsm} GSM` : ""}
+            </text>
+            <text x="0" y="38" fill={INK_SOFT} fontSize="4.2" letterSpacing="0.5">
+              SOURCE {sourceCode} · SCALE 1:{s.toFixed(2)} · SA {saText} · SHEET 1/1
+            </text>
+            <text x="0" y="47" fill={INK_FAINT} fontSize="4" letterSpacing="0.5">
+              TOLERANCE ±2 MM ON CUT · NOTCHES MUST MATCH ACROSS SEAMS · GRAIN ALONG THE ARROW
+            </text>
+            {agentNote && (
+              <text x="0" y="55" fill={accent} fontSize="4.2" letterSpacing="0.6">
+                {agentNote} · BLOCK {garment.kind.toUpperCase()} · {sourceCode}
+              </text>
+            )}
+            <text x="0" y="66" fill={INK_SOFT} fontSize="4.1" letterSpacing="0.45">
+              QC {(checks || []).filter((c) => !c.pass).map((c) => `${c.id.toUpperCase()} ${c.severity === "warn" ? "NOTE" : "FAIL"}`).slice(0, 5).join(" · ") || "ALL CHECKS HELD"}
+            </text>
+          </g>
+
+          {/* QC stamp */}
+          <g transform={`translate(${SHEET_W - 128} ${BAND * 0.52}) rotate(-3)`}>
+            <rect x="-58" y="-17" width="116" height="34" fill="none" stroke={released === false ? INK : accent} strokeWidth="1.4" />
+            <rect x="-55" y="-14" width="110" height="28" fill="none" stroke={released === false ? INK : accent} strokeWidth="0.5" />
+            <text x="0" y="-3" textAnchor="middle" fontSize="7.2" fill={released === false ? INK : accent} letterSpacing="2.2">
+              {released === false ? "NOT RELEASED" : "RELEASED"}
+            </text>
+            <text x="0" y="7" textAnchor="middle" fontSize="4.6" fill={INK_SOFT} letterSpacing="1.2">
+              {stamp || "QC"}
+            </text>
+            <text x="0" y="10.5" textAnchor="middle" fontSize="3.4" fill={INK_FAINT} letterSpacing="0.9">
+              VALIDATOR · CUT AUTHENTICITY
+            </text>
+          </g>
+        </g>
+      )}
     </svg>
   );
 }

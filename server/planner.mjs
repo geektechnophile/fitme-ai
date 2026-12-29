@@ -49,11 +49,12 @@ const ENV = {
 const SYSTEM = [
   "You are Loomspire's pattern planner.",
   "Answer with one JSON object only:",
-  '{"engine":string,"style":string,"adjust":{"ease_cm":number,"sa_cm":number},',
+  '{"engine":string,"kind":string,"style":string,"adjust":{"ease_cm":number,"sa_cm":number},',
   '"expect":string[],"rationale":string,"confidence":number}.',
   "No prose, no markdown. Numbers are centimetres.",
   "ease_cm must be between 0 and 24, sa_cm between 0 and 3.",
   "An outer layer needs at least 10 cm of wearing ease; an inner layer at least 4.",
+  "Choose kind from the brief's candidates — that garment is what gets cut.",
   "The rationale is one short sentence.",
 ].join(" ");
 
