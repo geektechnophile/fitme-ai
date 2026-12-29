@@ -113,6 +113,10 @@ Drafting scale is derived once per garment: the longest piece spans the garment'
 every number on the sheet agrees with the spec block instead of being decorative. All of it is
 dummy data from the fixed seed in `catalog.js`.
 
+Rendered samples of the component: `docs/pattern-coat.png`, `docs/pattern-shirt.png`,
+`docs/pattern-skirt.png`. All the icons, fronts above and backs below, are in
+`docs/icon-sheet.png`.
+
 ## The mock backend and the debug bundle
 
 `src/lib/atelier.js` keeps one ring buffer (600 entries) with three channels:
