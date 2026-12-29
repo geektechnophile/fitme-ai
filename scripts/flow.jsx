@@ -54,9 +54,15 @@ const words = (root) => {
 const sheetText = (node) => (node?.textContent || "").replace(/\s+/g, " ");
 
 /** Visible words with the wardrobe's dropdowns taken out: they are the only words allowed. */
+/* What a sighted user reads, minus the two places the interface is allowed to spell something
+ * out: a dropdown lists garment names, and the rail names each body in two letters. Everything
+ * else on the board is drawn, stamped or marked — never written. */
 const wordsOutsideSelects = () => {
   const clone = document.body.cloneNode(true);
   clone.querySelectorAll("select").forEach((node) => node.remove());
+  clone.querySelectorAll(".avatar-code").forEach((node) => {
+    node.textContent = "";
+  });
   return words(clone);
 };
 
@@ -86,7 +92,12 @@ export async function run() {
   /* ------------------------------------------------------------- the board */
   const rail = () => [...document.querySelectorAll(".avatar")];
   check("ten avatars in the rail", rail().length === 10, `${rail().length}`);
-  check("every avatar is a sketch image", rail().every((b) => b.querySelector("img")));
+  check(
+    "every avatar is two letters, not a picture",
+    rail().every((b) => /^[A-Z]{2}$/.test(b.textContent.trim()) && b.textContent.trim() === b.dataset.code && !b.querySelector("img")),
+    rail().map((b) => b.textContent.trim()).join(" ")
+  );
+  check("the rail reads IB IG BO GI TB TG MA WO SM SW", rail().map((b) => b.textContent.trim()).join(" ") === "IB IG BO GI TB TG MA WO SM SW");
   check("no body is chosen at boot", rail().every((b) => b.getAttribute("aria-pressed") === "false"));
   check("the board starts empty", !!document.querySelector(".board .pane-empty"));
   check("size bar is on screen", !!document.querySelector(".size-bar input[type=range]"));
@@ -127,10 +138,10 @@ export async function run() {
   const pressedName = pressOuter.name;
   const pressedSlug = pressOuter.slug;
   await act(async () => setNativeSelect(selects()[1], pressOuter.id));
-  check("the garment is drawn before anything is drafted", document.querySelectorAll("[data-flat]").length === 2, `${document.querySelectorAll("[data-flat]").length} flats`);
   check(
-    "front and back are different drawings",
-    document.querySelector('[data-flat="front"] svg').outerHTML !== document.querySelector('[data-flat="back"] svg').outerHTML
+    "no garment is sewn before a pattern is drafted",
+    document.querySelectorAll("[data-flat]").length === 0,
+    `${document.querySelectorAll("[data-flat]").length} flats`
   );
   check("a garment arms generate", !document.querySelector(".generate").disabled);
   check("the pressed garment is still no sheet", !document.querySelector(".sheet-tile"));
@@ -154,7 +165,25 @@ export async function run() {
   check("the sheet prints the source that drafted it", /FS-CORE/.test(mini), mini.slice(0, 80));
   check("the sheet carries the validator's stamp", /RELEASED/.test(mini), mini.slice(-80));
   check("every station finished", [...document.querySelectorAll(".chain-node")].every((n) => n.classList.contains("is-done")));
-  check("the board keeps the garment's two flats beside the sheet", document.querySelectorAll("[data-flat]").length === 2);
+  const flats = () => document.querySelectorAll("[data-flat]");
+  check("the board sews the garment's two views beside the sheet", flats().length === 2, `${flats().length} views`);
+  const frontSvg = document.querySelector('[data-flat="front"] svg');
+  const backSvg = document.querySelector('[data-flat="back"] svg');
+  check("front and back are different views", !!frontSvg && !!backSvg && frontSvg.outerHTML !== backSvg.outerHTML);
+  check(
+    "both views are sewn from drafted panels",
+    Number(frontSvg?.dataset.panels) > 1 && Number(backSvg?.dataset.panels) > 1,
+    `${frontSvg?.dataset.panels} / ${backSvg?.dataset.panels}`
+  );
+  check(
+    "the two views share one frame",
+    frontSvg?.getAttribute("viewBox") === backSvg?.getAttribute("viewBox"),
+    `${frontSvg?.getAttribute("viewBox")} vs ${backSvg?.getAttribute("viewBox")}`
+  );
+  check(
+    "every piece on the board is a drafted outline",
+    [...flats()].every((f) => f.querySelectorAll("svg .flat-piece").length > 0 && f.querySelectorAll("svg .flat-seam, svg .flat-fold").length > 0)
+  );
   check("the board is wordless outside the sheet and the dropdowns", wordsOutsideSelects() === "", wordsOutsideSelects().slice(0, 60));
   check("the studio offers the debug seal", !!document.querySelector(".copy-seal"));
 

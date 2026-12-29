@@ -107,6 +107,23 @@ const BAND_LABELS = {
   "senior-woman": "Senior Woman",
 };
 
+/**
+ * Two letters for the rail: the initials of a two-word body, the first two letters of a
+ * one-word one. A body is picked by reading, not by recognising a drawing.
+ */
+const BAND_CODES = {
+  "infant-boy": "IB",
+  "infant-girl": "IG",
+  boy: "BO",
+  girl: "GI",
+  "teen-boy": "TB",
+  "teen-girl": "TG",
+  man: "MA",
+  woman: "WO",
+  "senior-man": "SM",
+  "senior-woman": "SW",
+};
+
 export const FIGURES = Object.entries(FIGURES_SPEC()).map(([id, spec]) => spec);
 
 function FIGURES_SPEC() {
@@ -118,6 +135,7 @@ function FIGURES_SPEC() {
       out[id] = {
         id,
         label: BAND_LABELS[id],
+        code: BAND_CODES[id],
         band,
         sex,
         bandLabel: band.replace(/_/g, " "),

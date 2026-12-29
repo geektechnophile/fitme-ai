@@ -108,19 +108,19 @@ body {
   transition: border-color 0.12s steps(2), background 0.12s steps(2);
 }
 
-.avatar img {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  filter: contrast(1.02) opacity(0.82);
-  transition: filter 0.14s steps(2), transform 0.14s steps(2);
+/* two letters, read rather than recognised: they name the body, they do not depict one */
+.avatar-code {
+  font-size: clamp(9px, 1.75vmin, 15px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--ink-60);
+  transition: color 0.14s steps(2), letter-spacing 0.14s steps(2);
 }
 
-.avatar:hover img,
-.avatar:focus-visible img {
-  filter: contrast(1.08) opacity(1);
+.avatar:hover .avatar-code,
+.avatar:focus-visible .avatar-code {
+  color: var(--ink);
+  letter-spacing: 0.1em;
 }
 
 .avatar.is-on {
@@ -128,8 +128,8 @@ body {
   background: rgb(0 0 0 / 2.5%);
 }
 
-.avatar.is-on img {
-  filter: contrast(1.1) opacity(1);
+.avatar.is-on .avatar-code {
+  color: var(--ink);
 }
 
 /* the chosen body is marked by a ribbon tick on the rail's edge, not by a word */
@@ -406,6 +406,39 @@ body {
   height: 100%;
   min-height: 0;
   display: block;
+}
+
+/* the sewn garment: each outline is a drafted panel, so the stroke is the cut edge and the
+   dashes are the joins — a fold stays a plain line, because cloth folds and does not stitch */
+.flat svg .flat-piece {
+  fill: var(--ink);
+  fill-opacity: 0.05;
+  stroke: var(--ink);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.flat svg .flat-seam {
+  fill: none;
+  stroke: var(--flat-accent, var(--accent));
+  stroke-width: 0.9;
+  stroke-dasharray: 4 3;
+  opacity: 0.65;
+}
+
+.flat svg .flat-fold {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  opacity: 0.38;
+}
+
+.flat svg .flat-tick {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  opacity: 0.4;
 }
 
 .flat-sigil {

@@ -8,8 +8,10 @@ glyph, the five child bodies (infant, kid) the child one, and the pattern undern
 drafted from the individual body's own measurements.
 
 The bar itself is two **dropdowns with no icons at all** — fifty drawings at once is a wall, and
-fifty *names* is a list. The sprite is what draws the press: the moment a name is chosen, the
-board fills with that garment's own traced symbol while the pattern is being drafted.
+fifty *names* is a list. The sprite is inlined once for anything that still needs a garment mark;
+the board itself does not draw one: its front and back views are sewn from the drafted panels by
+`src/lib/stitch.js`, so a garment is shown as the thing that was cut, not as a study of the idea of
+one.
 
 ```
 npm run dev                      # the rail, the two bars, and generate

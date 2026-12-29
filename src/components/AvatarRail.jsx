@@ -1,16 +1,16 @@
 import { motion } from "framer-motion";
-import { FIGURE_SCALE, SKETCH_FIGURE_ICONS } from "../data/icons.js";
 
 /**
- * The left rail: every body, small.
+ * The left rail: every body, two letters each.
  *
  * Ten figures have to be visible at once — five age bands × two genders — so the rail is a
- * column of thumbnails narrower than a thumb, each one sharing the height with its nine
- * neighbours (`flex: 1 1 0`), never scrolling. The sketch carries the proportion and the tile
- * scales it by the age band, so a toddler reads small in its box and a man fills his.
+ * column of tiles narrower than a thumb, each one sharing the height with its nine neighbours
+ * (`flex: 1 1 0`), never scrolling. A tile is read rather than recognised: `IB` is the infant
+ * boy, `SW` the senior woman. Two letters at this size are legible where a thumbnail of a
+ * person is not, and they name the body exactly instead of standing in for it.
  *
- * Nothing is captioned: the name is the `aria-label`/`title`, and the chosen body is marked by
- * a ribbon tick on the rail's edge rather than by a word.
+ * Nothing is captioned with a word: the two letters are a code, the full name is the
+ * `aria-label`/`title`, and the chosen body is marked by a ribbon tick on the rail's edge.
  */
 export default function AvatarRail({ figures, value, onPick }) {
   return (
@@ -24,6 +24,7 @@ export default function AvatarRail({ figures, value, onPick }) {
             className={`avatar${on ? " is-on" : ""}`}
             style={{ "--accent": figure.accent }}
             data-kind={figure.id}
+            data-code={figure.code}
             aria-pressed={on}
             aria-label={`Body: ${figure.label}`}
             title={figure.label}
@@ -34,12 +35,9 @@ export default function AvatarRail({ figures, value, onPick }) {
             whileHover={{ x: 2 }}
             whileTap={{ scale: 0.94 }}
           >
-            <img
-              src={SKETCH_FIGURE_ICONS[figure.id]}
-              alt=""
-              draggable="false"
-              style={{ transform: `scale(${FIGURE_SCALE[figure.id] ?? 1})` }}
-            />
+            <span className="avatar-code" aria-hidden="true">
+              {figure.code}
+            </span>
             <span className="avatar-tick" aria-hidden="true" />
           </motion.button>
         );

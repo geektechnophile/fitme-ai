@@ -9,14 +9,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FIGURES, LAYERS, RACK_SIZE, garmentsFor, racksFor } from "../src/data/catalog.js";
 import { BLOCK_KINDS, GLYPH_BANK } from "../src/data/garments.js";
 import {
-  FIGURE_ICONS,
-  LAYER_ICONS,
   SKETCH_ENGINE_ICONS,
-  SKETCH_FIGURE_ICONS,
-  SKETCH_LAYER_ICONS,
   GARMENT_SYMBOL_COUNT,
-  garmentBackIcon,
-  garmentIcon,
   garmentSymbol,
   hasGarmentSymbol,
 } from "../src/data/icons.js";
@@ -24,7 +18,7 @@ import AvatarRail from "../src/components/AvatarRail.jsx";
 import TopBar from "../src/components/TopBar.jsx";
 import WardrobeBar from "../src/components/WardrobeBar.jsx";
 import Board from "../src/components/Board.jsx";
-import { sketchFit } from "../src/components/art/GarmentSketch.jsx";
+import { stitchViews } from "../src/lib/stitch.js";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
 import { createSession, buildDebugReport, ui, apiGetGarments } from "../src/lib/atelier.js";
@@ -77,28 +71,32 @@ const html = (node) => renderToStaticMarkup(node);
 const session = createSession();
 ui(session, "smoke run");
 
-// ---------------------------------------------------------------- sketches
-// Steps 1–4 are choosers of *graphite* thumbnails: one medium, one ink, real alpha.
-FIGURES.forEach((f) =>
-  SKETCH_FIGURE_ICONS[f.id] ? out.push(`PASS  graphite figure ${f.id}`) : fail(`no sketch for figure ${f.id}`)
-);
-LAYERS.forEach((l) =>
-  SKETCH_LAYER_ICONS[l.id] ? out.push(`PASS  graphite layer ${l.id}`) : fail(`no sketch for layer ${l.id}`)
-);
+// ------------------------------------------------------------ bodies and marks
+// A body is named in two letters, so the rail is read instead of recognised. The ten codes have
+// to be exactly that: two capitals each, no two the same, and the reading order of the five ages.
+const BODY_CODES = ["IB", "IG", "BO", "GI", "TB", "TG", "MA", "WO", "SM", "SW"];
+if (FIGURES.map((f) => f.code).join(" ") !== BODY_CODES.join(" ")) {
+  fail(`the bodies do not carry the ten two-letter codes (got ${FIGURES.map((f) => f.code).join(" ")})`);
+} else out.push("PASS  the ten bodies answer to IB IG BO GI TB TG MA WO SM SW");
+if (FIGURES.some((f) => !/^[A-Z]{2}$/.test(f.code))) fail("a body code is not two capitals");
+if (new Set(FIGURES.map((f) => f.code)).size !== 10) fail("two bodies share a two-letter code");
 OFFERED_ENGINES.forEach((id) =>
   SKETCH_ENGINE_ICONS[id] ? out.push(`PASS  graphite engine ${id}`) : fail(`no sketch for engine ${id}`)
 );
-if (Object.keys(SKETCH_FIGURE_ICONS).length !== 10) fail("the rail must offer ten bodies (five age bands × two genders)");
-if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("the wardrobe must offer exactly two layers");
 if (OFFERED_ENGINES.length !== 2) fail(`the top bar must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
 // The three edges and the middle: rail, wardrobe bar, source bar, board.
 {
   const rail = html(<AvatarRail figures={FIGURES} value={FIGURES[0]} onPick={() => {}} />);
-  noWords("the body rail", rail);
-  if ((rail.match(/class="avatar(?: is-on)?"/g) || []).length !== 10) fail("the rail should show ten avatars");
+  if ((rail.match(/class="avatar(?: is-on)?"/g) || []).length !== 10) fail("the rail should show ten bodies");
   if ((rail.match(/class="avatar is-on"/g) || []).length !== 1) fail("the rail should mark exactly one body as chosen");
-  if ((rail.match(/<img /g) || []).length !== 10) fail("every avatar must be a sketch image");
+  if ((rail.match(/<img /g) || []).length !== 0) fail("the rail carries no pictures — a body is two letters");
+  if ((rail.match(/class="avatar-code"/g) || []).length !== 10) fail("every body on the rail must carry its two letters");
+  // the only thing the rail says is those ten codes, in order
+  if (visibleText(rail) !== BODY_CODES.join(" ")) {
+    fail(`the rail reads "${visibleText(rail)}" — it should read only the ten codes`);
+  } else out.push("PASS  the rail is ten two-letter labels and nothing else");
+  if (!rail.includes('aria-label="Body: Infant Boy"')) fail("a body tile must still name its body to assistive tech");
 
   const racks = racksFor("woman");
   const bar = html(
@@ -156,8 +154,7 @@ if (OFFERED_ENGINES.length !== 2) fail(`the top bar must offer exactly two sourc
   const drafting = html(<Board garment={chosen} draft={null} running onOpen={() => {}} />);
   if (!drafting.includes("output-scan")) fail("the board shows no working state while the agents draft");
   if (drafting.includes("sheet-tile is-ready")) fail("the board offers a sheet before it exists");
-  if ((drafting.match(/data-flat="/g) || []).length !== 2) fail("the board must draw the garment front and back");
-  if (!drafting.includes('data-flat="front"') || !drafting.includes('data-flat="back"')) fail("front and back must both be drawn");
+  if ((drafting.match(/data-flat="/g) || []).length !== 0) fail("the board draws no seams before a pattern exists");
   noWordsOutsideSheet("the board while drafting", drafting);
 }
 
@@ -343,18 +340,29 @@ async function studioChecks() {
     if ((markup.match(/data-flat="/g) || []).length !== 2) fail("the board must draw the garment front and back");
     if (!markup.includes("CUT LINE")) fail("the board's sheet is not the drafted sheet");
 
-    // the flats are the garment's own: front and back differ, and the drawing answers the numbers
-    const front = markup.slice(markup.indexOf('data-flat="front"'), markup.indexOf('data-flat="back"'));
-    if (front === markup.slice(markup.indexOf('data-flat="back"')).slice(0, front.length)) fail("the front and back flats are the same drawing");
-    const cropped = racksFor("woman").outer.find((g) => g.kind === "coat" && g.measurements.length_cm < 90);
-    const long = racksFor("woman").outer.find((g) => g.kind === "coat" && g.measurements.length_cm > 100);
-    const small = sketchFit(cropped);
-    const big = sketchFit(long);
-    if (small.stretch < big.stretch) {
-      out.push(`PASS  the flat answers the length (a ${Math.round(cropped.measurements.length_cm)} cm coat draws at ×${small.stretch}, a ${Math.round(long.measurements.length_cm)} cm one at ×${big.stretch})`);
-    } else fail(`the flats ignore the garment's length (${small.stretch} vs ${big.stretch})`);
-    const viewBoxes = [...markup.matchAll(/viewBox="([^"]+)"/g)].map((m) => m[1]);
-    if (viewBoxes.length >= 2) out.push(`PASS  both flats carry their own frame (${viewBoxes.length} viewBoxes on the board)`);
+    /* The flats are the garment's own. Neither is drawn: both are assembled from this draft's
+     * panels, so every path on the board is a path `stitchViews()` made out of `draft.panels`. */
+    const views = stitchViews(run.report.panels, { kind: run.report.garment.kind });
+    if (!views.front || !views.back) fail("the draft sews up into one side only");
+    const flatMarkup = markup.slice(markup.indexOf('class="flats"'));
+    for (const side of ["front", "back"]) {
+      const view = views[side];
+      const outside = view.paths.filter((p) => !flatMarkup.includes(`d="${p.d}"`));
+      if (outside.length) fail(`the ${side} flat is not the drafted ${side} (${outside.length} panels redrawn)`);
+      if (!flatMarkup.includes(`data-panels="${view.panelCount}"`)) fail(`the ${side} flat does not say how many panels it sewed`);
+    }
+    const front = views.front?.paths.map((p) => p.d).join("|") ?? "";
+    const back = views.back?.paths.map((p) => p.d).join("|") ?? "";
+    if (!front || front === back) fail("the front and back flats are the same drawing");
+    else out.push(`PASS  front and back are the draft's own panels, sewn up (${views.front.panelCount} pieces vs ${views.back.panelCount})`);
+    // only the two garment frames: the sigils under them are little svgs of their own
+    const frames = [...flatMarkup.matchAll(/viewBox="([^"]+)" preserveAspectRatio/g)].map((m) => m[1]);
+    if (new Set(frames).size !== 1) fail(`front and back are drawn in two frames (${frames.join(" vs ")})`);
+    else out.push(`PASS  both flats share one frame, so the back is not blown up to the front's size`);
+    if (frames[0] !== views.viewBox) fail("the board does not use the frame the stitching asked for");
+    const panelCount = flatMarkup.match(/data-panels="/g) || [];
+    if (panelCount.length !== 2) fail("both flats must report their panel count");
+
   }
 }
 
