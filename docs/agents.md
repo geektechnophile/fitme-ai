@@ -1,6 +1,6 @@
 # The studio: four agents, one production sheet
 
-Pressing a drafting-source icon on step 4 starts a **department**, not a function. Four
+Pressing a drafting-source icon on step 3 starts a **department**, not a function. Four
 agents, each with its own mandate, its own tools and its own lines in the log, take the body,
 the layer and **the garment the user pressed in the drawer** and hand back a stamped pattern:
 
@@ -128,7 +128,7 @@ bundle's **AGENT LOG** section, tagged with the agent that said it:
 ```
 supervisor · brief · woman/outer · 20 on the rack · garment greatcoat · engine freesewing
 supervisor · plan answered · local · qwen2.5:1.5b-instruct · 412→96 tok · hash 2471411078
-supervisor · garment chosen · Moonlit Greatcoat [coat] · pressed at the drawer
+supervisor · garment chosen · Moonlit Greatcoat [coat] · pressed in the wardrobe
 supervisor · plan suggested a trousers; the pressed greatcoat keeps its coat block
 drafter    · FreeSewing · pass 1 · 9 pieces · 21ms
 validator  · cut authentic · 15/16 · audit 7/7

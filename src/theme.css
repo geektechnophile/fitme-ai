@@ -409,35 +409,75 @@ body {
   transform: scale(1.015);
 }
 
-/* --------------------------------------------------------- step 3 · the drawer */
+/* ------------------------------------------------- step 2 · the wardrobe */
 
-/* Twenty garments have to be legible at once: five rows of five, so the drawer's cards are
-   tighter than the other choosers and their rules sit closer, but the studies keep the same
-   size and the same hand as every other sketch on the page. */
-.garment-grid {
-  gap: clamp(5px, 1.2vmin, 14px);
+/* Two studies, one per layer, each with a dropdown of its twenty-five catalogue names beneath
+   it: the icon explains the layer, the list names the garments. The pair stays card-sized —
+   `useFitTiles({ max: 300 })` caps it — so the wardrobe reads as two drawers, not two posters. */
+.garment-chooser {
+  gap: clamp(14px, 3vmin, 40px);
 }
 
-.garment-thumb {
-  padding: clamp(2px, 0.7vmin, 7px);
+.chooser-card {
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: clamp(6px, 1.4vmin, 14px);
+  padding-bottom: clamp(10px, 1.8vmin, 18px);
+  cursor: default;
+}
+
+.chooser-card .thumb-icon {
+  min-height: 0;
+}
+
+/* a native select, dressed as a printer's caption: no chrome, a hatched rule, the atelier's
+   ink. It keeps the platform's own popup and keyboard behaviour, which is what makes 50 names
+   usable at this size. */
+.garment-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  appearance: none;
+  border: none;
+  border-bottom: 1px dashed var(--ink-20);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(10px, 1.35vmin, 14px);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  padding: 4px 18px 4px 2px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 7px center, right 3px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  transition: border-color 0.14s steps(2), background-color 0.14s steps(2);
+}
+
+.garment-select:hover,
+.garment-select:focus-visible {
   border-bottom-style: solid;
-  border-color: var(--ink-20);
+  border-bottom-color: var(--accent);
+  background-color: rgb(0 0 0 / 3%);
+  outline: none;
 }
 
-/* the drawer's glyph is a <use> of one traced symbol, so size and ink are all it needs:
-   no filter, no image decode, and it stays crisp at any zoom */
-.garment-thumb .garment-glyph {
+.garment-select option {
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+}
+
+/* the pressed garment, drawn on its own card: one traced symbol, no filter, crisp at any zoom */
+.chooser-card .garment-glyph {
   width: 100%;
   height: 100%;
   display: block;
-  opacity: 0.9;
-  transition: opacity 0.14s steps(2), transform 0.14s steps(2);
-}
-
-.garment-thumb:hover .garment-glyph,
-.garment-thumb:focus-visible .garment-glyph {
-  opacity: 1;
-  transform: scale(1.015);
+  opacity: 0.94;
 }
 
 .garment-sprite {
@@ -446,15 +486,6 @@ body {
   height: 0;
   overflow: hidden;
   pointer-events: none;
-}
-
-.garment-thumb .pick-mark {
-  bottom: 1px;
-}
-
-.garment-thumb .pick-mark i {
-  width: 2px;
-  height: 2px;
 }
 
 .engine-thumb {

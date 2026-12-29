@@ -58,6 +58,12 @@ export async function run() {
   const box = { width: 1200, height: 640, top: 0, left: 0, right: 1200, bottom: 640, x: 0, y: 0, toJSON: () => ({}) };
   window.Element.prototype.getBoundingClientRect = () => box;
 
+  const setNativeSelect = (el, value) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set;
+    setter.call(el, value);
+    el.dispatchEvent(new window.Event("change", { bubbles: true }));
+  };
+
   const setNativeValue = (el, value) => {
     // React keeps its own value tracker on the node: bypass it the way a real drag would
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
@@ -100,34 +106,39 @@ export async function run() {
   /* ------------------------------------------------------------------ step 2 */
   // the woman, so every later check about a rack and a sheet has a fixed subject
   await click(figures().find((b) => b.dataset.kind === "woman") || figures()[0]);
-  await wait(() => document.querySelector(".layer-thumb"));
-  const layers = () => [...document.querySelectorAll(".layer-thumb")];
-  check("step 2 offers innerwear and outerwear", layers().length === 2, `${layers().length}`);
+  const cards = await wait(() => (document.querySelectorAll(".chooser-card").length === 2 ? [...document.querySelectorAll(".chooser-card")] : null));
+  check("step 2 offers both layers of the wardrobe at once", cards?.length === 2, `${cards?.length}`);
+  check("both studies are graphite drawings, not labels", cards?.every((c) => c.querySelector("img")));
+  const selects = () => [...document.querySelectorAll(".garment-select")];
+  check("each study carries a dropdown", selects().length === 2, `${selects().length}`);
   check(
-    "both layers are named for screen readers",
-    layers().map((b) => b.getAttribute("aria-label")).join("|") === "Choose the Innerwear Garment|Choose the Outerwear Garment",
-    layers().map((b) => b.getAttribute("aria-label")).join("|")
+    "the dropdowns are named for screen readers",
+    selects().map((s) => s.getAttribute("aria-label")).join(" | ") ===
+      "Choose the innerwear garment — 25 in the wardrobe | Choose the outerwear garment — 25 in the wardrobe",
+    selects().map((s) => s.getAttribute("aria-label")).join(" | ")
   );
-  check("both layer icons are sketch images", layers().every((b) => b.querySelector("img")));
-  check("step 2 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
-
-  /* ------------------------------------------------------------------ step 3 · the drawer */
-  await click(layers()[1]);
-  const rack = await wait(() => (document.querySelectorAll(".garment-thumb").length === 25 ? [...document.querySelectorAll(".garment-thumb")] : null));
-  check("step 3 shows twenty-five garments for a woman's outerwear", rack?.length === 25, `${rack?.length}`);
+  const namesIn = (select) => [...select.options].slice(1).map((o) => o.textContent);
+  const innerNames = namesIn(selects()[0]);
+  const outerNames = namesIn(selects()[1]);
   check(
-    "every garment is drawn from the one sprite",
-    rack?.every((b) => b.querySelector("use")),
-    rack?.filter((b) => !b.querySelector("use")).length + " without a glyph"
+    "the innerwear dropdown lists the catalogue verbatim, in file order",
+    innerNames.join("|") === garmentsFor("woman", "inner").map((g) => g.name).join("|"),
+    innerNames.slice(0, 2).join(" / ")
   );
-  const glyphs = () => [...document.querySelectorAll(".garment-thumb use")].map((use) => use.getAttribute("href"));
   check(
-    "no row of five repeats a glyph",
-    [...Array(5)].every((_, row) => {
-      const row5 = glyphs().slice(row * 5, row * 5 + 5);
-      return row5.length === 5 && new Set(row5).size === 5;
-    }),
-    `${new Set(glyphs()).size} unique of ${glyphs().length}`
+    "the outerwear dropdown lists the catalogue verbatim, in file order",
+    outerNames.join("|") === garmentsFor("woman", "outer").map((g) => g.name).join("|"),
+    outerNames.slice(0, 2).join(" / ")
+  );
+  check("both layers are one press away — 50 garments for the body", innerNames.length === 25 && outerNames.length === 25, `${innerNames.length} + ${outerNames.length}`);
+  check(
+    "step 2 is wordless apart from its dropdowns",
+    (() => {
+      const clone = document.body.cloneNode(true);
+      clone.querySelectorAll("select").forEach((node) => node.remove());
+      return words(clone);
+    })() === "",
+    "a word crept onto the board"
   );
   check(
     "the sprite is in the document, once",
@@ -135,30 +146,20 @@ export async function run() {
       (document.querySelector(".garment-sprite").innerHTML.match(/<symbol /g) || []).length === 100,
     `${document.querySelectorAll(".garment-sprite svg").length} sprite(s)`
   );
-  check(
-    "a glyph resolves inside the document, not to an external file",
-    glyphs().every((href) => href?.startsWith("#") && document.querySelector(`symbol${href}`) !== null),
-    glyphs().slice(0, 3).join(", ")
-  );
-  check(
-    "the tiles name the garments in the catalogue, in file order",
-    rack?.map((b) => b.getAttribute("data-garment")).join(",") === garmentsFor("woman", "outer").map((g) => g.slug).join(","),
-    rack?.map((b) => b.getAttribute("data-garment")).slice(0, 3).join(",")
-  );
-  check(
-    "each tile is a thumbnail, not a poster",
-    Number.parseFloat(document.querySelector(".garment-grid").style.getPropertyValue("--tile-w") || "0") <= 150,
-    document.querySelector(".garment-grid")?.style.getPropertyValue("--tile-w")
-  );
-  check("step 3 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  /* ------------------------------------------------------------------ step 4 */
-  const pressed = rack[16];
-  const pressedName = pressed.getAttribute("title");
-  const pressedSlug = pressed.getAttribute("data-garment");
-  await click(pressed);
+  /* ------------------------------------------------------------------ step 3 */
+  const pressOuter = garmentsFor("woman", "outer")[16];
+  const pressedName = pressOuter.name;
+  const pressedSlug = pressOuter.slug;
+  await act(async () => setNativeSelect(selects()[1], pressOuter.id));
+  const flashed = document.querySelector(".chooser-card .garment-glyph use");
+  check(
+    "the pressed garment is drawn from the sprite before the board turns over",
+    !!flashed && document.querySelector(`symbol${flashed.getAttribute("href")}`) !== null,
+    flashed?.getAttribute("href")
+  );
   const sources = await wait(() => (document.querySelectorAll(".engine-thumb").length === 2 ? [...document.querySelectorAll(".engine-thumb")] : null));
-  check("step 4 offers two drafting sources", sources?.length === 2, `${sources?.length}`);
+  check("step 3 offers two drafting sources", sources?.length === 2, `${sources?.length}`);
   check(
     "the sources are FreeSewing and Seamly Lite",
     sources?.map((b) => b.getAttribute("data-engine")).join(",") === "freesewing,seamly",
@@ -169,9 +170,9 @@ export async function run() {
     sources?.every((b) => /Draft with (FreeSewing|Seamly Lite)/.test(b.getAttribute("aria-label") || "")),
     sources?.map((b) => b.getAttribute("aria-label")).join(" | ")
   );
-  check("step 4 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
+  check("step 3 is wordless", words(document.body) === "", words(document.body).slice(0, 60));
 
-  /* ------------------------------------------------------------------ step 5 */
+  /* ------------------------------------------------------------------ step 4 · the studio */
   await click(sources[0]);
   const chain = await wait(() => (document.querySelectorAll(".chain-node").length === 4 ? document.querySelector(".chain") : null));
   check("the studio shows the four agents", !!chain);
@@ -187,7 +188,7 @@ export async function run() {
   check("the output icon is the drafted sheet", !!sheet && /CUT LINE/.test(mini) && /CUT TICKET/.test(mini), mini.slice(0, 60));
   check("the sheet prints the source that drafted it", /FS-CORE/.test(mini), mini.slice(0, 80));
   check("the sheet carries the validator's stamp", /RELEASED/.test(mini), mini.slice(-80));
-  check("step 5 is wordless outside the sheet", words(document.body) === "", words(document.body).slice(0, 60));
+  check("step 4 is wordless outside the sheet", words(document.body) === "", words(document.body).slice(0, 60));
   check("the studio offers the debug seal", !!document.querySelector(".copy-seal"));
 
   /* --------------------------------------------------------- the popup */
@@ -302,11 +303,8 @@ export async function run() {
   const backToSources = await wait(() => document.querySelectorAll(".engine-thumb").length === 2);
   check("back returns to the sources", !!backToSources);
   await click(document.querySelector(".hud-back"));
-  const backToDrawer = await wait(() => document.querySelectorAll(".garment-thumb").length === 25);
-  check("back returns to the garment drawer", !!backToDrawer);
-  await click(document.querySelector(".hud-back"));
-  const backToLayers = await wait(() => document.querySelectorAll(".layer-thumb").length === 2);
-  check("back returns to the layer chooser", !!backToLayers);
+  const backToWardrobe = await wait(() => document.querySelectorAll(".chooser-card").length === 2);
+  check("back returns to the wardrobe", !!backToWardrobe);
   await click(document.querySelector(".hud-back"));
   const backToBodies = await wait(() => document.querySelectorAll(".figure-thumb").length === 10);
   check("back walks all the way to the bodies", !!backToBodies);

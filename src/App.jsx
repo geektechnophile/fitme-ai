@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { FIGURES, LAYERS, garmentsFor } from "./data/catalog.js";
-import { LAYER_NAMES } from "./data/garments.js";
+import { FIGURES, LAYERS, racksFor } from "./data/catalog.js";
 import { apiAgentPlan, buildDebugReport, copyText, createSession, record, state, ui } from "./lib/atelier.js";
 import { DEFAULT_ENGINE, downloadPanels, engineById } from "./engines/index.js";
 import { runStudio } from "./agents/orchestra.js";
 import { createPlanner, describePlanner } from "./agents/llm.js";
 import StepFigure from "./components/StepFigure.jsx";
-import StepLayer from "./components/StepLayer.jsx";
 import StepGarment from "./components/StepGarment.jsx";
 import StepEngine from "./components/StepEngine.jsx";
 import StepStudio from "./components/StepStudio.jsx";
@@ -17,18 +15,18 @@ import SizeBar from "./components/SizeBar.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
 import { IconBack, IconCheck } from "./components/Icons.jsx";
 
-const STEP_NAMES = { 1: "choose a body", 2: "choose a layer", 3: "choose a garment", 4: "choose a source", 5: "studio" };
+const STEP_NAMES = { 1: "choose a body", 2: "choose a garment", 3: "choose a source", 4: "studio" };
 
 /**
- * Loomspire — one page, five steps:
+ * Loomspire — one page, four steps:
  *
- *   1  body      four graphite thumbnails
- *   2  layer     innerwear garment or outerwear garment, graphite thumbnails
- *   3  garment   twenty graphite studies of the garments on that body's rack
- *   4  source    FreeSewing or Seamly Lite
- *   5  studio    the agents draft it; the output icon opens the production sheet
+ *   1  body      ten graphite thumbnails, five age bands × two genders
+ *   2  garment   the wardrobe: the innerwear study and the outerwear study, each with a
+ *                dropdown of its twenty-five catalogue names (50 per body, both layers)
+ *   3  source    FreeSewing or Seamly Lite
+ *   4  studio    the agents draft it; the output icon opens the production sheet
  *
- * The three choices are the brief: a body, a layer and **a garment**. The garment is the one
+ * The two choices are the brief: a body and **a garment** — the garment names its own layer. The garment is the one
  * that decides what gets cut — its block and its numbers are what the drafting agents
  * receive. A press on a source icon then starts the multi-agent studio
  * (`src/agents/orchestra.js`): a supervisor plan, one drafting agent per engine, a
@@ -64,7 +62,7 @@ export default function App({ planner: injectedPlanner } = {}) {
     booted.current = true;
     const s = session.current;
     record(s, "state", "session opened", { id: s.id, app: "loomspire" });
-    record(s, "ui", "App mounted · step 1 · four body sketches offered", {
+    record(s, "ui", "App mounted · step 1 · ten body sketches offered", {
       viewport: `${window.innerWidth}x${window.innerHeight}`,
       dpr: window.devicePixelRatio,
       reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -80,35 +78,32 @@ export default function App({ planner: injectedPlanner } = {}) {
     setGarment(null);
     setStudio(null);
     setStep(2);
-    state(s, "step 1 → 2 · layer sketches shown for " + picked.id);
-  }, []);
-
-  const pickLayer = useCallback((picked) => {
-    const s = session.current;
-    ui(s, `layer selected → ${picked.id} (${picked.label})`);
-    setLayer(picked);
-    setGarment(null);
-    setStudio(null);
-    setStep(3);
-    state(s, `step 2 → 3 · twenty ${LAYER_NAMES[picked.id] || "garment"} sketches shown`);
+    state(s, "step 1 → 2 · the wardrobe shown for " + picked.id, {
+      innerwear: racksFor(picked.id).inner.length,
+      outerwear: racksFor(picked.id).outer.length,
+    });
   }, []);
 
   /**
-   * The drawer's press. This is the choice the studio drafts: the garment carries its own
+   * The wardrobe's press. This is the choice the studio drafts: the garment carries its own
    * construction block and its own measurements, so nothing upstream has to guess what the
    * user wanted cut.
    */
   const pickGarment = useCallback((picked) => {
     const s = session.current;
+    const lay = LAYERS.find((l) => l.id === picked.layerId) || null;
     ui(s, `garment selected → ${picked.name} [${picked.kind}] · ${picked.slug}`, {
+      layer: picked.layerId,
       length: picked.measurements.length_cm,
       sleeve: picked.measurements.sleeve_cm,
       pieces: picked.pattern.panels.length,
+      nudge: picked.nudge || 0,
     });
+    setLayer(lay);
     setGarment(picked);
     setStudio(null);
-    setStep(4);
-    state(s, `step 3 → 4 · drafting sources offered for ${picked.slug}`);
+    setStep(3);
+    state(s, `step 2 → 3 · drafting sources offered for ${picked.slug}`);
   }, []);
 
   /**
@@ -160,8 +155,8 @@ export default function App({ planner: injectedPlanner } = {}) {
   const pickEngine = useCallback(
     (next) => {
       setEngineId(next);
-      setStep(5);
-      state(session.current, `step 4 → 5 · studio opened · ${garment?.slug} on the table`);
+      setStep(4);
+      state(session.current, `step 3 → 4 · studio opened · ${garment?.slug} on the table`);
       runDrafting(next, figure, layer, garment);
     },
     [figure, layer, garment, runDrafting]
@@ -226,17 +221,13 @@ export default function App({ planner: injectedPlanner } = {}) {
 
   const goBack = useCallback(() => {
     const s = session.current;
-    if (step === 5) {
+    if (step === 4) {
       ui(s, "returned to the sources");
       setStudio(null);
       setStages([]);
-      setStep(4);
-    } else if (step === 4) {
-      ui(s, "returned to the garments");
-      setGarment(null);
       setStep(3);
     } else if (step === 3) {
-      ui(s, "returned to the layers");
+      ui(s, "returned to the wardrobe");
       setLayer(null);
       setGarment(null);
       setStep(2);
@@ -256,7 +247,7 @@ export default function App({ planner: injectedPlanner } = {}) {
   }, []);
 
   const drafted = studio?.garment || null;
-  const rack = figure && layer ? garmentsFor(figure.id, layer.id) : [];
+  const racks = figure ? racksFor(figure.id) : null;
   const ambientAccent = figure?.accent || "#a33427";
 
   return (
@@ -270,17 +261,14 @@ export default function App({ planner: injectedPlanner } = {}) {
         <AnimatePresence mode="wait">
           {step === 1 && <StepFigure key="step-1" figures={FIGURES} onPick={pickFigure} zoom={zoom} />}
           {step === 2 && figure && (
-            <StepLayer key="step-2" figure={figure} layers={LAYERS} onPick={pickLayer} zoom={zoom} />
+            <StepGarment key="step-2" figure={figure} layers={LAYERS} racks={racks} onPick={pickGarment} zoom={zoom} />
           )}
-          {step === 3 && figure && layer && (
-            <StepGarment key="step-3" figure={figure} layer={layer} garments={rack} onPick={pickGarment} zoom={zoom} />
+          {step === 3 && figure && layer && garment && (
+            <StepEngine key="step-3" figure={figure} layer={layer} onPick={pickEngine} zoom={zoom} />
           )}
           {step === 4 && figure && layer && garment && (
-            <StepEngine key="step-4" figure={figure} layer={layer} onPick={pickEngine} zoom={zoom} />
-          )}
-          {step === 5 && figure && layer && garment && (
             <StepStudio
-              key="step-5"
+              key="step-4"
               garment={drafted || garment}
               draft={studio}
               stages={stages}

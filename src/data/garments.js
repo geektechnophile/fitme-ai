@@ -249,7 +249,7 @@ const ROW = 5;
 /**
  * The glyph for one garment on one rack.
  *
- * The rack has 25 tiles and the drawer has 25 drawings per layer, but a rack can want eleven
+ * The rack has 25 garments and the drawer has 25 drawings per layer, but a rack can want eleven
  * coats — so this walks the *rack*, not the garment: the family a garment belongs to first,
  * then the nearest silhouettes, and a drawing is only ever repeated in a **different row**.
  * That is the rule the eye cares about: no two garments side by side are the same drawing.

@@ -59,7 +59,7 @@ function defaultKind(layerId) {
  * @param {object} args.figure - catalogue figure
  * @param {object} args.layer - catalogue layer
  * @param {string} args.engineId - "freesewing" | "seamly"
- * @param {object} [args.garment] - the garment pressed at the drawer; when absent the
+ * @param {object} [args.garment] - the garment pressed in the wardrobe; when absent the
  *   supervisor falls back to the plan's kind (replays, scripts and older callers)
  * @param {(p: {system: string, user: string}) => Promise<object>} [args.request]
  * @param {(message: string, meta?: object) => void} [args.log]
@@ -146,7 +146,7 @@ export async function runStudio({
   // press (scripts, replays) the supervisor falls back to the plan's kind, then to the rule.
   const named = plan.kind && catalogue.find((g) => g.kind === plan.kind);
   const garment = pressed || named || catalogue.find((g) => g.kind === defaultKind(layer?.id)) || seed;
-  const why = pressed ? "pressed at the drawer" : named ? "named by the plan" : "supervisor default for this layer";
+  const why = pressed ? "pressed in the wardrobe" : named ? "named by the plan" : "supervisor default for this layer";
   say("supervisor", `garment chosen · ${garment.name} [${garment.kind}] · ${why}`, {
     slug: garment.slug,
     kind: garment.kind,

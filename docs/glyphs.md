@@ -1,20 +1,26 @@
-# The drawer: one sprite, 100 drawings
+# The wardrobe: one sprite, 100 drawings
 
-The third screen offers **twenty-five garments per body per layer** — 10 × 2 × 25 = **500 tiles**,
-the whole catalogue — and it is drawn from **one SVG sprite of 100 traced symbols**: 25 innerwear +
-25 outerwear studies, each at the drawer's two body proportions. Ten bodies share them: the five
-adult bodies (teen, adult, senior) draw the adult glyph, the five child bodies (infant, kid) the
-child one, and the pattern underneath is still drafted from the individual body's own measurements.
+The second screen offers **the whole wardrobe of a body** — 25 innerwear + 25 outerwear = **50
+names**, 10 bodies × 50 = the 500-name catalogue — and the drawing side of it is **one SVG sprite of
+100 traced symbols**: 25 innerwear + 25 outerwear studies, each at the drawer's two body
+proportions. Ten bodies share them: the five adult bodies (teen, adult, senior) draw the adult
+glyph, the five child bodies (infant, kid) the child one, and the pattern underneath is still
+drafted from the individual body's own measurements.
+
+The screen itself is two studies with a **dropdown under each** — the icon says which layer, the
+list says which garment — because fifty drawings at once is a wall, and fifty *names* is a list. The
+sprite is what draws the press: pick a name and the card redraws that garment for a beat before the
+board turns over to the drafting sources.
 
 ```
-npm run dev                      # step 1 body → step 2 layer → step 3 the drawer
+npm run dev                      # step 1 body → step 2 the wardrobe → step 3 the sources
 python3 tools/garment-sprite.py  # studies → src/assets/garment-sprite.svg
 node scripts/sprite-sheet.mjs    # sprite → docs/garment-drawer.png (the QA sheet)
 ```
 
 There are no per-garment image files. `src/assets/garment-sprite.svg` is the only artefact — 830 kB
 of vector paths, inlined once by `GarmentSprite` (a `<use href="#id">` only resolves inside its own
-document, so an external `sprite.svg#id` would draw nothing), then referenced per tile as
+document, so an external `sprite.svg#id` would draw nothing), then referenced on the pressed card as
 `<use href="#g-inner-undervest-adult">`.
 
 ## What a garment is here
@@ -121,13 +127,15 @@ innerwear, child outerwear, so the two proportions can be compared side by side.
   grain of the paper went with the trace.
 - They are not per body. Ten bodies share two glyphs (adult, child), because the icon shows the
   garment, not the wearer; names, fabrics and drafted numbers still differ per body.
-- They are not 500 files. They are 100 symbols referenced 500 times — never twice in one row of
-  five, which is the comparison the eye actually makes.
+- They are not 500 files. They are 100 symbols, drawn on demand — a card shows the layer study
+  until a name is picked, and then the garment's own symbol for the beat before the next step.
 - They are not the pattern. The pattern is drafted from the press, at call time; the glyph only has
-  to make the garment recognisable in a five-by-four grid.
-- They are not labelled. The name lives in `aria-label`/`title` and on the sheet's title block.
+  to make the garment recognisable as you press it.
+- They are not labels. The card is uncaptioned; the names live in the dropdowns, the `aria-label`
+  and the sheet's title block.
 
-`npm run smoke` checks the drawer as data — 25 garments per body × layer, 500 distinct names, 25
-distinct cuts per rack, a drawing that resolves and is unique within its row, a sprite of exactly
-100 with no missing id, and adult ≠ child for every study — and `npm run flow` checks that each
-tile's `<use>` resolves to a symbol present in the document, five tiles to a row.
+`npm run smoke` checks the wardrobe as data — 25 garments per body × layer, 500 distinct names, 25
+distinct cuts per rack, a sprite of exactly 100 with no missing id, and adult ≠ child for every
+study — plus the screen itself: two uncaptioned studies, two dropdowns, and the 50 catalogue names
+verbatim, in file order. `npm run flow` presses a real name in the outerwear dropdown and checks
+that the card's `<use>` resolves inside the document before the board turns over.

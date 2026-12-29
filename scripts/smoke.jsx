@@ -6,7 +6,7 @@
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FIGURES, LAYERS, RACK_SIZE, garmentsFor } from "../src/data/catalog.js";
+import { FIGURES, LAYERS, RACK_SIZE, garmentsFor, racksFor } from "../src/data/catalog.js";
 import { BLOCK_KINDS, GLYPH_BANK } from "../src/data/garments.js";
 import {
   FIGURE_ICONS,
@@ -21,7 +21,6 @@ import {
   hasGarmentSymbol,
 } from "../src/data/icons.js";
 import StepFigure from "../src/components/StepFigure.jsx";
-import StepLayer from "../src/components/StepLayer.jsx";
 import StepGarment from "../src/components/StepGarment.jsx";
 import StepEngine from "../src/components/StepEngine.jsx";
 import StepStudio from "../src/components/StepStudio.jsx";
@@ -90,7 +89,7 @@ OFFERED_ENGINES.forEach((id) =>
 );
 if (Object.keys(SKETCH_FIGURE_ICONS).length !== 10) fail("step 1 must offer ten bodies (five age bands × two genders)");
 if (Object.keys(SKETCH_LAYER_ICONS).length !== 2) fail("step 2 must offer exactly two layers");
-if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
+if (OFFERED_ENGINES.length !== 2) fail(`step 3 must offer exactly two sources (has ${OFFERED_ENGINES.length})`);
 
 // the choosers themselves: thumbnail size, no words, one tile per option
 {
@@ -99,25 +98,37 @@ if (OFFERED_ENGINES.length !== 2) fail(`step 4 must offer exactly two sources (h
   if ((step1.match(/thumb-card/g) || []).length !== 10) fail("step 1 should show ten thumbnail cards");
   if (!/--cols/.test(step1)) fail("step 1 tiles are not laid out by the measured grid");
 
-  const step2 = html(<StepLayer figure={FIGURES[0]} layers={LAYERS} onPick={() => {}} />);
-  noWords("step 2", step2);
-  if ((step2.match(/thumb-card/g) || []).length !== 2) fail("step 2 should show two thumbnail cards");
-
-  const rack = garmentsFor(FIGURES[0].id, LAYERS[1].id);
-  const step3 = html(<StepGarment figure={FIGURES[0]} layer={LAYERS[1]} garments={rack} onPick={() => {}} />);
-  noWords("step 3 (the drawer)", step3);
-  if ((step3.match(/garment-thumb/g) || []).length !== RACK_SIZE) fail(`step 3 should show ${RACK_SIZE} garment cards (has ${(step3.match(/garment-thumb/g) || []).length})`);
-  if ((step3.match(/<use /g) || []).length !== RACK_SIZE) fail("every garment card must reference the sprite");
-  if ((step3.match(/data-garment="/g) || []).length !== RACK_SIZE) fail("every garment card must name the garment it presses");
-  if (!/aria-label="Choose a /.test(step3) || /aria-label="Choose a innerwear/.test(step3)) {
-    fail("the drawer's accessible names must read naturally (choose a … garment)");
+  // step 2 is the wardrobe: two studies, each with a dropdown of its 25 catalogue names
+  const racks = racksFor(FIGURES[0].id);
+  const step2 = html(<StepGarment figure={FIGURES[0]} layers={LAYERS} racks={racks} onPick={() => {}} />);
+  const cards = (step2.match(/chooser-card/g) || []).length;
+  if (cards !== 2) fail(`step 2 should show two wardrobe cards (has ${cards})`);
+  const selects = (step2.match(/<select /g) || []).length;
+  if (selects !== 2) fail(`step 2 should offer two dropdowns (has ${selects})`);
+  const options = [...step2.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+  const named = options.filter(([value]) => value);
+  if (named.length !== 50) fail(`step 2 should list 50 garments (25 innerwear + 25 outerwear), has ${named.length}`);
+  const inner = named.slice(0, RACK_SIZE);
+  const outer = named.slice(RACK_SIZE);
+  if (inner.map(([, name]) => name).join("|") !== racks.inner.map((g) => g.name).join("|")) {
+    fail("the innerwear dropdown must list the catalogue in file order, verbatim");
+  }
+  if (outer.map(([, name]) => name).join("|") !== racks.outer.map((g) => g.name).join("|")) {
+    fail("the outerwear dropdown must list the catalogue in file order, verbatim");
+  }
+  if (named.some(([, name]) => /&amp;|undefined|NaN/.test(name))) fail("a dropdown entry does not read as a garment name");
+  // the icons still carry the layer; the dropdowns carry the words, and only the dropdowns
+  if ((step2.match(/data-rack="/g) || []).length !== 4) fail("both cards and both dropdowns must name their layer");
+  noWords("step 2 outside its dropdowns", step2.replace(/<select[\s\S]*?<\/select>/g, " "));
+  if (!/aria-label="Choose the innerwear garment — 25 in the wardrobe"/.test(step2)) {
+    fail("the innerwear dropdown must be named for assistive tech");
   }
 
-  const step4 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
-  noWords("step 4", step4);
-  if ((step4.match(/engine-thumb/g) || []).length !== 2) fail("step 4 should show two source cards");
-  if (!step4.includes("FreeSewing") || !step4.includes("Seamly Lite")) {
-    fail("step 4's accessible names must name both sources");
+  const step3 = html(<StepEngine figure={FIGURES[0]} layer={LAYERS[1]} onPick={() => {}} />);
+  noWords("step 3", step3);
+  if ((step3.match(/engine-thumb/g) || []).length !== 2) fail("step 3 should show two source cards");
+  if (!step3.includes("FreeSewing") || !step3.includes("Seamly Lite")) {
+    fail("step 3's accessible names must name both sources");
   }
 }
 
@@ -136,7 +147,7 @@ async function studioChecks() {
         if (report.garment.slug !== pressed.slug) {
           fail(`${tag}: the studio drafted ${report.garment.slug}, not the pressed ${pressed.slug}`);
         }
-        if (!report.trace.some((line) => /pressed at the drawer/.test(line.message))) {
+        if (!report.trace.some((line) => /pressed in the wardrobe/.test(line.message))) {
           fail(`${tag}: the supervisor did not record that the garment was pressed`);
         }
         if (!report.verdict.pass) fail(`${tag}: validator rejected the cut (${report.verdict.findings.map((f) => f.id).join(", ")})`);
@@ -308,20 +319,20 @@ async function studioChecks() {
         copyState="idle"
       />
     );
-    noWordsOutsideSheet("step 4", markup);
-    if ((markup.match(/chain-node/g) || []).length !== AGENTS.length) fail("step 4 must show one station per agent");
-    if (!markup.includes("output-tile is-ready")) fail("step 4 has no pressable output icon");
-    if ((markup.match(/class="copy-seal/g) || []).length < 1) fail("step 4 has no copy seal");
+    noWordsOutsideSheet("step 4 (studio)", markup);
+    if ((markup.match(/chain-node/g) || []).length !== AGENTS.length) fail("step 4 (studio) must show one station per agent");
+    if (!markup.includes("output-tile is-ready")) fail("step 4 (studio) has no pressable output icon");
+    if ((markup.match(/class="copy-seal/g) || []).length < 1) fail("step 4 (studio) has no copy seal");
 
     const scanning = html(<StepStudio garment={null} draft={null} stages={[]} running onOpen={() => {}} onCopy={() => {}} copyState="idle" />);
-    noWordsOutsideSheet("step 4 while drafting", scanning);
-    if (!scanning.includes("output-scan")) fail("step 4 shows no working state while the agents draft");
-    if (scanning.includes("output-tile is-ready")) fail("step 4 offers the sheet before it exists");
+    noWordsOutsideSheet("step 4 (studio) while drafting", scanning);
+    if (!scanning.includes("output-scan")) fail("step 4 (studio) shows no working state while the agents draft");
+    if (scanning.includes("output-tile is-ready")) fail("step 4 (studio) offers the sheet before it exists");
   }
 
 }
 
-// The drawer: twenty-five garments for every body and layer — 10 × 2 × 25 = 500, the whole
+// The wardrobe: twenty-five garments for every body and layer — 10 × 2 × 25 = 500, the whole
 // catalogue — each with its own name, its own numbers and its own cut. Two garments may share
 // a block (a trench and a parka are both cut on the coat block) but no two may draft the same
 // panels, and no row of five may show the same drawing twice.
@@ -365,8 +376,8 @@ async function studioChecks() {
       }
     }
   }
-  if (tiles !== 500) fail(`the drawer should hold 500 tiles (found ${tiles})`);
-  out.push(`PASS  ${RACK_SIZE} catalogue garments per body × layer (${tiles} tiles, no repeated cut, no repeated glyph in a row)`);
+  if (tiles !== 500) fail(`the wardrobe should hold 500 garments (found ${tiles})`);
+  out.push(`PASS  ${RACK_SIZE} catalogue garments per body × layer (${tiles} garments, no repeated cut, no repeated glyph in a row)`);
 
   // and the body reaches the *length* as well: the same block on a toddler is shorter
   const infantCoat = garmentsFor("infant-boy", "outer").find((g) => g.kind === "coat");

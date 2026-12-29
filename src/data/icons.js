@@ -179,7 +179,7 @@ export const SKETCH_ENGINE_ICONS = {
  * 100 traced symbols — 25 innerwear + 25 outerwear, each drawn at the two body proportions
  * the drawer uses (adult, child). No per-garment images, no base64: every glyph is two
  * traced paths filled with the atelier's ink (see `tools/garment-sprite.py`). The catalogue
- * has 500 garments and the drawer 50 drawings per proportion, so a glyph names the *block*
+ * has 500 garments and the wardrobe 50 drawings per proportion, so a glyph names the *block*
  * a garment is cut from, not the SKU — `garments.js` picks the study per rack.
  *
  * The sprite is imported as raw source and inlined once by `GarmentSprite`, because a

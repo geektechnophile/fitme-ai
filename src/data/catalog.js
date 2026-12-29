@@ -256,11 +256,21 @@ export function garmentsFor(figureId, layerId) {
   });
 }
 
+/**
+ * Both racks for one body — the 50 garments a person can actually choose between, which is
+ * what the chooser's two dropdowns list: 25 against the skin, 25 over it.
+ */
+export function racksFor(figureId) {
+  const racks = {};
+  for (const layer of LAYERS) racks[layer.id] = garmentsFor(figureId, layer.id);
+  return racks;
+}
+
 export function garmentById(figureId, layerId, garmentId) {
   return garmentsFor(figureId, layerId).find((g) => g.id === garmentId) || null;
 }
 
-/** The twenty-five garments of one layer for one body, by slug — what the drawer indexes by. */
+/** The twenty-five garments of one layer for one body, by slug — what the wardrobe indexes by. */
 export function garmentBySlug(figureId, layerId, slug) {
   return garmentsFor(figureId, layerId).find((g) => g.slug === slug) || null;
 }
