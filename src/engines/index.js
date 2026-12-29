@@ -1,7 +1,7 @@
 /**
  * The drafting-source registry.
  *
- * Three engines, one shape. Each returns the same panel model the sheet already draws:
+ * Four engines, one shape. Each returns the same panel model the sheet already draws:
  *
  *   { code, name, label, count, onFold, pts: [[x, y], …], darts, marks, notches, saCm? }
  *
@@ -21,6 +21,10 @@
  *             body parameters, the same design tree, the same panel arithmetic; the Python
  *             package itself needs numpy, a body mesh and a cloth solver, so what runs here is
  *             its construction, not its simulator (see src/engines/garmentcode.js)
+ *   sewformer the pattern spec SewFormer predicts — a template drafted for this page in that
+ *             format, its parameter influences applied the way its pattern library applies
+ *             them, and the result decoded into pieces; the model that writes the spec from a
+ *             photograph is PyTorch + a checkpoint + SMPL and stays upstream (src/engines/sewformer.js)
  *
  * Nothing here touches the network. FreeSewing core is the one heavy dependency, so it is
  * loaded by dynamic `import()` — the page paints and drafts its first sheet without it,
@@ -30,6 +34,7 @@
 import { draft as atelierDraft } from "../data/blocks.js";
 import { draftSeamly } from "./seamly.js";
 import { draftGarmentCode } from "./garmentcode.js";
+import { draftSewformer } from "./sewformer.js";
 import {
   describeMeasurements,
   describePanels,
@@ -121,6 +126,13 @@ export const ENGINES = [
     hint: "the GarmentCode garment programs, ported and drafted from its design tree",
     draft: draftGarmentCode,
   },
+  {
+    id: "sewformer",
+    code: "SF-2D",
+    label: "SewFormer",
+    hint: "a SewFormer pattern spec — template, parameter influences and decoder — drafted live",
+    draft: draftSewformer,
+  },
 ];
 
 export const ENGINE_IDS = ENGINES.map((e) => e.id);
@@ -131,7 +143,7 @@ export const ENGINE_IDS = ENGINES.map((e) => e.id);
  * the drafting screen any more: the studio is asked for a FreeSewing cut or a Seamly one,
  * and each of those is produced by its own agent.
  */
-export const OFFERED_ENGINES = ["freesewing", "seamly", "garmentcode"];
+export const OFFERED_ENGINES = ["freesewing", "seamly", "garmentcode", "sewformer"];
 export const DEFAULT_ENGINE = "freesewing";
 
 export function engineById(id) {
