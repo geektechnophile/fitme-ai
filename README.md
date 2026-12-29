@@ -150,8 +150,9 @@ the armhole it has to set into, and the printed dimensions are the geometry's ow
 The garment data is still dummy — deterministic from the fixed seed in `catalog.js` — but it is
 dummy *measurements*, not dummy shapes.
 
-Rendered samples of the component: `docs/pattern-coat.png`, `docs/pattern-shirt.png`,
-`docs/pattern-skirt.png`. All the icons, fronts above and backs below, are in
+Rendered samples: the whole set of twelve in `docs/pattern-set.png`, and single sheets in
+`docs/pattern-coat.png`, `docs/pattern-shirt.png`, `docs/pattern-skirt.png`,
+`docs/pattern-hoodie.png`. All the icons, fronts above and backs below, are in
 `docs/icon-sheet.png`.
 
 ## The mock backend and the debug bundle
