@@ -6,6 +6,8 @@
   "description": "Loomspire - a retro-fantasy garment atelier in one animated page",
   "scripts": {
     "dev": "vite",
+    "dev:clean": "node scripts/clean.mjs && vite --force",
+    "clean": "node scripts/clean.mjs",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "smoke": "vite build --ssr scripts/smoke.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/smoke.js",
