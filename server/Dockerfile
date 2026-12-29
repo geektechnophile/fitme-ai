@@ -14,8 +14,12 @@ WORKDIR /srv
 
 # --------------------------------------------------------------------- runtime
 # Only the source the service needs. No dev dependencies, no package manager, no shell tooling.
+#
+# Paths are relative to the **build context**, which is `./server` — the context is set in
+# `docker-compose.yml` (`build.context`) and in CI, so it is this directory, not the repository
+# root. Naming `server/app.mjs` here would look for `server/server/app.mjs` and fail the build.
 FROM base AS runtime
-COPY --chown=node:node server/app.mjs server/config.mjs server/log.mjs server/metrics.mjs server/planner.mjs server/problem.mjs ./
+COPY --chown=node:node app.mjs config.mjs log.mjs metrics.mjs planner.mjs problem.mjs ./
 
 # the image's own unprivileged user (uid 1000); never root, no capabilities needed
 USER node:node

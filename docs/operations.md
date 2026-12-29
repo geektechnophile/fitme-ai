@@ -252,6 +252,21 @@ and nginx's runtime paths are writable). `npm run deploy:check` asserts each of 
 from the files themselves, and the CI `containers` job builds both images, checks the runtime user
 is not root, probes `/healthz`/`/readyz` inside the running container, and stops it on `SIGTERM`.
 
+### COPY paths are context-relative
+
+The planner builds from the `server/` directory (`build.context: ./server` in
+`docker-compose.yml`, and `context: ./server` in the CI job), *not* from the repository root. A
+`COPY server/app.mjs ./` in that Dockerfile therefore resolves to `server/server/app.mjs` and fails
+the build — so `server/Dockerfile` names its six modules plainly (`COPY app.mjs config.mjs …`).
+`server/.dockerignore` keeps the context to what the image copies.
+
+`npm run deploy:check` now reads this the way a builder does: it resolves each service's build
+context out of the compose file, checks that every `COPY`/`ADD` source exists **in that context**
+and is not excluded by that context's `.dockerignore`, and then — because a complete file list can
+still fail to start — copies exactly what the planner image would contain into a temporary
+directory and boots it, requiring `/healthz` 200 and, with no model configured, `/readyz` 503.
+A missing module now fails `npm run verify`, not the first `docker compose up --build`.
+
 The page's nginx adds a strict CSP (`default-src 'self'`; no inline script, no eval, no third
 party), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and `server_tokens off`.
 

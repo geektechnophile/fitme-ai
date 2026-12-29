@@ -1,0 +1,5 @@
+# The planner image copies exactly the modules `planner.mjs` imports, so nothing else needs to
+# travel to the daemon. Keep this list short: anything named here that a Dockerfile COPYs would
+# fail the build, and `npm run deploy:check` asserts that COPY sources exist *and* are not ignored.
+fake-llm.mjs
+*.test.mjs
