@@ -40,7 +40,7 @@ export const state = (session, message, meta) => record(session, "state", messag
 
 /* ------------------------------------------------------------- mock backend */
 
-const LATENCY = { garments: 180, pattern: 240 };
+const LATENCY = { garments: 420, pattern: 380 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -160,7 +160,11 @@ export function buildDebugReport(session, context) {
     return lines;
   };
 
-  const timeline = ["--- MERGED TIMELINE ---", ...session.entries.map((e) => `${String(e.t).padStart(6, " ")}ms  ${stamp(e)}`), ""];
+  const timeline = [
+    "--- MERGED TIMELINE ---",
+    ...session.entries.map((e) => `${String(e.t).padStart(6, " ")}ms  ${e.channel.padEnd(5)} ${e.message}`),
+    "",
+  ];
 
   return [
     ...envLines(session, context),

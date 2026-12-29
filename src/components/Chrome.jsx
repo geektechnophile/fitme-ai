@@ -118,7 +118,7 @@ export function StepFrame({ step, kicker, title, subtitle, children, onBack, bac
       <div className="step-head">
         <div className="step-title">
           <p className="kicker">
-            <span className="kicker-sigil">{["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"][step - 1]}</span>
+            <span className="kicker-sigil" aria-hidden="true">{["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"][step - 1]}</span>
             {kicker}
           </p>
           <h2>{title}</h2>

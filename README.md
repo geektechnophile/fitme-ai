@@ -81,11 +81,17 @@ Two harnesses run without a browser:
 
 ```bash
 npm run smoke   # renders every screen of every figure × layer × garment (108 checks)
+npm run flow    # mounts the real app in jsdom and clicks through it (27 checks)
 npm run art     # rasterises the artwork to .smoke/svg/*.png with @resvg/resvg-js
 ```
 
 `npm run smoke` fails on a thrown component, a missing garment (`10` per body + layer), a
 duplicate id, degenerate panel geometry, or a debug bundle missing its UI/backend sections.
+`npm run flow` mounts `App` in jsdom, clicks a figure, a layer and a garment, opens all
+three popups, presses the copy button (with a stubbed clipboard) and asserts that the bundle
+really contains the UI log, the backend log and both mock routes — then opens the ledger
+drawer and checks it lists the same events.
+
 `npm run art` exists because this environment has no browser: the drawings are reviewed as
 PNGs, and `instant` props on the art components render their finished state for it.
 
@@ -101,6 +107,8 @@ src/lib/atelier.js      session ledger, mock resolver, debug bundle, clipboard
 src/components/         StepFigure · StepLayer · StepGarments · StepPattern · Modal · Ledger · Chrome
 src/components/art/     FigureSketch · GarmentSketch · LayerSketch · PatternSheet
 scripts/smoke.jsx       headless render checks
+scripts/flow.jsx        jsdom click-through of the whole flow
+scripts/flow.mjs        jsdom bootstrap for the flow test
 scripts/preview.jsx     exports artwork SVGs
 scripts/raster.mjs      SVG → PNG contact sheets
 ```

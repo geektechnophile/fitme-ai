@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "smoke": "vite build --ssr scripts/smoke.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/smoke.js",
-    "art": "vite build --ssr scripts/preview.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/preview.js > .smoke/art.json && node scripts/raster.mjs"
+    "art": "vite build --ssr scripts/preview.jsx --outDir .smoke/ssr --logLevel error && node .smoke/ssr/preview.js > .smoke/art.json && node scripts/raster.mjs",
+    "flow": "vite build --ssr scripts/flow.jsx --outDir .smoke/flow --logLevel error && node scripts/flow.mjs"
   },
   "dependencies": {
     "@fontsource/cinzel": "^6.0.0",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^31.3.0",
     "vite": "^6.0.7"
   }
 }
