@@ -17,7 +17,8 @@
     "book": "python3 tools/book.py",
     "planner": "node server/planner.mjs",
     "planner:fake": "node server/fake-llm.mjs",
-    "planner:check": "node scripts/planner-check.mjs"
+    "planner:check": "node scripts/planner-check.mjs",
+    "compose:check": "node scripts/compose-check.mjs"
   },
   "dependencies": {
     "@freesewing/aaron": "4.11.0",

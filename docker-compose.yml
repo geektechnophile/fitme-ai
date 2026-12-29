@@ -15,6 +15,11 @@
 
 name: loomspire
 
+# The model tag, written once and read by *both* services that care: the puller and the planner.
+# A bare `${LLM_MODEL}` in only one of them is how the two drift apart — the pull then asks for a
+# model called "" while the planner asks for a real one, and nothing says so.
+x-model: &model ${LLM_MODEL:-qwen2.5:1.5b-instruct}
+
 services:
   ollama:
     image: ollama/ollama:latest
@@ -42,11 +47,25 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
+      LLM_MODEL: *model
+    # `$$` is a literal `$` to compose and an expansion to the shell: the tag is read when the
+    # container runs, from the environment above, not when the file is parsed.
     entrypoint:
       - sh
       - -lc
-      - >
-        echo "pulling ${LLM_MODEL}"; ollama pull "${LLM_MODEL}" && ollama list;
+      - |
+        set -e
+        : "$${LLM_MODEL:?LLM_MODEL is empty — set it in .env or drop the override}"
+        echo "pulling $$LLM_MODEL"
+        attempt=1
+        while :; do
+          if ollama pull "$$LLM_MODEL"; then break; fi
+          if [ "$$attempt" -ge 3 ]; then echo "pull failed three times — is this tag real?"; exit 1; fi
+          echo "pull failed (attempt $$attempt) — retrying in 5s"
+          attempt=$$((attempt + 1))
+          sleep 5
+        done
+        ollama list
     restart: "no"
 
   planner:
@@ -59,7 +78,7 @@ services:
     environment:
       PORT: 8787
       LLM_BASE_URL: http://ollama:11434/v1
-      LLM_MODEL: ${LLM_MODEL:-qwen2.5:1.5b-instruct}
+      LLM_MODEL: *model
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-45000}
       ALLOWED_ORIGINS: "*"
     restart: unless-stopped

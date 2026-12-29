@@ -41,7 +41,8 @@ browser, and when it is absent the page uses its deterministic mock instead. See
 
 ```bash
 # everything local, model included — one command, no account, no key
-docker compose up --build     # http://localhost:8080
+docker compose up --build     # http://localhost:8080 · pulls qwen2.5:1.5b-instruct once
+npm run compose:check         # fails if the compose file could substitute an empty variable
 
 # or by hand, with the model service on this machine
 npm install
@@ -300,19 +301,27 @@ log lands on the clipboard in one press.
 Three harnesses run without a browser:
 
 ```bash
-npm run smoke          # every screen, every studio run, every engine (79 checks)
+npm run smoke          # every screen, every studio run, every engine (86 checks)
 npm run pattern:check  # 1 000 drafts: every garment, both sources, validator + audit + re-draft
-npm run flow           # mounts the real app in jsdom and clicks it through (74 checks)
-npm run planner:check  # the HTTP chain end to end: fake model → planner → client (20 checks)
+npm run flow           # mounts the real app in jsdom and clicks it through (82 checks)
+npm run planner:check  # the HTTP chain end to end: fake model → planner → client (26 checks)
+npm run compose:check  # docker-compose.yml read the way compose reads it (defaults, one model tag)
 npm run art            # rasterises the vector drawings to .smoke/svg/*.png
 ```
 
 `npm run planner:check` spawns `server/fake-llm.mjs` (an OpenAI-compatible stand-in, not a model)
 and `server/planner.mjs`, then drives the real transport in `src/agents/llm.js` over HTTP against
 them — health, a valid plan, a forged system prompt ignored, the 8 kB cap, the rate limit, and
-prose / `500` / timeout each surfacing as `502`/`504` then as a mock fallback carrying its reason.
-The Docker image has not been built in this environment (no daemon here); the compose file and
-both Dockerfiles are validated by inspection and by running the same server and proxy directly.
+prose / `500` / timeout each surfacing as `502`/`504` then as a mock fallback carrying its reason,
+plus the case that actually bit: a model tag nobody pulled, which now answers `503 model_missing`
+and names the command that fixes it instead of a generic upstream 502.
+
+`npm run compose:check` is the same idea one level up: it reads `docker-compose.yml` textually and
+fails on a `${VAR}` with no default (compose substitutes the blank string and only warns once), on
+a model tag that is not defined in exactly one place, and on a pull that would interpolate its tag
+at parse time instead of at run time. The Docker image has not been built in this environment (no
+daemon here); the compose file and both Dockerfiles are validated by that check, by parsing the
+YAML, and by running the same server and proxy directly.
 
 `npm run smoke` fails on a thrown component, a catalogue that has drifted (25 garments per
 body + layer, 500 distinct names, unique ids and cuts, a symbol for every one and no glyph twice in a

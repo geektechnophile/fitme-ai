@@ -6,7 +6,7 @@
  * this garment?". This process answers it with a model running on *your* machine — no cloud, no
  * account, no key — and speaks the exact contract the agent already validates:
  *
- *   GET  /health          → { ok, service, version, model, upstreamUp, … }
+ *   GET  /health          → { ok, service, version, model, upstreamUp, modelPresent, … }
  *   POST /plan {brief,pass} → { text, usage, hash, model, provider, latency }
  *
  * Design rules, same as the hosted version:
@@ -15,7 +15,9 @@
  *   * Answers are forced to JSON (`response_format: json_object`), and the first balanced JSON
  *     object is extracted from the reply anyway — small local models wander.
  *   * If the model server is down, slow, or answers in prose, this returns 502/503 and the
- *     browser falls back to its deterministic mock. A missing model never breaks a screen.
+ *     browser falls back to its deterministic mock. A missing model never breaks a screen —
+ *     and it says so plainly (`503 model_missing`), because "the model was never pulled" and
+ *     "the model server is down" look identical from the browser and are not the same bug.
  *
  * Any OpenAI-compatible server works: Ollama (default), llama.cpp's server, LM Studio, vLLM.
  * Zero dependencies — plain node:http, so the container is a few MB of runtime.
@@ -126,8 +128,14 @@ const rateLimited = (ip) => {
 
 let upstreamCache = { at: 0, up: false, models: [] };
 
+// A positive answer is worth caching (the browser asks often). A negative one is not: on a cold
+// `docker compose up` the model server takes a few seconds to appear, and a ten-second "down"
+// would make a healthy stack look broken — including the answer to "is the model pulled?".
+const TTL_UP = 10_000;
+const TTL_DOWN = 2_000;
+
 async function probeUpstream(force = false) {
-  if (!force && Date.now() - upstreamCache.at < 10_000) return upstreamCache;
+  if (!force && Date.now() - upstreamCache.at < (upstreamCache.up ? TTL_UP : TTL_DOWN)) return upstreamCache;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2000);
   try {
@@ -145,6 +153,13 @@ async function probeUpstream(force = false) {
   }
   return upstreamCache;
 }
+
+/**
+ * Is the configured model actually on the server? Ollama answers `/models` with what it holds, so
+ * a configured name that is not in that list is a model nobody pulled. `null` means the list could
+ * not be read — some gateways hide it — and is never treated as absence.
+ */
+const modelPresence = (models) => (models.length ? models.includes(ENV.model) : null);
 
 /**
  * Calls the model. Tries `response_format: json_object` first (Ollama, vLLM and OpenAI support
@@ -238,6 +253,7 @@ const server = http.createServer(async (req, res) => {
       model: ENV.model,
       upstream: ENV.baseUrl,
       upstreamUp: upstream.up,
+      modelPresent: modelPresence(upstream.models),
       modelsSeen: upstream.models.slice(0, 8),
       timeoutMs: ENV.timeoutMs,
       rateLimit: `${LIMIT}/min per address`,
@@ -279,6 +295,19 @@ const server = http.createServer(async (req, res) => {
   // The system prompt is ours, always. A caller posting one is ignored, not obeyed.
   if (body.system) body.pass = body.pass ?? 0;
 
+  // "Nothing answered" and "the server is up but the weights were never pulled" both end as a
+  // fallback in the browser; only one of them is fixed by `docker compose up model-pull`.
+  const upstream = await probeUpstream();
+  if (upstream.up && modelPresence(upstream.models) === false) {
+    send(res, 503, headers, {
+      error: `model ${ENV.model} is not pulled on ${ENV.baseUrl}`,
+      code: "model_missing",
+      hint: `ollama pull ${ENV.model} — or set LLM_MODEL to one the server already has: ${upstream.models.slice(0, 6).join(", ")}`,
+      models: upstream.models.slice(0, 12),
+    });
+    return;
+  }
+
   const started = Date.now();
   try {
     const answer = await askModel(JSON.stringify(body.brief), Number(body.pass) || 0);
@@ -307,6 +336,11 @@ const server = http.createServer(async (req, res) => {
  */
 async function warmUp() {
   if (!ENV.warmup) return;
+  const upstream = await probeUpstream();
+  if (upstream.up && modelPresence(upstream.models) === false) {
+    console.log(`[loomspire-planner] warm-up skipped · ${ENV.model} is not pulled yet (the model-pull job does that)`);
+    return;
+  }
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ENV.timeoutMs);
@@ -340,7 +374,12 @@ server.listen(ENV.port, "0.0.0.0", () => {
   console.log(`[loomspire-planner] model=${ENV.model} upstream=${ENV.baseUrl} timeout=${ENV.timeoutMs}ms`);
   probeUpstream(true)
     .then((u) => {
-      console.log(`[loomspire-planner] upstream ${u.up ? "reachable" : "NOT reachable"}${u.models.length ? ` · ${u.models.slice(0, 4).join(", ")}` : ""}`);
+      const presence = modelPresence(u.models);
+      console.log(
+        `[loomspire-planner] upstream ${u.up ? "reachable" : "NOT reachable"}` +
+          `${u.models.length ? ` · ${u.models.slice(0, 4).join(", ")}` : ""}` +
+          `${presence === null ? "" : ` · ${ENV.model} ${presence ? "present" : "NOT pulled"}`}`
+      );
       if (u.up) return warmUp();
     })
     .catch(() => {});

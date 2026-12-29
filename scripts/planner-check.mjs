@@ -13,6 +13,9 @@
  * only accepts a brief, that it forwards a *our* system prompt, that a prose answer or a dead
  * upstream is reported as a failure (so the browser falls back to its mock), and that the agent's
  * transport reads a real HTTP answer correctly.
+ *
+ * One case is here because it happened: a model tag that was never pulled, which used to surface
+ * as a generic upstream 502. The planner now says `503 model_missing` and names the tag.
  */
 
 import { spawn } from "node:child_process";
@@ -121,6 +124,8 @@ try {
   if (health.ok && health.upstreamUp && health.mode === "local") {
     pass(`planner health: local mode, upstream ${health.upstream}, model ${health.model}`);
   } else fail(`planner health wrong: ${JSON.stringify(health).slice(0, 160)}`);
+  if (health.modelPresent === true) pass("health says the configured model is actually on the server");
+  else fail(`health.modelPresent was ${health.modelPresent} for a model the fake serves`);
 
   // 1. a brief in, a plan out
   {
@@ -257,6 +262,13 @@ async function failureCase(label, fakeMode, expected, plannerEnv = {}) {
     ...plannerEnv,
   });
   const ok = await waitFor(`http://127.0.0.1:${port}/health`, 6000);
+  // and until the planner has actually seen the fake upstream: a plan posted while its probe is
+  // still "down" would race the model_missing answer
+  for (let i = 0; i < 40 && ok; i += 1) {
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+    if (health.upstreamUp) break;
+    await sleep(120);
+  }
   if (!ok) {
     fail(`${label}: planner did not start`);
     planner.child.kill();
@@ -282,6 +294,42 @@ async function failureCase(label, fakeMode, expected, plannerEnv = {}) {
 await failureCase("model answers in prose", "prose", "not_json");
 await failureCase("model times out", "slow", null);
 await failureCase("model returns 500", "500", "upstream");
+// the stack is up and the tag is simply not there: `docker compose up` with nothing pulled
+await failureCase("model never pulled", "", "model_missing", { LLM_MODEL: "never-pulled:1b" });
+
+/* the same case, read from the outside: /health must name the absence, not a generic 502 */
+{
+  const fakePort = await freePort();
+  const port = await freePort();
+  const fake = start("node", ["server/fake-llm.mjs"], { FAKE_LLM_PORT: String(fakePort) });
+  const planner = start("node", ["server/planner.mjs"], {
+    PORT: String(port),
+    LLM_BASE_URL: `http://127.0.0.1:${fakePort}/v1`,
+    LLM_MODEL: "never-pulled:1b",
+    LLM_TIMEOUT_MS: "2000",
+  });
+  const up = await waitFor(`http://127.0.0.1:${port}/health`, 6000);
+  if (!up) fail("a planner with a missing model did not start");
+  else {
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
+    if (health.upstreamUp === true && health.modelPresent === false) {
+      pass("health distinguishes a reachable server from a missing model (upstreamUp, modelPresent false)");
+    } else fail(`health could not tell the two apart: ${JSON.stringify(health).slice(0, 200)}`);
+
+    const res = await post(port, "/plan", { brief: prompt.brief });
+    const hint = res.json?.hint || "";
+    if (res.status === 503 && res.json?.code === "model_missing" && /ollama pull never-pulled:1b/.test(hint)) {
+      pass(`a missing model answers 503 model_missing and says how to fix it: "${hint.slice(0, 70)}…"`);
+    } else fail(`missing model answered ${res.status} ${res.json?.code}: ${res.text.slice(0, 160)}`);
+
+    const line = (planner.logs.join("").match(/\[loomspire-planner\] warm-up[^\n]*/) || [""])[0].trim();
+    if (/not pulled yet/.test(line)) pass(`boot says why there is no warm-up: ${line.replace("[loomspire-planner] ", "")}`);
+    else fail(`the boot log did not explain the skipped warm-up: ${planner.logs.join("").slice(0, 200)}`);
+  }
+  planner.child.kill();
+  fake.child.kill();
+  await sleep(200);
+}
 
 // nothing listening at all
 {

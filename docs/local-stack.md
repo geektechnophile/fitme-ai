@@ -23,7 +23,7 @@ the browser, nothing leaving the machine.
 | `loomspire-app` | built from `./Dockerfile` (node build → nginx) | `8080` on the host | the static page; nginx also proxies `/planner/` |
 | `loomspire-planner` | built from `./server` (plain node, no deps) | `8787`, internal | `server/planner.mjs` — brief in, JSON plan out |
 | `loomspire-ollama` | `ollama/ollama` | `11434`, internal | the model server (OpenAI-compatible surface on `/v1`) |
-| `loomspire-model-pull` | `ollama/ollama` | — | one-shot: waits for ollama, then `ollama pull $LLM_MODEL` |
+| `loomspire-model-pull` | `ollama/ollama` | — | one-shot: waits for ollama healthy, then `ollama pull` of the configured tag, three tries, then exits |
 
 ```
 browser ──GET /──────────────► nginx ──► dist/            (the page)
@@ -59,7 +59,13 @@ LLM_MODEL=qwen2.5:7b-instruct docker compose up --build   # slower, better prose
 LLM_MODEL=llama3.2:3b      docker compose up --build
 ```
 
-`LLM_MODEL` is read by both the `model-pull` job and the planner, so the two can never disagree.
+`LLM_MODEL` is defined **once**, as the `x-model` anchor at the top of `docker-compose.yml`, and
+read from there by both the `model-pull` job and the planner — so the two cannot disagree. It is
+also given a default (`qwen2.5:1.5b-instruct`), because a variable with no default is not an error
+to compose: it is the blank string, announced as one `WARN` line that scrolls away, after which the
+puller politely asks Ollama for a model named `""`. `npm run compose:check` fails the build if a
+bare `${VAR}` ever comes back.
+
 The weights live in the `ollama-models` volume; `docker compose down -v` removes them, and the
 next `up` pulls them again.
 
@@ -84,18 +90,33 @@ LLM_BASE_URL=http://host.docker.internal:1234/v1 LLM_MODEL=local-model npm run p
 | `LLM_BASE_URL` | planner | `http://ollama:11434/v1` | any OpenAI-compatible endpoint |
 | `LLM_API_KEY` | planner | unset | only for gateways that want a bearer token |
 
-`docker compose up app planner` (or `qwen` never pulled) is a **supported state**: the planner
-reports `upstreamUp: false`, every plan attempt returns 502, and the page falls back to its
-deterministic mock planner. The bundle prints which one answered — `planner : local · …` versus
-`planner : mock · …` — so a missing model is visible, not silent.
+Two different absences, deliberately reported differently:
+
+- **no model server** (`docker compose up app planner`, or Ollama still booting) — the planner
+  reports `upstreamUp: false`, every plan attempt returns `502`, and the page falls back to its
+  deterministic mock planner;
+- **server up, weights missing** (the `model-pull` job failed, or `LLM_MODEL` names a tag nobody
+  pulled) — the planner reports `upstreamUp: true, modelPresent: false` and answers
+  `503 model_missing` with the exact command that fixes it: `ollama pull <tag>`.
+
+Both are supported states — the page never breaks — but the bundle prints which one answered,
+`planner : local · …` versus `planner : mock · model_missing`, so it is visible, not silent.
 
 Health checks:
 
 ```bash
-curl -s localhost:8080/planner/health   # { ok, model, upstreamUp, modelsSeen, … }
+curl -s localhost:8080/planner/health   # { ok, model, upstreamUp, modelPresent, modelsSeen, … }
 docker compose ps                       # app healthy, planner healthy, model-pull exited 0
+docker compose logs model-pull          # "pulling <tag>" … "success", or the failure, three times
 docker compose logs -f planner          # warm-up line, then one line per plan
+npm run compose:check                   # the compose file, read the way compose reads it
 ```
+
+If `model-pull` exited non-zero, the pull itself is the problem, not the app: a typo in
+`LLM_MODEL`, a tag that does not exist, or a registry that was unreachable. `docker compose up
+model-pull` re-runs just that job — and the planner starts answering once the weights land, no
+restart needed: it re-probes `/v1/models` (cached for ten seconds) on every health read and every
+plan.
 
 ## 4. Without Docker
 
