@@ -426,7 +426,8 @@ server/  ── the only process ──  config → log → problem → app → 
 | the page's logging | `src/lib/log.js` (the only door to `console`) | `npm run lint` |
 
 Operational detail — endpoints, error codes, log fields, metrics, env-var ranges, container
-hardening — is in **[docs/operations.md](docs/operations.md)**.
+hardening — is in **[docs/operations.md](docs/operations.md)**. What was wrong before this was
+production-shaped, and what was deliberately left alone, is in **[docs/audit.md](docs/audit.md)**.
 
 ## Layout
 
@@ -472,6 +473,7 @@ supabase/functions/loomspire-planner/  the hosted planner (Deno), the optional a
 .env.example             every variable, with its range and its default (copy to .env)
 docs/local-stack.md      one-command local stack: services, ports, the model, the limits
 docs/operations.md       endpoints, error codes, log fields, metrics, env ranges, containers
+docs/audit.md            the production audit: findings by severity, and their disposition
 src/components/Icons.jsx  the only glyphs in the app: back, copy, check, close, zoom, save
 src/assets/icons/       the matted renders (layers, engines, garment backs)
 src/components/art/     StitchView · PatternSheet (vector drawings)
