@@ -29,6 +29,9 @@ RUN npm run build
 # `nginx-unprivileged` is the same nginx, listening on 8080 as uid 101: no root process, no
 # /var/run write, no capability to bind a privileged port.
 FROM nginxinc/nginx-unprivileged:1.27.4-alpine AS runtime
+# The base image ships a default server on :8080. Remove it so it cannot become the default
+# virtual host and intercept requests before loomspire.conf (including /healthz).
+RUN rm -f /etc/nginx/conf.d/default.conf
 COPY deploy/nginx.conf /etc/nginx/conf.d/loomspire.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
