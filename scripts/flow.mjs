@@ -15,6 +15,7 @@ global.Element = window.Element;
 global.Node = window.Node;
 global.SVGElement = window.SVGElement;
 global.Event = window.Event;
+global.FileReader = window.FileReader;
 global.MouseEvent = window.MouseEvent;
 global.KeyboardEvent = window.KeyboardEvent;
 global.getComputedStyle = window.getComputedStyle.bind(window);

@@ -89,6 +89,12 @@ services:
       LLM_BASE_URL: http://ollama:11434/v1
       LLM_MODEL: *model
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-45000}
+      # Optional, separately deployed RGB reconstruction service. Empty means the labelled
+      # local preview is used and no photo is sent anywhere.
+      SEWFORMER_BASE_URL: ${SEWFORMER_BASE_URL:-}
+      SEWFORMER_API_KEY: ${SEWFORMER_API_KEY:-}
+      SEWFORMER_TIMEOUT_MS: ${SEWFORMER_TIMEOUT_MS:-120000}
+      SEWFORMER_MAX_IMAGE_BYTES: ${SEWFORMER_MAX_IMAGE_BYTES:-8388608}
       # same-origin only: nginx proxies /planner/ to this service, so the browser never needs
       # CORS and this service emits no CORS headers at all. A "*" here is refused in production.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}

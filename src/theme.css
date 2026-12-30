@@ -1049,5 +1049,504 @@ body {
   }
 }
 
+/* ------------------------------------------------------- labelled workspaces */
+
+/* The original board keeps its three rows. The tab strip is an additional row only on the
+   drafting page; the SewFormer page uses the remaining row for its own scrollable studio. */
+.platen.has-workspace-tabs {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.platen.is-sewformer {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 7px;
+  border-bottom: var(--rule);
+}
+
+.workspace-tabs button {
+  padding: 7px 12px;
+  border: 1px solid var(--ink-20);
+  background: transparent;
+  color: var(--ink-60);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.workspace-tabs button:hover,
+.workspace-tabs button:focus-visible {
+  color: var(--ink);
+  border-color: var(--ink-60);
+  outline: none;
+}
+
+.workspace-tabs button.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.sewformer-workspace {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px clamp(2px, 0.8vmin, 10px) 24px 0;
+  color: var(--ink);
+  scrollbar-color: var(--ink-38) transparent;
+}
+
+.sf-workspace-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 4px 0 16px;
+  border-bottom: var(--rule);
+}
+
+.sf-workspace-heading h1 {
+  margin: 3px 0 6px;
+  font-size: clamp(22px, 3.2vmin, 38px);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.sf-workspace-heading p:not(.sf-kicker) {
+  max-width: 720px;
+  margin: 0;
+  color: var(--ink-60);
+}
+
+.sf-kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.sf-boundary-badge,
+.sf-approx-badge {
+  flex: none;
+  padding: 5px 8px;
+  border: 1px dashed var(--ink-38);
+  color: var(--ink-60);
+  font-size: 10px;
+  line-height: 1.25;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sf-input-panel,
+.sf-feature-map,
+.sf-results-grid,
+.sf-edit-panel {
+  margin-top: 14px;
+  padding: clamp(10px, 1.8vmin, 20px);
+  border: var(--rule);
+}
+
+.sf-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.sf-section-heading > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sf-section-heading h2,
+.sf-feature-map h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sf-section-heading p {
+  max-width: 650px;
+  margin: 0;
+  color: var(--ink-60);
+  font-size: 11px;
+}
+
+.sf-step {
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.sf-count,
+.sf-note,
+.sf-input-actions p,
+.sf-controls p {
+  color: var(--ink-60);
+  font-size: 10px;
+}
+
+.sf-input-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.8fr) minmax(240px, 1.2fr);
+  gap: 16px;
+}
+
+.sf-photo-slot {
+  min-height: 150px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: var(--dash);
+  background: rgb(28 27 23 / 2%);
+}
+
+.sf-photo-slot img {
+  display: block;
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+}
+
+.sf-empty-preview {
+  min-height: 100px;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--ink-38);
+  font-size: 11px;
+  text-align: center;
+}
+
+.sf-input-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.sf-file-label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ink-60);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.sf-file-label input {
+  max-width: 100%;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.sf-primary,
+.sf-secondary,
+.sf-external-button,
+.sf-view-buttons button {
+  padding: 8px 11px;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sf-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.sf-primary:hover:not(:disabled),
+.sf-secondary:hover:not(:disabled),
+.sf-external-button:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+}
+
+.sf-primary:disabled,
+.sf-external-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.sf-secondary {
+  border-style: dashed;
+}
+
+.sf-status {
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+
+.sf-status[data-tone="error"] {
+  color: var(--ribbon);
+}
+
+.sf-status[data-tone="success"] {
+  color: #386047;
+}
+
+.sf-status[data-tone="busy"] {
+  color: var(--carbon);
+}
+
+.sf-feature-map {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  background: rgb(28 27 23 / 2%);
+}
+
+.sf-feature-map ul {
+  margin: 9px 0 0;
+  padding-left: 17px;
+  color: var(--ink-60);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.sf-results-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  gap: 18px;
+}
+
+.sf-pattern-panel,
+.sf-flats-panel {
+  min-width: 0;
+}
+
+.sf-pattern-sheet {
+  max-height: 480px;
+  overflow: auto;
+  border: var(--dash);
+}
+
+.sf-pattern-sheet .pattern-sheet {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+}
+
+.sf-note {
+  margin: 10px 0 0;
+  line-height: 1.45;
+}
+
+.sf-placement {
+  margin-top: 10px;
+  color: var(--ink-60);
+  font-size: 10px;
+}
+
+.sf-placement summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.sf-placement li {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.sf-flats {
+  flex: none;
+  height: 230px;
+  min-height: 0;
+}
+
+.sf-flats .flat {
+  min-height: 180px;
+}
+
+.sf-flats .flat > svg {
+  height: 180px;
+}
+
+.sf-flats figcaption {
+  padding-top: 5px;
+  color: var(--ink-60);
+  font-size: 10px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.sf-warning {
+  margin: 0 0 14px;
+  padding: 9px 11px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-60);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sf-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(280px, 1.1fr);
+  gap: 20px;
+}
+
+.sf-mesh-preview {
+  min-width: 0;
+}
+
+.sf-view-buttons {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.sf-view-buttons button {
+  padding: 5px 10px;
+  border-color: var(--ink-20);
+  color: var(--ink-60);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.sf-view-buttons button.is-on {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.sf-schematic {
+  display: block;
+  width: 100%;
+  max-height: 330px;
+  color: var(--ink);
+}
+
+.sf-controls {
+  display: grid;
+  gap: 10px;
+}
+
+.sf-controls fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 9px 11px;
+  border: var(--dash);
+}
+
+.sf-controls legend {
+  padding: 0 5px;
+  color: var(--ink);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sf-controls label {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.8fr) minmax(100px, 1.2fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0;
+  color: var(--ink-60);
+  font-size: 10px;
+}
+
+.sf-controls select,
+.sf-controls input[type="color"] {
+  max-width: 100%;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+}
+
+.sf-controls input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.sf-controls output {
+  min-width: 38px;
+  color: var(--ink);
+  text-align: right;
+}
+
+.sf-controls p {
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+
+.sf-external-button {
+  width: 100%;
+  text-align: left;
+  font-size: 10px;
+}
+
+@media (max-width: 1100px) {
+  .sf-results-grid,
+  .sf-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-flats {
+    height: 260px;
+  }
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  .platen.has-workspace-tabs,
+  .platen.is-sewformer {
+    grid-template-rows: auto;
+  }
+
+  .platen.has-workspace-tabs {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .platen.has-workspace-tabs .board {
+    min-height: 70vh;
+  }
+
+  .sewformer-workspace {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .sf-workspace-heading,
+  .sf-section-heading {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sf-input-grid,
+  .sf-feature-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-results-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sf-controls label {
+    grid-template-columns: minmax(80px, 0.8fr) minmax(100px, 1.2fr) auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 }

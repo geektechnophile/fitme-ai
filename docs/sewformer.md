@@ -15,6 +15,68 @@ are documented in the paper and observable in the published spec files — and t
 
 ---
 
+## 0. The main-page SewFormer studio
+
+The main page now has a fully labelled **SewFormer studio** tab alongside **Drafting board**. The
+old fourth source remains the measurement/template-driven `SF-2D` engine; the new tab is a separate
+RGB workspace, not another icon for that engine.
+
+The tab is arranged around the paper's feature pipeline:
+
+1. **RGB input** — one PNG, JPEG or WebP photograph of a clothed person.
+2. **Direct SewFormer outputs** — variable 2D panels, closed Bézier edge loops, panel-edge stitch
+   pairs, and each panel's 3D rotation and translation. The page also explains that human pose was
+   used by the model's SMPL regularization, while human shape β was not supervised.
+3. **2D pattern and front/back previews** — the existing spec decoder and flat-view geometry render
+   the returned panels. These are 2D drawings, not draped garment renders.
+4. **Downstream 3D applications** — Qualoth draping for a garment mesh/normals, RSC-Net SMPL
+   estimates, and texture/shape/pose editing. Virtual try-on, digital avatars and character animation
+   are further downstream uses. SewFactory depth, segmentation, mesh and texture annotations are
+   training labels, not direct inference outputs. These applications require external services; they
+   are not direct outputs of the pattern network.
+
+The initial **local approximation** is explicitly template-based geometry from the existing
+`SF-2D` engine. It makes the workspace inspectable without a model, but it does not analyse a photo.
+The schematic texture, body-width and arm-angle controls only redraw an SVG and are labelled as
+approximations. The 3D mesh button is disabled because no Qualoth/RSC-Net/Maya service is connected.
+
+### Optional RGB adapter
+
+A real photo is sent only when the operator configures a separately deployed service. The upstream
+research repository is a Python/PyTorch program, not an HTTP API, so the adapter defines a small
+JSON boundary that an operator can implement around their inference pipeline:
+
+```text
+Browser  POST /planner/sewformer/reconstruct
+         { "image": "data:image/jpeg;base64,…", "options": { "input": "rgb" } }
+         → planner POST /sewformer/reconstruct
+         → ${SEWFORMER_BASE_URL}/reconstruct  (same JSON; optional Bearer token)
+
+Upstream 200 response:
+{ "spec": { "pattern": { "panels": { … }, "stitches": [ … ] } }, "model": "…" }
+```
+
+A bare spec with `pattern`, or the same object under `data`, is accepted too. The adapter validates
+the image signature and size, bounded request body, panel loops, edge references and stitch pairs;
+it returns RFC 9457 problem responses without upstream bodies, URLs or credentials. The browser
+uses the same-origin nginx route, so the upstream URL and key never enter the page bundle.
+
+Set these in the planner environment (`.env.example` documents all of them):
+
+```sh
+SEWFORMER_BASE_URL=http://127.0.0.1:8090
+SEWFORMER_API_KEY=                 # optional; never logged
+SEWFORMER_TIMEOUT_MS=120000        # 1000..120000; nginx allows 130 s
+SEWFORMER_MAX_IMAGE_BYTES=8388608  # 1024..16777216
+```
+
+`GET /planner/sewformer/status` reports whether the adapter is configured and that mesh/editing are
+external. With no `SEWFORMER_BASE_URL`, reconstruction returns `503 sewformer_not_configured`;
+the local approximation remains available and no photo is sent anywhere. The official model still
+needs its conda/PyTorch environment, pretrained checkpoint, RSC-Net SMPL predictions and, for
+simulation, Maya. No upstream service URL, checkpoint or running model is supplied by this
+checkout, so real RGB inference and true 3D editing are not claimed here.
+
 ## 1. The boundary
 
 SewFormer is Python and PyTorch. Its inference path wants:
@@ -22,13 +84,15 @@ SewFormer is Python and PyTorch. Its inference path wants:
 | part | what it needs | here |
 | --- | --- | --- |
 | the model (`Sewformer/garment_detr_2d.py`, `garment_backbone.py`) | PyTorch weights, a checkpoint from HuggingFace (`liulj/sewformer`), a conda env (`garment`) | **not run** |
-| the input | a single garment photograph, plus SMPL body predictions and an RSC-Net cloth-agnostic parse of the same person | **not run** — this page has no camera and no body mesh |
+| the input | a single garment photograph, plus SMPL body predictions and an RSC-Net cloth-agnostic parse of the same person | **not run by `SF-2D`**; the separate studio tab has an optional adapter, not a bundled model |
 | the output | a **pattern specification**: panels as vertex loops, one relative control point per curved edge, a 3D translation per panel, a stitch list, and a parameter list | **read** — `src/engines/sw-spec.js` |
 | the dataset side (`SewFactory/`) | sample generation in **Autodesk Maya** (`mayapy`, Windows) — the simulator that turns a pattern into a garment | **not run** |
 
-So this is **not a port and not a binding**. It is the decoder for the thing SewFormer predicts, plus
-a template library written in that format, driven by the same nine measurements the other three
-sources read. Every draft's trace ends with the sentence that says so, and the sheet's stamp reads
+So the original `SF-2D` source is **not a port and not a binding**. It is the decoder for the thing
+SewFormer predicts, plus a template library written in that format, driven by the same nine
+measurements the other three sources read. The separate studio tab can call an operator-supplied
+adapter, as described above, but it does not bundle that model. Every `SF-2D` draft's trace ends
+with the sentence that says so, and its sheet's stamp reads
 `SEWFORMER 281202A (SPEC) · TEMPLATE <name>` rather than claiming a photograph was involved.
 
 Why not ship the model? Because a browser cannot: PyTorch plus a checkpoint plus SMPL is not a
@@ -111,9 +175,11 @@ centimetres added to the template's own hem, `sllength` centimetres added to its
 
 ## 4. The three places this is deliberately not literal
 
-1. **No photograph.** The model's own input is an image; this page has none. The parameters come
-   from the garment's measurements, exactly as they do for the other three sources, so the same
-   garment drafted four ways is still the same garment. The trace says the photo half did not run.
+1. **No photograph in `SF-2D`.** The model's own input is an image; the original engine has none.
+   The parameters come from the garment's measurements, exactly as they do for the other three
+   sources, so the same garment drafted four ways is still the same garment. The trace says the
+   photo half did not run. Only the separate studio's optional adapter can send a photograph, and
+   its status text identifies whether that adapter answered.
 2. **One sleeve per side, one band.** The dataset splits each sleeve into a front half and a back
    half (`lfsleeve` + `lbsleeve`) and the waistband into `wb_front` + `wb_back`, because it
    *simulates* cloth and needs the pieces the simulator stitches. A cutter would rather have one
@@ -139,7 +205,7 @@ centimetres added to the template's own hem, `sllength` centimetres added to its
 ## 6. Verifying it
 
 ```sh
-npm run test            # 95 tests, 13 of them this source's
+npm run test            # 102 tests: the original engine suite plus the adapter/API suite
 npm run pattern:check   # 2 000 drafts: 500 freesewing, 500 seamly, 500 garmentcode, 500 sewformer
 npm run art             # renders both views and the production sheet for every offered source
 ```
@@ -149,3 +215,8 @@ bows a longer edge further, that an additive parameter moves only the edge ends 
 that a value outside a range is clamped *and* reported, that a spec with a dangling stitch is
 refused, that every template decodes into closed outlines with real width and height, that a mirrored
 pair moves together, and that a sleeveless garment loses its sleeves without losing its stitch list.
+
+`tests/sewformer-api.test.mjs` separately covers the optional HTTP adapter: configuration, safe
+unconfigured responses, photo/options/auth forwarding, invalid image content, upstream failures,
+malformed specs and timeouts. `scripts/flow.jsx` drives the labelled tab and a real file input with
+a mocked upstream response; no model is needed for those checks.

@@ -197,6 +197,10 @@ message naming every problem at once:
 | `LLM_MODEL` | `qwen2.5:1.5b-instruct` | 1–200 chars |
 | `LLM_API_KEY` | *(empty)* | optional; never logged |
 | `LLM_TIMEOUT_MS` | `45000` | 250–600 000 |
+| `SEWFORMER_BASE_URL` | *(empty)* | optional http(s) upstream base; adapter adds `/reconstruct` |
+| `SEWFORMER_API_KEY` | *(empty)* | optional Bearer token; never logged |
+| `SEWFORMER_TIMEOUT_MS` | `120000` | 1 000–120 000 |
+| `SEWFORMER_MAX_IMAGE_BYTES` | `8388608` | 1 024–16 777 216 |
 | `MAX_BRIEF_BYTES` | `8192` | 512–1 048 576 |
 | `WARMUP` | `1` | boolean (`0/1`, `true/false`, `yes/no`, `on/off`) |
 | `RATE_LIMIT_MAX` | `20` | 1–100 000 |
@@ -230,9 +234,11 @@ Both are documented breaking changes relative to `0.2.0`; the API contract itsel
 * **Stopping**: `SIGTERM`/`SIGINT` stop accepting, close idle connections, let in-flight plans
   finish, and exit `0` — or with `1` if `SHUTDOWN_GRACE_MS` expires (remaining connections are
   closed). A second signal exits immediately. `docker stop` is given 15 s by compose.
-* **Socket bounds**: `headersTimeout=10s`, `requestTimeout = LLM_TIMEOUT_MS + 5s`,
+* **Socket bounds**: `headersTimeout=10s`, `requestTimeout = max(LLM_TIMEOUT_MS, configured
+  SEWFORMER_TIMEOUT_MS) + 5s` (the SewFormer term is zero when the adapter is absent),
   `keepAliveTimeout=15s`, `maxRequestsPerSocket=1000` — a half-open request cannot pin a
-  connection for the kernel default of two minutes.
+  connection for the kernel default of two minutes. The reconstruction route also has its own
+  body, rate and upstream timeouts.
 * **Rate limiting** is a sliding window per address, capped at 10 000 tracked addresses (oldest
   evicted), swept every 500 requests. It is per-process: two replicas give two budgets, which is
   the ordinary trade for not adding Redis to a single-user local stack.

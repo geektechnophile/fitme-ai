@@ -1,9 +1,11 @@
 # Running the whole thing on your own machine
 
 Nothing in Loomspire needs an account, a cloud project or a provider key. The page is a static
-build; the only thing that ever needs a model is the **pattern planner** — the step that decides
-*wearing ease, seam allowance and which production checks to expect* for the garment you picked.
-This document runs that model locally, in Docker, and says exactly what is and is not a model.
+build; the original drafting board's only learned service is the **pattern planner** — the step that
+decides *wearing ease, seam allowance and which production checks to expect* for the garment you
+picked. This document runs that model locally, in Docker, and says exactly what is and is not a
+model. The optional SewFormer studio has a separate, explicitly documented reconstruction-service
+boundary; it is not bundled or started by this compose stack.
 
 ```bash
 docker compose up --build     # first run also pulls the model (~1 GB)
@@ -42,8 +44,9 @@ at boot so the first click does not pay for the weight load.
 
 ## 2. What is actually a model
 
-Short answer: **one**. Everything else on the page — the block geometry, the FreeSewing and
-Seamly drafts, the audit, the packing — is deterministic code.
+Short answer for the original drafting board: **one**. Everything else on that board — the block
+geometry, the FreeSewing and Seamly drafts, the audit, the packing — is deterministic code. The
+optional SewFormer studio is a separate external service boundary, not another bundled model.
 
 | model | where it runs | its purpose |
 | --- | --- | --- |
@@ -89,6 +92,14 @@ LLM_BASE_URL=http://host.docker.internal:1234/v1 LLM_MODEL=local-model npm run p
 | `WARMUP` | planner | `1` | `0` skips the boot-time warm-up call |
 | `LLM_BASE_URL` | planner | `http://ollama:11434/v1` | any OpenAI-compatible endpoint |
 | `LLM_API_KEY` | planner | unset | only for gateways that want a bearer token |
+| `SEWFORMER_BASE_URL` | planner | unset | optional separately deployed RGB reconstruction service |
+| `SEWFORMER_API_KEY` | planner | unset | optional bearer token for that service |
+| `SEWFORMER_TIMEOUT_MS` | planner + nginx | `120000` | reconstruction upstream ceiling |
+| `SEWFORMER_MAX_IMAGE_BYTES` | planner | `8388608` | decoded photo ceiling |
+
+The SewFormer route is same-origin at `/planner/sewformer/reconstruct`; its upstream contract and
+prerequisites are in [sewformer.md](sewformer.md). With no URL it reports `sewformer_not_configured`
+and the labelled local approximation remains available.
 
 Two different absences, deliberately reported differently:
 

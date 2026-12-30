@@ -23,6 +23,10 @@ const DEFAULTS = {
   LLM_MODEL: "qwen2.5:1.5b-instruct",
   LLM_API_KEY: "",
   LLM_TIMEOUT_MS: 45000,
+  SEWFORMER_BASE_URL: "",
+  SEWFORMER_API_KEY: "",
+  SEWFORMER_TIMEOUT_MS: 120000,
+  SEWFORMER_MAX_IMAGE_BYTES: 8 * 1024 * 1024,
   MAX_BRIEF_BYTES: 8192,
   WARMUP: true,
   RATE_LIMIT_MAX: 20,
@@ -84,6 +88,12 @@ function url(problems, env, name, fallback) {
   }
 }
 
+/** The reconstruction adapter is optional; an absent URL means “not configured”, not a bad URL. */
+function optionalUrl(problems, env, name) {
+  if (isBlank(env[name])) return null;
+  return url(problems, env, name, null) || null;
+}
+
 /**
  * `"*"` (any origin), `""` (same-origin only — no CORS headers), or a comma-separated list of
  * origins. A list entry that is not an origin is a startup error: a half-parsed allow-list is
@@ -131,6 +141,16 @@ export function loadConfig(env = process.env) {
 
   const port = int(problems, env, "PORT", { min: 1, max: 65535, fallback: DEFAULTS.PORT });
   const timeoutMs = int(problems, env, "LLM_TIMEOUT_MS", { min: 250, max: 600000, fallback: DEFAULTS.LLM_TIMEOUT_MS });
+  const sewformerTimeoutMs = int(problems, env, "SEWFORMER_TIMEOUT_MS", {
+    min: 1000,
+    max: 120000,
+    fallback: DEFAULTS.SEWFORMER_TIMEOUT_MS,
+  });
+  const sewformerMaxImageBytes = int(problems, env, "SEWFORMER_MAX_IMAGE_BYTES", {
+    min: 1024,
+    max: 16 * 1024 * 1024,
+    fallback: DEFAULTS.SEWFORMER_MAX_IMAGE_BYTES,
+  });
   const maxBriefBytes = int(problems, env, "MAX_BRIEF_BYTES", {
     min: 512,
     max: 1024 * 1024,
@@ -168,6 +188,12 @@ export function loadConfig(env = process.env) {
     // never logged, never serialised — see log.mjs
     apiKey: String(env.LLM_API_KEY ?? DEFAULTS.LLM_API_KEY).trim(),
     timeoutMs,
+    sewformer: {
+      upstream: optionalUrl(problems, env, "SEWFORMER_BASE_URL"),
+      apiKey: String(env.SEWFORMER_API_KEY ?? DEFAULTS.SEWFORMER_API_KEY).trim(),
+      timeoutMs: sewformerTimeoutMs,
+      maxImageBytes: sewformerMaxImageBytes,
+    },
     maxBriefBytes,
     warmup: bool(problems, env, "WARMUP", DEFAULTS.WARMUP),
     allowedOrigins: origins(problems, env, { production }),
@@ -192,6 +218,10 @@ export const CONFIG_KEYS = Object.freeze([
   "LLM_MODEL",
   "LLM_API_KEY",
   "LLM_TIMEOUT_MS",
+  "SEWFORMER_BASE_URL",
+  "SEWFORMER_API_KEY",
+  "SEWFORMER_TIMEOUT_MS",
+  "SEWFORMER_MAX_IMAGE_BYTES",
   "MAX_BRIEF_BYTES",
   "WARMUP",
   "RATE_LIMIT_MAX",

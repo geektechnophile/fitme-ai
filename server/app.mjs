@@ -13,8 +13,10 @@
  *   GET  /readyz          → readiness: 200 when a plan could be served, 503 otherwise
  *   GET  /metrics         → Prometheus text
  *   POST /plan {brief}    → { text, usage, hash, model, provider, latency, version }
+ *   GET  /sewformer/status → optional RGB adapter configuration/capability boundary
+ *   POST /sewformer/reconstruct {image, options} → upstream SewFormer pattern spec
  *
- * Anything that can go wrong comes back as RFC 9457 Problem Details (see problem.mjs) with the
+ * The two SewFormer routes are separate from the planner contract above. Anything that can go wrong comes back as RFC 9457 Problem Details (see problem.mjs) with the
  * v0.1 `code`/`error` fields still present, the request id in the body and in `X-Request-Id`, and
  * no upstream body, URL or stack trace.
  */
@@ -22,6 +24,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createMetrics } from "./metrics.mjs";
 import { problemBody, sendJson, sendProblem, SECURITY_HEADERS, titleFor } from "./problem.mjs";
+import { createSewformerReconstructor, SewformerError } from "./sewformer.mjs";
 
 export const VERSION = "0.3.0";
 
@@ -117,6 +120,7 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
   if (!logger) throw new Error("createPlannerApp needs a logger");
 
   const metrics = createMetrics({ version: VERSION, model: config.model });
+  const sewformer = createSewformerReconstructor({ config, fetchImpl, logger });
   const startedAt = now();
 
   /* --------------------------------------------------------------- upstream */
@@ -261,22 +265,23 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
   let calls = 0;
 
   /** Sliding window, swept: the map cannot grow past MAX_BUCKETS, and no `clear()` stampede. */
-  function rateLimited(ip) {
+  function rateLimited(ip, kind = "plan") {
     const at = now();
     calls += 1;
+    const key = `${kind}:${ip}`;
     if (calls % 500 === 0) {
-      for (const [key, times] of buckets) {
-        if (!times.length || at - times[times.length - 1] >= config.rateLimit.windowMs) buckets.delete(key);
+      for (const [bucket, times] of buckets) {
+        if (!times.length || at - times[times.length - 1] >= config.rateLimit.windowMs) buckets.delete(bucket);
       }
     }
-    if (buckets.size >= MAX_BUCKETS && !buckets.has(ip)) {
+    if (buckets.size >= MAX_BUCKETS && !buckets.has(key)) {
       // evict the oldest insertion — a Map keeps insertion order
       const oldest = buckets.keys().next().value;
       if (oldest !== undefined) buckets.delete(oldest);
     }
-    const times = (buckets.get(ip) || []).filter((t) => at - t < config.rateLimit.windowMs);
+    const times = (buckets.get(key) || []).filter((t) => at - t < config.rateLimit.windowMs);
     times.push(at);
-    buckets.set(ip, times);
+    buckets.set(key, times);
     if (times.length > config.rateLimit.max) {
       const oldest = times[0];
       return { limited: true, retryAfter: Math.max(1, Math.ceil((config.rateLimit.windowMs - (at - oldest)) / 1000)) };
@@ -335,6 +340,77 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
       chunks.push(chunk);
     }
     return { raw: Buffer.concat(chunks).toString("utf8"), size };
+  }
+
+  async function readReconstructionBody(req) {
+    // Base64 adds roughly one third to the decoded photo. Keep the whole request bounded
+    // independently of the much smaller planner brief limit.
+    const limit = Math.ceil((config.sewformer.maxImageBytes * 4) / 3) + 65536;
+    const declared = Number(req.headers["content-length"] || 0);
+    if (declared > limit) return { tooLarge: true, limit };
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) return { tooLarge: true, limit };
+      chunks.push(chunk);
+    }
+    return { raw: Buffer.concat(chunks).toString("utf8"), size, limit };
+  }
+
+  async function handleReconstruct(req, res, { requestId, route, headers, log }) {
+    const contentType = String(req.headers["content-type"] || "");
+    if (!/^application\/(problem\+)?json\b/i.test(contentType)) {
+      sendProblem(res, 415, { code: "unsupported_media_type", detail: "send application/json", instance: route, requestId }, headers);
+      return;
+    }
+
+    const body = await readReconstructionBody(req);
+    if (body.tooLarge) {
+      req.resume();
+      sendProblem(res, 413, {
+        code: "image_too_large",
+        detail: `the reconstruction request is larger than ${body.limit} bytes`,
+        hint: "choose a smaller PNG, JPEG or WebP photo",
+        instance: route,
+        requestId,
+      }, headers);
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(body.raw || "{}");
+    } catch {
+      sendProblem(res, 400, { code: "bad_body", detail: "the body is not JSON", instance: route, requestId }, headers);
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      sendProblem(res, 400, { code: "bad_body", detail: "send one JSON object", instance: route, requestId }, headers);
+      return;
+    }
+    const options = parsed.options ?? {};
+    if (!options || typeof options !== "object" || Array.isArray(options) || !isSafeJson(options)) {
+      sendProblem(res, 400, { code: "bad_body", detail: "options must be a bounded JSON object", instance: route, requestId }, headers);
+      return;
+    }
+
+    const started = now();
+    try {
+      const result = await sewformer.reconstruct(parsed.image, options);
+      log.info("SewFormer reconstruction served", { ms: now() - started, model: result.model });
+      sendJson(res, 200, { ...result, source: "sewformer-upstream" }, headers);
+    } catch (error) {
+      if (!(error instanceof SewformerError)) throw error;
+      log.warn("SewFormer reconstruction refused", { code: error.code, status: error.status, ms: now() - started });
+      sendProblem(res, error.status, {
+        code: error.code,
+        detail: error.message,
+        hint: error.hint,
+        instance: route,
+        requestId,
+      }, headers);
+    }
   }
 
   async function handlePlan(req, res, { requestId, route, headers, log }) {
@@ -537,6 +613,43 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
         return;
       }
 
+      if (route === "/sewformer/status") {
+        if (req.method !== "GET") {
+          status = 405;
+          res.setHeader("Allow", "GET, OPTIONS");
+          sendProblem(res, 405, { code: "method_not_allowed", detail: "this route takes GET", instance: route, requestId }, headers);
+          return;
+        }
+        sendJson(res, 200, { ...sewformer.health(), capabilities: { rgbPattern: true, mesh: false, editing: "external-services" } }, headers);
+        return;
+      }
+
+      if (route === "/sewformer/reconstruct") {
+        if (req.method !== "POST") {
+          status = 405;
+          res.setHeader("Allow", "POST, OPTIONS");
+          sendProblem(res, 405, { code: "method_not_allowed", detail: "this route takes POST", instance: route, requestId }, headers);
+          return;
+        }
+        const ip = ipOf(req);
+        const limit = rateLimited(ip, "reconstruction");
+        if (limit.limited) {
+          metrics.rateLimited();
+          status = 429;
+          sendProblem(res, 429, {
+            code: "rate",
+            detail: `more than ${config.rateLimit.max} reconstruction requests in ${Math.round(config.rateLimit.windowMs / 1000)}s`,
+            hint: "wait for the window to pass, or use the labelled local preview",
+            instance: route,
+            requestId,
+          }, { ...headers, "Retry-After": String(limit.retryAfter) });
+          return;
+        }
+        await handleReconstruct(req, res, { requestId, route, headers, log });
+        status = res.statusCode;
+        return;
+      }
+
       const isPlanRoute = route === "/plan" || route === "/";
       if (!isPlanRoute) {
         status = 404;
@@ -602,6 +715,7 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
     handler,
     probeUpstream,
     modelPresence,
+    sewformer,
     warmUp,
     version: VERSION,
     /** Readiness as a plain value, for a startup self-check or a test. */

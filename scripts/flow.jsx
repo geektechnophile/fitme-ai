@@ -60,6 +60,9 @@ const sheetText = (node) => (node?.textContent || "").replace(/\s+/g, " ");
 const wordsOutsideSelects = () => {
   const clone = document.body.cloneNode(true);
   clone.querySelectorAll("select").forEach((node) => node.remove());
+  // The new main-page tab and its labelled studio are a separate, intentional text surface.
+  // Keep asserting that the original drafting board itself remains wordless.
+  clone.querySelectorAll(".workspace-tabs, .sewformer-workspace").forEach((node) => node.remove());
   clone.querySelectorAll(".avatar-code").forEach((node) => {
     node.textContent = "";
   });
@@ -102,6 +105,48 @@ export async function run() {
   check("the board starts empty", !!document.querySelector(".board .pane-empty"));
   check("size bar is on screen", !!document.querySelector(".size-bar input[type=range]"));
   check("the board is wordless apart from its dropdowns", wordsOutsideSelects() === "", wordsOutsideSelects().slice(0, 60));
+
+  /* ------------------------------------------------ the labelled SewFormer tab */
+  const sewformerTab = document.querySelector("#workspace-tab-sewformer");
+  check("the main page has a fully labelled SewFormer tab", !!sewformerTab && sewformerTab.textContent === "SewFormer studio");
+  await click(sewformerTab);
+  check("the SewFormer tab opens its own workspace", !!document.querySelector(".sewformer-workspace") && !document.querySelector(".board"));
+  check("the workspace names RGB input and 2D pattern recovery", /RGB input/.test(document.querySelector(".sewformer-workspace").textContent) && /2D sewing pattern/.test(document.querySelector(".sewformer-workspace").textContent));
+  check("the workspace shows front and back previews", document.querySelectorAll(".sf-flats figure").length === 2 && !!document.querySelector(".sf-pattern-sheet .pattern-sheet"));
+  check("the workspace separates direct outputs from external 3D applications", /Direct SewFormer outputs/.test(document.querySelector(".sewformer-workspace").textContent) && /Downstream \/ external applications/.test(document.querySelector(".sewformer-workspace").textContent));
+  check("the local 3D and editing controls are explicitly approximations", document.querySelectorAll(".sf-controls fieldset").length === 3 && !!document.querySelector('[data-approximation="true"]') && /Local approximation/.test(document.querySelector(".sewformer-workspace").textContent));
+
+  // Drive the actual file input and recovery button with a valid PNG and a fake upstream reply.
+  // This checks the browser contract without requiring a model or a running external service.
+  const originalFetch = globalThis.fetch;
+  let reconstructionRequest = null;
+  const rectangle = () => ({
+    vertices: [[0, 0], [10, 0], [10, 10], [0, 10]],
+    edges: [{ endpoints: [0, 1] }, { endpoints: [1, 2] }, { endpoints: [2, 3] }, { endpoints: [3, 0] }],
+  });
+  const flowSpec = { pattern: { panels: { front: rectangle(), back: rectangle() }, stitches: [[{ panel: "front", edge: 1 }, { panel: "back", edge: 3 }]] } };
+  try {
+    globalThis.fetch = async (url, init) => {
+      reconstructionRequest = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({ spec: flowSpec, model: "flow-sf", source: "sewformer-upstream" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    const png = Uint8Array.from(window.atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), (character) => character.charCodeAt(0));
+    const fileInput = document.querySelector(".sf-file-label input[type=file]");
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [new window.File([png], "person.png", { type: "image/png" })] });
+    await act(async () => fileInput.dispatchEvent(new window.Event("change", { bubbles: true })));
+    const uploaded = await wait(() => document.querySelector(".sf-photo-slot img"));
+    check("a chosen RGB photo gets a local preview before inference", !!uploaded);
+    await click(document.querySelector(".sf-primary"));
+    const recovered = await wait(() => document.querySelector('.sf-status[data-tone="success"]'));
+    check("recovery renders the upstream pattern response", !!recovered && /2 panel/.test(recovered.textContent));
+    const upstreamSheet = document.querySelector(".sf-pattern-sheet .recovered-pattern");
+    check("the upstream preview does not invent measurements or textile properties", !!upstreamSheet && !/BUST|GSM|MEASUREMENTS/.test(upstreamSheet.textContent));
+    check("the photo is sent to the same-origin SewFormer route", reconstructionRequest?.url === "/planner/sewformer/reconstruct" && reconstructionRequest.body.image.startsWith("data:image/png;base64,"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  await click(document.querySelector("#workspace-tab-draft"));
+  check("returning to the drafting tab preserves the board", !!document.querySelector(".board") && !document.querySelector(".sewformer-workspace"));
 
   const bar = document.querySelector(".size-bar input[type=range]");
   await act(async () => setNativeValue(bar, "1.6"));

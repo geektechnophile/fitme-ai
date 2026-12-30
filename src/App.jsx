@@ -9,11 +9,46 @@ import AvatarRail from "./components/AvatarRail.jsx";
 import TopBar from "./components/TopBar.jsx";
 import WardrobeBar from "./components/WardrobeBar.jsx";
 import Board from "./components/Board.jsx";
+import SewformerWorkspace from "./components/SewformerWorkspace.jsx";
 import Modal from "./components/Modal.jsx";
 import PatternSheet from "./components/art/PatternSheet.jsx";
 import { IconCheck } from "./components/Icons.jsx";
 import { notice } from "./lib/log.js";
 import { OFFERED_ENGINES } from "./engines/index.js";
+
+function WorkspaceTabs({ value, onChange }) {
+  const tabs = [
+    ["draft", "Drafting board"],
+    ["sewformer", "SewFormer studio"],
+  ];
+  const keyDown = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const current = tabs.findIndex(([id]) => id === value);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    onChange(tabs[next][0]);
+    event.currentTarget.parentElement?.querySelectorAll('[role="tab"]')[next]?.focus();
+  };
+  return (
+    <div className="workspace-tabs" role="tablist" aria-label="Main page workspace" onKeyDown={keyDown}>
+      {tabs.map(([id, label]) => (
+        <button
+          type="button"
+          role="tab"
+          id={`workspace-tab-${id}`}
+          key={id}
+          className={value === id ? "is-on" : ""}
+          aria-selected={value === id}
+          aria-controls={id === "draft" ? "main-workspace" : "sewformer-workspace"}
+          tabIndex={value === id ? 0 : -1}
+          onClick={() => onChange(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Loomspire — one board, four edges:
@@ -48,6 +83,7 @@ export default function App({ planner: injectedPlanner } = {}) {
   const [popup, setPopup] = useState(null);
   const [copyState, setCopyState] = useState("idle");
   const [zoom, setZoom] = useState(1);
+  const [workspace, setWorkspace] = useState("draft");
 
   const booted = useRef(false);
 
@@ -240,32 +276,39 @@ export default function App({ planner: injectedPlanner } = {}) {
 
       <AvatarRail figures={FIGURES} value={figure} onPick={pickFigure} />
 
-      <div className="platen">
-        <TopBar
-          engines={OFFERED_ENGINES.map((id) => engineById(id))}
-          engineId={engineId}
-          onEngine={pickEngine}
-          onGenerate={generate}
-          canGenerate={Boolean(figure && garment)}
-          running={running}
-          stages={stages}
-          draft={studio}
-        />
+      <div className={`platen ${workspace === "sewformer" ? "is-sewformer" : "has-workspace-tabs"}`} id="main-workspace">
+        <WorkspaceTabs value={workspace} onChange={setWorkspace} />
+        {workspace === "draft" ? (
+          <>
+            <TopBar
+              engines={OFFERED_ENGINES.map((id) => engineById(id))}
+              engineId={engineId}
+              onEngine={pickEngine}
+              onGenerate={generate}
+              canGenerate={Boolean(figure && garment)}
+              running={running}
+              stages={stages}
+              draft={studio}
+            />
 
-        <Board garment={chosen} draft={studio} running={running} onOpen={openPopup} />
+            <Board garment={chosen} draft={studio} running={running} onOpen={openPopup} />
 
-        <WardrobeBar
-          layers={LAYERS}
-          racks={racks}
-          value={chosen}
-          onPick={(layer, id) => pickGarment((racks?.[layer.id] || []).find((g) => g.id === id))}
-          onCopy={copyBundle}
-          copyState={copyState}
-          onSave={saveFiles}
-          hasFiles={hasFiles}
-          zoom={zoom}
-          onZoom={changeZoom}
-        />
+            <WardrobeBar
+              layers={LAYERS}
+              racks={racks}
+              value={chosen}
+              onPick={(layer, id) => pickGarment((racks?.[layer.id] || []).find((g) => g.id === id))}
+              onCopy={copyBundle}
+              copyState={copyState}
+              onSave={saveFiles}
+              hasFiles={hasFiles}
+              zoom={zoom}
+              onZoom={changeZoom}
+            />
+          </>
+        ) : (
+          <SewformerWorkspace />
+        )}
       </div>
 
       {/* -------------------------------------------------------- the sheet */}

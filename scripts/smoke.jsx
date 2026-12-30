@@ -14,6 +14,7 @@ import AvatarRail from "../src/components/AvatarRail.jsx";
 import TopBar from "../src/components/TopBar.jsx";
 import WardrobeBar from "../src/components/WardrobeBar.jsx";
 import Board from "../src/components/Board.jsx";
+import SewformerWorkspace from "../src/components/SewformerWorkspace.jsx";
 import { stitchViews } from "../src/lib/stitch.js";
 import PatternSheet from "../src/components/art/PatternSheet.jsx";
 import App from "../src/App.jsx";
@@ -1010,10 +1011,25 @@ async function plannerTransportChecks() {
   }
 }
 
+const sewformerShell = html(<SewformerWorkspace />);
+ok("the labelled SewFormer workspace mounts", sewformerShell, [
+  "sewformer-workspace",
+  "RGB input",
+  "2D sewing pattern",
+  "Front / back previews",
+  "3D garment mesh",
+  "Local approximation",
+  "Direct SewFormer outputs",
+  "Downstream / external applications",
+]);
+if (!sewformerShell.includes('data-approximation="true"')) fail("the local 3D/editing preview must be marked as an approximation");
+else out.push("PASS  the schematic 3D/editing preview is labelled as an approximation");
+
 const shell = html(<App />);
 {
   // One board: a rail of bodies, two bars, and the middle where the sheet lands.
   ok("app shell mounts", shell, ["atelier", "rail", "platen", "bar-top", "bar-bottom", "board", "size-bar", "--zoom"]);
+  ok("the main page has labelled workspace tabs", shell, ["workspace-tabs", "Drafting board", "SewFormer studio", "role=\"tablist\""]);
   if (!/class="size-bar[^"]*"/.test(shell) || !shell.includes('type="range"')) fail("no size bar in the shell");
 
   const avatars = (shell.match(/class="avatar(?: is-on)?"/g) || []).length;

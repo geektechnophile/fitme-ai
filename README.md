@@ -14,15 +14,19 @@ pressed garment's construction block and its measurements are what FreeSewing or
 actually draft, and the four agents — supervisor, drafting agent, validator, release — light up in
 the top bar while it happens.
 
-The interface carries **no words and no chrome** beyond those three edges: no menu, no captions
-under the studies, no labels on the bars. Two places spell themselves out, and only two. The
-wardrobe's dropdowns name the garments, because fifty names cannot be told apart by eye alone.
-The rail names each body in two letters — `IB IG BO GI TB TG MA WO SM SW` — because ten bodies
-have to be told apart at a glance in a column narrower than a thumb, and two letters do that
-where a thumbnail of a person does not. Every other choice is a **graphite sketch** — a photo-real
-render reduced to pencil by `tools/sketch.py` — and every action is a glyph. Text survives
-elsewhere only where it is data (the production sheet, the copied debug bundle) or accessibility
-metadata (`aria-label`, `title`).
+The original drafting board carries **no words and no chrome** beyond those three edges: no menu,
+no captions under the studies, no labels on the bars. Two places on that board spell themselves
+out, and only two. The wardrobe's dropdowns name the garments, because fifty names cannot be told
+apart by eye alone. The rail names each body in two letters — `IB IG BO GI TB TG MA WO SM SW` —
+because ten bodies have to be told apart at a glance in a column narrower than a thumb, and two
+letters do that where a thumbnail of a person does not. Every other choice on the board is a
+**graphite sketch** — a photo-real render reduced to pencil by `tools/sketch.py` — and every action
+is a glyph. Text survives elsewhere only where it is data (the production sheet, the copied debug
+bundle) or accessibility metadata (`aria-label`, `title`).
+
+The separate, fully labelled **SewFormer studio** tab is an intentional exception: its RGB upload,
+pattern previews, service status and approximation warnings are written labels, not icon-only
+controls. The drafting board itself remains wordless outside its sheet and dropdowns.
 
 The skin is a **typewritten sheet**: aged paper, one mono face, hairline and dashed rules
 holding the columns like a typed specification, and nothing painted behind anything — no
@@ -36,13 +40,15 @@ window's height between ten labels (`flex: 1 1 0`), so all ten are always visibl
 scroll; the board takes whatever is left between the bars. A **size bar** — a printer's rule at
 the right end of the bottom bar — scales the page at once, in both directions.
 
-There is no server in the path: every garment, measurement and pattern panel on the page is dummy
-data produced in the browser from a fixed catalogue and a fixed seed, so the app runs offline and
-the same body + layer always returns the same twenty-five garments. The one optional exception is the **planner** — a small
-local model service that proposes wearing ease, seam allowance and the checks to expect for a
-garment. It runs on your own machine (in Docker, in `server/`), it never holds a key in the
-browser, and when it is absent the page uses its deterministic mock instead. See
-[docs/local-stack.md](docs/local-stack.md).
+Every garment, measurement and pattern panel on the original board is dummy data produced in the
+browser from a fixed catalogue and a fixed seed, so the board runs offline and the same body +
+layer always returns the same twenty-five garments. The optional **planner** is a small local model
+service that proposes wearing ease, seam allowance and the checks to expect for a garment. It runs
+on your own machine (in Docker, in `server/`), it never holds a key in the browser, and when it is
+absent the page uses its deterministic mock instead. The optional SewFormer studio adapter is a
+second, separately deployed service boundary; with no upstream configured it keeps its labelled
+local approximation and does not send a photo. See [docs/local-stack.md](docs/local-stack.md) and
+[docs/sewformer.md](docs/sewformer.md).
 
 ```bash
 # everything local, model included — one command, no account, no key
@@ -91,6 +97,7 @@ measurement is data.
 | 2b | 500 fixed garments — 10 bodies × 2 layers × 25 — classified, drafted and (when pressed) drawn | the catalogue in `src/data/garment-catalogue.json`, `classify()`/`glyphFor()` in `src/data/garments.js`, `GarmentGlyph.jsx` reading `src/assets/garment-sprite.svg` (traced by `tools/garment-sprite.py`) |
 | 3 | Body + garment produce the 2D pattern, via FreeSewing or Seamly Lite, on a generate press | `src/components/TopBar.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js`; the pressed garment is passed to `runStudio({ garment })` and drafted by `draftWith(engine, garment)` |
 | 3b | The garment itself, front and back, as it sews up | `src/lib/stitch.js` (`stitchViews(panels, { kind })`) rendered by `src/components/art/StitchView.jsx` in `src/components/Board.jsx` — every outline is a path out of `draft.panels` |
+| 3c | Dedicated labelled SewFormer RGB workspace, with pattern previews and clearly separated external 3D/editing limits | `src/components/SewformerWorkspace.jsx`, `src/lib/sewformer-preview.js`, `server/sewformer.mjs`; optional adapter documented in `docs/sewformer.md` |
 | 4 | Multi-agent brain, per-engine agents, cut validator | `src/agents/orchestra.js` (supervisor → drafter → validator → release) and `src/agents/cutValidator.js` |
 | 5 | Production sheet in a popup, opened by the pattern on the board | `src/components/Board.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
 | 6 | Copy the complete debug log (UI + backend + agents) | the copy seal in `WardrobeBar.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |

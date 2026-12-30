@@ -65,7 +65,11 @@ const server = http.createServer(app.handler);
 // Bounded sockets: a client that sends half a request must not hold a connection (or a worker)
 // open for the kernel default of two minutes.
 server.headersTimeout = 10_000;
-server.requestTimeout = Math.max(15_000, config.timeoutMs + 5_000);
+// Keep the planner's existing socket bound when the optional adapter is absent. When a
+// reconstruction service is configured, allow its own bounded upstream wait to finish; the
+// route still has its own timeout and body/rate limits.
+const reconstructionSocketTimeout = config.sewformer.upstream ? config.sewformer.timeoutMs + 5_000 : 0;
+server.requestTimeout = Math.max(15_000, config.timeoutMs + 5_000, reconstructionSocketTimeout);
 server.keepAliveTimeout = 15_000;
 server.maxRequestsPerSocket = 1000;
 

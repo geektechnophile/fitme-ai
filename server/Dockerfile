@@ -19,7 +19,7 @@ WORKDIR /srv
 # `docker-compose.yml` (`build.context`) and in CI, so it is this directory, not the repository
 # root. Naming `server/app.mjs` here would look for `server/server/app.mjs` and fail the build.
 FROM base AS runtime
-COPY --chown=node:node app.mjs config.mjs log.mjs metrics.mjs planner.mjs problem.mjs ./
+COPY --chown=node:node app.mjs config.mjs log.mjs metrics.mjs planner.mjs problem.mjs sewformer.mjs ./
 
 # the image's own unprivileged user (uid 1000); never root, no capabilities needed
 USER node:node
