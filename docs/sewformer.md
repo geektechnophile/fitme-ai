@@ -77,6 +77,36 @@ needs its conda/PyTorch environment, pretrained checkpoint, RSC-Net SMPL predict
 simulation, Maya. No upstream service URL, checkpoint or running model is supplied by this
 checkout, so real RGB inference and true 3D editing are not claimed here.
 
+### Local upstream installation (operator-run)
+
+The [official SewFormer repository](https://github.com/sail-sg/sewformer) has its own installation
+and testing instructions. They are useful for running the research model, but they do **not** create
+the HTTP service expected by this app. An operator can set up that upstream separately with:
+
+```sh
+git clone https://github.com/sail-sg/sewformer.git
+cd sewformer/Sewformer
+# Download the pretrained checkpoint from https://huggingface.co/liulj/sewformer
+# and place it in assets/ckpts (the path named by configs/test.yaml).
+conda env create -f environment.yaml
+conda activate garment
+
+# The upstream README's real-image inference example:
+python inference.py -c configs/test.yaml \
+  -d assets/data/deepfashion -t deepfashion -o outputs/deepfashion
+```
+
+For a directory of real images, the upstream CLI also supports `-t real` with `-d` naming that
+directory and `-o` naming the output directory. Its predictions are written as pattern files and
+visualizations, not as the JSON response required by `POST /reconstruct`. A local HTTP adapter must
+convert/validate that output before this app can use it. The checkpoint, Conda/PyTorch environment,
+input data, RSC-Net SMPL predictions, and Maya simulation are separate prerequisites; none is
+bundled in this checkout.
+
+Until that operator-supplied adapter is running and `SEWFORMER_BASE_URL` points to it, use the
+labelled **local approximation** in the SewFormer studio. The app deliberately does not substitute a
+mock response for real RGB inference.
+
 ## 1. The boundary
 
 SewFormer is Python and PyTorch. Its inference path wants:
