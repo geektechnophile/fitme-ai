@@ -52,7 +52,7 @@ def tail(folder, name):
 
 def build_diagnostics(job, folder, events, pipeline=None):
     from .joblog import build_job_log
-    from .pipeline import build_pipeline
+    from fitme.pipeline_docs.pipeline import build_pipeline
     log = build_job_log(job, folder, events)
     pipeline = pipeline if pipeline is not None else build_pipeline(job, folder, events)
     # Include every work-product slot, including dynamic API additions. Never copy

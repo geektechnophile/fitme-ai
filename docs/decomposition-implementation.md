@@ -8,7 +8,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | Step | Scope | Status |
 |---|---|---|
 | 0 | Golden contracts, P0 audits/fixes | **done** — see notes below |
-| 1 | Extract pipeline-docs (S11) from `fitme.server` | next |
+| 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
 | 2 | Shared contracts + artifact manifests | pending |
 | 3 | Slot-lease interface (S12), in-process backend first | pending (call sites already gated in step 0) |
 | 4 | Split API/worker images; async avatar build | pending |
@@ -44,3 +44,17 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   pipeline warning/status assertion drift; gallery embed assertion) —
   verified by re-running the failing tests on an unmodified HEAD worktree.
   Later phases must not add *new* failures beyond this baseline.
+
+## Step 1 notes
+
+- Moved `pipeline`, `pipeline_evidence`, `pipeline_guide`, `stage_documents`,
+  `stage2_products`, `stage5_materials`, `stage6_products`, `stage7_products`,
+  `draft_products`, `draft_exports`, `evidence_records`, `review_notes`,
+  `dimensioned_pattern`, `derived_artifacts` from `fitme/server/` to the new
+  stdlib-only `fitme/pipeline_docs/` package (git mv, internal relative imports
+  unchanged). `joblog`/`diagnostics` stayed in `fitme.server` and now import
+  the new package absolutely; `pipeline.py` imports `fitme.server.joblog`
+  absolutely. Compatibility shims remain at `fitme.server.pipeline*` (identity
+  asserted in `tests/test_pipeline_docs.py`).
+- Verified: golden + pipeline-docs tests green; `test_server.py` still fails
+  exactly the 7 baseline tests, no new ones.

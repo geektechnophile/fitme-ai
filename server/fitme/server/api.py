@@ -707,7 +707,7 @@ class App:
         if row is None:
             return bad(404, 'job not found')
         if name in ('blueprint.svg', 'blueprint.json', 'blueprint.dxf', 'blueprint.pdf'):
-            from .pipeline import build_pipeline
+            from fitme.pipeline_docs.pipeline import build_pipeline
             from fitme.pattern_first.job import load_job_blueprint
             pipeline = build_pipeline(row, Path(row['folder']), self.db.events(job_id))
             source = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
@@ -726,11 +726,11 @@ class App:
             except Exception:
                 return bad(500, 'pattern export could not be generated')
         if name in ('overview.svg', 'dimensioned.svg', 'measurements.json'):
-            from .dimensioned_pattern import svg, overview, json_document
+            from fitme.pipeline_docs.dimensioned_pattern import svg, overview, json_document
             result = (overview(Path(row['folder'])) if name == 'overview.svg' else
                       svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder'])))
             return Response(200, result, 'image/svg+xml' if name.endswith('.svg') else 'application/json') if result else bad(404, 'recorded panel outlines unavailable')
-        from .stage2_products import generate
+        from fitme.pipeline_docs.stage2_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'required recorded source is unavailable')
 
@@ -740,7 +740,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .stage7_products import generate
+        from fitme.pipeline_docs.stage7_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'recorded garment specification unavailable')
 
@@ -750,8 +750,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage6_products import marker, knit_sheet, yarn_sheet, doc_html, review_html, cache_files, cache_zip
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage6_products import marker, knit_sheet, yarn_sheet, doc_html, review_html, cache_files, cache_zip
         from .stage6_render import state as render_state
         folder = Path(row['folder'])
         draft = make_drafts(folder)
@@ -801,8 +801,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage5_materials import care_document, care_html, swatches_svg, material_glb
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage5_materials import care_document, care_html, swatches_svg, material_glb
         draft = make_drafts(Path(row['folder']))
         if draft is None:
             return bad(404, 'recorded garment specification unavailable')
@@ -820,8 +820,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage5_materials import overrides, parse_defaults, save_defaults
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage5_materials import overrides, parse_defaults, save_defaults
         folder = Path(row['folder'])
         draft = make_drafts(folder)
         if draft is None:
@@ -849,8 +849,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .draft_products import make_drafts, bom_csv, bom_html, tech_html
-        from .draft_exports import bom_xlsx, records, report_pdf
+        from fitme.pipeline_docs.draft_products import make_drafts, bom_csv, bom_html, tech_html
+        from fitme.pipeline_docs.draft_exports import bom_xlsx, records, report_pdf
         draft = make_drafts(Path(row['folder']))
         if draft is None:
             return bad(404, 'fitting garment specification not available')
@@ -876,15 +876,15 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .pipeline import build_pipeline
-        from .pipeline_evidence import evidence, _read
-        from .draft_exports import report_pdf
+        from fitme.pipeline_docs.pipeline import build_pipeline
+        from fitme.pipeline_docs.pipeline_evidence import evidence, _read
+        from fitme.pipeline_docs.draft_exports import report_pdf
         folder = Path(row['folder'])
         if kind == 'fit-inspection':
             report = _read(folder, 'fit_reconciliation_report.json')
             if not report:
                 return bad(404, 'fit report not available')
-            from .review_notes import load as load_observation
+            from fitme.pipeline_docs.review_notes import load as load_observation
             sections = [('Recorded fit reconciliation', report),
                         ('User-entered physical POM observations (unverified)', load_observation(folder, 'fit-pom')),
                         ('User-entered feedback (unverified)', load_observation(folder, 'fit-feedback')),
@@ -909,7 +909,7 @@ class App:
                 sections.append(('Recorded design fit preferences',
                                  [{'piece': p.get('name'), 'fit': p.get('fit')} for p in pieces if isinstance(p, dict)]))
             if kind == 'runway-diagnostics':
-                from .review_notes import load as load_observation
+                from fitme.pipeline_docs.review_notes import load as load_observation
                 sections.append(('User-entered runway feedback (unverified)', load_observation(folder, 'runway-feedback')))
         return Response(200, report_pdf(title, sections), 'application/pdf')
 
@@ -919,7 +919,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .derived_artifacts import component_csv, strain_svg
+        from fitme.pipeline_docs.derived_artifacts import component_csv, strain_svg
         content = component_csv(Path(row['folder'])) if name == 'component-list.csv' else strain_svg(Path(row['folder']))
         if content is None:
             return bad(404, 'source data not recorded')
@@ -935,7 +935,7 @@ class App:
         if response.status != 200:
             return response
         pipeline = json.loads(response.body)
-        from .stage_documents import stage_html
+        from fitme.pipeline_docs.stage_documents import stage_html
         document = stage_html(job_id, pipeline['stages'][stage_number - 1],
                               Path(row['folder']), self._pipeline_avatar_folder(row, pipeline))
         return Response(200, document, 'text/html; charset=utf-8')
@@ -963,7 +963,7 @@ class App:
             return ok(inventory)
         if fmt == 'html':
             return self.pipeline_stage_workbook(method, job_id, stage_number)
-        from .draft_exports import report_pdf
+        from fitme.pipeline_docs.draft_exports import report_pdf
         return Response(200, report_pdf(f'Stage {stage_number} - recorded work product inventory',
                                         [('Stage and activity', inventory['stage']),
                                          ('User options and recorded files', audiences['user']),
@@ -974,7 +974,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .review_notes import load, parse, save
+        from fitme.pipeline_docs.review_notes import load, parse, save
         folder = Path(row['folder'])
         if method == 'GET':
             record = load(folder, slot)
@@ -998,7 +998,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .evidence_records import get_record, parse_record, save_record
+        from fitme.pipeline_docs.evidence_records import get_record, parse_record, save_record
         folder = Path(row['folder'])
         if method == 'GET':
             record = get_record(folder, slot)
@@ -1058,8 +1058,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f"no job {job_id}")
-        from .pipeline import build_pipeline
-        from .pipeline_evidence import evidence
+        from fitme.pipeline_docs.pipeline import build_pipeline
+        from fitme.pipeline_docs.pipeline_evidence import evidence
         pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
         result = evidence(kind, Path(row["folder"]), self._pipeline_avatar_folder(row, pipeline))
         return ok(result) if result is not None else bad(404, "source evidence is not available")
@@ -1088,7 +1088,7 @@ class App:
         if marker == "/pipeline":
             if method != "GET":
                 return bad(405, "GET for pipeline status")
-            from .pipeline import build_pipeline
+            from fitme.pipeline_docs.pipeline import build_pipeline
             pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
             avatar_id = pipeline.get("avatar_id")
             avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
@@ -1105,7 +1105,7 @@ class App:
                             "url": f"/api/avatars/{avatar_id}/artifacts/{filename}", "status": "CACHED",
                             "meta": {"bytes": path.stat().st_size}})
             # Generated on request from real records, never guessed or persisted as approvals.
-            from .pipeline_evidence import evidence
+            from fitme.pipeline_docs.pipeline_evidence import evidence
             avatar_folder = self._pipeline_avatar_folder(row, pipeline)
             for stage_no, roles, kind, label, description in (
                 (1, ('user', 'tailor'), 'body-measurements', 'Body measurement summary', 'Source measurements and estimated fields; no size recommendation is inferred.'),
@@ -1123,7 +1123,7 @@ class App:
                         stage[role + '_deliverables'].append({
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
-            from .draft_products import make_drafts
+            from fitme.pipeline_docs.draft_products import make_drafts
             material_draft = make_drafts(Path(row['folder']))
             if material_draft is not None:
                 for stage_no, audience, filename, label, typ in (
@@ -1151,7 +1151,7 @@ class App:
             if material_draft is not None:
                 stage = pipeline['stages'][4]
                 folder = Path(row['folder'])
-                from .stage5_materials import material_glb
+                from fitme.pipeline_docs.stage5_materials import material_glb
                 stage['material_defaults_form'] = {
                     'url': f'/api/jobs/{job_id}/pipeline/material-defaults',
                     'pieces': material_draft['pieces']}
@@ -1183,7 +1183,7 @@ class App:
                             'url': url, 'description': description, 'meta': {},
                             'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                             'warning': 'Current solver presets are not measured properties and may differ from historical settings. Baseline values do not alter the simulation.'})
-            from .derived_artifacts import component_csv, strain_svg
+            from fitme.pipeline_docs.derived_artifacts import component_csv, strain_svg
             folder = Path(row['folder'])
             for stage_no, filename, label, typ, generate in (
                 (2, 'component-list.csv', 'Recorded design component list', 'csv', component_csv),
@@ -1196,7 +1196,7 @@ class App:
                             'url': f'/api/jobs/{job_id}/pipeline/derived/{filename}', 'meta': {},
                             'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                             'warning': 'Derived from recorded job data; not a validated specification or physical test.'})
-            from .review_notes import load as load_observation
+            from fitme.pipeline_docs.review_notes import load as load_observation
             for stage_no, slot in ((9, 'fit-pom'), (9, 'fit-feedback'), (12, 'runway-feedback')):
                 record = load_observation(Path(row['folder']), slot)
                 stage = pipeline['stages'][stage_no - 1]
@@ -1204,7 +1204,7 @@ class App:
                     'slot': slot, 'url': f'/api/jobs/{job_id}/pipeline/observations/{slot}',
                     'status': 'PENDING_VERIFICATION' if record else 'AWAITING EVIDENCE',
                     'record': record or {}})
-            from .evidence_records import get_record
+            from fitme.pipeline_docs.evidence_records import get_record
             for slot, stage_no in (('physical-tests', 5), ('lab-dip', 10)):
                 record = get_record(Path(row['folder']), slot)
                 pipeline['stages'][stage_no - 1]['evidence_form'] = {
@@ -1233,7 +1233,7 @@ class App:
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
             # Replace the legacy preview with a dimensioned view without modifying
             # the recorded SVG used as the source for other stages.
-            from .dimensioned_pattern import measurements as pattern_measurements
+            from fitme.pipeline_docs.dimensioned_pattern import measurements as pattern_measurements
             dimensions = pattern_measurements(Path(row['folder']))
             if dimensions:
                 stage2 = pipeline['stages'][1]
@@ -1253,7 +1253,7 @@ class App:
                         'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
                         'warning':'Mesh outlines are not approved patterns; missing construction details are not inferred.'})
             # Stage two products are source-backed drafts, not production approval.
-            from .stage2_products import model as stage2_model
+            from fitme.pipeline_docs.stage2_products import model as stage2_model
             m2 = stage2_model(Path(row['folder']))
             if m2:
                 st = pipeline['stages'][1]
@@ -1351,9 +1351,9 @@ class App:
                         'meta':{}, 'warning_title':'DRAFT — NOT FOR PRODUCTION',
                         'warning':'Internal layers are not recorded or simulated; baseline examples are not approved manufacturing settings.'})
             # Stage six previews are derived from the fitted GLB, not another simulation.
-            from .pipeline_evidence import _read
+            from fitme.pipeline_docs.pipeline_evidence import _read
             from .stage6_render import state as stage6_state
-            from .stage6_products import marker as stage6_marker, yarn_sheet, cache_files
+            from fitme.pipeline_docs.stage6_products import marker as stage6_marker, yarn_sheet, cache_files
             folder = Path(row['folder'])
             stage6 = pipeline['stages'][5]
             render = stage6_state(folder, start=(row.get('status') not in ('QUEUED', 'RUNNING') and
