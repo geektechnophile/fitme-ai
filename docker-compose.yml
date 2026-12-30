@@ -1,14 +1,4 @@
 services:
-  studio:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    ports:
-      - "8000:8000"
-    volumes:
-      - studio-var:/app/backend/var
-    environment:
-      FITME_ENGINE: auto        # mock engine without GPU/weights; see docs/GPU-DEPLOY.md for the real one
   fitme:
     build:
       context: .
@@ -18,5 +8,4 @@ services:
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
 volumes:
-  studio-var:
   fitme-data:

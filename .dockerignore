@@ -4,11 +4,8 @@
 **/*.pyc
 **/*.egg-info
 **/node_modules
-backend/var
-backend/.env
 server/app.db
 server/app.db-*
 uploads
 tools
-tests
 docs
