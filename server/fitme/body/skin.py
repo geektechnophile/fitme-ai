@@ -35,12 +35,18 @@ def textures(skin: str = SKIN, suit: str = SUIT, vest: bool = True, shorts: bool
     """
     r = regions()
     worn = vest * r[..., 0] + shorts * r[..., 1]
-    colour = np.broadcast_to(rgb(skin), (*r.shape[:2], 3))
+    # Stable, low-contrast variation on exposed skin only. This is a procedural
+    # texture, not a photographic scan or a medical skin-type classification.
+    yy, xx = np.indices(r.shape[:2], dtype=np.float32)
+    grain = np.sin(xx * 1.73 + np.sin(yy * 0.83)) * np.sin(yy * 1.39 + xx * 0.21)
+    broad = np.sin(xx * 0.035) * np.sin(yy * 0.027)
+    colour = np.broadcast_to(rgb(skin), (*r.shape[:2], 3)).copy()
+    colour *= (1.0 + 0.012 * grain + 0.009 * broad)[..., None]
     for share, c in ((worn, suit), *zip((r[..., 2], r[..., 3], r[..., 4]), eyes, strict=True)):
         colour = colour + (rgb(c) - colour) * share[..., None]
-    rough = np.full(r.shape[:2], ROUGHNESS["skin"], np.float32)
+    rough = np.clip(ROUGHNESS["skin"] + 0.018 * grain, 0.0, 1.0)
     rough = rough + (ROUGHNESS["suit"] - rough) * worn
     rough = rough + (ROUGHNESS["eye"] - rough) * r[..., 2]
     surface = np.zeros((*rough.shape, 3), np.uint8)
     surface[..., 1] = (rough * 255).round()
-    return Image.fromarray(colour.round().astype(np.uint8)), Image.fromarray(surface)
+    return Image.fromarray(np.clip(colour, 0, 255).round().astype(np.uint8)), Image.fromarray(surface)

@@ -318,3 +318,19 @@ def test_the_avatar_card_gets_the_fitted_measurements(tmp_path):
     db.conn.commit()
     m2 = json.loads(get(app, f"/api/avatars/{aid}").body)["measurements"]
     assert m2["chest"] == 88.5
+
+
+def test_reset_button_captures_event_target_before_confirmation(world):
+    app, *_ = world
+    source = get(app, '/app/app.js').body
+    handler = source.split('$("reset-asset-cache").addEventListener', 1)[1].split('document.querySelectorAll', 1)[0]
+    assert handler.index('const button = event.currentTarget') < handler.index('await appConfirm')
+    assert "api('/api/gallery/cache/reset'" in handler
+    assert 'finally {button.disabled = false;}' in handler
+
+
+def test_shared_pipeline_dashboard_has_live_and_completed_job_timers(world):
+    app, *_ = world
+    source = get(app, '/app/plm-dashboard.js').body
+    assert 'data-plm-timer' in source and 'window.setInterval(updateJobTimers, 1000)' in source
+    assert "'ELAPSED' : 'TOTAL TIME'" in source and 'includes queue' in source

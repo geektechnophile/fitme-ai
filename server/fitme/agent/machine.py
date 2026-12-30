@@ -100,6 +100,8 @@ def _child(args: list[str], folder: Path | None = None) -> tuple[int, str]:
                     _CHILDREN.get(job_id, []).remove(proc)
                 except ValueError:
                     pass
+    from fitme.server.diagnostics import capture
+    capture(folder, 'agent_diagnostics.log', ''.join(lines), err)
     if timed_out.is_set():
         return 1, f"the stage took longer than {LIMIT} seconds"
     out = "".join(lines)
@@ -246,7 +248,7 @@ def qc_photo(report: dict) -> dict:
 
 def apply_sim(req: dict, repair: dict) -> dict:
     out = dict(req)
-    for key in ("cloth_substeps", "collision_margin", "samples"):
+    for key in ("cloth_substeps", "collision_margin", "collision_quality", "air", "ramp_scale", "samples"):
         if key in repair:
             out[key] = repair[key]
     if "ease_boost_cm" in repair:
@@ -318,7 +320,7 @@ def run_fit(req: dict) -> dict:
     check_file = folder / "check.json"
     check = json.loads(check_file.read_text()) if check_file.exists() else {}
     report.update(check=check, faults=list(check.get("faults") or []) or report["faults"])
-    if check and not report["faults"]:
+    if check and not report["faults"] and code == 0:
         report["outcome"] = "fitted"
     elif check:
         report["outcome"] = "needs_review" if code in (0, 3) else "broke"
@@ -369,9 +371,10 @@ def qc_fit(report: dict) -> dict:
         return {"passed": False, "repairable": False, "faults": faults, "repair": {}}
     if report.get("outcome") in ("fitted", "needs_review"):
         verdict = qcpolicy.pre_render_fit_qc(report.get("check") or {}, report.get("sim") or {})
-        return verdict if not verdict["passed"] and verdict.get("repairable") else (
-            {"passed": True, "repairable": False, "faults": report.get("faults") or [],
-             "repair": {}})
+        if verdict["passed"] and (report.get("outcome") != "fitted" or report.get("faults")):
+            return {"passed": False, "repairable": False,
+                    "faults": report.get("faults") or ["fit requires review"], "repair": {}}
+        return verdict
     if report.get("outcome") == "rejected":
         return {"passed": False, "repairable": False,
                 "faults": report.get("faults") or [], "repair": {}}
@@ -587,9 +590,9 @@ def run_walk_render_guarded(req: dict) -> dict:
     through the walk whole: a torn garment must never reach the video."""
     if req.get("cloth_torn"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
-                "faults": ["the cloth tore in the walk — the garment is too tight for this "
-                           "avatar; add room (ease) in the Fit tab or choose a looser fit; "
-                           "the video was not rendered"]}
+                "faults": ["walk simulation tear risk exceeded the stretch safety limit; "
+                           "the video was not rendered. Inspect fit, motion and simulation "
+                           "settings before retrying"]}
     if not req.get("cache"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
                 "faults": ["the walk bake did not produce a cloth cache, "
@@ -763,11 +766,17 @@ class Orchestrator:
                            detail=f"attempt {attempt + 1} {last.get('outcome', '?')} "
                                   f"in {last.get('seconds', '?')}s — "
                                   f"{'; '.join(verdict.get('faults') or last.get('faults') or []) or 'clean'}")
-                entry["attempts"].append(
-                    {"attempt": attempt + 1, "outcome": last.get("outcome"),
-                     "seconds": last.get("seconds"),
-                     "faults": verdict.get("faults") or last.get("faults") or [],
-                     "repair": verdict.get("repair") or {}})
+                attempt_record = {"attempt": attempt + 1, "outcome": last.get("outcome"),
+                                  "seconds": last.get("seconds"),
+                                  "faults": verdict.get("faults") or last.get("faults") or [],
+                                  "repair": {}, "proposed_repair": verdict.get("repair") or {}}
+                if stage.name == "walk_bake" and isinstance(last.get("check"), dict):
+                    check = last["check"]
+                    attempt_record["walk_evidence"] = {"cut": check.get("cut"),
+                        "cloth": check.get("cloth"), "ease_boost_cm_used": check.get("ease_boost_cm_used"),
+                        "baked": {k: (check.get("baked") or {}).get(k) for k in
+                                  ("frames", "complete", "timed_out", "torn_early", "stopped_at")}}
+                entry["attempts"].append(attempt_record)
                 if verdict.get("passed") or not verdict.get("repairable"):
                     break
                 if attempt >= self.max_retries:
@@ -805,6 +814,7 @@ class Orchestrator:
                                    detail=f"{stop_note} — stopping retries")
                         break
                     request = new_request
+                    entry["attempts"][-1]["repair"] = repair
                 self._emit(stage=stage.name, status="REPAIR",
                            detail=json.dumps(repair, default=str)[:300])
             if stopped:
@@ -832,6 +842,18 @@ class Orchestrator:
                            detail="; ".join(entry["faults"])[:300])
             outcome = outcome if SEVERITY[last.get("outcome", "broke")] <= SEVERITY[outcome] \
                 else last.get("outcome", "broke")
+            # A body path or fit plan is not an approval: no downstream walk may
+            # consume a failed fit, including non-repairable and exhausted verdicts.
+            if stage.name == "fit_outfit" and not entry["passed"]:
+                if not any(e["stage"] == stage.name for e in report["escalations"]):
+                    report["escalations"].append({"stage": stage.name,
+                        "attempts": len(entry["attempts"]), "faults": entry["faults"],
+                        "note": "fit did not pass QC; walk withheld for review"})
+                self._emit(stage=stage.name, status="ESCALATED",
+                           detail="fit did not pass QC; walk bake and render withheld")
+                if outcome == "fitted":
+                    outcome = "needs_review"
+                break
         report["outcome"] = outcome
         report["seconds"] = round(time.time() - started, 1)
         if report["escalations"] and report["outcome"] != "cancelled":

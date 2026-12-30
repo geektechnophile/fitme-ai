@@ -5,7 +5,7 @@
 
 const $ = (id) => document.getElementById(id);
 const api = async (path, options) => {
-  const r = await fetch(path, options);
+  const r = await fetch(path, {cache: 'no-store', ...options});
   const text = await r.text();
   let data;
   try { data = JSON.parse(text); } catch { data = { raw: text }; }
@@ -27,6 +27,25 @@ function appDialog(message, {confirm = false, title = confirm ? "Please confirm"
 }
 const appNotice = message => appDialog(String(message));
 const appConfirm = message => appDialog(message, {confirm:true});
+// Bypass gallery pages retained by browsers from earlier server versions.
+$("assets-gallery").src = `/page?embed=1&fresh=${Date.now()}`;
+
+$("reset-asset-cache").addEventListener("click", async (event) => {
+  // currentTarget is cleared by the browser as soon as this handler yields.
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (!await appConfirm("Permanently delete ALL built avatars, catalogue and photo-built garments, ramp walks and ramp stages, including custom stages? Photo-built garment folders inside jobs are deleted. Uploaded sources and other job outputs remain. Built-in walks and stages may be recreated when next used. Jobs and previews must finish first. This cannot be undone.")) return;
+    ++fitPreviewToken; // Stop polling or repainting a preview selected before reset.
+    const result = await api('/api/gallery/cache/reset', {method:'POST'});
+    const counts = result.deleted;
+    const details = [...(result.skipped || []).map(item => `${item.asset}: ${item.reason}`), ...(result.errors || []).map(item => `${item.asset}: ${item.error}`)].join("\n");
+    await appNotice(`Deleted ${counts.avatars.length} avatar(s), ${counts.garments.length} garment(s), ${counts.walks.length} walk(s), and ${counts.stages.length} stage(s). ${result.skipped.length} skipped; ${result.errors.length} could not be deleted. Uploaded sources and other job outputs were kept.${details ? `\n\n${details}` : ""}`);
+    location.reload();
+  } catch (error) {await appNotice(`Could not reset asset cache: ${error.message}`);}
+  finally {button.disabled = false;}
+});
 
 document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventListener('click',()=>{
   const target=$(button.dataset.viewTarget);target.dataset.view=button.dataset.view;
@@ -34,12 +53,40 @@ document.querySelectorAll('[data-view-target]').forEach(button=>button.addEventL
 }));
 
 /* ---------------------------------------------------------------- screens */
-const ALERT_SCREENS = ["base", "video", "outfit", "fit"];
+const ALERT_SCREENS = ["create", "fit"];
+
+// Subtabs stay within Create so switching workflows does not reset entered data.
+const createTabs = Array.from(document.querySelectorAll('[data-create-tab]'));
+function activateCreateTab(name, focus = false) {
+  const selected = createTabs.find(tab => tab.dataset.createTab === name);
+  if (!selected) return;
+  createTabs.forEach(tab => {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $(tab.getAttribute('aria-controls')).hidden = !active;
+  });
+  if (focus) selected.focus();
+}
+createTabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => activateCreateTab(tab.dataset.createTab));
+  tab.addEventListener('keydown', event => {
+    let next;
+    if (event.key === 'ArrowRight') next = (index + 1) % createTabs.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + createTabs.length) % createTabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = createTabs.length - 1;
+    else return;
+    event.preventDefault();
+    activateCreateTab(createTabs[next].dataset.createTab, true);
+  });
+});
 
 document.querySelectorAll("body > nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("body > nav button").forEach((x) => x.classList.remove("active"));
+  document.querySelectorAll("body > nav button").forEach((x) => { x.classList.remove("active"); x.removeAttribute("aria-current"); });
   document.querySelectorAll(".screen").forEach((x) => x.classList.remove("active"));
   b.classList.add("active");
+  b.setAttribute("aria-current", "page");
   $(`screen-${b.dataset.screen}`).classList.add("active");
   if (b.dataset.screen === "jobs") refreshJobs();
   if (b.dataset.screen === "outputs") refreshOutputs();
@@ -241,9 +288,10 @@ function fitOutfitOptions(gallery) {
   const matchText = (o) => !q || `${o.name} ${o.category} ${o.outfit_id}`.toLowerCase().includes(q);
   const rows = gallery.filter((o) => matchText(o) && (showAll || outfitFitsAvatar(o, avatar)));
   const keep = $("fit-outfit").value;
-  $("fit-outfit").innerHTML = rows.map((o) =>
-    `<option value="${o.outfit_id}">${o.name} (${o.category})${o.built ? "" : " — picture on first pick"}</option>`).join("")
-    || (avatar && !showAll
+  $("fit-outfit").innerHTML = rows.length
+    ? '<option value="">Choose an outfit</option>' + rows.map((o) =>
+        `<option value="${o.outfit_id}">${o.name} (${o.category})${o.built ? "" : " — picture on first pick"}</option>`).join("")
+    : (avatar && !showAll
         ? '<option value="">no garment is made for this avatar — tick "show every garment" below</option>'
         : '<option value="">no outfit matches — clear the filter or build the gallery</option>');
   if (rows.some((o) => o.outfit_id === keep)) $("fit-outfit").value = keep;
@@ -285,7 +333,7 @@ async function showFitOutfitPreview() {
   const facts = `<b>${row.name}</b><br><small>${row.category || ""} ${row.sex || ""} ${row.age_group || ""}</small>`;
   const paint = (inner) => { if (token === fitPreviewToken) box.innerHTML = inner; };
   if (row.built && row.thumbnail) {
-    paint(`${facts}<br><img class="outfit-thumb" alt="${row.name}" src="/api/gallery/${row.outfit_id}/artifacts/${row.thumbnail}">`
+    paint(`${facts}<br><img class="outfit-thumb" alt="${row.name}" src="/api/gallery/${row.outfit_id}/artifacts/${row.thumbnail}?v=${encodeURIComponent(row.created_at || '')}">`
       + (row.preview ? `<div class="row"><button class="link" id="fit-outfit-3d">Open 3D preview</button></div>` : "")
       + (swatches ? `<p class="hint">${swatches}</p>` : ""));
     if ($("fit-outfit-3d")) $("fit-outfit-3d").addEventListener("click", () =>
@@ -322,6 +370,14 @@ async function showFitOutfitPreview() {
     } catch { /* a missed poll just tries again */ }
   }
 }
+
+// Compact icon navigation on phones; changing panels never resets form values.
+document.querySelectorAll('[data-fit-panel]').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[data-fit-panel]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    document.querySelectorAll('#screen-fit .fit-panel').forEach(panel => panel.classList.toggle('fit-current', panel.id === button.dataset.fitPanel));
+  });
+});
 
 /* Custom ease (owner, 24 Dec): every body measurement of the chosen avatar, with its
    value, as an input. The cutter uses six of them; the rest stay greyed out. It is only
@@ -376,9 +432,22 @@ async function loadLookCatalogue() {
 function renderLook() {
   if (!paletteCatalogue) return;
   const { palette, fabrics } = paletteCatalogue;
-  $("fit-palette").innerHTML = `<button type="button" class="swatch-pick${fitLook.palette ? "" : " on"}" data-pal="">Garment's own</button>`
-    + palette.map((c) => `<button type="button" class="swatch-pick${fitLook.palette === c.id ? " on" : ""}"
-        data-pal="${c.id}" title="${c.name} ${c.hex}"><span class="swatch" style="background:${c.hex}"></span>${c.name}</button>`).join("");
+  const paletteBox = $("fit-palette");
+  const makeColourButton = (id, name, hex) => {
+    const button = document.createElement('button');
+    const selected = fitLook.palette === id;
+    button.type = 'button'; button.className = `swatch-pick${selected ? ' on' : ''}`;
+    button.dataset.pal = id; button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(selected));
+    button.setAttribute('aria-label', name); button.title = name;
+    const swatch = document.createElement('span'); swatch.className = 'swatch';
+    swatch.setAttribute('aria-hidden', 'true');
+    if (hex && /^#[0-9a-f]{6}$/i.test(hex)) swatch.style.backgroundColor = hex;
+    else swatch.classList.add('swatch-default');
+    button.append(swatch); return button;
+  };
+  paletteBox.replaceChildren(makeColourButton('', "Garment's own colour", null),
+    ...palette.map(c => makeColourButton(c.id, `${c.name} ${c.hex}`, c.hex)));
   $("fit-fabric").innerHTML = '<option value="">Garment\'s own fabric</option>'
     + fabrics.map((f) => `<option value="${f.fabric}"${fitLook.fabric === f.fabric ? " selected" : ""}>${f.name} — ${f.fibre}</option>`).join("");
   $("fit-fabric-chart").innerHTML = `<table class="chart"><tr><th>Fabric</th><th>Fibre</th><th>Weight</th><th>Drape</th><th>Stretch</th><th>Care</th><th>Typical use</th></tr>`
@@ -396,6 +465,16 @@ $("fit-palette").addEventListener("click", (e) => {
   if (!b) return;
   fitLook.palette = b.dataset.pal;
   renderLook();
+});
+$("fit-palette").addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const buttons = Array.from($("fit-palette").querySelectorAll('[role="radio"]'));
+  const index = buttons.indexOf(document.activeElement);
+  if (index < 0 || !buttons.length) return;
+  event.preventDefault();
+  const next = (index + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1) + buttons.length) % buttons.length;
+  buttons[next].click();
+  $("fit-palette").querySelectorAll('[role="radio"]')[next]?.focus();
 });
 $("fit-fabric").addEventListener("change", () => { fitLook.fabric = $("fit-fabric").value; renderLook(); });
 
@@ -528,8 +607,7 @@ $("fit-start").addEventListener("click", async () => {
 });
 
 /* ---------------------------------------------------------------- 10.1: jobs */
-/* Live progress: agent pipelines run three stages; the bar advances as each stage
-   starts (the SSE stream replays history, so a reload catches up). */
+/* Activity uses recorded events, not guessed percentages. SSE replays history. */
 const STAGE_LABEL = {
   sample_video: "sampling your capture",
   video_measure: "measuring your body",
@@ -540,7 +618,6 @@ const STAGE_LABEL = {
   walk_render: "rendering the walk video",
   job: "finalising outputs",
 };
-const AGENT_STAGES = 3;
 const TERMINAL = ["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE", "CANCELLED"];
 const jobState = {};   // job_id -> {started:Set, status, label}
 const watchers = {};   // job_id -> EventSource
@@ -549,18 +626,13 @@ let lastJobs = [];
 function progressOf(j) {
   const st = jobState[j.job_id];
   const status = TERMINAL.includes(j.status) ? j.status : (st && st.status) || j.status;
-  if (status === "DONE") return [100, "done", ""];
-  if (status === "NEEDS_REVIEW") return [100, "needs review", ""];
-  if (status === "CANCELLED")
-    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
-            "stopped", "stop"];
-  if (status === "REFUSED" || status === "BROKE")
-    return [st && st.started.size ? Math.max(12, (st.started.size / AGENT_STAGES) * 90) : 100,
-            (st && st.label) || status.toLowerCase(), "fail"];
-  if (st && st.started.size)
-    return [Math.min(92, 6 + (st.started.size / AGENT_STAGES) * 86), st.label || "running", ""];
-  return status === "RUNNING" ? [50, "running", ""] : [4, "queued", ""];
+  if (status === "DONE") return ["done", "done"];
+  if (status === "NEEDS_REVIEW") return ["needs review", "review"];
+  if (status === "CANCELLED") return ["stopped", "stop"];
+  if (status === "REFUSED" || status === "BROKE") return [(st && st.label) || status.toLowerCase(), "fail"];
+  return [(st && st.label) || (status === "RUNNING" ? "running" : "queued"), status === "RUNNING" || st?.started.size ? "running" : "queued"];
 }
+const jobText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function renderJobList(jobs) {
   const fmtTime = (ts) => new Date(ts * 1000)
@@ -569,7 +641,7 @@ function renderJobList(jobs) {
     : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
     : `${Math.max(0, Math.round(s))}s`;
   $("job-list").innerHTML = jobs.map((j) => {
-    const [pct, label, cls] = progressOf(j);
+    const [label, cls] = progressOf(j);
     const active = !TERMINAL.includes(j.status);
     const st = jobState[j.job_id];
     const started = j.started_at || j.created_at;
@@ -577,16 +649,12 @@ function renderJobList(jobs) {
     const when = started
       ? `started ${fmtTime(started)} · ${active ? "running " : "took "}${fmtDur(dur)}`
       : "";
-    return `<li class="card" data-job="${j.job_id}">
-      <b>${j.template}</b> — ${j.status} <span class="pct">${Math.round(pct)}%</span>
-      <div class="bar ${cls}"><div class="fill" style="width:${pct}%"></div></div>
-      <small class="stage">${label}${st && st.live ? ` — ${st.live}` : ""}</small><br>
-      <small>${j.job_id}</small><br><small class="stage">${when}</small>
-      <div class="row">
-        <button class="link" data-log>Log</button>
-        ${active ? '<button class="link" data-cancel>Cancel</button>' : ""}
-        <button class="link danger" data-del>Delete</button>
-      </div></li>`;
+    return `<li class="card job-card job-${cls}" data-job="${jobText(j.job_id)}">
+      <div class="job-identity"><b>${jobText(j.template)}</b><small>${jobText(j.job_id)}</small></div>
+      <div class="job-activity"><span class="job-status"><i aria-hidden="true"></i>${jobText(j.status)}</span><small class="stage">${jobText(label)}${st && st.live ? ` — ${jobText(st.live)}` : ""}</small><small class="job-time">${jobText(when)}</small><div class="job-activity-track" aria-hidden="true"><span></span></div></div>
+      <div class="row job-actions"><button type="button" class="link" data-open>Pipeline</button><button type="button" class="link" data-log>Log</button>
+        ${active ? '<button type="button" class="link" data-cancel>Cancel</button>' : ""}
+        <button type="button" class="link danger" data-del>Delete</button></div></li>`;
   }).join("") || "<li>nothing yet</li>";
 }
 
@@ -739,127 +807,39 @@ $("outputs-delete-all").addEventListener("click", async () => {
 });
 setInterval(() => { if ($("screen-jobs").classList.contains("active")) refreshJobs(); }, 5000);
 
-/* The enterprise pipeline log (owner, 24 Dec): the five steps — avatar, outfit, fit,
-   walk bake, walk render — each with its status, its processing time, every sub-step
-   tagged created or used-cached, and every error. Built by the server from the
-   agent's own records (GET /api/jobs/<id>/log); refreshes itself while the job runs. */
-let selectedJobId = null;
-let lastLogHtml = "";
-const STEP_PILL = {
-  done: ["done", "ok"], cached: ["from cache", "cached"], running: ["running…", "run"],
-  failed: ["failed", "fail"], review: ["needs review", "review"], skipped: ["skipped", "skip"],
-  pending: ["waiting", "pending"],
-};
-const fmtSecs = (s) => s == null ? ""
-  : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round(s % 3600 / 60)}m`
-  : s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
-  : `${Number.isInteger(Number(s)) ? Number(s) : Number(s).toFixed(1)}s`;
-
-/* the panel's plain-text copy (owner, 24 Dec): pipeline steps and the raw event stream,
-   ready to paste into a message for deep debugging */
-const copyBuf = {};   // job_id -> plain text of the last pipeline log drawn
-
-function logAsText(jobId, log, j) {
-  const out = [`Pipeline log — ${jobId}`, `status: ${log.status}`,
-    log.workflow ? `workflow ${log.workflow}` : `template ${log.template || "job"}`];
-  if (log.seconds != null) out.push(`total ${fmtSecs(log.seconds)}`);
-  (log.steps || []).forEach((s) => {
-    out.push("", `${s.n}. ${s.title} — ${s.status}${s.seconds != null ? ` — ${fmtSecs(s.seconds)}` : ""}`);
-    if (s.detail) out.push(`   ${s.detail}`);
-    (s.items || []).forEach((it) => out.push(`   - ${it.source === "cached" ? "used cached" : "created"}: ${it.label}${it.seconds != null ? ` (${fmtSecs(it.seconds)})` : ""}`));
-    (s.errors || []).forEach((er) => out.push(`   ERROR: ${er}`));
-  });
-  (log.errors || []).forEach((er) => out.push(`ERROR: ${er}`));
-  (log.recommendations || []).forEach((advice) => out.push(`FIX: ${advice}`));
-  out.push("", "Raw event stream");
-  (j.events || []).forEach((e) => out.push(`${e.at ?? ""}  ${e.status}  ${e.detail || ""}`));
-  return out.join("\n");
-}
-
-async function jobLogHtml(jobId) {
-  const [log, j] = await Promise.all([api(`/api/jobs/${jobId}/log`), api(`/api/jobs/${jobId}`)]);
-  const steps = (log.steps || []).map((s) => {
-    const [txt, cls] = STEP_PILL[s.status] || [s.status, "skip"];
-    const items = (s.items || []).map((it) =>
-      `<li class="jlog-item">
-         <span class="src-tag ${it.source === "cached" ? "src-cached" : "src-created"}">${it.source === "cached" ? "used cached" : "created"}</span>
-         <span class="jlog-item-label">${it.label}</span>
-         <span class="jlog-time">${fmtSecs(it.seconds)}</span></li>`).join("");
-    const errs = (s.errors || []).map((er) =>
-      `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
-    return `<div class="jlog-step st-${cls}">
-      <div class="jlog-rail"><span class="jlog-dot"></span></div>
-      <div class="jlog-body">
-        <div class="jlog-head">
-          <span class="jlog-n">${s.n}</span><b>${s.title}</b>
-          <span class="pill ${cls}">${txt}</span>
-          <span class="jlog-time">${fmtSecs(s.seconds)}</span>
-        </div>
-        <div class="jlog-detail">${s.detail || ""}</div>
-        ${items ? `<ul class="jlog-items">${items}</ul>` : ""}
-        ${errs ? `<div class="jlog-errors">${errs}</div>` : ""}
-      </div>
-    </div>`;
-  }).join("");
-  const jobErrs = (log.errors || []).map((er) =>
-    `<div class="jlog-error">${String(er).replace(/</g, "&lt;")}</div>`).join("");
-  const advice = (log.recommendations || []).map((text) =>
-    `<div class="jlog-detail">${String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`).join("");
-  const files = (j.artifacts || []).map((f) =>
-    `<a class="jlog-file" href="/api/jobs/${jobId}/artifacts/${f}" download>${f}</a>`).join("");
-  const raw = (j.events || []).map((e) =>
-    `<div class="log-line">${e.at ?? ""}  ${e.status}  ${String(e.detail || "").replace(/</g, "&lt;")}</div>`).join("");
-  copyBuf[jobId] = logAsText(jobId, log, j);
-  return `<div class="jlog">
-    <div class="jlog-top">
-      <h3>Pipeline log — ${jobId}</h3>
-      <button class="link jlog-copy" data-copy-log="${jobId}">Copy log</button>
-      <div class="jlog-meta">
-        <span class="pill ${log.status === "DONE" ? "ok" : TERMINAL.includes(log.status) && log.status !== "NEEDS_REVIEW" && log.status !== "CANCELLED" ? "fail" : log.status === "RUNNING" ? "run" : "pending"}">${log.status}</span>
-        ${log.workflow ? `<span class="jlog-chip">workflow ${log.workflow}</span>` : `<span class="jlog-chip">${log.template || "job"}</span>`}
-        ${log.seconds != null ? `<span class="jlog-chip">total ${fmtSecs(log.seconds)}</span>` : ""}
-      </div>
-    </div>
-    ${steps}
-    ${jobErrs ? `<div class="jlog-errors jlog-errors-job"><b>Errors in this run</b>${jobErrs}</div>` : ""}
-    ${advice ? `<div class="jlog-errors"><b>Suggested fixes</b>${advice}</div>` : ""}
-    ${files ? `<div class="jlog-files"><b>Files made by this run</b><div class="jlog-file-row">${files}</div></div>` : ""}
-    <details class="spec jlog-raw"><summary>raw event stream (for deep debugging)</summary>
-      <div class="log-lines">${raw || '<div class="log-line">no events</div>'}</div></details>
-  </div>`;
-}
-
-/* one delegated listener for the panel's Copy button */
-$("job-detail").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-copy-log]");
-  if (!b) return;
-  const id = b.dataset.copyLog;
-  copyText(copyBuf[id] || "");
-  b.textContent = "copied";
-  setTimeout(() => { b.textContent = "Copy log"; }, 1200);
-});
-
-async function showJob(jobId) {
-  selectedJobId = jobId;
-  lastLogHtml = "";
-  try {
-    const html = await jobLogHtml(jobId);
-    lastLogHtml = html;
-    $("job-detail").innerHTML = html;
-  } catch (e) {
-    $("job-detail").innerHTML = `<p class="hint">could not read the pipeline log: ${e.message}</p>`;
-  }
-}
-
-async function refreshSelectedJob() {
-  if (!selectedJobId) return;
-  try {
-    const html = await jobLogHtml(selectedJobId);
-    if (html !== lastLogHtml) {   // only redraw when something actually changed
-      lastLogHtml = html;
-      $("job-detail").innerHTML = html;
+/* Shared 12-stage enterprise dashboard. Preserve selection during live refresh. */
+let selectedJobId = null, pipelineSnapshot = '', pipelineData = null;
+let pipelineState = {stage: null, role: 'both'};
+const dashboardModule = import('/app/plm-dashboard.js');
+async function drawPipeline() {
+  const {mountDashboard, copyDiagnostics, captureUiDiagnostic} = await dashboardModule;
+  if (!pipelineData) return;
+  mountDashboard($("job-detail"), pipelineData, pipelineState, {
+    change: drawPipeline,
+    refresh: () => refreshSelectedJob(true),
+    copy: button => copyDiagnostics(selectedJobId,pipelineData,pipelineState,button),
+    model: (node, url) => {
+      if (!customElements.get('model-viewer')) {captureUiDiagnostic('warn','model-viewer is unavailable');node.textContent='3D preview unavailable. Use Download file.';return;}
+      const viewer=document.createElement('model-viewer');viewer.src=url;viewer.setAttribute('camera-controls','');viewer.setAttribute('touch-action','pan-y');viewer.setAttribute('alt','3D garment preview');node.replaceChildren(viewer);
     }
-  } catch { /* keep the last log on screen */ }
+  });
+}
+async function showJob(jobId) {
+  selectedJobId = jobId; pipelineSnapshot = ''; pipelineData = null; pipelineState = {stage:null,role:'both'};
+  $("job-detail").textContent = 'Loading pipeline…';
+  await refreshSelectedJob(true);
+}
+async function refreshSelectedJob(force=false) {
+  if (!selectedJobId) return;
+  const id=selectedJobId;
+  try {
+    const next=await api(`/api/jobs/${encodeURIComponent(id)}/pipeline`);
+    if(id!==selectedJobId)return;
+    const snapshot=JSON.stringify(next);pipelineData=next;
+    const running = next.overall_status === 'RUNNING' ? (next.stages || []).find(s => s.stage_number === next.active_stage && s.status === 'RUNNING') || (next.stages || []).find(s => s.status === 'RUNNING') : null;
+    if (pipelineState.stage == null || (pipelineState.followLive !== false && running)) pipelineState.stage = running?.stage_number || next.active_stage || 1;
+    if(force||snapshot!==pipelineSnapshot){pipelineSnapshot=snapshot;await drawPipeline();}
+  } catch(e) {(await dashboardModule).captureUiDiagnostic('error','Pipeline refresh failed',e);if(!pipelineData && id===selectedJobId)$("job-detail").textContent=`Could not read pipeline: ${e.message}`;}
 }
 
 /* ---------------------------------------------------------------- popup window */
@@ -879,6 +859,13 @@ function openPopup(title, dl) {
   $("popup").classList.remove("hidden");
   return body;
 }
+
+$("open-gallery-expanded").addEventListener("click", () => {
+  const body = openPopup("Outfit assets", null);
+  const frame = document.createElement("iframe");
+  frame.src = `/page?embed=1&fresh=${Date.now()}`; frame.title = "Outfit assets catalogue";
+  frame.className = "popup-gallery-frame"; body.append(frame);
+});
 
 function closePopup() {
   $("popup").classList.add("hidden");
@@ -1076,7 +1063,8 @@ async function refreshOutputs() {
       b.addEventListener("click", async () => {
         const d = await api(b.dataset.json);
         say("base-result", "measurements", d);
-        document.querySelector('[data-screen="base"]').click();
+        activateCreateTab('base');
+        document.querySelector('[data-screen="create"]').click();
       }));
     $("out-jobs").querySelectorAll("[data-file-del]").forEach((b) =>
       b.addEventListener("click", async () => {

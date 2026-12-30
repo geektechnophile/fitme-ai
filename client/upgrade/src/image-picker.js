@@ -25,7 +25,7 @@ export function imagePicker({container, select, imageFor, labelFor, emptyText}) 
     const row=rows[index]; if(!row)return;
     const version=++generation;
     name.textContent=labelFor(row);count.textContent=`${index+1} / ${rows.length}`;
-    range.max=String(rows.length-1);range.value=String(index);
+    range.max=String(rows.length-1);range.value=String(index);range.setAttribute('aria-valuetext', `${index+1} of ${rows.length}: ${labelFor(row)}`);
     prev.disabled=index===0;next.disabled=index===rows.length-1;
     picture.replaceChildren();picture.classList.add('placeholder');
     Promise.resolve().then(()=>imageFor(row)).then(url=>{
@@ -41,6 +41,7 @@ export function imagePicker({container, select, imageFor, labelFor, emptyText}) 
   dialog.addEventListener('close',()=>{generation++;trigger.focus();});
   prev.addEventListener('click',()=>move(index-1));next.addEventListener('click',()=>move(index+1));
   range.addEventListener('input',()=>move(Number(range.value)));
+  dialog.addEventListener('keydown',event=>{if(event.target === range)return;if(event.key==='ArrowLeft'){event.preventDefault();move(index-1);}else if(event.key==='ArrowRight'){event.preventDefault();move(index+1);}});
   choose.addEventListener('click',()=>{
     const row=rows[index];if(!row)return;
     select.value=row.value;select.dispatchEvent(new Event('change',{bubbles:true}));dialog.close();

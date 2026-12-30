@@ -21,6 +21,8 @@ import json
 import re
 from pathlib import Path
 
+from .pipeline_guide import stage_progress
+
 STEP_TITLES = {1: ("avatar", "Avatar"), 2: ("outfit", "Outfit"), 3: ("fit", "Fit outfit on avatar"),
                4: ("walk_bake", "Bake the walk cloth"), 5: ("walk_render", "Render the ramp-walk video")}
 
@@ -59,14 +61,12 @@ def _stage_map(agent_log: dict) -> dict[int, dict]:
 
 
 def _errors_of(stage: dict) -> list[str]:
-    out: list[str] = []
-    for a in stage.get("attempts") or []:
-        for f in a.get("faults") or []:
-            if f and f not in out:
-                out.append(str(f))
-    for f in stage.get("faults") or []:
-        if f and f not in out:
-            out.append(str(f))
+    """Only unresolved final faults; failed earlier attempts remain in attempt_history."""
+    attempts = stage.get("attempts") or []
+    faults = stage.get("faults")
+    if not isinstance(faults, list):
+        faults = (attempts[-1].get("faults") or []) if attempts and isinstance(attempts[-1], dict) else []
+    out = list(dict.fromkeys(str(f) for f in faults if f))
     if stage.get("outcome") in ("broke", "rejected") and not out:
         out.append(f"the stage ended as {stage.get('outcome')}")
     return out
@@ -203,7 +203,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             if tries > 1:
                 s["items"].append({"label": f"{tries} attempts (automatic self-repair)",
                                    "source": "created", "seconds": None})
-            for a in st.get("attempts") or []:
+            for a in (st.get("attempts") or [])[:-1]:
                 rep = a.get("repair") or {}
                 if rep.get("ease_boost_cm"):
                     s["items"].append({
@@ -249,7 +249,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s.update(status="review" if bake_check.get("faults") else "done",
                      seconds=baked.get("stage_seconds"), detail="the walk's cloth simulation")
             s["errors"] = [str(f) for f in bake_check.get("faults") or []]
-        for a in (st.get("attempts") or []) if st else []:
+        for a in ((st.get("attempts") or [])[:-1] if st else []):
             rep = a.get("repair") or {}
             if rep.get("ease_boost_cm"):
                 s["items"].append({
@@ -331,20 +331,33 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         current = None
         for e in events:
             detail = str(e.get("detail") or "")
-            if e.get("status") == "RUNNING":
+            if e.get("status") in ("RUNNING", "PROGRESS"):
                 for name, n in EVENT_STAGE.items():
                     if f"stage {name}" in detail:
                         current = (n, detail)
         if current:
             n, detail = current
             for s in steps:
-                if s["n"] == n and s["status"] in ("pending", "skipped"):
+                if s["n"] == n and s["status"] in ("pending", "skipped", "running"):
                     s.update(status="running", detail=detail[:200])
         elif status == "RUNNING":
             for s in steps:
                 if s["status"] == "pending":
                     s.update(status="running", detail="working…")
                     break
+
+    # Retain all retry faults as history rather than reporting repaired faults as current failures.
+    for number, stage in stages.items():
+        recorded = [a for a in (stage.get("attempts") or []) if isinstance(a, dict)]
+        history = []
+        for index, attempt in enumerate(recorded):
+            item = {key: attempt.get(key) for key in ("attempt", "outcome", "seconds", "faults", "repair", "proposed_repair", "walk_evidence") if key in attempt}
+            # Historical logs stored a suggested repair even when the retry cap was reached.
+            if index == len(recorded) - 1 and item.get("repair"):
+                item["proposed_repair"] = item.pop("repair")
+                item["repair"] = {}
+            history.append(item)
+        steps[number - 1]["attempt_history"] = history
 
     # ---------------- job-level errors
     if job.get("error"):
@@ -363,6 +376,25 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
     if total is None and started and finished:
         total = round(float(finished) - float(started), 1)
 
+    # End-to-end wall time is submission-to-finish, including queue time. Keep
+    # `seconds` above unchanged for clients that use the agent's execution time.
+    import math
+    def timestamp(value):
+        try:
+            number = float(value)
+            return number if math.isfinite(number) and number > 0 else None
+        except (TypeError, ValueError):
+            return None
+    created_at = timestamp(job.get("created_at"))
+    started_at = timestamp(job.get("started_at"))
+    finished_at = timestamp(job.get("finished_at"))
+    total_seconds = (round(finished_at - created_at, 3)
+                     if created_at is not None and finished_at is not None and finished_at >= created_at
+                     else None)
+    timing = {"created_at": created_at, "started_at": started_at,
+              "finished_at": finished_at, "total_seconds": total_seconds,
+              "includes_queue": True}
+
     # Older avatar jobs wrapped the underlying error as JSON text. Preserve the
     # original evidence while adding actionable advice for missing dependencies.
     recommendations = []
@@ -375,5 +407,6 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
                                "the server and submit a new job.")
 
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
-            "workflow": workflow or None, "status": status, "seconds": total,
-            "steps": steps, "errors": row_errors, "recommendations": recommendations}
+            "workflow": workflow or None, "status": status, "seconds": total, "timing": timing,
+            "steps": steps, "stage_guide": stage_progress(steps, request, folder, status),
+            "errors": row_errors, "recommendations": recommendations}

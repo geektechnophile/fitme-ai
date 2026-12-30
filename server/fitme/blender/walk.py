@@ -744,7 +744,10 @@ def walk_render(body: Body, gait: Gait, cache_dir, out_dir, *,
                 o.data.update()
             bpy.context.view_layer.update()  # deformed meshes must reach the session
             base = static_at if static_at is not None else root
-            offset = Vector(seg.cut.offset) * float(distance_scale) * stature_scale * telephoto
+            # These cuts repeatedly clipped tall figures at the default distance.
+            # Keep the existing per-cut QC and repair path as the final authority.
+            framing_margin = 1.15 if seg.cut.name in ("side_profile", "rear_walk_away") else 1.0
+            offset = Vector(seg.cut.offset) * float(distance_scale) * framing_margin * stature_scale * telephoto
             offset.z *= low_angle
             cam.location = Vector(base) + offset
             target = Vector(root) + Vector((0, 0, aim_height))
@@ -1009,7 +1012,7 @@ def main(job_file: str) -> int:
                 # Cheapest stabilisers first (they cost no run time): a bigger
                 # collision gap and thicker air, then a gentler ramp and better
                 # collision solves, and only last more quality steps.
-                sim = {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
+                sim = sim | {"cloth_substeps": min(40, round(sim["cloth_substeps"] * 1.25)),
                        "collision_margin": min(0.02, round(sim["collision_margin"] * 1.5, 5)),
                        "collision_quality": min(8, int(sim.get("collision_quality", 2)) + 2),
                        "air": min(6.0, round(float(sim.get("air", 2.0)) + 1.5, 1)),

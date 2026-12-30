@@ -1,0 +1,185 @@
+{
+  "schema": "fitme.pattern-first/1",
+  "status": "DRAFT — PENDING PHYSICAL SAMPLE FIT",
+  "metadata": {
+    "garment_id": "synthetic",
+    "category": "test",
+    "archetype_block": "unimplemented",
+    "base_size": "test",
+    "revision_id": "example",
+    "unit": "mm",
+    "fabric_map": {
+      "main": "sample",
+      "rib": null,
+      "lining": null,
+      "interfacing": null
+    }
+  },
+  "pieces": [
+    {
+      "id": "A",
+      "name": "A",
+      "seamline": [
+        {
+          "id": "top",
+          "kind": "line",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            100,
+            0
+          ]
+        },
+        {
+          "id": "right",
+          "kind": "line",
+          "start": [
+            100,
+            0
+          ],
+          "end": [
+            100,
+            200
+          ]
+        },
+        {
+          "id": "bottom",
+          "kind": "line",
+          "start": [
+            100,
+            200
+          ],
+          "end": [
+            0,
+            200
+          ]
+        },
+        {
+          "id": "left",
+          "kind": "line",
+          "start": [
+            0,
+            200
+          ],
+          "end": [
+            0,
+            0
+          ]
+        }
+      ],
+      "seam_allowance_mm": 10,
+      "grainline": [
+        [
+          50,
+          20
+        ],
+        [
+          50,
+          180
+        ]
+      ],
+      "notches": [],
+      "internal_lines": [],
+      "fold_flag": false,
+      "mirror_flag": false,
+      "cut_qty": 1,
+      "fabric_role": "main"
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "seamline": [
+        {
+          "id": "top",
+          "kind": "line",
+          "start": [
+            0,
+            0
+          ],
+          "end": [
+            100,
+            0
+          ]
+        },
+        {
+          "id": "right",
+          "kind": "line",
+          "start": [
+            100,
+            0
+          ],
+          "end": [
+            100,
+            200
+          ]
+        },
+        {
+          "id": "bottom",
+          "kind": "line",
+          "start": [
+            100,
+            200
+          ],
+          "end": [
+            0,
+            200
+          ]
+        },
+        {
+          "id": "left",
+          "kind": "line",
+          "start": [
+            0,
+            200
+          ],
+          "end": [
+            0,
+            0
+          ]
+        }
+      ],
+      "seam_allowance_mm": 10,
+      "grainline": [
+        [
+          50,
+          20
+        ],
+        [
+          50,
+          180
+        ]
+      ],
+      "notches": [],
+      "internal_lines": [],
+      "fold_flag": false,
+      "mirror_flag": false,
+      "cut_qty": 1,
+      "fabric_role": "main"
+    }
+  ],
+  "seam_graph": [
+    {
+      "id": "join",
+      "edge_a": [
+        {
+          "piece": "A",
+          "edge": "right"
+        }
+      ],
+      "edge_b": [
+        {
+          "piece": "B",
+          "edge": "left"
+        }
+      ],
+      "seam_type": "flat",
+      "expected_ratio_min": 1,
+      "expected_ratio_max": 1,
+      "tolerance_mm": 0.1
+    }
+  ],
+  "poms": [],
+  "grade_rules": {}
+}

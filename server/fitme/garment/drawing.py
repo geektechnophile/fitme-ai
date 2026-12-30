@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from math import isfinite
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -50,8 +51,8 @@ def audit_shared_edges(cloth: Cloth, tolerance_mm: float = 3.0) -> dict:
     infer intended easing, seam allowance, grainline or the correct seam pairing
     where separate vertices are sewn by a different mechanism.
     """
-    if tolerance_mm < 0:
-        raise ValueError("tolerance must be non-negative")
+    if not isfinite(tolerance_mm) or tolerance_mm < 0:
+        raise ValueError("tolerance must be finite and non-negative")
     per_panel = defaultdict(list)
     for face, flat, panel in zip(cloth.faces, cloth.flat, cloth.panel, strict=True):
         for i in range(4):
@@ -66,7 +67,8 @@ def audit_shared_edges(cloth: Cloth, tolerance_mm: float = 3.0) -> dict:
             boundaries[(a, b)].append((panel, lengths[0]))
     pairs = defaultdict(lambda: [0, 0.0, 0.0, 0.0])
     ambiguous = 0
-    for entries in boundaries.values():
+    shared = defaultdict(list)
+    for edge_key, entries in boundaries.items():
         if len(entries) > 2:
             ambiguous += 1
             continue
@@ -75,6 +77,7 @@ def audit_shared_edges(cloth: Cloth, tolerance_mm: float = 3.0) -> dict:
         (p1, l1), (p2, l2) = sorted(entries)
         if p1 == p2:
             continue
+        shared[(p1, p2)].append((edge_key[0], edge_key[1], l1 * 1000, l2 * 1000))
         accum = pairs[(p1, p2)]
         accum[0] += 1
         accum[1] += l1 * 1000
@@ -86,8 +89,54 @@ def audit_shared_edges(cloth: Cloth, tolerance_mm: float = 3.0) -> dict:
                       "lengths_mm": [round(a, 3), round(b, 3)],
                       "absolute_edge_difference_mm": round(deviation, 3),
                       "exceeds_tolerance": deviation > tolerance_mm})
-    return {"tolerance_mm": tolerance_mm, "seams": seams, "ambiguous_edges": ambiguous,
+    paths = []
+    for (p1, p2), segments in sorted(shared.items()):
+        paths.extend(_shared_paths(segments, [cloth.panels[p1], cloth.panels[p2]], tolerance_mm))
+    return {"tolerance_mm": tolerance_mm, "seams": seams, "paths": paths, "ambiguous_edges": ambiguous,
             "note": "Shared topology only; intended easing and sewing construction are not verified."}
+
+
+def _shared_paths(segments, names, tolerance_mm):
+    """Split a panel-pair's shared topology into connected, unbranched paths.
+
+    A path is a mesh observation, not necessarily a sewing seam. Branches are
+    reported without inventing a traversal or claiming a sewing direction.
+    """
+    at = defaultdict(list)
+    for i, (a, b, _, _) in enumerate(segments):
+        at[a].append(i)
+        at[b].append(i)
+    unseen = set(range(len(segments)))
+    paths = []
+    while unseen:
+        stack = [min(unseen)]
+        component = set()
+        while stack:
+            i = stack.pop()
+            if i in component:
+                continue
+            component.add(i)
+            a, b, _, _ = segments[i]
+            stack.extend(j for v in (a, b) for j in at[v] if j not in component)
+        unseen.difference_update(component)
+        degrees = defaultdict(int)
+        first = second = absolute = 0.0
+        for i in component:
+            a, b, x, y = segments[i]
+            degrees[a] += 1
+            degrees[b] += 1
+            first += x
+            second += y
+            absolute += abs(x - y)
+        branched = any(d > 2 for d in degrees.values())
+        closed = bool(degrees) and all(d == 2 for d in degrees.values())
+        paths.append({"panels": names, "segments": len(component),
+                      "kind": "branched" if branched else "closed" if closed else "open",
+                      "lengths_mm": [round(first, 3), round(second, 3)],
+                      "difference_mm": round(first - second, 3),
+                      "absolute_edge_difference_mm": round(absolute, 3),
+                      "exceeds_tolerance": abs(first - second) > tolerance_mm})
+    return paths
 
 
 def draw(cloths: list[Cloth], pieces: list[Piece], title: str) -> str:
@@ -97,7 +146,7 @@ def draw(cloths: list[Cloth], pieces: list[Piece], title: str) -> str:
     body = ['<rect x="0" y="12" width="100" height="100" fill="none" stroke="#222" stroke-width="0.35"/>',
             '<text x="50" y="65" font-size="7" text-anchor="middle">100 mm</text>',
             '<text x="0" y="125" font-size="5">Print at 100%; verify the square measures 100 x 100 mm.</text>',
-            '<text x="0" y="133" font-size="5">Draft preview: sewing construction and seam allowance are not verified.</text>']
+            '<text x="0" y="133" font-size="5">LEGACY MESH VISUALIZATION — NOT A PATTERN. Do not use for cutting.</text>']
     top, right = 150.0, 200.0
     for c, p in zip(cloths, pieces, strict=True):
         sizes = ", ".join(f"{k.replace('_', ' ')} {x * 100:.1f} cm" for k, x in c.dims.items()
@@ -138,6 +187,16 @@ def draw(cloths: list[Cloth], pieces: list[Piece], title: str) -> str:
                             f'edge differences sum {seam["absolute_edge_difference_mm"]:.1f} mm '
                             '(may include intended ease).</text>')
                 top += 7
+        body.append(f'<text x="0" y="{top:.2f}" font-size="5">Connected shared-boundary observations (not confirmed seams):</text>')
+        top += 7
+        for boundary in audit["paths"]:
+            names = escape(" / ".join(boundary["panels"]))
+            body.append(f'<text x="0" y="{top:.2f}" font-size="4.5">'
+                        f'{names} ({boundary["kind"]}, {boundary["segments"]} edges): '
+                        f'{boundary["lengths_mm"][0]:.1f} / {boundary["lengths_mm"][1]:.1f} mm; '
+                        f'net {boundary["difference_mm"]:+.1f} mm, '
+                        f'edge differences {boundary["absolute_edge_difference_mm"]:.1f} mm.</text>')
+            top += 7
         top, right = top + GAP, max(right, x - GAP)
     w, h = right + 2 * GAP, top
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.2f}mm" height="{h:.2f}mm" '

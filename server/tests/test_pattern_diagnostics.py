@@ -46,3 +46,32 @@ def test_pattern_svg_preserves_physical_scale_and_calibration():
     assert rect.attrib["width"] == "100" and rect.attrib["height"] == "100"
     assert "1 over 3.0 mm" in svg
     assert "not verified" in svg and "M0.00" in svg
+
+
+def test_connected_boundaries_are_not_merged_or_mistaken_for_constructed_seams():
+    from fitme.garment.drawing import _shared_paths
+    # Two disconnected boundaries can have cancelling signed differences; grouping
+    # by panel pair would hide both. A branch cannot be given an invented order.
+    paths = _shared_paths([(0, 1, 100, 110), (1, 2, 50, 50),
+                           (5, 6, 110, 100), (10, 11, 20, 20),
+                           (11, 12, 20, 20), (11, 13, 20, 20)], ['a', 'b'], 1)
+    assert len(paths) == 3
+    assert [p['kind'] for p in paths] == ['open', 'open', 'branched']
+    assert [p['difference_mm'] for p in paths] == [-10, 10, 0]
+    assert [p['exceeds_tolerance'] for p in paths] == [True, True, False]
+    loop = _shared_paths([(1, 2, 1, 1), (2, 3, 1, 1), (3, 1, 1, 1)], ['a', 'b'], 1)
+    assert loop[0]['kind'] == 'closed'
+
+
+def test_shared_audit_rejects_nonfinite_tolerance():
+    for value in (float('nan'), float('inf'), -1):
+        with pytest.raises(ValueError):
+            audit_shared_edges(two_panels(), value)
+
+
+def test_draw_includes_connected_path_details():
+    piece = SimpleNamespace(name='Dress', fabric=SimpleNamespace(value='cotton'))
+    svg = draw([two_panels(1.01)], [piece], 'Dress')
+    assert 'Connected shared-boundary observations (not confirmed seams)' in svg
+    assert 'front / back (open, 1 edges)' in svg
+    assert 'net -10.0 mm' in svg

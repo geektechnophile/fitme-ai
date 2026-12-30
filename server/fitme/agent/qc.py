@@ -56,7 +56,10 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
         exploded = [check.get("piece", "?")]
     pen = sum(int(p.get("penetration_count", 0)) + int(p.get("layer_penetration_count", 0))
               for p in pieces) or int(attempt.get("penetration_count", 0) or 0)
-    faults = list(check.get("faults") or [])
+    finished = attempt.get("finished") or []
+    pen = max(pen, sum(int(p.get("penetration_count", 0)) +
+                       int(p.get("layer_penetration_count", 0)) for p in finished))
+    faults = list(check.get("faults") or attempt.get("faults") or [])
     # fault strings are evidence too: walk bakes and garment settles speak in words
     if not exploded and any("explod" in f.lower() for f in faults):
         exploded = []
@@ -83,7 +86,8 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
     problems += manifold_faults
     base = {"faults": faults + [p for p in problems if p not in faults]}
     if not problems:
-        return base | {"passed": True, "repairable": False, "repair": {}}
+        # Unknown or visual faults still require review; never vote them away.
+        return base | {"passed": not bool(faults), "repairable": False, "repair": {}}
     sim = sim or {}
     repair = {}
     if "cloth_substeps" in sim or exploded:

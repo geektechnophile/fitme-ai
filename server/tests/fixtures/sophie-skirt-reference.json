@@ -1,0 +1,255 @@
+{
+  "source": "@freesewing/sophie@4.10.2",
+  "model": "@freesewing/models cisFemaleAdult38",
+  "units": "mm",
+  "measurements": {
+    "ankle": 274,
+    "biceps": 302,
+    "bustFront": 508,
+    "bustPointToUnderbust": 106,
+    "bustSpan": 169,
+    "chest": 1034,
+    "crossSeam": 792,
+    "crossSeamFront": 396,
+    "crotchDepth": 291,
+    "heel": 324,
+    "head": 588,
+    "highBust": 967,
+    "highBustFront": 466,
+    "hips": 1006,
+    "hpsToBust": 296,
+    "hpsToWaistBack": 425,
+    "hpsToWaistFront": 431,
+    "inseam": 788,
+    "knee": 409,
+    "neck": 380,
+    "seat": 1081,
+    "seatBack": 557,
+    "shoulderSlope": 13,
+    "shoulderToElbow": 360,
+    "shoulderToShoulder": 447,
+    "shoulderToWrist": 611,
+    "underbust": 872,
+    "upperLeg": 600,
+    "waist": 825,
+    "waistBack": 418,
+    "waistToArmpit": 183,
+    "waistToFloor": 1099,
+    "waistToHips": 135,
+    "waistToKnee": 646,
+    "waistToSeat": 269,
+    "waistToUnderbust": 86,
+    "waistToUpperLeg": 307,
+    "wrist": 175
+  },
+  "options": {
+    "strapWidth": 0.3,
+    "necklineCoverage": 0.2,
+    "backCoverage": 0.1,
+    "sideCornerDrop": 0.5,
+    "lengthBonus": 0,
+    "bottomWidthBonus": 0.2,
+    "armholeDrop": 0.8,
+    "armholeWidthFront": 0.3,
+    "armholeWidthBack": 0.3,
+    "bustEase": 0.05,
+    "underbustEase": 0.05,
+    "waistEase": 0.05,
+    "hipsEase": 0.05,
+    "seatEase": 0.05
+  },
+  "panels": {
+    "front": {
+      "edges": [
+        {
+          "start": [
+            0,
+            732
+          ],
+          "end": [
+            324.3,
+            732
+          ]
+        },
+        {
+          "start": [
+            324.3,
+            732
+          ],
+          "end": [
+            283.7625,
+            355
+          ]
+        },
+        {
+          "start": [
+            283.7625,
+            355
+          ],
+          "end": [
+            264.075,
+            221
+          ],
+          "controls": [
+            [
+              283.7625,
+              288
+            ],
+            [
+              264.075,
+              221
+            ]
+          ]
+        },
+        {
+          "start": [
+            264.075,
+            221
+          ],
+          "end": [
+            216.5625,
+            86
+          ],
+          "controls": [
+            [
+              216.5625,
+              153.5
+            ],
+            [
+              216.5625,
+              86
+            ]
+          ]
+        },
+        {
+          "start": [
+            216.5625,
+            86
+          ],
+          "end": [
+            222.73125,
+            43
+          ]
+        },
+        {
+          "start": [
+            222.73125,
+            43
+          ],
+          "end": [
+            0,
+            -80.4
+          ]
+        },
+        {
+          "start": [
+            0,
+            -80.4
+          ],
+          "end": [
+            0,
+            732
+          ]
+        }
+      ],
+      "seamLengthMm": 1282.355040080029,
+      "foldLengthMm": 812.4
+    },
+    "back": {
+      "edges": [
+        {
+          "start": [
+            0,
+            732
+          ],
+          "end": [
+            324.3,
+            732
+          ]
+        },
+        {
+          "start": [
+            324.3,
+            732
+          ],
+          "end": [
+            283.7625,
+            355
+          ]
+        },
+        {
+          "start": [
+            283.7625,
+            355
+          ],
+          "end": [
+            264.075,
+            221
+          ],
+          "controls": [
+            [
+              283.7625,
+              288
+            ],
+            [
+              264.075,
+              221
+            ]
+          ]
+        },
+        {
+          "start": [
+            264.075,
+            221
+          ],
+          "end": [
+            216.5625,
+            86
+          ],
+          "controls": [
+            [
+              216.5625,
+              153.5
+            ],
+            [
+              216.5625,
+              86
+            ]
+          ]
+        },
+        {
+          "start": [
+            216.5625,
+            86
+          ],
+          "end": [
+            222.73125,
+            43
+          ]
+        },
+        {
+          "start": [
+            222.73125,
+            43
+          ],
+          "end": [
+            0,
+            -33.9
+          ]
+        },
+        {
+          "start": [
+            0,
+            -33.9
+          ],
+          "end": [
+            0,
+            732
+          ]
+        }
+      ],
+      "seamLengthMm": 1263.357193514212,
+      "foldLengthMm": 765.9
+    }
+  }
+}

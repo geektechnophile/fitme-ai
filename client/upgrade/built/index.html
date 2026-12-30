@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-BFPjAOW5.js"></script>
-  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-BlAV45xD.css">
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#a5aab3"/><title>FORM / FitMe AI</title>  <script type="module" crossorigin src="/upgrade/assets/index-BnoIjCJh.js"></script>
+  <link rel="stylesheet" crossorigin href="/upgrade/assets/index-CmtFsZ8C.css">
 </head><body><div id="app">
-<main><div class="scene-bg"><div class="ambient"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Animated particle garment sculpture"></canvas>
+<main><div class="scene-bg"><div class="ambient"></div><div class="floor" aria-hidden="true"><canvas id="stage"></canvas><div class="stage-disc disc-1"></div><div class="stage-disc disc-2"></div><div class="stage-disc disc-3"></div><div class="stage-disc disc-4"></div><div class="stage-disc disc-5"></div><div class="stage-disc disc-6"></div></div><div class="grain"></div></div><canvas id="scene" aria-label="Avatar preview and animated transition"></canvas>
 <div class="entry-options avatar-options menu-waiting" id="entry-options" inert role="group" aria-label="Choose a workflow">
   <button type="button" id="open-avatar" aria-label="Create avatar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="7" r="3.5"/><path d="M4.5 21v-2c0-4 3.1-6.5 7.5-6.5s7.5 2.5 7.5 6.5v2"/></svg><span>AVATAR</span></button>
   <button type="button" id="open-wardrobe" aria-label="Open the wardrobe"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9.3 5.5a2.7 2.7 0 1 1 4.6 1.9c-.7.6-1.5 1-1.5 2v.5L3 16.1c-.9.6-.5 2 .6 2h16.8c1.1 0 1.5-1.4.6-2L12.4 10"/></svg><span>THE WARDROBE</span></button>
@@ -17,6 +17,7 @@
   <label class="range-control" for="avatar-height"><span>Height</span><output id="height-value" for="avatar-height">170 cm</output><input id="avatar-height" type="range" min="60" max="230" value="170"></label>
   <label class="range-control" for="avatar-weight"><span>Weight</span><output id="weight-value" for="avatar-weight">65 kg</output><input id="avatar-weight" type="range" min="10" max="100" value="65"></label>
   <label class="range-control" for="avatar-age"><span>Age</span><output id="age-value" for="avatar-age">25</output><input id="avatar-age" type="range" min="1" max="80" value="25"></label>
+  <label class="skin-control" for="avatar-skin"><span>Skin tone &amp; undertone</span><select id="avatar-skin" aria-label="Skin tone and undertone"></select><small>Live preview · artistic presets</small></label>
   <div class="avatar-actions">
     <button type="submit" aria-label="Build avatar" title="Build avatar"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.4"/><path d="M3.5 20v-1.8c0-3 2.9-5.1 6.5-5.1 1.4 0 2.7.3 3.8.9M18 14v7m-3.5-3.5h7"/></svg></button>
     <button type="button" id="avatar-back" aria-label="Back" title="Back"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
@@ -45,6 +46,11 @@
     <button type="button" id="garment-back" aria-label="Back to avatar settings" title="Back to avatar settings"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 5 7.5 12l7 7"/></svg></button>
     <label class="walk-toggle" title="Include a 10-second ramp walk video"><input type="checkbox" id="walk-video" aria-label="Include a 10-second ramp walk video"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="13" height="14" rx="2"/><path d="m15.5 9 6-3v12l-6-3zM7.5 9l4 3-4 3z"/></svg></span><span class="walk-label">RAMP WALK VIDEO</span></label>
     <button type="button" id="fit-it" aria-label="FIT it" title="FIT it"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 5.5a2.7 2.7 0 1 1 4.6 1.9c-.7.6-1.5 1-1.5 2v.5L3 16.1c-.9.6-.5 2 .6 2h10.1"/><path d="m15.2 18.6 2 2 4.2-4.5"/></svg><span>FIT it</span></button>
+  </div>
+  <div class="walk-style" id="walk-style-field" hidden>
+    <label class="garment-field-label" for="walk-style">WALK STYLE</label>
+    <select id="walk-style" aria-label="Choose a procedural walk style"><option value="">Automatic for avatar</option></select>
+    <p class="garment-hint">FitMe procedural styles; CLO motion import is not available yet.</p>
   </div>
   <p class="garment-status" id="garment-status" role="status"></p>
 </section>

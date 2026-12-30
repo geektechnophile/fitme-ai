@@ -158,7 +158,20 @@ def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
     for kind in ("adult_male", "adult_female", "kids_boy", "kids_girl"):
         assert app._assets().walk_record(kind)
     assert [stage.name for stage in build_workflow("C", run).stages] == ["fit_outfit", "walk_bake", "walk_render"]
+    options = json.loads(get(app, "/api/upgrade/walk-styles").body)
+    assert {option["id"] for option in options} >= {"adult_male", "adult_female", "kids_girl", "toddler_unisex"}
+    request["walk_type"] = "toddler_unisex"
+    assert post(app, "/api/upgrade/fit-job", request).status == 202
+    assert submitted[-1]["walk_type"] == "toddler_unisex"
+    assert app._assets().walk_record("toddler_unisex")
+    request["walk_type"] = "made-up-motion"
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request["walk_type"] = ["adult_male"]
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request["walk_type"] = "adult_male"
     request["video"] = False
+    assert post(app, "/api/upgrade/fit-job", request).status == 400
+    request.pop("walk_type")
     assert post(app, "/api/upgrade/fit-job", request).status == 202
     run = submitted[-1]
     assert "walk_type" not in run and "seconds" not in run
@@ -282,3 +295,31 @@ def test_delete_outputs_removes_built_preview_without_deleting_gallery_record(ap
     assert result["deleted"] == [{"job_id": "photo-job", "file": "photo-outfit/outfit.glb"}]
     assert (sub / "outfit.json").exists()
     assert app.db.outfit("photo-outfit")["preview"] is None
+
+
+def test_avatar_skin_preset_is_validated_built_and_saved(app):
+    import time
+    from types import SimpleNamespace
+    captured = []
+    def builder(person, parent, avatar_id, skin=None):
+        captured.append(skin)
+        folder = parent / avatar_id
+        folder.mkdir(parents=True)
+        (folder / 'avatar.glb').write_bytes(b'avatar')
+        (folder / 'measurements.json').write_text('{}')
+        return SimpleNamespace(measurements={})
+    app.builder = builder
+    assert post(app, '/api/upgrade/avatar-job', {'sex': 'female', 'age': 25,
+                'height': 170, 'skin': 'not-a-colour'}).status == 400
+    response = post(app, '/api/upgrade/avatar-job', {'sex': 'female', 'age': 25,
+                    'height': 170, 'skin': '#372821'})
+    assert response.status == 202
+    job = json.loads(response.body)
+    for _ in range(100):
+        row = app.db.job(job['job_id'])
+        if row['status'] not in ('RUNNING', 'QUEUED'):
+            break
+        time.sleep(.01)
+    assert row['status'] == 'DONE' and captured == ['#372821']
+    records = json.loads(get(app, '/api/avatars').body)
+    assert next(a for a in records if a['avatar_id'] == job['avatar_id'])['skin'] == '#372821'
