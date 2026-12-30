@@ -1,0 +1,18 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# People's bodies, outfits and videos never belong in Git.
+/avatars/
+/gallery/
+/jobs/
+/lab/
+/server/avatars/
+/server/gallery/
+/server/jobs/
+/server/lab/
+/fits/
+/server/fits/
+/server/app.db
+/server/app.db-*

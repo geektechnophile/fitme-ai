@@ -1,0 +1,141 @@
+"""Sprint 18 (owner, 24 Dec 2026): the colour palette and fabric chart, the look applied to
+a garment, the outfit gallery page (paged, glass, 2D / 3D popups, embedded for Assets),
+the outfit's 2D sheet facts, and the reference ramp walk's held ending."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+SERVER = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SERVER))
+
+from fitme.garment.colourways import (  # noqa: E402
+    FABRIC_CHART, PALETTE, apply_look, catalogue, clean_look)
+from fitme.garment.spec import Fabric, GarmentSpec  # noqa: E402
+from fitme.server.api import App  # noqa: E402
+from fitme.server.db import Database  # noqa: E402
+from fitme.server.storage import DataRoot  # noqa: E402
+
+
+def _spec() -> dict:
+    return {"name": "Test shirt", "pieces": [
+        {"name": "Shirt", "kind": "top", "fabric": "cotton", "look": {"colour": "#112233"}},
+        {"name": "Trousers", "kind": "trousers", "fabric": "denim", "look": {"colour": "#445566"}},
+    ]}
+
+
+def test_palette_and_chart_cover_every_catalogue_fabric():
+    charted = {r["fabric"] for r in FABRIC_CHART}
+    assert charted == {f.value for f in Fabric}          # every fabric is charted
+    assert len({c["id"] for c in PALETTE}) == len(PALETTE) >= 10
+    assert all(c["hex"].startswith("#") and len(c["hex"]) == 7 for c in PALETTE)
+    assert set(catalogue()) == {"palette", "fabrics"}
+
+
+def test_a_look_recolours_and_refabrics_every_piece():
+    out = apply_look(_spec(), {"palette_id": "sage", "fabric": "linen"})
+    assert isinstance(out, GarmentSpec)
+    assert all(p.look.colour == "#9caf88" and p.fabric == Fabric.linen for p in out.pieces)
+    # the input is untouched (a copy, never an edit in place)
+    assert _spec()["pieces"][0]["look"]["colour"] == "#112233"
+
+
+def test_an_empty_look_keeps_the_garments_own_values():
+    out = apply_look(_spec(), None)
+    assert out.pieces[0].look.colour == "#112233" and out.pieces[1].fabric == Fabric.denim
+
+
+@pytest.mark.parametrize("bad", [
+    {"colour": "red"}, {"palette_id": "nope"}, {"fabric": "plastic"},
+    {"palette_id": "sage", "colour": "#000000"},
+])
+def test_bad_looks_are_refused_plainly(bad):
+    with pytest.raises(ValueError):
+        clean_look(bad)
+
+
+@pytest.fixture()
+def app(tmp_path):
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+    from fitme.server.gallery import seed_catalogue
+    seed_catalogue(db)
+    return App(db, root, queue=None, builder=lambda *a, **k: {"ok": True}, agent=lambda *a: None), db
+
+
+def test_palette_route_serves_the_catalogue(app):
+    a, _ = app
+    r = a.dispatch("GET", "/api/palette", {}, b"")
+    assert r.status == 200 and json.loads(r.body)["palette"][0]["hex"].startswith("#")
+
+
+def test_the_app_carries_the_gallery_and_the_old_page_route_is_gone(app):
+    """Owner, 24 Dec: the gallery page code moved into the Assets tab of the app; the
+    standalone `/page` route was deleted and `/` only redirects to `/app`."""
+    a, db = app
+    root = a.dispatch("GET", "/", {}, b"")
+    assert root.status == 302 and root.headers["Location"] == "/app"
+    assert a.dispatch("GET", "/page", {}, b"").status == 404
+    body = a.dispatch("GET", "/app", {}, b"").body
+    assert "FitMe AI" in body
+    assert 'id="assets-gallery"' in body          # the gallery lives in the Assets tab
+    assert 'id="ag-filters"' in body and 'id="ag-grid"' in body
+    assert 'id="fit-walk-options"' in body        # the ramp-walk block is gated
+    assert 'id="combo-inner-top"' in body         # the top/bottom combination builder
+    assert "2D Sewing Pattern Marker (100% Scale)" not in body   # no server-rendered page
+
+
+def test_gallery_page_is_no_longer_server_rendered(app):
+    a, _ = app
+    assert a.dispatch("GET", "/page", {}, b"").status == 404
+    assert a.dispatch("GET", "/page", {"embed": ["1"]}, b"").status == 404
+
+
+def test_outfit_record_carries_its_sheet_facts(app, tmp_path):
+    a, db = app
+    row = db.gallery()[0]
+    folder = Path(a.root.root) / "gallery" / row["outfit_id"]
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "outfit.json").write_text(json.dumps({
+        "name": "Sheet test", "size": {"tier": "M", "label": "M", "height_cm": 170.0,
+                                        "chest_cm": [90.0, 98.0]},
+        "cloths": [{"piece": "Shirt", "fabric": "cotton", "points": 10,
+                    "finished_cm": {"chest_girth": 104.0, "length": 56.7}}]}))
+    rec = json.loads(a.dispatch("GET", f"/api/gallery/{row['outfit_id']}", {}, b"").body)
+    assert rec["sheet"]["cloths"][0]["finished_cm"]["chest_girth"] == 104.0
+    assert rec["sheet"]["size"]["chest_cm"] == [90.0, 98.0]
+
+
+def test_reference_walk_holds_its_last_pose_after_the_measured_walk():
+    import numpy as np
+
+    from fitme.body.reference import ReferenceWalk
+    from fitme.body.sizes import mannequin
+
+    body = mannequin("young_adults", "female", "M")
+    walk = ReferenceWalk(body, "ref_adult_female", 24)
+    assert abs(walk.duration - 10.42) < 0.05             # the measured Dress.abc walk
+    _, end = walk.pose(walk.duration - 1 / 24)
+    _, later = walk.pose(walk.duration + 3.0)           # a 15 s video runs past the walk
+    _, later2 = walk.pose(walk.duration + 4.5)
+    assert np.allclose(later, later2) and np.allclose(later[:2], end[:2], atol=0.05)
+
+
+def test_reference_walk_is_whole_fps_and_takes_the_route_and_ramp():
+    """Regression for the real end-to-end run: the reference walk must keep a whole fps
+    (the renderer rejects a float), take the measured route, and scale stepping by the ramp."""
+    import numpy as np
+    from fitme.body.reference import ReferenceWalk
+    from fitme.body.sizes import mannequin
+    walk = ReferenceWalk(mannequin("young_adults", "male", "M"), "ref_adult_male", 24)
+    assert isinstance(walk.fps, int)
+    assert walk.measured is True and walk.frames == 250
+    _, rest = walk.pose(0.0, 0.0)
+    _, moving = walk.pose(3.0, 1.0)
+    assert np.allclose(rest[:2], [0.0, 0.0], atol=0.05)     # starts at the route's start
+    assert np.linalg.norm(moving[:2] - rest[:2]) > 0.2       # the route really moves the body
+    assert np.allclose(walk.pose(3.0)[1], moving)            # default ramp = full walk

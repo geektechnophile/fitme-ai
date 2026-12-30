@@ -1,0 +1,5 @@
+// FitMe thin-client shell — the top-level Gradle build.
+// Requires Gradle 8.7+ and JDK 17 (Android Studio installs both for you).
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

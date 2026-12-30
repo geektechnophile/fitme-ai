@@ -1,0 +1,697 @@
+"""The REST API and a small HTML client on top of it.
+
+The contract (all JSON unless said otherwise):
+
+    GET  /api/health                          liveness and queue depth
+    GET  /api/runtime                         the runtime probe (GPU, Blender, FFmpeg, ...)
+    GET  /api/avatars                         every avatar
+    POST /api/avatars                         typed measurements in, avatar built (409 exists)
+    GET  /api/avatars/<id>                    one avatar with its artifact list
+    GET  /api/avatars/<id>/artifacts/<name>   body.npz, measurements.json, ...
+    POST /api/jobs                            a Sprint 4 job spec, validated, enqueued (201)
+    GET  /api/jobs?status=                    the queue, newest first
+    GET  /api/jobs/<id>                       one job with its full event log
+    GET  /api/jobs/<id>/events                SSE: one event per status change
+    GET  /api/jobs/<id>/log                   the five-step pipeline log (time, created/cached, errors)
+    GET  /api/jobs/<id>/artifacts/<name>      frame.png, telemetry.json, output3.mp4, ...
+    GET  /api/gallery?category&gender&age_group&wave&built&q     browse and filter
+    GET  /api/gallery/<id>                    select: metadata, spec, artifact list
+    GET  /api/gallery/<id>/artifacts/<name>   outfit.glb (3D preview), thumbnail.jpg, ...
+    POST /api/gallery/<id>/preview            draw an unbuilt garment's picture (background)
+    GET  /api/gallery/<id>/preview            ready / building / failed / none
+    GET  /api/outputs                         every output ever made, newest first
+    GET  /api/palette                         the colour palette and the fabric chart
+    GET  /app                                 the thin mobile client (the app itself)
+    POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
+    POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
+
+The thin mobile client lives at `/app` (Sprint 10, extended 24 Dec): screens for capture
+upload, base confirmation, fit mode, outfit upload, the asset gallery, job progress and the
+four output viewers. It only calls this API — zero ML/3D compute happens on the device.
+
+Statuses are QUEUED → RUNNING → DONE | NEEDS_REVIEW | REFUSED | BROKE. Artifacts under
+`/api/.../artifacts/` are served by name out of the record's own folder (or its
+recorded subfolder), never elsewhere.
+`/` is only a front door: it redirects to `/app`.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from fitme.server import APP_SCHEMA, TERMINAL
+from fitme.server.db import Database
+from fitme.server.queue import JobQueue
+from fitme.server.runtime import probe
+from fitme.server.storage import DataRoot
+
+MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
+MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
+
+CLIENT = Path(__file__).resolve().parents[3] / "client"
+CLIENT_FILES = {"index.html", "app.js", "style.css", "brain.html"}
+
+# the artifact segment is optional so old links without /artifacts/ keep working
+AVATAR_ROUTE = re.compile(r"^/api/avatars/([A-Za-z0-9_-]+)(/(?:artifacts/)?([A-Za-z0-9._-]+))?$")
+JOB_ROUTE = re.compile(
+    r"^/api/jobs/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*)|/events|/cancel|/log)?$")
+GALLERY_ROUTE = re.compile(
+    r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
+STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
+WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-z0-9._-]+)))?$")
+
+
+class Response:
+    def __init__(self, status: int, body, ctype: str = "application/json",
+                 headers: dict[str, str] | None = None):
+        self.status, self.body, self.ctype = status, body, ctype
+        self.headers = headers or {}
+
+
+def ok(data) -> Response:
+    return Response(200, json.dumps(data, indent=1) + "\n")
+
+
+def bad(status: int, message: str) -> Response:
+    return Response(status, json.dumps({"error": message}) + "\n")
+
+
+def clean(row: dict, *fields: str) -> dict:
+    out = dict(row)
+    for f in fields:
+        if isinstance(out.get(f), str):
+            try:
+                out[f] = json.loads(out[f])
+            except Exception:
+                pass
+    return out
+
+
+class App:
+    """Routes against (db, root, queue). The avatar builder is injectable for tests."""
+
+    def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
+                 builder=None, agent=None, preview_builder=None):
+        self.db, self.root, self.queue = db, root, queue
+        if builder is None:
+            from fitme import avatar as av
+            builder = av.build_avatar
+        self.builder = builder
+        if agent is None:
+            from fitme.agent.machine import serve as agent_serve
+
+            def run_agent(request, job_id, folder):
+                # the thread convention is (request, job_id, folder); bind the db here
+                try:
+                    agent_serve(db, request, job_id, folder)
+                except Exception as e:  # a thread must never die silently
+                    db.mark_done(job_id, 1, f"{type(e).__name__}: {e}")
+            agent = run_agent
+        self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
+        # (outfit_id) — builds one catalogue garment's gallery preview; injectable for tests
+        self.preview_builder = preview_builder or self._build_outfit_preview
+        self._preview_started: set[str] = set()  # one preview render per asset per run
+        self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
+
+    # ---- dispatch
+
+    def dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
+        try:
+            return self._dispatch(method, path, query, body)
+        except ValueError as e:
+            return bad(400, str(e))
+
+    def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
+        if method == "GET" and path == "/":
+            # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
+            return Response(302, "moved to /app\n", "text/plain; charset=utf-8",
+                            {"Location": "/app"})
+        if method == "GET" and path == "/api/palette":
+            from fitme.garment.colourways import catalogue
+
+            return ok(catalogue())
+        if method == "GET" and (path == "/app" or path.startswith("/app/")):
+            name = "index.html" if path == "/app" else path[len("/app/"):]
+            return self._client(name)
+        if method == "GET" and path == "/brain":
+            return self._client("brain.html")
+        if method == "GET" and path == "/api/health":
+            queued = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'").fetchone()[0]
+            running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
+            return ok({"ok": True, "app": "fitme", "schema": APP_SCHEMA,
+                       "queued": queued, "running": running})
+        if method == "GET" and path == "/api/runtime":
+            return ok(probe(self.root.root))
+        if method == "GET" and path == "/api/outputs":
+            return self.outputs()
+        if method == "POST" and path == "/api/uploads":
+            return self.upload(query, body)
+        if method == "POST" and path == "/api/agent/run":
+            return self.agent_run(body)
+        if path == "/api/avatars":
+            return self.avatars(method, body)
+        if path == "/api/jobs":
+            return self.jobs(method, body, query)
+        if path == "/api/gallery":
+            return self.gallery(method, path, query)
+        if path == "/api/stages":
+            return self.stages(method, body)
+        if path == "/api/walks":
+            return self.walks_list(method)
+        m = AVATAR_ROUTE.match(path)
+        if m:
+            return self.avatar_one(method, m.group(1), m.group(3))
+        m = JOB_ROUTE.match(path)
+        if m:
+            return self.job_one(method, m.group(1), m.group(2), m.group(3))
+        m = GALLERY_ROUTE.match(path)
+        if m:
+            return self.outfit_one(method, m.group(1),
+                                   "/preview" if m.group(2) == "/preview" else m.group(3))
+        m = STAGE_ROUTE.match(path)
+        if m:
+            return self.stage_one(method, m.group(1), m.group(3))
+        m = WALK_ROUTE.match(path)
+        if m:
+            return self.walk_one(method, m.group(1), m.group(3), m.group(4))
+        return bad(404, "no such route")
+
+    # ---- avatars
+
+    def avatars(self, method: str, body: bytes) -> Response:
+        if method == "GET":
+            rows = self.db.conn.execute("SELECT * FROM avatars ORDER BY created_at").fetchall()
+            return ok([self._avatar_row(dict(r)) for r in rows])
+        if method != "POST":
+            return bad(405, "POST a person here")
+        from fitme import avatar as av
+
+        data = json.loads(body or b"{}")
+        user_id = data.pop("user_id", None)
+        avatar_id = data.pop("avatar_id", None) or uuid.uuid4().hex[:12]
+        try:
+            person = av.Person(**data)
+        except Exception as e:
+            return bad(400, f"the measurements do not check out: {e}")
+        folder = self.root.avatar(avatar_id)
+        if folder.exists():
+            return bad(409, f"{avatar_id} already exists")
+        try:
+            built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id)
+        except FileExistsError as e:
+            return bad(409, str(e))
+        except Exception as e:
+            return bad(422, f"the avatar could not be built: {e}")
+        if user_id:
+            self.db.add_user(user_id, user_id)
+        # the build takes measurements on the body (derived girths included) — keep those
+        measurements = dict(person.typed())
+        measurements.update(getattr(built, "measurements", None) or {})
+        self.db.add_avatar(avatar_id, user_id, person.sex, person.age, person.height,
+                           measurements, str(folder))
+        return ok(self._avatar_record(avatar_id))
+
+    def _avatar_row(self, row: dict) -> dict:
+        """An avatar record: typed values plus the build's fitted measurements (the
+        folder's measurements.json knows the derived girths), plus the file list."""
+        row = clean(row, "measurements")
+        measurements = dict(row.get("measurements") or {})
+        folder = Path(row["folder"]) if row.get("folder") else None
+        report = folder / "measurements.json" if folder else None
+        if report and report.is_file():
+            try:
+                taken = json.loads(report.read_text()).get("measurements") or {}
+                measurements.update({k: v for k, v in taken.items() if v is not None})
+            except Exception:
+                pass
+        row["measurements"] = measurements
+        row["artifacts"] = sorted(p.name for p in folder.iterdir() if p.is_file()) \
+            if folder and folder.exists() else []
+        return row
+
+    def _avatar_record(self, avatar_id: str) -> dict:
+        row = self.db.avatar(avatar_id)
+        if row is None:
+            raise ValueError(f"no avatar {avatar_id}")
+        return self._avatar_row(dict(row))
+
+    def avatar_one(self, method: str, avatar_id: str, name: str | None) -> Response:
+        if method == "DELETE":
+            if name:
+                return bad(405, "delete the whole avatar")
+            try:
+                removed = self.db.delete_avatar(avatar_id)
+            except KeyError as e:
+                return bad(404, e.args[0])
+            shutil.rmtree(removed["folder"], ignore_errors=True)
+            return ok({"deleted": avatar_id})
+        if name:
+            return self._file(self.root.avatar(avatar_id), name, "avatar")
+        return ok(self._avatar_record(avatar_id))
+
+    # ---- jobs
+
+    def jobs(self, method: str, body: bytes, query: dict) -> Response:
+        if method == "GET":
+            status = (query.get("status") or [None])[0]
+            rows = []
+            for r in self.db.jobs(status):
+                row = clean(r, "payload")
+                folder = Path(row["folder"]) if row.get("folder") else None
+                row["artifacts"] = sorted(p.name for p in folder.iterdir()
+                                          if p.is_file()) if folder and folder.exists() else []
+                rows.append(row)
+            return ok(rows)
+        if method != "POST":
+            return bad(405, "POST a job spec here")
+        from fitme.job import Job
+
+        try:
+            job = Job.model_validate(json.loads(body or b"{}"))
+        except Exception as e:
+            return bad(400, f"the job does not check out: {e}")
+        payload = job.model_dump(mode="json")
+        job_id = job.identifiers.job_id
+        if self.db.job(job_id):
+            return bad(409, f"{job_id} already exists")
+        if self.queue is None:
+            return bad(503, "the queue is not running")
+        row = self.queue.submit(job_id, job.identifiers.template, payload,
+                                avatar_id=job.identifiers.avatar_id,
+                                outfit_id=job.identifiers.outfit_id)
+        return Response(201, json.dumps(clean(row, "payload"), indent=1) + "\n")
+
+    def outputs(self) -> Response:
+        """Every output ever produced, newest first, across all jobs — the permanent
+        outputs history (owner, 24 Dec: previous outputs must never be overridden;
+        each one stays until the user deletes it)."""
+        from fitme.server.gallery import collect_outputs
+
+        rows = collect_outputs(self.db, self.root.root / "jobs")
+        for r in rows:
+            r["url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['file']}"
+            if r.get("thumbnail"):
+                r["thumbnail_url"] = f"/api/jobs/{r['job_id']}/artifacts/{r['thumbnail']}"
+        return ok(rows)
+
+    def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
+        row = self.db.job(job_id)
+        if row is None:
+            return bad(404, f"no job {job_id}")
+        if marker == "/cancel":
+            if method != "POST":
+                return bad(405, "POST to cancel a job")
+            return self._cancel(job_id, row)
+        if marker == "/events":
+            return self._events(job_id)
+        if marker == "/log":
+            if method != "GET":
+                return bad(405, "GET for the pipeline log")
+            from .joblog import build_job_log
+            events = self.db.events(job_id) if hasattr(self.db, "events") else []
+            return ok(build_job_log(row, Path(row["folder"]), events))
+        if name:
+            if method == "DELETE":
+                try:
+                    target = self.root.artifact(Path(row["folder"]), name)
+                except ValueError:
+                    return bad(400, "bad artifact name")
+                if target.is_file():
+                    target.unlink()
+                elif target.is_dir():
+                    shutil.rmtree(target)  # a built outfit's whole folder
+                else:
+                    return bad(404, f"no artifact {name}")
+                return ok({"deleted": name})
+            return self._file(Path(row["folder"]), name, "job")
+        if method == "DELETE":
+            try:
+                removed = self.db.delete_job(job_id)
+            except ValueError as e:
+                return bad(409, str(e))
+            shutil.rmtree(removed["folder"], ignore_errors=True)
+            return ok({"deleted": job_id})
+        if method != "GET":
+            return bad(405, "GET, DELETE or POST /cancel")
+        row = clean(row, "payload")
+        row["events"] = self.db.events(job_id)
+        folder = Path(row["folder"])
+        row["artifacts"] = sorted(p.name for p in folder.iterdir()
+                                  if p.is_file()) if folder.exists() else []
+        return ok(row)
+
+    def _cancel(self, job_id: str, row: dict) -> Response:
+        """Stop a live job now: the status sticks, its children get the word."""
+        if row["status"] not in ("QUEUED", "RUNNING"):
+            return ok({"job_id": job_id, "status": row["status"], "note": "already finished"})
+        self.db.mark_cancelled(job_id, "cancelled from the client")
+        from fitme.agent import machine
+        machine.kill_children(job_id)
+        if self.queue is not None:
+            self.queue.kill(job_id)
+        return ok({"job_id": job_id, "status": "CANCELLED"})
+
+    # ---- uploads and the agent (Sprint 10: what the thin client calls)
+
+    def upload(self, query: dict, body: bytes) -> Response:
+        """Raw bytes (a capture video or garment photo) stored under `uploads/`."""
+        if not body:
+            return bad(400, "send the file as the request body")
+        name = Path(((query.get("name") or ["upload.bin"])[0])).name
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:80] or "upload.bin"
+        path = self.root.upload(f"{uuid.uuid4().hex[:8]}-{name}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+        return Response(201, json.dumps({"upload": str(path), "bytes": len(body)}) + "\n")
+
+    def agent_run(self, body: bytes) -> Response:
+        """Start one agent workflow run (A, B or C) as a tracked job."""
+        from fitme.agent.machine import route
+
+        try:
+            request = json.loads(body or b"{}")
+        except Exception as e:
+            return bad(400, f"the request is not JSON: {e}")
+        if not isinstance(request, dict):
+            return bad(400, "the request must be a JSON object")
+        if not any(k in request for k in ("front", "photo", "video", "avatar", "outfit", "spec")):
+            return bad(400, "say what to work on: a video, a front photo, or avatar + outfit")
+        try:
+            workflow = route(request)
+        except Exception as e:
+            return bad(400, str(e))
+        # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
+        # cached records ride along with the request so the walk job reuses them
+        # instead of generating a stage or a walk again. `walk_fresh` is the owner's
+        # 24 Dec choice: generate a new walk for this avatar instead of replaying the
+        # cached one (the category's cloth kinematics still ride along).
+        walk_fresh = bool(request.pop("walk_fresh", False))
+        if request.get("stage_id") or request.get("walk_type"):
+            try:
+                assets = self._assets()
+                stage_id = str(request.get("stage_id") or "default")
+                request["stage"] = assets.stage(stage_id)
+                request["stage_id"] = stage_id
+                walk_type = request.get("walk_type")
+                if walk_type:
+                    if not walk_fresh:
+                        style = assets.walk_style(str(walk_type))
+                        if style is not None:
+                            request["walk_style"] = {k: getattr(style, k)
+                                                     for k in type(style).__dataclass_fields__}
+                    # the category's cloth kinematics ride along to the bake
+                    profile = assets.walk_cloth_profile(str(walk_type))
+                    if profile:
+                        request["cloth_profile"] = profile
+            except ValueError as e:
+                return bad(400, str(e))
+        job_id = str(request.pop("job_id", "") or f"agent-{uuid.uuid4().hex[:10]}")
+        if self.db.job(job_id):
+            return bad(409, f"{job_id} already exists")
+        folder = self.root.job(job_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.db.submit_job(job_id, f"agent_{workflow}", request, str(folder))
+        self.db.mark_running(job_id)  # the agent starts immediately; the worker queue skips it
+        threading.Thread(target=self.agent, args=(request, job_id, str(folder)),
+                         daemon=True).start()
+        return Response(202, json.dumps(
+            {"job_id": job_id, "workflow": workflow,
+             "events": f"/api/jobs/{job_id}/events",
+             "record": f"/api/jobs/{job_id}"}, indent=1) + "\n")
+
+    def _events(self, job_id: str):
+        """Server-sent events: one line per status change, then a close."""
+        db = self.db
+
+        def stream():
+            sent = 0
+            idle = 0
+            while idle < 1200:
+                events = db.events(job_id)
+                for e in events[sent:]:
+                    yield f"data: {json.dumps(e)}\n\n".encode()
+                sent = len(events)
+                if events and events[-1]["status"] in TERMINAL:
+                    break
+                idle += 1
+                time.sleep(0.5)
+        return Response(200, stream(), "text/event-stream")
+
+    # ---- gallery
+
+    def gallery(self, method: str, path: str, query: dict) -> Response:
+        if path.rstrip("/") != "/api/gallery":
+            return bad(404, "no such route")
+        one = lambda k: (query.get(k) or [None])[0]  # noqa: E731
+        wave = one("wave")
+        built = one("built")
+        rows = self.db.gallery(
+            category=one("category"), gender=one("gender"), age_group=one("age_group"),
+            wave=int(wave) if wave else None,
+            built=None if built is None else built not in ("0", "false", "no"),
+            q=one("q"))
+        return ok([clean(r, "faults", "spec") for r in rows])
+
+    def outfit_one(self, method: str, outfit_id: str, marker: str | None) -> Response:
+        row = self.db.outfit(outfit_id)
+        if row is None:
+            return bad(404, f"no gallery outfit {outfit_id}")
+        if marker == "/preview":
+            return self._outfit_preview(method, outfit_id, row)
+        name = marker
+        folder = self._outfit_folder(outfit_id, row)
+        if method == "DELETE":
+            if name:
+                return bad(405, "delete the whole outfit")
+            self.db.delete_gallery(outfit_id)
+            shutil.rmtree(folder, ignore_errors=True)
+            return ok({"deleted": outfit_id})
+        if name:
+            return self._file(folder, name, "outfit")
+        row = clean(row, "faults", "spec")
+        row["preview_state"] = self._preview_state(outfit_id, row)
+        sheet = folder / "outfit.json"
+        if sheet.is_file():
+            # the 2D sheet's facts: the size it is cut for and each piece's measurements
+            try:
+                o = json.loads(sheet.read_text())
+                row["sheet"] = {"size": o.get("size"), "cloths": o.get("cloths") or [],
+                                "name": o.get("name")}
+            except Exception:
+                row["sheet"] = None
+        row["artifacts"] = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+        return ok(row)
+
+    def _outfit_folder(self, outfit_id: str, row: dict | None = None) -> Path:
+        """An outfit's artifacts live in the folder its row records (photo-built
+        outfits sit in their job's folder); catalogue outfits default to gallery/<id>."""
+        row = row if row is not None else self.db.outfit(outfit_id)
+        if row and row.get("folder"):
+            return Path(row["folder"])
+        return self.root.outfit(outfit_id)
+
+    def _preview_state(self, outfit_id: str, row: dict) -> str:
+        """ready / building / failed: … / none — what the garment's picture is doing."""
+        folder = self._outfit_folder(outfit_id, row)
+        if row.get("built") and row.get("thumbnail") and (folder / str(row["thumbnail"])).is_file():
+            return "ready"
+        if outfit_id in self._preview_failed:
+            return f"failed: {self._preview_failed[outfit_id]}"[:200]
+        if outfit_id in self._preview_started:
+            return "building"
+        return "none"
+
+    def _outfit_preview(self, method: str, outfit_id: str, row: dict) -> Response:
+        """POST starts drawing the garment's picture in the background; GET says how
+        it is coming along. The picture lands in the gallery and stays cached."""
+        state = self._preview_state(outfit_id, row)
+        if method == "GET":
+            return ok({"outfit_id": outfit_id, "preview_state": state})
+        if method != "POST":
+            return bad(405, "POST to draw the preview, GET to check it")
+        if state == "ready":
+            return ok({"outfit_id": outfit_id, "preview_state": "ready"})
+        if not (row.get("spec")):
+            return bad(400, "this outfit has no build definition, so its picture cannot be drawn")
+        if outfit_id in self._preview_started and state != "building":
+            self._preview_started.discard(outfit_id)  # a failed run may be retried
+        self._preview_failed.pop(outfit_id, None)
+        if outfit_id not in self._preview_started:
+            self._preview_started.add(outfit_id)
+
+            def run():
+                try:
+                    self.preview_builder(outfit_id)
+                except Exception as e:  # a preview thread must never die silently
+                    self._preview_failed[outfit_id] = f"{type(e).__name__}: {e}"[:180]
+                    self._preview_started.discard(outfit_id)
+            threading.Thread(target=run, daemon=True).start()
+        return Response(202, json.dumps({"outfit_id": outfit_id, "preview_state": "building"},
+                                        indent=1) + "\n")
+
+    def _build_outfit_preview(self, outfit_id: str) -> None:
+        """Draw one catalogue garment's picture (thumbnail, 3D preview, pattern) into
+        the gallery and register it. This is the real builder; tests inject their own."""
+        from fitme.library import build_library, builds
+
+        wanted = [b for b in builds() if b.id == outfit_id]
+        if not wanted:
+            raise ValueError(f"{outfit_id} is not a catalogue garment")
+        out = self.root.root / "gallery"
+        outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
+                                        say=lambda *_: None)
+        if broken or not outfits:
+            raise RuntimeError((broken.get(outfit_id) if broken else None)
+                               or "the garment preview did not build")
+        from fitme.server.gallery import register_built
+
+        register_built(self.db, out / outfit_id)
+
+    # ---- ramp walk assets: stages and walk types (built once, cached, reused)
+
+    def _assets(self):
+        from fitme.rampwalk import WalkAssets
+
+        return WalkAssets(self.root.root)
+
+    def stages(self, method: str, body: bytes) -> Response:
+        if method == "POST":
+            try:
+                req = json.loads(body or b"{}")
+            except Exception as e:
+                return bad(400, f"the request is not JSON: {e}")
+            if not isinstance(req, dict) or not req.get("name"):
+                return bad(400, "say what to call the new stage: {name, description?, params?}")
+            stage_id = re.sub(r"[^A-Za-z0-9_-]+", "-", str(req.get("stage_id") or
+                                                            req["name"]).strip()).strip("-").lower()
+            try:
+                assets = self._assets()
+                record = assets.create_stage(stage_id, str(req["name"]),
+                                             str(req.get("description") or ""),
+                                             req.get("params"))
+                assets.render_preview_async("stage", stage_id)
+            except ValueError as e:
+                return bad(400, str(e))
+            return ok(record)
+        assets = self._assets()
+        out = assets.stages()
+        from fitme.rampwalk import BUILTIN_BY_ID
+
+        for s in out:
+            if (s["stage_id"] in BUILTIN_BY_ID and not s.get("preview")
+                    and s["stage_id"] not in self._preview_started):
+                self._preview_started.add(s["stage_id"])
+                assets.render_preview_async("stage", s["stage_id"])  # first look: draw it
+        return ok(out)
+
+    def stage_one(self, method: str, stage_id: str, name: str | None) -> Response:
+        assets = self._assets()
+        if name:
+            return self._file(assets.stage_folder(stage_id), name, "stage")
+        return ok(assets.stage(stage_id))
+
+    def walks_list(self, method: str) -> Response:
+        return ok(self._assets().walks())
+
+    def walk_one(self, method: str, type_id: str, action: str | None, name: str | None) -> Response:
+        assets = self._assets()
+        if name:
+            return self._file(assets.walk_folder(type_id), name, "walk")
+        if action == "build" and method == "POST":
+            try:
+                record = assets.build_walk(type_id)
+                assets.render_preview_async("walk", type_id)
+            except ValueError as e:
+                return bad(400, str(e))
+            return ok(record | {"built": True})
+        record = assets.walk_record(type_id)
+        if record is None:
+            return bad(404, f"walk type {type_id!r} has not been built yet")
+        return ok(record | {"built": True})
+
+    # ---- files and the web page
+
+    def _file(self, folder: Path, name: str, what: str) -> Response:
+        try:
+            path = self.root.artifact(folder, name)
+        except ValueError:
+            return bad(400, "bad artifact name")
+        if not path.is_file():
+            return bad(404, f"no {what} artifact {name}")
+        ctype = {"json": "application/json", "npz": "application/octet-stream",
+                 "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
+                 "svg": "image/svg+xml"}.get(path.suffix.lstrip("."), "application/octet-stream")
+        return Response(200, path.read_bytes(), ctype)
+
+    def _client(self, name: str) -> Response:
+        """The thin mobile client (Sprint 10): a fixed set of static files, nothing else."""
+        if name not in CLIENT_FILES:
+            return bad(404, "no such client file")
+        path = CLIENT / name
+        if not path.is_file():
+            return bad(404, "the thin client is not installed")
+        ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
+                 "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
+        return Response(200, path.read_text(), ctype)
+
+
+
+
+def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # quiet
+            pass
+
+        def _run(self, method: str):
+            url = urlsplit(self.path)
+            query = parse_qs(url.query)
+            length = int(self.headers.get("Content-Length") or 0)
+            limit = MAX_UPLOAD if url.path == "/api/uploads" else MAX_BODY
+            if length > limit:
+                response = bad(413, "the body is too large")
+            else:
+                body = self.rfile.read(length) if length else b""
+                response = app.dispatch(method, unquote(url.path), query, body)
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.ctype)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            for key, value in response.headers.items():
+                self.send_header(key, value)
+            if response.ctype == "text/event-stream":
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                try:
+                    for chunk in response.body:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            payload = response.body.encode() if isinstance(response.body, str) else response.body
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            if method != "HEAD":            # HEAD answers with the headers only
+                self.wfile.write(payload)
+
+        def do_GET(self):
+            self._run("GET")
+
+        def do_POST(self):
+            self._run("POST")
+
+        def do_DELETE(self):
+            self._run("DELETE")
+
+        def do_HEAD(self):
+            self._run("HEAD")
+
+    return ThreadingHTTPServer((host, port), Handler)

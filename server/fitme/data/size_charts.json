@@ -1,0 +1,2582 @@
+{
+ "teens:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.58,
+     "chest": [
+      0.72,
+      0.8
+     ],
+     "waist": [
+      0.62,
+      0.69
+     ],
+     "hip": [
+      0.74,
+      0.82
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 16,
+     "weight": 0.18296238043910565,
+     "muscle": 0.6752009199239148,
+     "height": 0.1783431422976479,
+     "proportions": 0.49124756679028186,
+     "local": {
+      "measure-neck-circ-incr": 0.22614705020607692,
+      "measure-thigh-circ-incr": 0.1785578457146663,
+      "measure-calf-circ-incr": -0.36906655958633533,
+      "measure-ankle-circ-incr": -0.2475,
+      "measure-wrist-circ-incr": 0.135,
+      "measure-shoulder-dist-incr": -0.12122507879296317,
+      "measure-upperarm-length-incr": 0.045,
+      "measure-lowerarm-length-incr": 0.255,
+      "upperlegs-height-incr": 0.400274750309126,
+      "lowerlegs-height-incr": -0.4040273495876475,
+      "hip-scale-vert-incr": -0.12,
+      "head-scale-horiz-incr": 0.33618553383871724,
+      "head-scale-depth-incr": 0.33618553383871724,
+      "measure-bust-circ-incr": -0.6977630795031039,
+      "measure-underbust-circ-incr": -0.09922343147901863,
+      "measure-waist-circ-incr": -0.45323628106561525,
+      "measure-hips-circ-incr": -0.5386357355118535,
+      "measure-upperarm-circ-incr": 0.0032824701113499826,
+      "torso-scale-depth-incr": -0.1032774259676118,
+      "hip-scale-depth-incr": -0.2492129059281085,
+      "stomach-pregnant-incr": -0.030852300394606624,
+      "buttocks-volume-incr": -0.04254567247962744,
+      "head-scale-vert-incr": 0.33618553383871724
+     },
+     "scale": 0.9978655240376676
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.66,
+     "chest": [
+      0.8,
+      0.88
+     ],
+     "waist": [
+      0.69,
+      0.76
+     ],
+     "hip": [
+      0.82,
+      0.9
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 16,
+     "weight": 0.16175111325778369,
+     "muscle": 0.6187300818518366,
+     "height": 0.26356299088536267,
+     "proportions": 0.5183469524593686,
+     "local": {
+      "measure-neck-circ-incr": 0.22497236260280692,
+      "measure-thigh-circ-incr": 0.1646646544669855,
+      "measure-calf-circ-incr": -0.37515785762859094,
+      "measure-ankle-circ-incr": -0.2475,
+      "measure-wrist-circ-incr": 0.135,
+      "measure-shoulder-dist-incr": -0.11184644691022987,
+      "measure-upperarm-length-incr": 0.045,
+      "measure-lowerarm-length-incr": 0.255,
+      "upperlegs-height-incr": 0.3207400593462119,
+      "lowerlegs-height-incr": -0.4359031064999965,
+      "hip-scale-vert-incr": -0.12,
+      "head-scale-horiz-incr": 0.12513398862659977,
+      "head-scale-depth-incr": 0.12513398862659977,
+      "measure-bust-circ-incr": -0.4525219816095807,
+      "measure-underbust-circ-incr": -0.03241186531554168,
+      "measure-waist-circ-incr": -0.13915899219280414,
+      "measure-hips-circ-incr": -0.2704731581540203,
+      "measure-upperarm-circ-incr": -0.0003236422002589894,
+      "torso-scale-depth-incr": -0.029865752584685618,
+      "hip-scale-depth-incr": -0.05270107500591448,
+      "stomach-pregnant-incr": -0.0035405450920362215,
+      "buttocks-volume-incr": -0.019950211803481978,
+      "head-scale-vert-incr": 0.12513398862659977
+     },
+     "scale": 0.9992713639798028
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.71,
+     "chest": [
+      0.88,
+      0.96
+     ],
+     "waist": [
+      0.76,
+      0.84
+     ],
+     "hip": [
+      0.9,
+      0.97
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 16,
+     "weight": 0.4806620713524984,
+     "muscle": 0.5386416684636457,
+     "height": 0.33533657972956604,
+     "proportions": 0.5419720549298763,
+     "local": {
+      "measure-neck-circ-incr": 0.22382939372210514,
+      "measure-thigh-circ-incr": 0.14881322839363725,
+      "measure-calf-circ-incr": -0.38221313590469896,
+      "measure-ankle-circ-incr": -0.2475,
+      "measure-wrist-circ-incr": 0.135,
+      "measure-shoulder-dist-incr": -0.16031240419835283,
+      "measure-upperarm-length-incr": 0.045,
+      "measure-lowerarm-length-incr": 0.255,
+      "upperlegs-height-incr": 0.2535172983106073,
+      "lowerlegs-height-incr": -0.45503767489203606,
+      "hip-scale-vert-incr": -0.12,
+      "head-scale-horiz-incr": 0.032247392229481156,
+      "head-scale-depth-incr": 0.032247392229481156,
+      "measure-bust-circ-incr": -0.1531665787069568,
+      "measure-underbust-circ-incr": -0.021101925372098734,
+      "measure-waist-circ-incr": 0.08274717159982647,
+      "measure-hips-circ-incr": -0.06036846475390516,
+      "measure-upperarm-circ-incr": -0.011522556331467817,
+      "torso-scale-depth-incr": -0.020971403673094982,
+      "hip-scale-depth-incr": -0.019647908816016274,
+      "stomach-pregnant-incr": 0.06019104580604829,
+      "buttocks-volume-incr": -0.015139229568136575,
+      "head-scale-vert-incr": 0.032247392229481156
+     },
+     "scale": 0.9889194691672057
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.74,
+     "chest": [
+      0.96,
+      1.05
+     ],
+     "waist": [
+      0.84,
+      0.94
+     ],
+     "hip": [
+      0.97,
+      1.05
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 16,
+     "weight": 0.669799693532636,
+     "muscle": 0.43201772244679526,
+     "height": 0.34224006166837445,
+     "proportions": 0.5164700562898036,
+     "local": {
+      "measure-neck-circ-incr": 0.22138639219248166,
+      "measure-thigh-circ-incr": 0.11992014091207481,
+      "measure-calf-circ-incr": -0.3958380543571439,
+      "measure-ankle-circ-incr": -0.2475,
+      "measure-wrist-circ-incr": 0.135,
+      "measure-shoulder-dist-incr": -0.09739973022135087,
+      "measure-upperarm-length-incr": 0.045,
+      "measure-lowerarm-length-incr": 0.255,
+      "upperlegs-height-incr": 0.3193145521608075,
+      "lowerlegs-height-incr": -0.41785342170436496,
+      "hip-scale-vert-incr": -0.12,
+      "head-scale-horiz-incr": -0.0595393484682073,
+      "head-scale-depth-incr": -0.0595393484682073,
+      "measure-bust-circ-incr": 0.05575579799018096,
+      "measure-underbust-circ-incr": 0.040479903409058736,
+      "measure-waist-circ-incr": 0.1705799956136352,
+      "measure-hips-circ-incr": 0.072465892216975,
+      "measure-upperarm-circ-incr": -0.013842658189403183,
+      "torso-scale-depth-incr": 0.002250821126418702,
+      "hip-scale-depth-incr": 0.004786536441231266,
+      "stomach-pregnant-incr": 0.028571514213428295,
+      "buttocks-volume-incr": 0.0029888461342648777,
+      "head-scale-vert-incr": -0.0595393484682073
+     },
+     "scale": 0.9979526644878025
+    }
+   }
+  ]
+ },
+ "young_adults:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.68,
+     "chest": [
+      0.86,
+      0.94
+     ],
+     "waist": [
+      0.74,
+      0.82
+     ],
+     "hip": [
+      0.88,
+      0.94
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 30,
+     "weight": 0.3786251931130823,
+     "muscle": 0.5456964254097685,
+     "height": 0.29107721886500015,
+     "proportions": 0.5002928060041109,
+     "local": {
+      "measure-neck-circ-incr": 0.3000001937714278,
+      "measure-thigh-circ-incr": 0.21992791805061981,
+      "measure-calf-circ-incr": -0.49999980622551315,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.1337579557318027,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.4274259969185495,
+      "lowerlegs-height-incr": -0.5784766143356662,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": -0.16307599725016816,
+      "measure-underbust-circ-incr": -0.018284141784753318,
+      "measure-waist-circ-incr": -0.016841337900165208,
+      "measure-hips-circ-incr": -0.21159403321791925,
+      "measure-upperarm-circ-incr": 1.9377314848221973e-07,
+      "torso-scale-depth-incr": -0.013227203557196423,
+      "hip-scale-depth-incr": -0.03811346345865757,
+      "stomach-pregnant-incr": 0.002955722930383428,
+      "buttocks-volume-incr": -0.017694350758725556
+     },
+     "scale": 0.9999600835112886
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.72,
+     "chest": [
+      0.94,
+      1.02
+     ],
+     "waist": [
+      0.82,
+      0.9
+     ],
+     "hip": [
+      0.94,
+      1.01
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 30,
+     "weight": 0.5676933573241737,
+     "muscle": 0.46977355905147333,
+     "height": 0.3346039281378356,
+     "proportions": 0.49981250751398937,
+     "local": {
+      "measure-neck-circ-incr": 0.29999977997607497,
+      "measure-thigh-circ-incr": 0.21998688180895407,
+      "measure-calf-circ-incr": -0.5000002200247884,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.1280044427379465,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.36578451650139204,
+      "lowerlegs-height-incr": -0.5975717730081994,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.09633951957580406,
+      "measure-underbust-circ-incr": 0.04414881168626742,
+      "measure-waist-circ-incr": 0.18266446643039566,
+      "measure-hips-circ-incr": -0.0524330591927261,
+      "measure-upperarm-circ-incr": -2.2002441063558376e-07,
+      "torso-scale-depth-incr": 0.024229051194289697,
+      "hip-scale-depth-incr": 0.015560252703891954,
+      "stomach-pregnant-incr": 0.048704809697553524,
+      "buttocks-volume-incr": -0.005561332003369078
+     },
+     "scale": 1.0000146075098097
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.75,
+     "chest": [
+      1.02,
+      1.1
+     ],
+     "waist": [
+      0.9,
+      0.99
+     ],
+     "hip": [
+      1.01,
+      1.08
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 30,
+     "weight": 0.7215109336792148,
+     "muscle": 0.376937265461447,
+     "height": 0.3613706573217738,
+     "proportions": 0.4930852433529916,
+     "local": {
+      "measure-neck-circ-incr": 0.30000011420586514,
+      "measure-thigh-circ-incr": 0.21999875738727082,
+      "measure-calf-circ-incr": -0.49999988579316273,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.12556173597525774,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3740740334675592,
+      "lowerlegs-height-incr": -0.599059896285614,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.25110472362980096,
+      "measure-underbust-circ-incr": 0.06438526473456298,
+      "measure-waist-circ-incr": 0.18627331412270987,
+      "measure-hips-circ-incr": 0.027684227272994806,
+      "measure-upperarm-circ-incr": 1.1420641193683312e-07,
+      "torso-scale-depth-incr": 0.033195612522423784,
+      "hip-scale-depth-incr": 0.017479340028564848,
+      "stomach-pregnant-incr": 0.02531503366589773,
+      "buttocks-volume-incr": 0.0001210971513527022
+     },
+     "scale": 1.0000504110407265
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.77,
+     "chest": [
+      1.1,
+      1.18
+     ],
+     "waist": [
+      0.99,
+      1.09
+     ],
+     "hip": [
+      1.08,
+      1.15
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 30,
+     "weight": 0.7872835079859644,
+     "muscle": 0.29750371184446966,
+     "height": 0.3843042474124301,
+     "proportions": 0.4903544232924567,
+     "local": {
+      "measure-neck-circ-incr": 0.29999934751240304,
+      "measure-thigh-circ-incr": 0.21999918773808472,
+      "measure-calf-circ-incr": -0.5000006525616391,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.1227391442244641,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.33026055751442307,
+      "lowerlegs-height-incr": -0.6068509838946541,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.3630865290919355,
+      "measure-underbust-circ-incr": 0.13293189679588838,
+      "measure-waist-circ-incr": 0.31172491727924956,
+      "measure-hips-circ-incr": 0.11449523131670584,
+      "measure-upperarm-circ-incr": -6.525292432998229e-07,
+      "torso-scale-depth-incr": 0.07530601218746939,
+      "hip-scale-depth-incr": 0.04406785167424453,
+      "stomach-pregnant-incr": 0.048214698593950917,
+      "buttocks-volume-incr": 0.0036262475342969083
+     },
+     "scale": 1.0000581371030983
+    }
+   }
+  ]
+ },
+ "middle_aged:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.68,
+     "chest": [
+      0.86,
+      0.94
+     ],
+     "waist": [
+      0.74,
+      0.82
+     ],
+     "hip": [
+      0.88,
+      0.94
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 50,
+     "weight": 0.36424686070259454,
+     "muscle": 0.5455596327260378,
+     "height": 0.2934758268272281,
+     "proportions": 0.4989013436485596,
+     "local": {
+      "measure-neck-circ-incr": 0.30000036567947286,
+      "measure-thigh-circ-incr": 0.21986333165802732,
+      "measure-calf-circ-incr": -0.4999998016067958,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.13332865720906698,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.42469725597503427,
+      "lowerlegs-height-incr": -0.5781269152619005,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": -0.152230496359797,
+      "measure-underbust-circ-incr": -0.017955951441555536,
+      "measure-waist-circ-incr": -0.03598074187891668,
+      "measure-hips-circ-incr": -0.22999791050150342,
+      "measure-upperarm-circ-incr": 3.1964759617173757e-07,
+      "torso-scale-depth-incr": -0.013076087389232934,
+      "hip-scale-depth-incr": -0.04001633533234766,
+      "stomach-pregnant-incr": 0.0013591732327819137,
+      "buttocks-volume-incr": -0.01736516796433823
+     },
+     "scale": 0.9999613961295586
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.72,
+     "chest": [
+      0.94,
+      1.02
+     ],
+     "waist": [
+      0.82,
+      0.9
+     ],
+     "hip": [
+      0.94,
+      1.01
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 50,
+     "weight": 0.5503942049527225,
+     "muscle": 0.4823756302435501,
+     "height": 0.34199139110524435,
+     "proportions": 0.4900378010544869,
+     "local": {
+      "measure-neck-circ-incr": 0.3000002322597658,
+      "measure-thigh-circ-incr": 0.21986561367427926,
+      "measure-calf-circ-incr": -0.49999982433571133,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.11778181274295861,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3203296105144325,
+      "lowerlegs-height-incr": -0.613703000751156,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.09079292057975555,
+      "measure-underbust-circ-incr": 0.05408491190763763,
+      "measure-waist-circ-incr": 0.18686129608452035,
+      "measure-hips-circ-incr": -0.050543266020675326,
+      "measure-upperarm-circ-incr": 2.077929690270258e-07,
+      "torso-scale-depth-incr": 0.03558899066096994,
+      "hip-scale-depth-incr": 0.019694053871952076,
+      "stomach-pregnant-incr": 0.06468418166164609,
+      "buttocks-volume-incr": -0.014565189593226283
+     },
+     "scale": 1.000019355250316
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.75,
+     "chest": [
+      1.02,
+      1.1
+     ],
+     "waist": [
+      0.9,
+      0.99
+     ],
+     "hip": [
+      1.01,
+      1.08
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 50,
+     "weight": 0.7208249169590157,
+     "muscle": 0.3785623519452074,
+     "height": 0.36348753016744795,
+     "proportions": 0.4925157402415158,
+     "local": {
+      "measure-neck-circ-incr": 0.3000000406619519,
+      "measure-thigh-circ-incr": 0.21999588457226985,
+      "measure-calf-circ-incr": -0.4999999593378063,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.12561422826425683,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.37501619944953785,
+      "lowerlegs-height-incr": -0.5989904950176144,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.26338297211181455,
+      "measure-underbust-circ-incr": 0.06623818465888606,
+      "measure-waist-circ-incr": 0.18485049583758525,
+      "measure-hips-circ-incr": 0.017686675325786026,
+      "measure-upperarm-circ-incr": 4.0662087944552004e-08,
+      "torso-scale-depth-incr": 0.033858579096271484,
+      "hip-scale-depth-incr": 0.015961098910231293,
+      "stomach-pregnant-incr": 0.025015066516697933,
+      "buttocks-volume-incr": -0.0005081036930680649
+     },
+     "scale": 1.0000510241792617
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.77,
+     "chest": [
+      1.1,
+      1.18
+     ],
+     "waist": [
+      0.99,
+      1.09
+     ],
+     "hip": [
+      1.08,
+      1.15
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 50,
+     "weight": 0.8088182313396285,
+     "muscle": 0.3043974293402833,
+     "height": 0.38534793931198186,
+     "proportions": 0.4893432276198308,
+     "local": {
+      "measure-neck-circ-incr": 0.29999986091768366,
+      "measure-thigh-circ-incr": 0.21999521699389515,
+      "measure-calf-circ-incr": -0.500000113638734,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.12345657545958179,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3410984380424268,
+      "lowerlegs-height-incr": -0.6036612473057261,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.36878090344443276,
+      "measure-underbust-circ-incr": 0.11831565773392243,
+      "measure-waist-circ-incr": 0.2902930137943551,
+      "measure-hips-circ-incr": 0.09258502687295711,
+      "measure-upperarm-circ-incr": -1.2868560635403446e-07,
+      "torso-scale-depth-incr": 0.06428354221456012,
+      "hip-scale-depth-incr": 0.032006504173848524,
+      "stomach-pregnant-incr": 0.040041250275034836,
+      "buttocks-volume-incr": 0.001275995714309998
+     },
+     "scale": 1.0000454403355146
+    }
+   }
+  ]
+ },
+ "seniors:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.68,
+     "chest": [
+      0.86,
+      0.94
+     ],
+     "waist": [
+      0.74,
+      0.82
+     ],
+     "hip": [
+      0.88,
+      0.94
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 70,
+     "weight": 0.35106204568480137,
+     "muscle": 0.5483400108377255,
+     "height": 0.2969050014136816,
+     "proportions": 0.4945250897592363,
+     "local": {
+      "measure-neck-circ-incr": 0.2999999710399329,
+      "measure-thigh-circ-incr": 0.21972157105196324,
+      "measure-calf-circ-incr": -0.500000046547993,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.1326908634172389,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.42206409380185644,
+      "lowerlegs-height-incr": -0.5761387133723482,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": -0.13788983044972355,
+      "measure-underbust-circ-incr": -0.019669219001055643,
+      "measure-waist-circ-incr": -0.06670203138190016,
+      "measure-hips-circ-incr": -0.25093314008497775,
+      "measure-upperarm-circ-incr": -3.354983810337513e-08,
+      "torso-scale-depth-incr": -0.014632702786100836,
+      "hip-scale-depth-incr": -0.05454806253335893,
+      "stomach-pregnant-incr": -0.005444927181457829,
+      "buttocks-volume-incr": -0.019218808073550208
+     },
+     "scale": 0.9999569261463208
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.72,
+     "chest": [
+      0.94,
+      1.02
+     ],
+     "waist": [
+      0.82,
+      0.9
+     ],
+     "hip": [
+      0.94,
+      1.01
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 70,
+     "weight": 0.5470295751526605,
+     "muscle": 0.48347325190619644,
+     "height": 0.3418929419871605,
+     "proportions": 0.4869707568598787,
+     "local": {
+      "measure-neck-circ-incr": 0.30000008236452014,
+      "measure-thigh-circ-incr": 0.21994716339729828,
+      "measure-calf-circ-incr": -0.49999992147629074,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.12767185949873677,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3499370998765146,
+      "lowerlegs-height-incr": -0.6033327943059688,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.11187430094767314,
+      "measure-underbust-circ-incr": 0.05268580115156219,
+      "measure-waist-circ-incr": 0.1752193307570343,
+      "measure-hips-circ-incr": -0.06985453201846009,
+      "measure-upperarm-circ-incr": 7.904191072047179e-08,
+      "torso-scale-depth-incr": 0.03069960028080846,
+      "hip-scale-depth-incr": 0.012309512543591278,
+      "stomach-pregnant-incr": 0.05707985400266749,
+      "buttocks-volume-incr": -0.008494285253380803
+     },
+     "scale": 1.000016721461694
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.75,
+     "chest": [
+      1.02,
+      1.1
+     ],
+     "waist": [
+      0.9,
+      0.99
+     ],
+     "hip": [
+      1.01,
+      1.08
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 70,
+     "weight": 0.7005785573199821,
+     "muscle": 0.38029909019382996,
+     "height": 0.36769982446158245,
+     "proportions": 0.49210050556485696,
+     "local": {
+      "measure-neck-circ-incr": 0.3000005206308853,
+      "measure-thigh-circ-incr": 0.21998617507610843,
+      "measure-calf-circ-incr": -0.4999994793682758,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.1255185079925039,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3660301152858679,
+      "lowerlegs-height-incr": -0.6003170736752158,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.2882985990735573,
+      "measure-underbust-circ-incr": 0.0792642595286695,
+      "measure-waist-circ-incr": 0.2111201259152896,
+      "measure-hips-circ-incr": 0.01625127131477239,
+      "measure-upperarm-circ-incr": 5.206310426140727e-07,
+      "torso-scale-depth-incr": 0.03967246232182972,
+      "hip-scale-depth-incr": 0.01936367179825339,
+      "stomach-pregnant-incr": 0.031221612855990677,
+      "buttocks-volume-incr": -0.0011234937778675867
+     },
+     "scale": 1.0000476519266213
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.77,
+     "chest": [
+      1.1,
+      1.18
+     ],
+     "waist": [
+      0.99,
+      1.09
+     ],
+     "hip": [
+      1.08,
+      1.15
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 70,
+     "weight": 0.782517883869534,
+     "muscle": 0.2954349885007356,
+     "height": 0.3901914977480979,
+     "proportions": 0.4889973525616374,
+     "local": {
+      "measure-neck-circ-incr": 0.2999997221683899,
+      "measure-thigh-circ-incr": 0.21999077192452712,
+      "measure-calf-circ-incr": -0.5000002778160051,
+      "measure-ankle-circ-incr": -0.33,
+      "measure-wrist-circ-incr": 0.18,
+      "measure-shoulder-dist-incr": -0.12362811435889264,
+      "measure-upperarm-length-incr": 0.06,
+      "measure-lowerarm-length-incr": 0.34,
+      "upperlegs-height-incr": 0.3260595034200115,
+      "lowerlegs-height-incr": -0.6065692972415625,
+      "hip-scale-vert-incr": -0.16,
+      "head-scale-horiz-incr": 0.0,
+      "head-scale-depth-incr": 0.0,
+      "measure-bust-circ-incr": 0.38500032191374756,
+      "measure-underbust-circ-incr": 0.13831272694153204,
+      "measure-waist-circ-incr": 0.2842623920515719,
+      "measure-hips-circ-incr": 0.0823804522335304,
+      "measure-upperarm-circ-incr": -2.7782283241548495e-07,
+      "torso-scale-depth-incr": 0.07505939908025676,
+      "hip-scale-depth-incr": 0.03955317051455047,
+      "stomach-pregnant-incr": 0.054402404223603706,
+      "buttocks-volume-incr": 0.000947690385077011
+     },
+     "scale": 1.000061201888404
+    }
+   }
+  ]
+ },
+ "infant_toddler:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "0-6 months",
+     "stature": 0.614,
+     "chest": [
+      0.413,
+      0.447
+     ],
+     "waist": [
+      0.413,
+      0.447
+     ],
+     "hip": [
+      0.411,
+      0.449
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 0.25,
+     "weight": 0.9976171200423977,
+     "muscle": 0.5088845785810197,
+     "height": 0.25427088206416865,
+     "proportions": 0.5008332288400308,
+     "local": {
+      "measure-neck-circ-incr": 0.02744150718861428,
+      "measure-thigh-circ-incr": 0.20301396725036389,
+      "measure-calf-circ-incr": 0.08910555989789079,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": 0.056976985829214316,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.13698607178981845,
+      "lowerlegs-height-incr": -0.2503155640236549,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.07627599868305111,
+      "head-scale-depth-incr": 0.07627599868305111,
+      "measure-bust-circ-incr": 0.144810667126599,
+      "measure-underbust-circ-incr": 0.04046000719104166,
+      "measure-waist-circ-incr": 0.21722311228493163,
+      "measure-hips-circ-incr": 0.06958723278578012,
+      "measure-upperarm-circ-incr": 0.10475687274284812,
+      "torso-scale-depth-incr": 0.10241952782734075,
+      "hip-scale-depth-incr": 0.12688134252766986,
+      "stomach-pregnant-incr": 0.006661808762513371,
+      "buttocks-volume-incr": 0.006261697927927185,
+      "head-scale-vert-incr": 0.07627599868305111
+     },
+     "scale": 1.1085974569180244
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "6-12 months",
+     "stature": 0.72,
+     "chest": [
+      0.447,
+      0.475
+     ],
+     "waist": [
+      0.447,
+      0.474
+     ],
+     "hip": [
+      0.449,
+      0.483
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 0.75,
+     "weight": 0.9965170551564463,
+     "muscle": 0.513210271970256,
+     "height": 0.2765259046404145,
+     "proportions": 0.502577248486516,
+     "local": {
+      "measure-neck-circ-incr": 0.02630816945323945,
+      "measure-thigh-circ-incr": 0.18844051156163302,
+      "measure-calf-circ-incr": 0.100018934063226,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": 0.045095325090705754,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.10721738976646768,
+      "lowerlegs-height-incr": -0.1818977003555942,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.2268847529407716,
+      "head-scale-depth-incr": 0.2268847529407716,
+      "measure-bust-circ-incr": 0.0889597651207884,
+      "measure-underbust-circ-incr": 0.0069595296081685736,
+      "measure-waist-circ-incr": 0.16243242413406855,
+      "measure-hips-circ-incr": 0.011446768903276339,
+      "measure-upperarm-circ-incr": 0.09786172362189037,
+      "torso-scale-depth-incr": 0.07583408513939816,
+      "hip-scale-depth-incr": 0.10367147636794868,
+      "stomach-pregnant-incr": 0.0026092564785428316,
+      "buttocks-volume-incr": 0.002200009930880452,
+      "head-scale-vert-incr": 0.2268847529407716
+     },
+     "scale": 1.154936531339841
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "12-18 months",
+     "stature": 0.791,
+     "chest": [
+      0.475,
+      0.505
+     ],
+     "waist": [
+      0.474,
+      0.496
+     ],
+     "hip": [
+      0.483,
+      0.515
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 1.25,
+     "weight": 0.8480592604801981,
+     "muscle": 0.4509023206578671,
+     "height": 0.2911702845146733,
+     "proportions": 0.5017167241104629,
+     "local": {
+      "measure-neck-circ-incr": 0.004251808689935136,
+      "measure-thigh-circ-incr": 0.03242647227750773,
+      "measure-calf-circ-incr": 0.017056023657628885,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": 0.00896181734559607,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.07166727611012844,
+      "lowerlegs-height-incr": -0.0719488331321124,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.3472783656138544,
+      "head-scale-depth-incr": 0.3472783656138544,
+      "measure-bust-circ-incr": 0.08428930567251285,
+      "measure-underbust-circ-incr": 0.01991306120194577,
+      "measure-waist-circ-incr": 0.15184965777403112,
+      "measure-hips-circ-incr": 0.033212929663292326,
+      "measure-upperarm-circ-incr": 0.014628118097189995,
+      "torso-scale-depth-incr": 0.026828593508428825,
+      "hip-scale-depth-incr": 0.03777769682732897,
+      "stomach-pregnant-incr": 0.02473765425231805,
+      "buttocks-volume-incr": 0.0026393813773083197,
+      "head-scale-vert-incr": 0.3472783656138544
+     },
+     "scale": 1.1365593044493474
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "18-36 months",
+     "stature": 0.896,
+     "chest": [
+      0.505,
+      0.54
+     ],
+     "waist": [
+      0.496,
+      0.519
+     ],
+     "hip": [
+      0.515,
+      0.549
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 2.25,
+     "weight": 0.48208013593436505,
+     "muscle": 0.46815989267391156,
+     "height": 0.2707110714862417,
+     "proportions": 0.5038835470041289,
+     "local": {
+      "measure-neck-circ-incr": -0.00516145759089528,
+      "measure-thigh-circ-incr": -0.030555884598767007,
+      "measure-calf-circ-incr": -0.023581460828422288,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": -0.005539846650568357,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.04930688675679409,
+      "lowerlegs-height-incr": -0.02590867782428541,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.386566639969233,
+      "head-scale-depth-incr": 0.386566639969233,
+      "measure-bust-circ-incr": 0.03416286017786419,
+      "measure-underbust-circ-incr": 0.03764155437093669,
+      "measure-waist-circ-incr": 0.18966313713470626,
+      "measure-hips-circ-incr": 0.020400935163436967,
+      "measure-upperarm-circ-incr": -0.017040059802537373,
+      "torso-scale-depth-incr": 0.007763915827175931,
+      "hip-scale-depth-incr": 0.0029712156763024395,
+      "stomach-pregnant-incr": 0.04798201147852354,
+      "buttocks-volume-incr": 0.0012330677933228486,
+      "head-scale-vert-incr": 0.386566639969233
+     },
+     "scale": 1.1181693270484783
+    }
+   }
+  ]
+ },
+ "kids:male": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "3-4 years",
+     "stature": 0.999,
+     "chest": [
+      0.531,
+      0.58
+     ],
+     "waist": [
+      0.517,
+      0.546
+     ],
+     "hip": [
+      0.546,
+      0.612
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 3.5,
+     "weight": 0.15711144618296996,
+     "muscle": 0.37460100893363707,
+     "height": 0.22474378147764595,
+     "proportions": 0.5151151183115258,
+     "local": {
+      "measure-neck-circ-incr": -0.015293407868988512,
+      "measure-thigh-circ-incr": -0.08863564722944774,
+      "measure-calf-circ-incr": -0.08235576927827508,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": -0.021275803471227435,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.017979741937533357,
+      "lowerlegs-height-incr": 0.046629734768604596,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.4051040282299209,
+      "head-scale-depth-incr": 0.4051040282299209,
+      "measure-bust-circ-incr": -0.0145481008839241,
+      "measure-underbust-circ-incr": 0.06416837802871903,
+      "measure-waist-circ-incr": 0.38694168267812457,
+      "measure-hips-circ-incr": 0.11779719521909557,
+      "measure-upperarm-circ-incr": -0.05208639550991384,
+      "torso-scale-depth-incr": -0.01514146399393021,
+      "hip-scale-depth-incr": -0.02313097722700065,
+      "stomach-pregnant-incr": 0.10748207160395024,
+      "buttocks-volume-incr": 0.0055135201906959565,
+      "head-scale-vert-incr": 0.4051040282299209
+     },
+     "scale": 1.0925944170799589
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "5-7 years",
+     "stature": 1.148,
+     "chest": [
+      0.58,
+      0.64
+     ],
+     "waist": [
+      0.546,
+      0.586
+     ],
+     "hip": [
+      0.612,
+      0.685
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 6,
+     "weight": 0.0007012912489447127,
+     "muscle": 0.2817689206044982,
+     "height": 0.22687542860884885,
+     "proportions": 0.556856381299096,
+     "local": {
+      "measure-neck-circ-incr": -0.028258882369917408,
+      "measure-thigh-circ-incr": -0.20121548296181777,
+      "measure-calf-circ-incr": -0.1924932369182627,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": -0.036895809776340334,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": 0.05978521303499186,
+      "lowerlegs-height-incr": 0.17011895292548515,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.39891617980278543,
+      "head-scale-depth-incr": 0.39891617980278543,
+      "measure-bust-circ-incr": -0.018354829687756046,
+      "measure-underbust-circ-incr": 0.14749575020347724,
+      "measure-waist-circ-incr": 0.48926844906158506,
+      "measure-hips-circ-incr": 0.2915722304847562,
+      "measure-upperarm-circ-incr": -0.10591660539731011,
+      "torso-scale-depth-incr": -0.03053845659615458,
+      "hip-scale-depth-incr": -0.07330879669230143,
+      "stomach-pregnant-incr": 0.21878483117314954,
+      "buttocks-volume-incr": 0.01697597863041579,
+      "head-scale-vert-incr": 0.39891617980278543
+     },
+     "scale": 1.0486081981175814
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "8-10 years",
+     "stature": 1.318,
+     "chest": [
+      0.64,
+      0.716
+     ],
+     "waist": [
+      0.586,
+      0.642
+     ],
+     "hip": [
+      0.685,
+      0.77
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 9,
+     "weight": 0.10498911959716581,
+     "muscle": 0.3238672001729791,
+     "height": 0.2959322925652615,
+     "proportions": 0.5513158426558534,
+     "local": {
+      "measure-neck-circ-incr": -0.016206075993870722,
+      "measure-thigh-circ-incr": -0.11231089736045878,
+      "measure-calf-circ-incr": -0.10849820529619457,
+      "measure-ankle-circ-incr": -0.0,
+      "measure-wrist-circ-incr": 0.0,
+      "measure-shoulder-dist-incr": -0.028446836028078445,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": 0.02509680614844705,
+      "lowerlegs-height-incr": 0.08711561945591331,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.2705860421113871,
+      "head-scale-depth-incr": 0.2705860421113871,
+      "measure-bust-circ-incr": -0.08955560944761433,
+      "measure-underbust-circ-incr": 0.0588675222972028,
+      "measure-waist-circ-incr": 0.3330428807850029,
+      "measure-hips-circ-incr": 0.18023074215721316,
+      "measure-upperarm-circ-incr": -0.059699539470357804,
+      "torso-scale-depth-incr": -0.03450024947158536,
+      "hip-scale-depth-incr": -0.04683836774936716,
+      "stomach-pregnant-incr": 0.086974918388998,
+      "buttocks-volume-incr": 0.006420351576949828,
+      "head-scale-vert-incr": 0.2705860421113871
+     },
+     "scale": 1.0189623816242763
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "11-12 years",
+     "stature": 1.484,
+     "chest": [
+      0.716,
+      0.797
+     ],
+     "waist": [
+      0.642,
+      0.705
+     ],
+     "hip": [
+      0.77,
+      0.86
+     ]
+    },
+    "shape": {
+     "sex": "male",
+     "age": 12,
+     "weight": 7.782885375543294e-06,
+     "muscle": 0.5678332653905281,
+     "height": 0.3537285639815164,
+     "proportions": 0.5535378366731715,
+     "local": {
+      "measure-neck-circ-incr": 0.06151597758525132,
+      "measure-thigh-circ-incr": -0.03682713957861143,
+      "measure-calf-circ-incr": -0.2010503127377194,
+      "measure-ankle-circ-incr": -0.0825,
+      "measure-wrist-circ-incr": 0.045,
+      "measure-shoulder-dist-incr": -0.04895738585084367,
+      "measure-upperarm-length-incr": 0.015,
+      "measure-lowerarm-length-incr": 0.085,
+      "upperlegs-height-incr": 0.11984649717190667,
+      "lowerlegs-height-incr": -0.09659165895062972,
+      "hip-scale-vert-incr": -0.04,
+      "head-scale-horiz-incr": 0.18009869615346197,
+      "head-scale-depth-incr": 0.18009869615346197,
+      "measure-bust-circ-incr": -0.19450816424970485,
+      "measure-underbust-circ-incr": 0.014394552293635926,
+      "measure-waist-circ-incr": 0.24719386500817367,
+      "measure-hips-circ-incr": 0.18205752563060618,
+      "measure-upperarm-circ-incr": -0.04442851026477249,
+      "torso-scale-depth-incr": -0.0351716668569567,
+      "hip-scale-depth-incr": -0.027637509373386875,
+      "stomach-pregnant-incr": 0.04808214675174272,
+      "buttocks-volume-incr": 0.00651107859612881,
+      "head-scale-vert-incr": 0.18009869615346197
+     },
+     "scale": 0.9954157513678407
+    }
+   }
+  ]
+ },
+ "teens:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.5,
+     "chest": [
+      0.72,
+      0.79
+     ],
+     "waist": [
+      0.57,
+      0.63
+     ],
+     "hip": [
+      0.78,
+      0.86
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 16,
+     "weight": 0.3277612005672499,
+     "muscle": 0.572216779859741,
+     "height": 0.19925368226654186,
+     "proportions": 0.49193735704034214,
+     "local": {
+      "measure-neck-circ-incr": 0.10635319574727285,
+      "measure-thigh-circ-incr": 0.46960609605818115,
+      "measure-calf-circ-incr": 0.0009149734685529201,
+      "measure-ankle-circ-incr": 0.21000000000000002,
+      "measure-wrist-circ-incr": -0.18,
+      "measure-shoulder-dist-incr": 0.17967424057386797,
+      "measure-upperarm-length-incr": 0.1275,
+      "measure-lowerarm-length-incr": 0.4575,
+      "upperlegs-height-incr": 0.24595242876874937,
+      "lowerlegs-height-incr": 0.07893290959331745,
+      "hip-scale-vert-incr": -0.1275,
+      "head-scale-horiz-incr": 0.5816419240349816,
+      "head-scale-depth-incr": 0.5816419240349816,
+      "measure-bust-circ-incr": -0.29933523261663125,
+      "measure-underbust-circ-incr": -0.039139247345322974,
+      "measure-waist-circ-incr": -0.15107515048934075,
+      "measure-hips-circ-incr": -0.19382257941020226,
+      "measure-upperarm-circ-incr": 0.004576267237053976,
+      "torso-scale-depth-incr": -0.03622239426804222,
+      "hip-scale-depth-incr": -0.06594364673353693,
+      "stomach-pregnant-incr": -0.020556343734871134,
+      "buttocks-volume-incr": -0.018305111508429554,
+      "head-scale-vert-incr": 0.5816419240349816
+     },
+     "scale": 1.0091588037530896
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.55,
+     "chest": [
+      0.79,
+      0.86
+     ],
+     "waist": [
+      0.63,
+      0.69
+     ],
+     "hip": [
+      0.86,
+      0.93
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 16,
+     "weight": 0.47625224855311116,
+     "muscle": 0.5073917036557031,
+     "height": 0.2508410008683252,
+     "proportions": 0.5064592585255564,
+     "local": {
+      "measure-neck-circ-incr": 0.10520277940792412,
+      "measure-thigh-circ-incr": 0.45309428917738626,
+      "measure-calf-circ-incr": -0.006140253750454989,
+      "measure-ankle-circ-incr": 0.21000000000000002,
+      "measure-wrist-circ-incr": -0.18,
+      "measure-shoulder-dist-incr": 0.1805170949296458,
+      "measure-upperarm-length-incr": 0.1275,
+      "measure-lowerarm-length-incr": 0.4575,
+      "upperlegs-height-incr": 0.2224699261557652,
+      "lowerlegs-height-incr": 0.06913705129965307,
+      "hip-scale-vert-incr": -0.1275,
+      "head-scale-horiz-incr": 0.46117229319015973,
+      "head-scale-depth-incr": 0.46117229319015973,
+      "measure-bust-circ-incr": -0.010333817640963486,
+      "measure-underbust-circ-incr": -0.0017290742955783957,
+      "measure-waist-circ-incr": -0.016387132073957693,
+      "measure-hips-circ-incr": 0.007697811180488738,
+      "measure-upperarm-circ-incr": 0.0007404733712873364,
+      "torso-scale-depth-incr": -6.201577157162046e-05,
+      "hip-scale-depth-incr": -0.0005583074611509748,
+      "stomach-pregnant-incr": -0.004315567127423085,
+      "buttocks-volume-incr": 0.00046565573009981506,
+      "head-scale-vert-incr": 0.46117229319015973
+     },
+     "scale": 1.008896389759886
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.58,
+     "chest": [
+      0.86,
+      0.94
+     ],
+     "waist": [
+      0.69,
+      0.77
+     ],
+     "hip": [
+      0.93,
+      1.0
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 16,
+     "weight": 0.6907249392132877,
+     "muscle": 0.4561316003608714,
+     "height": 0.2791723025517299,
+     "proportions": 0.5049840402209875,
+     "local": {
+      "measure-neck-circ-incr": 0.10386765878554949,
+      "measure-thigh-circ-incr": 0.43196929445166987,
+      "measure-calf-circ-incr": -0.015255240451677058,
+      "measure-ankle-circ-incr": 0.21000000000000002,
+      "measure-wrist-circ-incr": -0.18,
+      "measure-shoulder-dist-incr": 0.17919566792147118,
+      "measure-upperarm-length-incr": 0.1275,
+      "measure-lowerarm-length-incr": 0.4575,
+      "upperlegs-height-incr": 0.2253150124719498,
+      "lowerlegs-height-incr": 0.08249890120750142,
+      "hip-scale-vert-incr": -0.1275,
+      "head-scale-horiz-incr": 0.39840230211925703,
+      "head-scale-depth-incr": 0.39840230211925703,
+      "measure-bust-circ-incr": 0.15727089880360662,
+      "measure-underbust-circ-incr": 0.04119246213096417,
+      "measure-waist-circ-incr": 0.08345956951455952,
+      "measure-hips-circ-incr": 0.08771040632869462,
+      "measure-upperarm-circ-incr": -0.00424012428088134,
+      "torso-scale-depth-incr": 0.017156018440598934,
+      "hip-scale-depth-incr": 0.00650964576934965,
+      "stomach-pregnant-incr": 0.01755359150269618,
+      "buttocks-volume-incr": 0.004749090396576415,
+      "head-scale-vert-incr": 0.39840230211925703
+     },
+     "scale": 1.0082058504614155
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.6,
+     "chest": [
+      0.94,
+      1.04
+     ],
+     "waist": [
+      0.77,
+      0.88
+     ],
+     "hip": [
+      1.0,
+      1.09
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 16,
+     "weight": 0.7814999879560428,
+     "muscle": 0.3587250651693357,
+     "height": 0.300619005389281,
+     "proportions": 0.5030911015002543,
+     "local": {
+      "measure-neck-circ-incr": 0.1019022928392032,
+      "measure-thigh-circ-incr": 0.4007854672488012,
+      "measure-calf-circ-incr": -0.02896829522341845,
+      "measure-ankle-circ-incr": 0.21000000000000002,
+      "measure-wrist-circ-incr": -0.18,
+      "measure-shoulder-dist-incr": 0.17730335150702156,
+      "measure-upperarm-length-incr": 0.1275,
+      "measure-lowerarm-length-incr": 0.4575,
+      "upperlegs-height-incr": 0.19514966286380797,
+      "lowerlegs-height-incr": 0.08609119273950204,
+      "hip-scale-vert-incr": -0.1275,
+      "head-scale-horiz-incr": 0.34543014021839996,
+      "head-scale-depth-incr": 0.34543014021839996,
+      "measure-bust-circ-incr": 0.3705806309753942,
+      "measure-underbust-circ-incr": 0.12066484009690089,
+      "measure-waist-circ-incr": 0.2900002582031766,
+      "measure-hips-circ-incr": 0.24145841695760784,
+      "measure-upperarm-circ-incr": -0.011779197331186672,
+      "torso-scale-depth-incr": 0.05407256396967817,
+      "hip-scale-depth-incr": 0.032519476105360726,
+      "stomach-pregnant-incr": 0.06868346999346192,
+      "buttocks-volume-incr": 0.013116661201302499,
+      "head-scale-vert-incr": 0.34543014021839996
+     },
+     "scale": 1.0085297270709455
+    }
+   }
+  ]
+ },
+ "young_adults:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.55,
+     "chest": [
+      0.82,
+      0.9
+     ],
+     "waist": [
+      0.64,
+      0.72
+     ],
+     "hip": [
+      0.88,
+      0.95
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 30,
+     "weight": 0.6544774377650417,
+     "muscle": 0.5303775122740051,
+     "height": 0.24946323256326336,
+     "proportions": 0.49860101252664635,
+     "local": {
+      "measure-neck-circ-incr": 0.13999933637145354,
+      "measure-thigh-circ-incr": 0.5999982974986268,
+      "measure-calf-circ-incr": -0.010000663628548854,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24076646702930254,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.40837641348448295,
+      "lowerlegs-height-incr": 0.18151842972804308,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.25401613437666243,
+      "measure-underbust-circ-incr": 0.046832161346848936,
+      "measure-waist-circ-incr": 0.009021088402950102,
+      "measure-hips-circ-incr": -0.0023512816333238163,
+      "measure-upperarm-circ-incr": -6.636285487152215e-07,
+      "torso-scale-depth-incr": 0.025178856517560133,
+      "hip-scale-depth-incr": -0.0004532445828647964,
+      "stomach-pregnant-incr": 0.0005658295860984831,
+      "buttocks-volume-incr": -0.0003328814822098347
+     },
+     "scale": 1.0000136438816152
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.58,
+     "chest": [
+      0.9,
+      0.98
+     ],
+     "waist": [
+      0.72,
+      0.8
+     ],
+     "hip": [
+      0.95,
+      1.02
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 30,
+     "weight": 0.6636995363033097,
+     "muscle": 0.48441325884128233,
+     "height": 0.3108009172588812,
+     "proportions": 0.5368753159833118,
+     "local": {
+      "measure-neck-circ-incr": 0.14000066178513043,
+      "measure-thigh-circ-incr": 0.6000185446586177,
+      "measure-calf-circ-incr": -0.009999374431876996,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.2436276110038796,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.1870395826786202,
+      "lowerlegs-height-incr": 0.04003508425102716,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.38577984608970145,
+      "measure-underbust-circ-incr": 0.23352605915004268,
+      "measure-waist-circ-incr": 0.22487165523735822,
+      "measure-hips-circ-incr": 0.14859129823578163,
+      "measure-upperarm-circ-incr": 6.279519348364212e-07,
+      "torso-scale-depth-incr": 0.1720279489054156,
+      "hip-scale-depth-incr": 0.07903405825154546,
+      "stomach-pregnant-incr": 0.07876714707605281,
+      "buttocks-volume-incr": 0.03286292016182915
+     },
+     "scale": 1.0000355482665957
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.6,
+     "chest": [
+      0.98,
+      1.07
+     ],
+     "waist": [
+      0.8,
+      0.9
+     ],
+     "hip": [
+      1.02,
+      1.1
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 30,
+     "weight": 0.819379328495551,
+     "muscle": 0.3192280160886452,
+     "height": 0.31280942036294307,
+     "proportions": 0.5153378801689398,
+     "local": {
+      "measure-neck-circ-incr": 0.1399989738902908,
+      "measure-thigh-circ-incr": 0.5999989740687369,
+      "measure-calf-circ-incr": -0.010001026132111544,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24230710173813566,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.29020877025990816,
+      "lowerlegs-height-incr": 0.1230346155608528,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.5881925603223782,
+      "measure-underbust-circ-incr": 0.18238494959031049,
+      "measure-waist-circ-incr": 0.265494883720151,
+      "measure-hips-circ-incr": 0.19926620952134363,
+      "measure-upperarm-circ-incr": -1.0261308410136618e-06,
+      "torso-scale-depth-incr": 0.10196295907891842,
+      "hip-scale-depth-incr": 0.05321343581682403,
+      "stomach-pregnant-incr": 0.06712429175536372,
+      "buttocks-volume-incr": 0.008956404890122938
+     },
+     "scale": 1.0000853760409256
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.61,
+     "chest": [
+      1.07,
+      1.19
+     ],
+     "waist": [
+      0.9,
+      1.03
+     ],
+     "hip": [
+      1.1,
+      1.21
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 30,
+     "weight": 0.906584992587639,
+     "muscle": 0.2258852794927594,
+     "height": 0.3341741351832579,
+     "proportions": 0.5220550048994669,
+     "local": {
+      "measure-neck-circ-incr": 0.1400001134565232,
+      "measure-thigh-circ-incr": 0.6000001134322931,
+      "measure-calf-circ-incr": -0.00999988653070842,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24298611588514168,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.2049261460757509,
+      "lowerlegs-height-incr": 0.06881846436424005,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.7183010978498259,
+      "measure-underbust-circ-incr": 0.2913682684780029,
+      "measure-waist-circ-incr": 0.3494433035209866,
+      "measure-hips-circ-incr": 0.3707442733227769,
+      "measure-upperarm-circ-incr": 1.1346832121565503e-07,
+      "torso-scale-depth-incr": 0.17486405497776256,
+      "hip-scale-depth-incr": 0.10112383377794797,
+      "stomach-pregnant-incr": 0.10687757597612416,
+      "buttocks-volume-incr": 0.020868762488844134
+     },
+     "scale": 1.000133508532674
+    }
+   }
+  ]
+ },
+ "middle_aged:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.55,
+     "chest": [
+      0.82,
+      0.9
+     ],
+     "waist": [
+      0.64,
+      0.72
+     ],
+     "hip": [
+      0.88,
+      0.95
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 50,
+     "weight": 0.6365216232997745,
+     "muscle": 0.5324149335759558,
+     "height": 0.2505645583871404,
+     "proportions": 0.4991468890127371,
+     "local": {
+      "measure-neck-circ-incr": 0.1400000882762039,
+      "measure-thigh-circ-incr": 0.5999939822789249,
+      "measure-calf-circ-incr": -0.009999911723796483,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24046178543968733,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.4054983427689248,
+      "lowerlegs-height-incr": 0.18003323095187035,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.28939973027025867,
+      "measure-underbust-circ-incr": 0.055238931219017,
+      "measure-waist-circ-incr": 0.02924932323682488,
+      "measure-hips-circ-incr": 0.004191307418988915,
+      "measure-upperarm-circ-incr": 8.82762035445595e-08,
+      "torso-scale-depth-incr": 0.029537786404861623,
+      "hip-scale-depth-incr": 0.0005088006412821179,
+      "stomach-pregnant-incr": 0.002816922819377161,
+      "buttocks-volume-incr": -0.0010026084132242364
+     },
+     "scale": 0.9999998000360705
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.58,
+     "chest": [
+      0.9,
+      0.98
+     ],
+     "waist": [
+      0.72,
+      0.8
+     ],
+     "hip": [
+      0.95,
+      1.02
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 50,
+     "weight": 0.9249030807186155,
+     "muscle": 0.5271479400375609,
+     "height": 0.27870841055759144,
+     "proportions": 0.5137018885608398,
+     "local": {
+      "measure-neck-circ-incr": 0.13999853698967485,
+      "measure-thigh-circ-incr": 0.5999986793404904,
+      "measure-calf-circ-incr": -0.01000140603403442,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24154193637938637,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.3820008127576404,
+      "lowerlegs-height-incr": 0.165275122623878,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.47856457283245896,
+      "measure-underbust-circ-incr": 0.11647563884945465,
+      "measure-waist-circ-incr": 0.23796810872961044,
+      "measure-hips-circ-incr": 0.07120936565814087,
+      "measure-upperarm-circ-incr": -1.4096376746987997e-06,
+      "torso-scale-depth-incr": 0.062873497852075,
+      "hip-scale-depth-incr": 0.02635607944318217,
+      "stomach-pregnant-incr": 0.04644586280838425,
+      "buttocks-volume-incr": 0.0007540007074913271
+     },
+     "scale": 1.0000298137740709
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.6,
+     "chest": [
+      0.98,
+      1.07
+     ],
+     "waist": [
+      0.8,
+      0.9
+     ],
+     "hip": [
+      1.02,
+      1.1
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 50,
+     "weight": 0.8203738610668333,
+     "muscle": 0.32056244453813215,
+     "height": 0.31431413650066464,
+     "proportions": 0.5164560389517444,
+     "local": {
+      "measure-neck-circ-incr": 0.1400000612597832,
+      "measure-thigh-circ-incr": 0.6000000612672197,
+      "measure-calf-circ-incr": -0.009999938741177182,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24132583242051922,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.28727489920313093,
+      "lowerlegs-height-incr": 0.11958343313212495,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.6127898482507,
+      "measure-underbust-circ-incr": 0.1859064523656886,
+      "measure-waist-circ-incr": 0.26566537673850266,
+      "measure-hips-circ-incr": 0.18901902460191228,
+      "measure-upperarm-circ-incr": 6.125887788532779e-08,
+      "torso-scale-depth-incr": 0.10240625684844869,
+      "hip-scale-depth-incr": 0.05336542462697615,
+      "stomach-pregnant-incr": 0.0698178576065035,
+      "buttocks-volume-incr": 0.008178376620395346
+     },
+     "scale": 1.0000815756104127
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.61,
+     "chest": [
+      1.07,
+      1.19
+     ],
+     "waist": [
+      0.9,
+      1.03
+     ],
+     "hip": [
+      1.1,
+      1.21
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 50,
+     "weight": 0.9216841603964027,
+     "muscle": 0.2151315253196098,
+     "height": 0.32848618104385047,
+     "proportions": 0.5158353469738494,
+     "local": {
+      "measure-neck-circ-incr": 0.14000109830505594,
+      "measure-thigh-circ-incr": 0.6000010977344847,
+      "measure-calf-circ-incr": -0.009998901189742967,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.2415921229302038,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.25043269254803247,
+      "lowerlegs-height-incr": 0.0978660078124069,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.7420618947169936,
+      "measure-underbust-circ-incr": 0.2510181173179318,
+      "measure-waist-circ-incr": 0.341165983139402,
+      "measure-hips-circ-incr": 0.348328474682991,
+      "measure-upperarm-circ-incr": 1.0987722083166325e-06,
+      "torso-scale-depth-incr": 0.14105816591970471,
+      "hip-scale-depth-incr": 0.0777429416169027,
+      "stomach-pregnant-incr": 0.07420711148500449,
+      "buttocks-volume-incr": 0.01913801639935422
+     },
+     "scale": 1.0001718004709799
+    }
+   }
+  ]
+ },
+ "seniors:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "S",
+     "stature": 1.55,
+     "chest": [
+      0.82,
+      0.9
+     ],
+     "waist": [
+      0.64,
+      0.72
+     ],
+     "hip": [
+      0.88,
+      0.95
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 70,
+     "weight": 0.5744458038292705,
+     "muscle": 0.5587676096493018,
+     "height": 0.25643537021327895,
+     "proportions": 0.5043424776212293,
+     "local": {
+      "measure-neck-circ-incr": 0.13999889501303875,
+      "measure-thigh-circ-incr": 0.599991193941976,
+      "measure-calf-circ-incr": -0.010001104995984408,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24038859563023945,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.36587521255713706,
+      "lowerlegs-height-incr": 0.16456092100310293,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.32080559633586,
+      "measure-underbust-circ-incr": 0.07388358725460757,
+      "measure-waist-circ-incr": 0.0847725344181333,
+      "measure-hips-circ-incr": 0.039893728253247704,
+      "measure-upperarm-circ-incr": -1.1049954670825459e-06,
+      "torso-scale-depth-incr": 0.03976539693781587,
+      "hip-scale-depth-incr": 0.01082372085458387,
+      "stomach-pregnant-incr": 0.017357086484798515,
+      "buttocks-volume-incr": -0.00013405606799031403
+     },
+     "scale": 1.0000595620466701
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "M",
+     "stature": 1.58,
+     "chest": [
+      0.9,
+      0.98
+     ],
+     "waist": [
+      0.72,
+      0.8
+     ],
+     "hip": [
+      0.95,
+      1.02
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 70,
+     "weight": 0.8326764875723937,
+     "muscle": 0.5183932310944065,
+     "height": 0.28631888136090017,
+     "proportions": 0.5205977284778346,
+     "local": {
+      "measure-neck-circ-incr": 0.1400009367885396,
+      "measure-thigh-circ-incr": 0.600087924276145,
+      "measure-calf-circ-incr": -0.00999906319912844,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24084910454654393,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.35010834019049947,
+      "lowerlegs-height-incr": 0.1447781794024623,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.5481250924084979,
+      "measure-underbust-circ-incr": 0.15509285187964808,
+      "measure-waist-circ-incr": 0.28285244607401633,
+      "measure-hips-circ-incr": 0.10131425856732947,
+      "measure-upperarm-circ-incr": 9.368001645322521e-07,
+      "torso-scale-depth-incr": 0.08477794019521681,
+      "hip-scale-depth-incr": 0.041834596131130636,
+      "stomach-pregnant-incr": 0.06363136805148674,
+      "buttocks-volume-incr": 0.005192253266078289
+     },
+     "scale": 1.0001027825515652
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "L",
+     "stature": 1.6,
+     "chest": [
+      0.98,
+      1.07
+     ],
+     "waist": [
+      0.8,
+      0.9
+     ],
+     "hip": [
+      1.02,
+      1.1
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 70,
+     "weight": 0.9019688585004091,
+     "muscle": 0.3582743401684686,
+     "height": 0.30643139710989264,
+     "proportions": 0.5112915433338638,
+     "local": {
+      "measure-neck-circ-incr": 0.140001756494336,
+      "measure-thigh-circ-incr": 0.6000054378957465,
+      "measure-calf-circ-incr": -0.009998243509837858,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.24069719514851512,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.35505908749683274,
+      "lowerlegs-height-incr": 0.15770895086672548,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.6339590263908378,
+      "measure-underbust-circ-incr": 0.20673766632531837,
+      "measure-waist-circ-incr": 0.2601179530343661,
+      "measure-hips-circ-incr": 0.16650492603582742,
+      "measure-upperarm-circ-incr": 1.7564904793381545e-06,
+      "torso-scale-depth-incr": 0.11315091178172526,
+      "hip-scale-depth-incr": 0.04206459875663778,
+      "stomach-pregnant-incr": 0.06775815918900546,
+      "buttocks-volume-incr": 0.004912164336412227
+     },
+     "scale": 1.000080644136753
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "XL",
+     "stature": 1.61,
+     "chest": [
+      1.07,
+      1.19
+     ],
+     "waist": [
+      0.9,
+      1.03
+     ],
+     "hip": [
+      1.1,
+      1.21
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 70,
+     "weight": 0.9335083991088665,
+     "muscle": 0.21673599156970264,
+     "height": 0.3292001195797727,
+     "proportions": 0.5133127084122151,
+     "local": {
+      "measure-neck-circ-incr": 0.139999517724356,
+      "measure-thigh-circ-incr": 0.599999517702459,
+      "measure-calf-circ-incr": -0.010000482272816068,
+      "measure-ankle-circ-incr": 0.28,
+      "measure-wrist-circ-incr": -0.24,
+      "measure-shoulder-dist-incr": 0.240665511747649,
+      "measure-upperarm-length-incr": 0.17,
+      "measure-lowerarm-length-incr": 0.61,
+      "upperlegs-height-incr": 0.25333718603102556,
+      "lowerlegs-height-incr": 0.1043648403770275,
+      "hip-scale-vert-incr": -0.17,
+      "head-scale-horiz-incr": 0.48,
+      "head-scale-depth-incr": 0.48,
+      "measure-bust-circ-incr": 0.7699822736472661,
+      "measure-underbust-circ-incr": 0.24652858602587424,
+      "measure-waist-circ-incr": 0.3401504687074485,
+      "measure-hips-circ-incr": 0.32821695503946163,
+      "measure-upperarm-circ-incr": -4.822729782236682e-07,
+      "torso-scale-depth-incr": 0.12579087846130393,
+      "hip-scale-depth-incr": 0.06733552701430538,
+      "stomach-pregnant-incr": 0.06485646594946545,
+      "buttocks-volume-incr": 0.014597517331908932
+     },
+     "scale": 1.000146432659864
+    }
+   }
+  ]
+ },
+ "infant_toddler:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "0-6 months",
+     "stature": 0.598,
+     "chest": [
+      0.403,
+      0.435
+     ],
+     "waist": [
+      0.403,
+      0.435
+     ],
+     "hip": [
+      0.4,
+      0.437
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 0.25,
+     "weight": 0.9989525574553857,
+     "muscle": 0.45663153624699,
+     "height": 0.26348030062644856,
+     "proportions": 0.5022457930174936,
+     "local": {
+      "measure-neck-circ-incr": 0.01678613019054576,
+      "measure-thigh-circ-incr": 0.14189356577737097,
+      "measure-calf-circ-incr": 0.0658776205008699,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": 0.041325966393776524,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.14634399845977947,
+      "lowerlegs-height-incr": -0.1866795666815962,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.13909212229791285,
+      "head-scale-depth-incr": 0.13909212229791285,
+      "measure-bust-circ-incr": 0.16009984734340546,
+      "measure-underbust-circ-incr": 0.053712936571497095,
+      "measure-waist-circ-incr": 0.19028897624921914,
+      "measure-hips-circ-incr": 0.07156037318826974,
+      "measure-upperarm-circ-incr": 0.07196274008174575,
+      "torso-scale-depth-incr": 0.08581742665788639,
+      "hip-scale-depth-incr": 0.10244900503773975,
+      "stomach-pregnant-incr": 0.031105935116663073,
+      "buttocks-volume-incr": 0.009128247119184777,
+      "head-scale-vert-incr": 0.13909212229791285
+     },
+     "scale": 1.0650469375313096
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "6-12 months",
+     "stature": 0.701,
+     "chest": [
+      0.435,
+      0.464
+     ],
+     "waist": [
+      0.435,
+      0.463
+     ],
+     "hip": [
+      0.437,
+      0.472
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 0.75,
+     "weight": 0.9982637455234961,
+     "muscle": 0.4871315199687376,
+     "height": 0.28793123628492173,
+     "proportions": 0.5065157453243241,
+     "local": {
+      "measure-neck-circ-incr": 0.0190419128636756,
+      "measure-thigh-circ-incr": 0.162379785919348,
+      "measure-calf-circ-incr": 0.07475166323348782,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": 0.03686004969889379,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.13193795040039027,
+      "lowerlegs-height-incr": -0.19066311060654217,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.2298510521977737,
+      "head-scale-depth-incr": 0.2298510521977737,
+      "measure-bust-circ-incr": 0.0913823106284874,
+      "measure-underbust-circ-incr": 0.015429954245733015,
+      "measure-waist-circ-incr": 0.1507760069429638,
+      "measure-hips-circ-incr": -0.006898543218693734,
+      "measure-upperarm-circ-incr": 0.07380337325231923,
+      "torso-scale-depth-incr": 0.07347876226275056,
+      "hip-scale-depth-incr": 0.09760674574603936,
+      "stomach-pregnant-incr": 0.005752321945644103,
+      "buttocks-volume-incr": -0.0015593589540539973,
+      "head-scale-vert-incr": 0.2298510521977737
+     },
+     "scale": 1.1249270107706086
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "12-18 months",
+     "stature": 0.775,
+     "chest": [
+      0.464,
+      0.496
+     ],
+     "waist": [
+      0.463,
+      0.488
+     ],
+     "hip": [
+      0.472,
+      0.506
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 1.25,
+     "weight": 0.7799341497053126,
+     "muscle": 0.44305973910082397,
+     "height": 0.291303752874535,
+     "proportions": 0.5031159540341592,
+     "local": {
+      "measure-neck-circ-incr": 0.0013880075273835812,
+      "measure-thigh-circ-incr": 0.010769675109057603,
+      "measure-calf-circ-incr": 0.005515907938373494,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": 0.004817299917289078,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.06290866236374108,
+      "lowerlegs-height-incr": -0.05447298002496419,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.3286541532801614,
+      "head-scale-depth-incr": 0.3286541532801614,
+      "measure-bust-circ-incr": 0.10646122863699299,
+      "measure-underbust-circ-incr": 0.03265803204394742,
+      "measure-waist-circ-incr": 0.1792047661399678,
+      "measure-hips-circ-incr": 0.03201188317786011,
+      "measure-upperarm-circ-incr": 0.004655332771264422,
+      "torso-scale-depth-incr": 0.025617909880425026,
+      "hip-scale-depth-incr": 0.030482969628811307,
+      "stomach-pregnant-incr": 0.037021539066576424,
+      "buttocks-volume-incr": 0.0026798887613897356,
+      "head-scale-vert-incr": 0.3286541532801614
+     },
+     "scale": 1.1218157302688319
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "18-36 months",
+     "stature": 0.883,
+     "chest": [
+      0.496,
+      0.533
+     ],
+     "waist": [
+      0.488,
+      0.513
+     ],
+     "hip": [
+      0.506,
+      0.543
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 2.25,
+     "weight": 0.48170952571392806,
+     "muscle": 0.46154440062706237,
+     "height": 0.28052844312357333,
+     "proportions": 0.5009746887625756,
+     "local": {
+      "measure-neck-circ-incr": -0.00580765006611858,
+      "measure-thigh-circ-incr": -0.0348039070670496,
+      "measure-calf-circ-incr": -0.026783403383494945,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": -0.0054147680114412814,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.046439405558970616,
+      "lowerlegs-height-incr": -0.021069483068607557,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.3654264819996891,
+      "head-scale-depth-incr": 0.3654264819996891,
+      "measure-bust-circ-incr": 0.0851693201753556,
+      "measure-underbust-circ-incr": 0.05050632307288627,
+      "measure-waist-circ-incr": 0.23822893042859464,
+      "measure-hips-circ-incr": 0.008630307515903603,
+      "measure-upperarm-circ-incr": -0.01934928986557639,
+      "torso-scale-depth-incr": 0.016309424527080185,
+      "hip-scale-depth-incr": 0.003015836724203202,
+      "stomach-pregnant-incr": 0.06192846167379871,
+      "buttocks-volume-incr": 0.00024278373499529515,
+      "head-scale-vert-incr": 0.3654264819996891
+     },
+     "scale": 1.110159106140328
+    }
+   }
+  ]
+ },
+ "kids:female": {
+  "source": "default",
+  "rows": [
+   {
+    "bands": {
+     "tier": "S",
+     "label": "3-4 years",
+     "stature": 0.99,
+     "chest": [
+      0.527,
+      0.574
+     ],
+     "waist": [
+      0.514,
+      0.541
+     ],
+     "hip": [
+      0.542,
+      0.606
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 3.5,
+     "weight": 0.2324461414860215,
+     "muscle": 0.4111700964096738,
+     "height": 0.24401219609362865,
+     "proportions": 0.49707319308959946,
+     "local": {
+      "measure-neck-circ-incr": -0.012157174574171358,
+      "measure-thigh-circ-incr": -0.07419358867604897,
+      "measure-calf-circ-incr": -0.06317332414362875,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": -0.013720523561399318,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.030106045738110813,
+      "lowerlegs-height-incr": 0.02338509967562263,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.3724419972831784,
+      "head-scale-depth-incr": 0.3724419972831784,
+      "measure-bust-circ-incr": 0.0356856572430636,
+      "measure-underbust-circ-incr": 0.07605041182674056,
+      "measure-waist-circ-incr": 0.3863320544724713,
+      "measure-hips-circ-incr": 0.05337603889170312,
+      "measure-upperarm-circ-incr": -0.040849843921188594,
+      "torso-scale-depth-incr": 0.008706120390477225,
+      "hip-scale-depth-incr": -0.015394938938260695,
+      "stomach-pregnant-incr": 0.10463341447813518,
+      "buttocks-volume-incr": 0.0006663849115234043,
+      "head-scale-vert-incr": 0.3724419972831784
+     },
+     "scale": 1.0925395429019322
+    }
+   },
+   {
+    "bands": {
+     "tier": "M",
+     "label": "5-7 years",
+     "stature": 1.135,
+     "chest": [
+      0.574,
+      0.635
+     ],
+     "waist": [
+      0.541,
+      0.581
+     ],
+     "hip": [
+      0.606,
+      0.68
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 6,
+     "weight": 0.17523606912177914,
+     "muscle": 0.3516580457737116,
+     "height": 0.2644812854372962,
+     "proportions": 0.4611213584875821,
+     "local": {
+      "measure-neck-circ-incr": -0.037667881677189784,
+      "measure-thigh-circ-incr": -0.3197410356185856,
+      "measure-calf-circ-incr": -0.30052511311158736,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": -0.047305725544840874,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": -0.012347773625920194,
+      "lowerlegs-height-incr": 0.20684906233233263,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.44996772479664476,
+      "head-scale-depth-incr": 0.44996772479664476,
+      "measure-bust-circ-incr": -0.010044816550066213,
+      "measure-underbust-circ-incr": 0.1844081533718233,
+      "measure-waist-circ-incr": 0.33974197820815144,
+      "measure-hips-circ-incr": 0.16561826596780715,
+      "measure-upperarm-circ-incr": -0.19708648715956995,
+      "torso-scale-depth-incr": -0.04673678635793627,
+      "hip-scale-depth-incr": -0.11307881978355033,
+      "stomach-pregnant-incr": 0.25851453247013706,
+      "buttocks-volume-incr": 0.011381889777591166,
+      "head-scale-vert-incr": 0.44996772479664476
+     },
+     "scale": 1.0335991707818721
+    }
+   },
+   {
+    "bands": {
+     "tier": "L",
+     "label": "8-10 years",
+     "stature": 1.314,
+     "chest": [
+      0.635,
+      0.715
+     ],
+     "waist": [
+      0.581,
+      0.641
+     ],
+     "hip": [
+      0.68,
+      0.769
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 9,
+     "weight": 0.11348587846278989,
+     "muscle": 0.49630967427005057,
+     "height": 0.339806222753327,
+     "proportions": 0.4611239157848202,
+     "local": {
+      "measure-neck-circ-incr": -0.021135005563845094,
+      "measure-thigh-circ-incr": -0.18904129389220117,
+      "measure-calf-circ-incr": -0.16235425178858293,
+      "measure-ankle-circ-incr": 0.0,
+      "measure-wrist-circ-incr": -0.0,
+      "measure-shoulder-dist-incr": -0.02516930823255492,
+      "measure-upperarm-length-incr": 0.0,
+      "measure-lowerarm-length-incr": 0.0,
+      "upperlegs-height-incr": 0.039454737750078295,
+      "lowerlegs-height-incr": 0.14502793732665825,
+      "hip-scale-vert-incr": -0.0,
+      "head-scale-horiz-incr": 0.31993071574531995,
+      "head-scale-depth-incr": 0.31993071574531995,
+      "measure-bust-circ-incr": 0.009686033561533901,
+      "measure-underbust-circ-incr": 0.1393928430278205,
+      "measure-waist-circ-incr": 0.44516558022311264,
+      "measure-hips-circ-incr": 0.10699063591185802,
+      "measure-upperarm-circ-incr": -0.09029034730335839,
+      "torso-scale-depth-incr": -0.018496983734965954,
+      "hip-scale-depth-incr": -0.10093972008680532,
+      "stomach-pregnant-incr": 0.12365871120014914,
+      "buttocks-volume-incr": -0.005322552594512739,
+      "head-scale-vert-incr": 0.31993071574531995
+     },
+     "scale": 1.0095969799921733
+    }
+   },
+   {
+    "bands": {
+     "tier": "XL",
+     "label": "11-12 years",
+     "stature": 1.484,
+     "chest": [
+      0.715,
+      0.798
+     ],
+     "waist": [
+      0.641,
+      0.707
+     ],
+     "hip": [
+      0.769,
+      0.863
+     ]
+    },
+    "shape": {
+     "sex": "female",
+     "age": 12,
+     "weight": 0.3694873718264444,
+     "muscle": 0.4561932586162603,
+     "height": 0.39014441378393,
+     "proportions": 0.5116971517630252,
+     "local": {
+      "measure-neck-circ-incr": 0.031009157344261063,
+      "measure-thigh-circ-incr": 0.10104269493625244,
+      "measure-calf-circ-incr": -0.027560119204948753,
+      "measure-ankle-circ-incr": 0.07,
+      "measure-wrist-circ-incr": -0.06,
+      "measure-shoulder-dist-incr": 0.052967686065763485,
+      "measure-upperarm-length-incr": 0.0425,
+      "measure-lowerarm-length-incr": 0.1525,
+      "upperlegs-height-incr": 0.07353518486933328,
+      "lowerlegs-height-incr": 0.04475809945833772,
+      "hip-scale-vert-incr": -0.0425,
+      "head-scale-horiz-incr": 0.15126658348340505,
+      "head-scale-depth-incr": 0.15126658348340505,
+      "measure-bust-circ-incr": -0.008555330559896223,
+      "measure-underbust-circ-incr": 0.05286523408338845,
+      "measure-waist-circ-incr": 0.35694847202965374,
+      "measure-hips-circ-incr": -0.0352789199627671,
+      "measure-upperarm-circ-incr": -0.014106406660118581,
+      "torso-scale-depth-incr": 0.01353006438282644,
+      "hip-scale-depth-incr": 0.008146353142268681,
+      "stomach-pregnant-incr": 0.08099175824972563,
+      "buttocks-volume-incr": -0.004937916421263435,
+      "head-scale-vert-incr": 0.15126658348340505
+     },
+     "scale": 1.0200929211195764
+    }
+   }
+  ]
+ }
+}
