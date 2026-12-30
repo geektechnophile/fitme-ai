@@ -156,3 +156,40 @@ pytest
 ```
 
 This builds real avatars and settles real garments, and takes about five minutes.
+
+## Garment studio backend (`backend/` + `patterns/`)
+
+The second codebase merged into this repository (branch
+`arena/9b98dee5-fitme-ai`, continued on `feature/2d-pattern-hold`) is an
+**agentic studio for garment generation** built around
+[SwiftTailor](https://github.com/Qualcomm-AI-research/garment-gen): pick a
+garment in a retro, icon-only console, and five agents — intake → pattern →
+sewer → critic → publish — plan the request, run the two-stage model
+(PatternMaker produces the sewing-pattern specification, GarmentSewer turns
+it into a 3D mesh), check what came back, and hand you the pattern, the mesh
+and a turntable of renders. No cloth simulator is involved; the studio adds
+the agentic layer, the renderers and the deliverables around the model.
+
+```bash
+cd backend
+make install     # venv + dependencies (~10 s, no GPU needed)
+make run         # → http://localhost:8000/   (console)  ·  /docs  (API)
+make test        # deterministic-engine test suite, no GPU
+```
+
+Full backend documentation — agents, engine adapter, environment variables,
+endpoints, layout — lives in [`backend/README.md`](backend/README.md), with
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/GPU-DEPLOY.md`](docs/GPU-DEPLOY.md) for the real-model setup. With no
+GPU/weights the studio runs a deterministic mock engine that writes the same
+file types in the same schema and says so in `/api/capabilities`, the log and
+the artifact manifest. Each run produces `pattern.svg`, `pattern.json`,
+`garment.obj`/`garment.glb`, `garment.gim.png`, twelve turntable frames, a
+copyable `run.log` and `garment-studio.zip`. Removing the model again is one
+command (`bash scripts/teardown-model.sh`); `bash scripts/uninstall.sh` also
+removes this checkout's studio state.
+
+Repository layout for this part: `backend/` (FastAPI studio: five agents +
+SwiftTailor adapter + renderers), `patterns/` (the console), `scripts/`
+(icon tooling). The studio code is BSD-3-Clause-Clear, matching SwiftTailor;
+model weights and upstream assets keep their own licences.

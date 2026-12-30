@@ -23,3 +23,16 @@ __pycache__/
 
 # Reference tools dependencies (reproducible with npm ci)
 /tools/pattern-reference/node_modules/
+
+# Garment studio backend (backend/, patterns/) — from arena/9b98dee5-fitme-ai
+*.py[cod]
+venv/
+.DS_Store
+Thumbs.db
+*.swp
+node_modules/
+backend/.env
+.env
+backend/var/
+backend/.pytest_cache/
+backend/*.egg-info/

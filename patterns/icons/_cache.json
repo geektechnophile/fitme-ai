@@ -1,0 +1,283 @@
+{
+  "budget": 5120,
+  "canvas": 256,
+  "generated_at": "2026-12-28T12:22:20Z",
+  "plates": {
+    "apron": {
+      "attempts": 0,
+      "bytes": 3152,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "apron.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAIAAAiOAAAf/gAAAB9IAAABAAAAAQAAAAEAAAACAAAAAgAAAAIAAAACAAAAAgAAACIAAAAiAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "f1dcca7eb23f8840534fdcd21a2fb010690e53cbb7f8467d3942907ae5ff386e",
+      "source": "seed",
+      "status": "ok"
+    },
+    "blazer": {
+      "attempts": 0,
+      "bytes": 3080,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "blazer.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQCAAAEAgAABAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAACAAQAAIAEAACAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "97f3d3fa247d91739fe420c3610df459767ce69059abd502d4077bcc1b82d619",
+      "source": "seed",
+      "status": "ok"
+    },
+    "boy": {
+      "attempts": 0,
+      "bytes": 4676,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "boy.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAB+AAAB/wAAAf+AAAP/gAAD84AAA4GAAAMHgAABZoAAAQCAAAAAAAAAAAAAAAAAAAACAAAAHAAAAIkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "1e55713e1d743aa1ced6b56fd2805f5acc2922da381aa595171e17e305385a9e",
+      "source": "seed",
+      "status": "ok"
+    },
+    "bra": {
+      "attempts": 0,
+      "bytes": 4846,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "bra.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYABgAHAA4AB4AeAAjAMQAIYGEAEgBEgDEQiMAwCQjAGI8RgAyfkwAH//8AH/B/gBAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "93c2eb71ac2cf60ba521e0d004a12b996f89262e35e418772b7cc735d516324e",
+      "source": "seed",
+      "status": "ok"
+    },
+    "brief": {
+      "attempts": 0,
+      "bytes": 4226,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "brief.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAcAAAAIAAAAEAAAACAAAABAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAIEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "843e44dba0c0017171b2cf1001bb8ff0d6987ea960e3cd7da8dcef9c1f48aa54",
+      "source": "seed",
+      "status": "ok"
+    },
+    "coat": {
+      "attempts": 0,
+      "bytes": 3242,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "coat.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AAAAOgAAAF4AAAAaAAAABAAAAK8AAADLAAAA7gAAAN4AAACHAAAAoQAAAYGAAACBAAAAAQAAAAAAAAAAAAAABAAAAAQAAAAEAAAABAAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "f8b1e6b875d93f4a4179e3de0feaf504b30eea1c94da9a24aab6ad69e1e7af3c",
+      "source": "seed",
+      "status": "ok"
+    },
+    "dress": {
+      "attempts": 0,
+      "bytes": 2526,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "dress.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIAAABCAAAAJAAAAAQAAAAkAAAABgAAAAIAAAAAAAAAAQAAAAAAAAAAAAAAAIAAAAGAAAEFgAABBUAAAQVAAAIFwAACZMAAAGaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "86b2ea5c37e58c32083e0b22d9ec69771be32eb8aae8a94e47e899b12ff6c9c3",
+      "source": "seed",
+      "status": "ok"
+    },
+    "girl": {
+      "attempts": 0,
+      "bytes": 4118,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "girl.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAB8AAAA/wAAAf8AAAHjgAADgYAAA4GAAAOFgAADZoAAAQCAAAEAAAAAAAAAAAAAAADDAAAA3wAAAMEAAAAAAAAAAAAAABgAAAAAAAAAAAAABAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "5af2f443998627a7917cb7e73c7ee777b561826dd3b82b4d362d088a0f787c03",
+      "source": "seed",
+      "status": "ok"
+    },
+    "hat": {
+      "attempts": 0,
+      "bytes": 4290,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "hat.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAxAAAAWwAAAF4AAAAGAAAAAgAAAAAgAAAAIAAEADAADw/wAA//+AEP//iAA//gAMAAAQBgAAYAGAAYAAIA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "f375a919462291e6c39036cc7c9432fa92e1168e9466d3172b47b4b1862c7a61",
+      "source": "seed",
+      "status": "ok"
+    },
+    "hoodie": {
+      "attempts": 0,
+      "bytes": 3310,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "hoodie.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAGYAAAAgAAAAPAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAgAABAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "c30dd874d42c1575bb1869e42859fef87a58260fc16577ad7206b7884da2b2eb",
+      "source": "seed",
+      "status": "ok"
+    },
+    "jeans": {
+      "attempts": 0,
+      "bytes": 2312,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "jeans.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAfAAAAXwAAAHIgAAAAAAAAAgAAAAYAAAAGAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "ce7f2914f09bb6fbd560e691ca239e738a5d9a1520f2dfbc316674133639cf13",
+      "source": "seed",
+      "status": "ok"
+    },
+    "jumpsuit": {
+      "attempts": 0,
+      "bytes": 2804,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "jumpsuit.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "1087aec565f2d92ef41ab67a040218afc77004dd15a4d2ea018ec697de240bb1",
+      "source": "seed",
+      "status": "ok"
+    },
+    "man": {
+      "attempts": 0,
+      "bytes": 4070,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "man.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAB+AAAA/wAAAf+AAAGBgAABgYAAAeeAAAH/gAABkIAAAZCAAACZAAAAuAAAANIAAABmAAAA/AAAAfgAAAPwAAAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "c96346450c712f3fc16cdc454a0c8cf2aea3b5cf9d9bfe5c950881810c607d65",
+      "source": "seed",
+      "status": "ok"
+    },
+    "poncho": {
+      "attempts": 0,
+      "bytes": 4980,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "poncho.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAH4AAAB+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAAeAH/z/gBPON4ADSAwAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "a7fd4bdbaf0e195aa34f03b68a9829932bbb652c1cdbb1daaac3599ccffb27c0",
+      "source": "seed",
+      "status": "ok"
+    },
+    "robe": {
+      "attempts": 0,
+      "bytes": 3928,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "robe.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAMMAAADeAAAAjQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "ce5fa823a9eb9343201ae2d3097b057cc2f4835a0bc9c2772cf81521f54456dd",
+      "source": "seed",
+      "status": "ok"
+    },
+    "sash": {
+      "attempts": 0,
+      "bytes": 2242,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "sash.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/gB/gAP/wIAAfgCAA+/AgAH/gIADPOAAACQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "5bc086c8c41a27dc3fb2ca9cfa2766feba3bc95d6f4f60b803d350a167e33672",
+      "source": "seed",
+      "status": "ok"
+    },
+    "shirt": {
+      "attempts": 0,
+      "bytes": 3892,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "shirt.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAADwAAAAAAAAAAAAAAAAAAAAAAAACAEAAAAAAAAAAgAACAAAAAgBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "6c22c98cfe0eca460c211d2986e48e5e10c91213bb93d105e2abcc7d446d49a1",
+      "source": "seed",
+      "status": "ok"
+    },
+    "shorts": {
+      "attempts": 0,
+      "bytes": 4184,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "shorts.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAACAAAAJkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAYAAAAGAAAABAAAAAAAAAAAAAAAAACAAAgAgAAIAAAAGYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "7d2e67d777501637751a21a2868fe0884878ea40c5ea11b764adb08194313bff",
+      "source": "seed",
+      "status": "ok"
+    },
+    "skirt": {
+      "attempts": 0,
+      "bytes": 3304,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "skirt.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgAAAAIAAAACAAAAAAAAAAEAAAABAAAAAQAAAAEAAAABgAAACYAAAQmAAAEJgAABCwAAAQpAAAUKwAAFCsAABQrAABUCgAAQAqAAAACgAAARAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "6db7ad7ddeeeb07244fdef8f5a8852d35e66136c0b1ffe4d64ac8d1ca581de20",
+      "source": "seed",
+      "status": "ok"
+    },
+    "slip": {
+      "attempts": 0,
+      "bytes": 2686,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "slip.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGlgAAB/4AAABgAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "0110af062a5f34a6193a615fec9073b978e90b531bda4fa877db76d80d21d4b3",
+      "source": "seed",
+      "status": "ok"
+    },
+    "sock": {
+      "attempts": 0,
+      "bytes": 2490,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "sock.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAgAAAAcwAAAEEAAABzAAAAYQAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAABAAAAAQAAAAIAAAACAAAAAYAAAABgAAAAMAAAAAgAAAAMAAAAA/AAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "ef07189278778f1cbdf7c7fe54393efbecc5c77d472a52ba19d7cd5ff18d7e5c",
+      "source": "seed",
+      "status": "ok"
+    },
+    "swim": {
+      "attempts": 0,
+      "bytes": 2192,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "swim.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAQAABAIAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAJAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "0e0899b80885d221e01010e485a8ad87837254a5d8b6bb6f2b5597d4f8f839dc",
+      "source": "seed",
+      "status": "ok"
+    },
+    "tee": {
+      "attempts": 0,
+      "bytes": 2974,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "tee.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "f8119dbfa2f3fd8ba6d8e67888e11fae665043b4335074dc3bd0b16a89ebc7ad",
+      "source": "seed",
+      "status": "ok"
+    },
+    "trousers": {
+      "attempts": 0,
+      "bytes": 1966,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "trousers.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "636211012255adc028189425e4c1d84f41effa8c614575dd2e5e31da0814fb73",
+      "source": "seed",
+      "status": "ok"
+    },
+    "woman": {
+      "attempts": 0,
+      "bytes": 4300,
+      "created": "2026-12-28T12:22:20Z",
+      "file": "woman.webp",
+      "mask": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAB+AAAA/wAAAf+AAAHjgAADw4AAA+fAAAPnwAAHgeAAB4ngAAeB4AAHy+AAB8fgAAff4AADw8AAA4HAAAEAwAAAAQAAAAAAAAAABAAAABAADAAwAAwAMAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "model": null,
+      "sha256": "4de6cc9a5ab60eb995e6709f2e57f1f8b8f730aaa6e24363cbec2dcac5f314da",
+      "source": "seed",
+      "status": "ok"
+    }
+  },
+  "version": 1
+}

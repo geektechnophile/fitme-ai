@@ -1,0 +1,748 @@
+/* fitme-ai · retro console -------------------------------------------------
+   Icon-only, centred, one garment per run. Nothing is stored: every walk
+   through the four steps ends in a fresh draft and a fresh pair of flats.
+   ------------------------------------------------------------------------- */
+:root {
+  --paper: #e7dcc1;
+  --paper-2: #d9cbab;
+  --panel: #f4ecd8;
+  --panel-2: #fbf5e6;
+  --ink: #1b1712;
+  --ink-soft: #6a6053;
+  --rule: #b9ab8c;
+  --amber: #cf8a1d;
+  --amber-2: #e8a83a;
+  --green: #2f6f4a;
+  --red: #a8402e;
+  --shadow: rgba(27, 23, 18, 0.9);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background:
+    repeating-linear-gradient(0deg,
+      rgba(27, 23, 18, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg,
+      rgba(27, 23, 18, 0.035) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 30% 12%, #f0e6cd 0%, var(--paper) 58%,
+      var(--paper-2) 100%);
+  color: var(--ink);
+  font: 500 14px/1.35 ui-monospace, "SFMono-Regular", Menlo, "DejaVu Sans Mono",
+    "Courier New", monospace;
+  -webkit-font-smoothing: none;
+}
+
+/* ------------------------------------------------------------- console -- */
+.console {
+  position: relative;
+  width: min(1000px, 96vw);
+  height: min(880px, 92vh);
+  min-height: min(560px, 88vh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  box-shadow: 10px 10px 0 var(--shadow);
+}
+
+.rivet {
+  position: absolute;
+  width: 6px; height: 6px;
+  background: var(--ink);
+  z-index: 3;
+}
+.rivet.tl { left: 4px; top: 4px; }
+.rivet.tr { right: 4px; top: 4px; }
+.rivet.bl { left: 4px; bottom: 4px; }
+.rivet.br { right: 4px; bottom: 4px; }
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background:
+    repeating-linear-gradient(90deg,
+      rgba(27, 23, 18, 0.06) 0 2px, transparent 2px 6px),
+    var(--paper);
+}
+
+.bar.head { border-bottom: 3px solid var(--ink); }
+.bar.foot { border-top: 3px solid var(--ink); min-height: 74px; }
+
+/* the mark is a 6-pixel monogram, no wordmark */
+.mark {
+  display: grid;
+  grid-template-columns: repeat(3, 8px);
+  grid-template-rows: repeat(3, 8px);
+  gap: 2px;
+  padding: 3px;
+  border: 2px solid var(--ink);
+  background: var(--panel-2);
+}
+.mark i { background: var(--ink); }
+.mark i:nth-child(1), .mark i:nth-child(3),
+.mark i:nth-child(4), .mark i:nth-child(8) { background: transparent; }
+.mark i:nth-child(2) { background: var(--amber); }
+
+.pips { display: flex; align-items: center; gap: 6px; flex: 1; }
+.pips b {
+  display: block;
+  width: 14px; height: 8px;
+  border: 2px solid var(--ink);
+  background: transparent;
+}
+.pips b.on { background: var(--ink); }
+.pips b.now { background: var(--amber); border-color: var(--ink); }
+.pips b.done { background: var(--ink-soft); }
+
+.lamps { display: flex; align-items: center; gap: 8px; }
+
+.lamp {
+  width: 14px; height: 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 2px 2px 0 var(--shadow);
+}
+.lamp[data-on="idle"] { background: var(--amber); }
+.lamp[data-on="run"] { background: var(--green); animation: blink 480ms steps(2, end) infinite; }
+.lamp[data-on="pass"] { background: var(--green); }
+.lamp[data-on="fail"] { background: var(--red); }
+.lamp.mini { width: 10px; height: 10px; box-shadow: 1px 1px 0 var(--shadow); }
+
+@keyframes blink { 50% { background: var(--amber); } }
+
+/* --------------------------------------------------------------- stage -- */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 22px 18px;
+  min-height: 0;
+  overflow: auto;
+  background-color: #efe5cd;
+  background-image:
+    repeating-linear-gradient(0deg,
+      rgba(27, 23, 18, 0.05) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg,
+      rgba(27, 23, 18, 0.05) 0 1px, transparent 1px 8px);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+}
+
+/* --------------------------------------------------------------- tiles -- */
+.tile {
+  position: relative;
+  width: 104px; height: 104px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 3px solid var(--ink);
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+  cursor: pointer;
+  transition: transform 70ms, box-shadow 70ms, background 70ms, color 70ms;
+}
+.tile:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--shadow); }
+.tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
+.tile[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 4px 4px 0 var(--amber);
+}
+.tile:focus-visible,
+.btn:focus-visible { outline: 3px dashed var(--amber); outline-offset: 3px; }
+.tile .ico { pointer-events: none; }
+
+.tile.wide { width: 118px; height: 92px; }
+
+/* garment grid — one garment per tile, paged */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 780px;
+  max-height: min(320px, 42vh);
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+  scrollbar-width: thin;
+}
+.grid .tile { width: 100%; height: 84px; }
+
+/* the search field only exists while it is open — no label, no placeholder */
+.find {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 780px;
+}
+.find input {
+  flex: 1;
+  height: 46px;
+  padding: 0 12px;
+  border: 3px solid var(--ink);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  outline: none;
+}
+.find input:focus { box-shadow: inset 0 0 0 2px var(--amber); }
+
+/* --------------------------------------------------------------- buttons -- */
+.btn {
+  display: grid;
+  place-items: center;
+  width: 54px; height: 54px;
+  padding: 0;
+  border: 3px solid var(--ink);
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+  cursor: pointer;
+  transition: transform 70ms, box-shadow 70ms, background 70ms, color 70ms;
+}
+.btn:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--shadow); }
+.btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
+.btn:disabled { opacity: 0.35; cursor: default; box-shadow: none; transform: none; }
+.btn.go {
+  width: 74px; height: 54px;
+  background: var(--amber);
+  color: var(--ink);
+}
+.btn.go:hover:not(:disabled) { background: var(--amber-2); }
+.btn.small { width: 46px; height: 46px; }
+.btn.ghost { background: transparent; }
+.btn.armed { background: var(--green); color: var(--paper); }
+.btn.armed:hover:not(:disabled) { background: var(--green); }
+
+.foot { justify-content: flex-start; gap: 10px; }
+.foot .gap { flex: 1; }
+.foot .group { display: flex; gap: 10px; }
+
+/* --------------------------------------------------------------- result -- */
+.result {
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 12px;
+  width: 100%;
+  max-width: 900px;
+  align-items: start;
+}
+.pane {
+  border: 3px solid var(--ink);
+  background: #fffdf6;
+  box-shadow: 4px 4px 0 var(--shadow);
+  overflow: hidden;
+}
+.pane .frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #fffdf6;
+  overflow: auto;
+  padding: 4px;
+}
+.pane img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transform-origin: top center;
+  transition: transform 90ms steps(2, end);
+}
+.pane.sheet .frame { height: clamp(160px, 26vh, 300px); }
+.flats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.flats .pane .frame { height: clamp(150px, 24vh, 280px); }
+.pane .tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-top: 3px solid var(--ink);
+  background: var(--paper);
+}
+.pane.missing { opacity: 0.45; }
+.pane .frame.openable { cursor: zoom-in; }
+.pane .frame.openable:hover { background: var(--panel-2); }
+.pane .frame.openable:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+.pane .tag .btn { margin-left: auto; width: 32px; height: 32px; border: 2px solid var(--ink); }
+
+/* ----------------------------------------------------------- turntable --
+   Twelve views of the garment, scrubbed left to right. One cell per frame;
+   the geometry image closes the strip, dashed because it is a texture, not
+   a view. Same ink border as every other artefact panel. */
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--shadow);
+  width: 100%;
+  max-width: 900px;
+}
+.turn .track {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.turn .cell {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 62px;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  background: #fffdf6;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.turn .cell:hover { background: var(--panel-2); }
+.turn .cell[aria-current="true"] { background: var(--amber-2); }
+.turn .cell.gim { border-style: dashed; cursor: default; }
+.turn .cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.turn .btn.small { width: 38px; height: 38px; flex: 0 0 auto; }
+
+.pane.missing .frame { min-height: 120px; }
+
+.hint { color: var(--ink-soft); }
+
+/* a garment the model cannot draft: still pickable, visibly marked */
+.tile[data-blocked="true"] { position: relative; opacity: 0.72; }
+.tile .blocked-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  padding: 2px;
+  background: var(--paper);
+  border: 2px solid var(--red);
+  color: var(--red);
+}
+
+/* ----------------------------------------------------------- busy state -- */
+.busy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.busy .reel { animation: spin 1s steps(8, end) infinite; color: var(--ink); }
+.busy .scan {
+  width: 220px; height: 10px;
+  border: 2px solid var(--ink);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.busy .scan i {
+  display: block;
+  width: 40%; height: 100%;
+  background: var(--amber);
+  animation: sweep 1.15s steps(12, end) infinite;
+}
+
+/* the live readout: a clock that actually ticks, the last thing the agents
+   said, and the five of them in order. Text is allowed here because the run
+   is opaque otherwise — everything else stays a pictogram. */
+.busy .readout {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: min(520px, 84vw);
+}
+.busy .elapsed {
+  font-size: 26px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.busy .line {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.busy .rail { display: flex; gap: 10px; }
+.busy .rail i {
+  width: 12px; height: 12px;
+  border: 2px solid var(--ink);
+  background: var(--paper-2);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+.busy .rail i[data-state="run"] { background: var(--amber); animation: blink 480ms steps(2, end) infinite; }
+.busy .rail i[data-state="done"] { background: var(--green); }
+.busy .rail i[data-state="fail"] { background: var(--red); }
+
+/* ------------------------------------------------------- the live log ------
+   A command prompt under the bar, because a spinner tells you nothing about
+   which command the engine is stuck on. Text is allowed here for the same
+   reason it is allowed in the readout: the run is opaque without it. The copy
+   button hands the same lines to the clipboard. */
+.term {
+  width: min(660px, 92vw);
+  border: 3px solid var(--ink);
+  background: #14110c;
+  box-shadow: 4px 4px 0 var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.term-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 3px 3px 8px;
+  border-bottom: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+.term-glyph { display: flex; opacity: 0.75; }
+.term-head .gap { flex: 1; }
+.term-head .btn.small { width: 32px; height: 32px; border: 2px solid var(--ink); }
+.term-body {
+  margin: 0;
+  padding: 8px 10px 10px;
+  height: clamp(118px, 20vh, 190px);
+  overflow: auto;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #cdbf9f;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.term-body .ln { padding-left: 0; }
+.term-body .ln.cmd { color: var(--amber-2); }
+.term-body .ln.cmd::before { content: "$ "; opacity: 0.8; }
+.term-body .ln.req { color: #9a8f76; }
+.term-body .ln.start, .term-body .ln.retry { color: #cbb27c; }
+.term-body .ln.ok { color: #86b894; }
+.term-body .ln.fail { color: #e08573; }
+.term-body .ln.info { color: #a49a86; }
+.term-body .ln.cur::after {
+  content: "▌";
+  margin-left: 1px;
+  animation: blink 900ms steps(2, end) infinite;
+}
+
+/* ------------------------------------------------------------- the popup --
+   The 2D sheet at 20 cm is a thumbnail: the piece names, the grainlines and
+   the notches are all in there and none of them are readable. So a pane is a
+   button. It opens here, full screen, with the sheet at whatever scale you
+   wheel it to and the pieces listed underneath when there is no sheet at all
+   (a run that was refused before the renderer ever ran). */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: rgba(20, 17, 12, 0.94);
+}
+.viewer[hidden] { display: none; }
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--paper);
+  border-bottom: 3px solid var(--ink);
+  color: var(--ink);
+}
+.viewer-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.viewer-bar .gap { flex: 1; }
+.viewer-bar .tools { display: flex; gap: 8px; }
+.viewer-bar .btn.small { width: 36px; height: 36px; border: 2px solid var(--ink); }
+.viewer-bar .btn.small:disabled { opacity: 0.35; }
+.viewer-pad {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 18px;
+  cursor: grab;
+  scrollbar-width: thin;
+}
+.viewer-pad.grabbing { cursor: grabbing; }
+.viewer-pad img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  background: #fffdf6;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+  transform-origin: center center;
+  transition: transform 90ms steps(2, end);
+}
+.viewer-pad img[hidden] { display: none; }
+.viewer-spec {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  place-items: start center;
+  gap: 14px;
+  padding: 18px;
+  background: var(--paper);
+  border-top: 3px solid var(--ink);
+  scrollbar-width: thin;
+}
+.viewer-spec[hidden] { display: none; }
+.viewer-spec .pieces {
+  width: min(980px, 100%);
+  height: auto;
+  background: #fffdf6;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+.viewer-spec .cap {
+  width: min(980px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.viewer-spec .cap b { color: var(--ink); font-weight: 600; }
+
+/* why a run was refused, when there is still something to look at */
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 900px;
+  width: 100%;
+}
+.issues .issue { display: flex; align-items: baseline; gap: 8px; }
+.issues .issue-text {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+/* the finished run's own duration, set like a stamp on the sheet */
+.stamp {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.stamp .elapsed {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stamp .sep { opacity: 0.55; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+/* --------------------------------------------------------------- toast -- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 120%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 5px 5px 0 var(--shadow);
+  transition: transform 160ms steps(3, end);
+  z-index: 40;
+}
+.toast.show { transform: translate(-50%, 0); }
+.toast[data-kind="fail"] { background: var(--red); }
+
+/* screen-reader only: the icon UI still speaks to assistive tech */
+.sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 760px) {
+  .console { min-height: 92vh; }
+  .flats { grid-template-columns: 1fr 1fr; }
+  .tile { width: 82px; height: 82px; }
+  .btn { width: 50px; height: 50px; }
+  .btn.go { width: 66px; }
+  .grid .tile { height: 74px; }
+  .pane.sheet .frame { height: min(210px, 26vh); }
+  .flats .pane .frame { height: min(230px, 26vh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-body { height: 96px; }
+  .busy .reel, .busy .scan i, .lamp[data-on="run"],
+  .busy .rail i[data-state="run"] { animation: none; }
+  .toast { transition: none; }
+}
+
+/* a hairline between the artefact buttons and the view controls */
+.sep {
+  width: 2px;
+  height: 36px;
+  background: var(--ink);
+  opacity: 0.35;
+  margin: 0 2px;
+}
+
+/* ------------------------------------------------------- the ink plates
+   Photogravure-style drawings on white, multiplied into the paper so the
+   white drops away and only the ink is left sitting on the console. */
+.tile .plate {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  filter: grayscale(1) contrast(1.04);
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+/* selected: the plate comes back as a negative, ink tile, paper lines */
+.tile[aria-pressed="true"] .plate {
+  mix-blend-mode: screen;
+  filter: grayscale(1) invert(1) contrast(1.02);
+}
+
+.tile .fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------- the name plaque
+   Floats under (or over) whichever pictogram the pointer is on. Text lives
+   here and nowhere else in the console. */
+.tip {
+  position: fixed;
+  z-index: 80;
+  left: 0; top: 0;
+  max-width: 260px;
+  padding: 6px 10px 7px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--shadow);
+  font: 700 11px/1.15 ui-monospace, "SFMono-Regular", Menlo, "DejaVu Sans Mono",
+    "Courier New", monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 70ms steps(2, end), transform 70ms steps(2, end);
+}
+
+.tip.show {
+  opacity: 1;
+  transform: none;
+}
+
+/* the notch points back at the icon it belongs to */
+.tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 8px; height: 8px;
+  margin-left: -4px;
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  transform: rotate(45deg);
+}
+.tip[data-side="below"]::after {
+  top: -6px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.tip[data-side="above"]::after {
+  bottom: -6px;
+  border-left: 0;
+  border-top: 0;
+}
+
+/* a labelled thing is a thing you can ask about */
+[data-label] { cursor: pointer; }
+[data-label].lamp { cursor: help; }
