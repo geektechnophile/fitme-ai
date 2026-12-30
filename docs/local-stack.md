@@ -98,8 +98,10 @@ LLM_BASE_URL=http://host.docker.internal:1234/v1 LLM_MODEL=local-model npm run p
 | `SEWFORMER_MAX_IMAGE_BYTES` | planner | `8388608` | decoded photo ceiling |
 
 The SewFormer route is same-origin at `/planner/sewformer/reconstruct`; its upstream contract and
-prerequisites are in [sewformer.md](sewformer.md). With no URL it reports `sewformer_not_configured`
-and the labelled local approximation remains available.
+prerequisites are in [sewformer.md](sewformer.md). The optional host-side CLI adapter can be started
+with `npm run sewformer:local` after installing the official upstream environment; the document gives
+its repository/Python settings and planner URL guidance, including container networking. With no URL
+it reports `sewformer_not_configured` and the labelled local approximation remains available.
 
 Two different absences, deliberately reported differently:
 

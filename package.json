@@ -18,6 +18,7 @@
     "flow": "vite build --ssr scripts/flow.jsx --outDir .smoke/flow --logLevel error && node scripts/flow.mjs",
     "book": "python3 tools/book.py",
     "planner": "node server/planner.mjs",
+    "sewformer:local": "node scripts/sewformer-local-adapter.mjs",
     "planner:fake": "node server/fake-llm.mjs",
     "planner:check": "node scripts/planner-check.mjs",
     "compose:check": "node scripts/compose-check.mjs",

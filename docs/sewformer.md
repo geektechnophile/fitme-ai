@@ -74,8 +74,9 @@ SEWFORMER_MAX_IMAGE_BYTES=8388608  # 1024..16777216
 external. With no `SEWFORMER_BASE_URL`, reconstruction returns `503 sewformer_not_configured`;
 the local approximation remains available and no photo is sent anywhere. The official model still
 needs its conda/PyTorch environment, pretrained checkpoint, RSC-Net SMPL predictions and, for
-simulation, Maya. No upstream service URL, checkpoint or running model is supplied by this
-checkout, so real RGB inference and true 3D editing are not claimed here.
+simulation, Maya. No upstream service URL, checkpoint or running model is configured by default in
+this checkout. The host-side adapter code is provided for local deployment, but real RGB inference
+and true 3D editing are not claimed until an operator runs and configures it.
 
 ### Local upstream installation (operator-run)
 
@@ -98,14 +99,70 @@ python inference.py -c configs/test.yaml \
 
 For a directory of real images, the upstream CLI also supports `-t real` with `-d` naming that
 directory and `-o` naming the output directory. Its predictions are written as pattern files and
-visualizations, not as the JSON response required by `POST /reconstruct`. A local HTTP adapter must
-convert/validate that output before this app can use it. The checkpoint, Conda/PyTorch environment,
-input data, RSC-Net SMPL predictions, and Maya simulation are separate prerequisites; none is
-bundled in this checkout.
+visualizations, not as the JSON response required by `POST /reconstruct`. The included host-side
+adapter described below converts and validates that output. The checkpoint, Conda/PyTorch
+environment, input data, RSC-Net SMPL predictions, and Maya simulation are separate prerequisites;
+none is bundled in this checkout.
 
-Until that operator-supplied adapter is running and `SEWFORMER_BASE_URL` points to it, use the
-labelled **local approximation** in the SewFormer studio. The app deliberately does not substitute a
-mock response for real RGB inference.
+### Local HTTP adapter for your machine
+
+`server/sewformer-local.mjs` and `scripts/sewformer-local-adapter.mjs` provide that adapter. It is a
+separate, opt-in host process; it is not started by the planner or included in its container. After
+installing the upstream repository and its environment, run:
+
+```sh
+# In the FitMe repository, with the upstream environment activated if needed:
+export SEWFORMER_LOCAL_REPO=/absolute/path/to/the/cloned/sewformer/repository
+export SEWFORMER_LOCAL_PYTHON=/absolute/path/to/the/garment/env/bin/python
+export SEWFORMER_LOCAL_CONFIG=configs/test.yaml
+export SEWFORMER_LOCAL_HOST=127.0.0.1
+export SEWFORMER_LOCAL_PORT=8090
+npm run sewformer:local
+```
+
+`SEWFORMER_LOCAL_REPO` names the outer clone containing `Sewformer/inference.py`.
+`SEWFORMER_LOCAL_CONFIG` is relative to that inner `Sewformer` directory unless it is an absolute
+path. The adapter invokes the CLI as `inference.py -c … -d <request-input> -t real -o <request-output>`,
+finds the predicted `*_specification.json`, validates it with the planner's spec validator, and
+returns `{ "spec": …, "model": "local-sewformer-cli", "source": "sewformer-local-cli" }`.
+Input and output directories are temporary and are removed after each request. The CLI is spawned
+without a shell, and request/output sizes and inference time are bounded.
+
+The optional settings are:
+
+| variable | default | purpose |
+| --- | --- | --- |
+| `SEWFORMER_LOCAL_REPO` | required | outer path of the official clone |
+| `SEWFORMER_LOCAL_PYTHON` | `python3` | Python executable from the upstream environment |
+| `SEWFORMER_LOCAL_CONFIG` | `configs/test.yaml` | upstream inference config |
+| `SEWFORMER_LOCAL_HOST` | `127.0.0.1` | listen address; keep loopback for a local-only deployment |
+| `SEWFORMER_LOCAL_PORT` | `8090` | adapter port |
+| `SEWFORMER_LOCAL_TIMEOUT_MS` | `120000` | inference ceiling, 1000–120000 ms |
+| `SEWFORMER_LOCAL_MAX_IMAGE_BYTES` | `8388608` | decoded photo ceiling |
+| `SEWFORMER_LOCAL_API_KEY` | empty | optional Bearer token required by the adapter |
+| `SEWFORMER_LOCAL_MODEL` | `local-sewformer-cli` | model label returned in responses |
+
+If you enable authentication, set the planner's `SEWFORMER_API_KEY` to the same token. Do not expose
+the adapter to an untrusted network without authentication and appropriate network controls.
+
+In the planner's environment, point the existing integration at that adapter:
+
+```sh
+SEWFORMER_BASE_URL=http://127.0.0.1:8090
+SEWFORMER_TIMEOUT_MS=120000
+```
+
+Those loopback URLs are for a host-run planner. If the planner runs in Docker, `127.0.0.1` refers to
+the planner container, so use an address reachable from that container (such as your host gateway)
+and bind the adapter accordingly. The browser still uses only the same-origin planner route.
+
+The adapter's `GET /healthz` is liveness only; it does not claim that weights or inference are ready.
+A missing checkpoint or a failed CLI invocation produces a safe reconstruction error, not a mock
+pattern. The offline tests use a fake CLI process and do not require model weights.
+
+Until that adapter is running and `SEWFORMER_BASE_URL` points to it, use the labelled **local
+approximation** in the SewFormer studio. The app deliberately does not substitute a mock response
+for real RGB inference.
 
 ## 1. The boundary
 
@@ -235,7 +292,7 @@ centimetres added to the template's own hem, `sllength` centimetres added to its
 ## 6. Verifying it
 
 ```sh
-npm run test            # 102 tests: the original engine suite plus the adapter/API suite
+npm run test            # 110 tests: original engine, HTTP adapter, and local CLI adapter suites
 npm run pattern:check   # 2 000 drafts: 500 freesewing, 500 seamly, 500 garmentcode, 500 sewformer
 npm run art             # renders both views and the production sheet for every offered source
 ```
@@ -248,5 +305,7 @@ pair moves together, and that a sleeveless garment loses its sleeves without los
 
 `tests/sewformer-api.test.mjs` separately covers the optional HTTP adapter: configuration, safe
 unconfigured responses, photo/options/auth forwarding, invalid image content, upstream failures,
-malformed specs and timeouts. `scripts/flow.jsx` drives the labelled tab and a real file input with
-a mocked upstream response; no model is needed for those checks.
+malformed specs and timeouts. `tests/sewformer-local.test.mjs` covers the host-side CLI adapter with
+a fake spawned process: configuration, spec discovery/validation, safe failures, authentication and
+timeouts. `scripts/flow.jsx` drives the labelled tab and a real file input with a mocked upstream
+response; no model is needed for those checks.

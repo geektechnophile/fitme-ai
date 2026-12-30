@@ -47,7 +47,9 @@ service that proposes wearing ease, seam allowance and the checks to expect for 
 on your own machine (in Docker, in `server/`), it never holds a key in the browser, and when it is
 absent the page uses its deterministic mock instead. The optional SewFormer studio adapter is a
 second, separately deployed service boundary; with no upstream configured it keeps its labelled
-local approximation and does not send a photo. See [docs/local-stack.md](docs/local-stack.md) and
+local approximation and does not send a photo. For a host-side adapter around the official local
+CLI, run `npm run sewformer:local` after installing the upstream environment and set the planner's
+`SEWFORMER_BASE_URL` to that adapter. See [docs/local-stack.md](docs/local-stack.md) and
 [docs/sewformer.md](docs/sewformer.md).
 
 ```bash
@@ -97,7 +99,7 @@ measurement is data.
 | 2b | 500 fixed garments — 10 bodies × 2 layers × 25 — classified, drafted and (when pressed) drawn | the catalogue in `src/data/garment-catalogue.json`, `classify()`/`glyphFor()` in `src/data/garments.js`, `GarmentGlyph.jsx` reading `src/assets/garment-sprite.svg` (traced by `tools/garment-sprite.py`) |
 | 3 | Body + garment produce the 2D pattern, via FreeSewing or Seamly Lite, on a generate press | `src/components/TopBar.jsx` + `assets/icons/sketch-engine-*.png`, `OFFERED_ENGINES` in `src/engines/index.js`; the pressed garment is passed to `runStudio({ garment })` and drafted by `draftWith(engine, garment)` |
 | 3b | The garment itself, front and back, as it sews up | `src/lib/stitch.js` (`stitchViews(panels, { kind })`) rendered by `src/components/art/StitchView.jsx` in `src/components/Board.jsx` — every outline is a path out of `draft.panels` |
-| 3c | Dedicated labelled SewFormer RGB workspace, with pattern previews and clearly separated external 3D/editing limits | `src/components/SewformerWorkspace.jsx`, `src/lib/sewformer-preview.js`, `server/sewformer.mjs`; optional adapter documented in `docs/sewformer.md` |
+| 3c | Dedicated labelled SewFormer RGB workspace, with pattern previews and clearly separated external 3D/editing limits | `src/components/SewformerWorkspace.jsx`, `src/lib/sewformer-preview.js`, `server/sewformer.mjs`; optional planner adapter plus host-side CLI adapter in `server/sewformer-local.mjs` and `scripts/sewformer-local-adapter.mjs`; setup documented in `docs/sewformer.md` |
 | 4 | Multi-agent brain, per-engine agents, cut validator | `src/agents/orchestra.js` (supervisor → drafter → validator → release) and `src/agents/cutValidator.js` |
 | 5 | Production sheet in a popup, opened by the pattern on the board | `src/components/Board.jsx` + `src/components/art/PatternSheet.jsx` (`production`), `src/components/Modal.jsx` |
 | 6 | Copy the complete debug log (UI + backend + agents) | the copy seal in `WardrobeBar.jsx`; `buildDebugReport()` + `copyText()` in `src/lib/atelier.js` |
@@ -333,7 +335,7 @@ Three harnesses run without a browser:
 ```bash
 npm run verify         # everything below, in order; exits non-zero on the first failure
 npm run lint           # layering, cycles, one logging door, no secrets, no console in src/ (10 checks)
-npm run test           # node:test — config, logging, errors, routes, stitching, transport, GarmentCode, SewFormer (95)
+npm run test           # node:test — config, logging, errors, routes, stitching, transport, GarmentCode, SewFormer (110)
 npm run smoke          # every edge of the board, every studio run, every engine (85 checks)
 npm run pattern:check  # 2 000 drafts: every garment, four sources, validator + audit + re-draft
 npm run flow           # mounts the real app in jsdom and clicks it through (100 checks)

@@ -58,7 +58,7 @@ export function inspectImage(image, maxBytes = DEFAULT_MAX_IMAGE_BYTES) {
 }
 
 /** Reject malformed specs before they reach the browser's decoder. */
-function validateSpec(spec) {
+export function validateSpec(spec) {
   const invalid = () => new SewformerError(
     "sewformer_invalid_response",
     502,

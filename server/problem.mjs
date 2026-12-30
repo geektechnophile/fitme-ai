@@ -41,6 +41,7 @@ const TITLES = {
   timeout: "Upstream model timed out",
   not_ready: "Not ready",
   origin_not_allowed: "Origin not allowed",
+  unauthorized: "Unauthorized",
   internal: "Internal error",
 };
 
