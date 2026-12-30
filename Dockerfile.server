@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/server
+COPY server ./
+COPY client /app/client
+RUN pip install -e .
+EXPOSE 8080
+CMD ["python", "-m", "fitme.server", "--root", "/data", "--port", "8080"]
