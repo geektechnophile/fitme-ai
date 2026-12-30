@@ -251,6 +251,13 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
     """Settle the outfit on the body, export Output 2 and the report. Leaves nothing half done."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    # Never expose a previous attempt's placement as the current fit.
+    (out / "initial_placement.json").unlink(missing_ok=True)
+    # Each retry starts a fresh operation log; previous attempts must not look current.
+    try:
+        (out / "pipeline_events.jsonl").write_text("", encoding="utf-8")
+    except OSError:
+        pass
     work = Path(tempfile.mkdtemp(prefix=".fit.", dir=out))
     try:
         cuts, made = [], {}
@@ -264,18 +271,21 @@ def fit_outfit(body: Path | str, spec: GarmentSpec, plan: FitPlan, out: Path | s
                "cut": [str(p) for p in cuts], "ease": plan.ease, "plan": plan.to_dict(),
                "folder": str(work), "report": str(work / "check.json"),
                "fit_report": str(work / "fit_reconciliation_report.json"),
-               "output": str(work / "output2.glb")} | (SIM | {"pixels": 900, "samples": 12}) | (options or {})
+               "output": str(work / "output2.glb"),
+               "pipeline_events": str(out / "pipeline_events.jsonl")} | (SIM | {"pixels": 900, "samples": 12}) | (options or {})
         (work / "job.json").write_text(json.dumps(job))
         # one thread each: several fittings run side by side, and more threads only get in the way
         env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "PYTHONPATH":
                             os.pathsep.join([str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
         run = subprocess.run([sys.executable, "-m", "fitme.blender.fitting", str(work / "job.json")],
                              capture_output=True, text=True, timeout=LIMIT, env=env)
+        from fitme.server.diagnostics import capture
+        capture(out, 'fitting_diagnostics.log', run.stdout, run.stderr)
         if run.returncode or not (work / "check.json").exists():
             raise RuntimeError(f"Blender stopped with code {run.returncode}: {run.stderr[-1500:]}")
         check = json.loads((work / "check.json").read_text())
         for name in ("output2.glb", "fit_reconciliation_report.json", "thumbnail.jpg",
-                     "pattern.svg", "job.json", "check.json"):
+                     "pattern.svg", "job.json", "check.json", "initial_placement.json"):
             if (work / name).exists():
                 shutil.copy2(work / name, out / name)
         shutil.rmtree(work / "materials", ignore_errors=True)

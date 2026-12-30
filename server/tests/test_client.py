@@ -63,17 +63,18 @@ def test_the_client_screens_are_served(world):
     app, *_ = world
     page = get(app, "/app")
     assert page.status == 200 and "FitMe AI" in page.body
+    assert 'id="compare-open"' in page.body and "Select 2–4" in page.body
     for name, marker in (("app.js", "thin mobile client"),
                       ("style.css", "iPad-glass")):
         served = get(app, f"/app/{name}")
         assert served.status == 200 and marker in served.body
     assert get(app, "/app/../../etc/passwd").status == 404    # no traversal
     assert get(app, "/app/server.py").status == 404           # only the allowlist
-    # `/` is only a front door to the app; the old `/page` route is gone (the gallery
-    # is rendered inside the Assets tab, owner 24 Dec)
+    # `/` is only a front door to the app. The gallery page at `/page` (embedded
+    # in the Assets tab, owner 24 Dec) is kept alongside the redirect.
     root = get(app, "/")
     assert root.status == 302 and root.headers["Location"] == "/app"
-    assert get(app, "/page").status == 404
+    assert get(app, "/page").status == 200
 
 
 def test_the_upload_and_agent_run_journey(world):
@@ -348,3 +349,19 @@ def test_the_avatar_card_gets_the_fitted_measurements(tmp_path):
     db.conn.commit()
     m2 = json.loads(get(app, f"/api/avatars/{aid}").body)["measurements"]
     assert m2["chest"] == 88.5
+
+
+def test_reset_button_captures_event_target_before_confirmation(world):
+    app, *_ = world
+    source = get(app, '/app/app.js').body
+    handler = source.split('$("reset-asset-cache").addEventListener', 1)[1].split('document.querySelectorAll', 1)[0]
+    assert handler.index('const button = event.currentTarget') < handler.index('await appConfirm')
+    assert "api('/api/gallery/cache/reset'" in handler
+    assert 'finally {button.disabled = false;}' in handler
+
+
+def test_shared_pipeline_dashboard_has_live_and_completed_job_timers(world):
+    app, *_ = world
+    source = get(app, '/app/plm-dashboard.js').body
+    assert 'data-plm-timer' in source and 'window.setInterval(updateJobTimers, 1000)' in source
+    assert "'ELAPSED' : 'TOTAL TIME'" in source and 'includes queue' in source

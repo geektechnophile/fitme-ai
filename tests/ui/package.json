@@ -1,0 +1,11 @@
+{
+  "name": "fitme-studio-ui-test",
+  "private": true,
+  "description": "Drives the console in jsdom: wizard, live run, timer, artifacts.",
+  "scripts": {
+    "test": "node studio.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}

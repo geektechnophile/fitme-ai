@@ -57,7 +57,10 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
         exploded = [check.get("piece", "?")]
     pen = sum(int(p.get("penetration_count", 0)) + int(p.get("layer_penetration_count", 0))
               for p in pieces) or int(attempt.get("penetration_count", 0) or 0)
-    faults = list(check.get("faults") or [])
+    finished = attempt.get("finished") or []
+    pen = max(pen, sum(int(p.get("penetration_count", 0)) +
+                       int(p.get("layer_penetration_count", 0)) for p in finished))
+    faults = list(check.get("faults") or attempt.get("faults") or [])
     # fault strings are evidence too: walk bakes and garment settles speak in words
     if not exploded and any("explod" in f.lower() for f in faults):
         exploded = []
@@ -84,7 +87,8 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
     problems += manifold_faults
     base = {"faults": faults + [p for p in problems if p not in faults]}
     if not problems:
-        return base | {"passed": True, "repairable": False, "repair": {}}
+        # Unknown or visual faults still require review; never vote them away.
+        return base | {"passed": not bool(faults), "repairable": False, "repair": {}}
     sim = sim or {}
     repair = {}
     if "cloth_substeps" in sim or exploded:
@@ -187,9 +191,22 @@ def post_render_video_qc(report: dict, frames_dir: str | Path | None = None,
                                                    for i in picks) if a is not None]
             exposure = [exposure_mean(a) for a in (_load(folder / f"f_{i:06d}.png")
                                                    for i in picks) if a is not None]
-            if metrics:
+            projected = report.get("geometry_framing") or {}
+            geometry = [projected.get(str(i)) for i in picks]
+            # Use the subject mesh bounds when all sampled frames have them. Image
+            # masks on white stages include shadows and can produce false clipping.
+            if all(isinstance(m, dict) for m in geometry):
+                frac = max((m.get("top", 1) - m.get("bottom", -1)) / 2 for m in geometry)
+                clipped = any(m.get("behind_camera") or m.get("top", 1) >= 1 or
+                              m.get("bottom", -1) <= -1 or m.get("left", -1) <= -1 or
+                              m.get("right", 1) >= 1 for m in geometry)
+            elif metrics:
                 frac = max(m["figure_height_fraction"] for m in metrics)
-                if any(m["cut_off_top"] or m["cut_off_bottom"] for m in metrics) or frac > TOO_TIGHT:
+                clipped = any(m["cut_off_top"] or m["cut_off_bottom"] for m in metrics)
+            else:
+                frac, clipped = None, False
+            if frac is not None:
+                if clipped or frac > TOO_TIGHT:
                     problems.append("the head or feet are cut off at the frame edge")
                     # Pull the camera back by the measured overshoot: a figure filling
                     # `frac` of the frame needs roughly frac / TARGET_FRAC the distance.

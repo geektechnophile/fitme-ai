@@ -21,6 +21,33 @@ python3.11 -m venv .venv
 pip install -e ".[test]"
 ```
 
+## Upgrade page
+
+The particle-based prototype is integrated as a separate page at **`/upgrade`** on the FitMe server. Its browser files are included in the project, so there is no separate client build or server to start. Run FitMe as usual:
+
+```bash
+cd server
+python -m fitme.server --root . --port 8080
+```
+
+Then visit `http://localhost:8080/upgrade`. The existing app remains at `/app`. The build icon submits an avatar job; choose one catalogue outfit and submit a fitting job, optionally with a 10-second ramp walk. The notifications panel tracks jobs submitted from the current browser. Fitting and video generation require the configured Blender/FFmpeg runtime; a submitted job is not a guarantee that it will succeed.
+
+### Missing Python modules during avatar creation
+
+SciPy and Warp are required server dependencies, not browser dependencies. If an avatar job reports `No module named 'scipy'` or `No module named 'warp'`, stop the server and install the server package into **the same Python environment** used to run it:
+
+```bash
+cd server
+# Activate the same virtual environment used to start the server, if applicable.
+python -m pip install -e .
+python -c "import sys, scipy, warp; print(sys.executable, scipy.__version__, warp.__version__)"
+python -m fitme.server --root . --port 8080
+```
+
+Then submit a new avatar job; old failed jobs do not restart automatically. If only Warp is missing and the other dependencies are already installed, `python -m pip install warp-lang==1.20.1` is a targeted repair (the import name is `warp`, but the package is `warp-lang`). The equivalent targeted SciPy repair is `python -m pip install scipy==1.17.1`. The upgrade notifications panel has a pipeline-log view with a dependency-presence check; presence alone does not verify binary compatibility. A package installed into a different Python or virtual environment will not fix the server.
+
+For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
+
 ## Make an avatar
 
 Lengths are in centimetres and weight is in kilograms. Sex, age and height are required, and every other size you add makes the body closer to the person. [How to measure](docs/measurements.md) lists all of them.
@@ -129,3 +156,40 @@ pytest
 ```
 
 This builds real avatars and settles real garments, and takes about five minutes.
+
+## Garment studio backend (`backend/` + `patterns/`)
+
+The second codebase merged into this repository (branch
+`arena/9b98dee5-fitme-ai`, continued on `feature/2d-pattern-hold`) is an
+**agentic studio for garment generation** built around
+[SwiftTailor](https://github.com/Qualcomm-AI-research/garment-gen): pick a
+garment in a retro, icon-only console, and five agents — intake → pattern →
+sewer → critic → publish — plan the request, run the two-stage model
+(PatternMaker produces the sewing-pattern specification, GarmentSewer turns
+it into a 3D mesh), check what came back, and hand you the pattern, the mesh
+and a turntable of renders. No cloth simulator is involved; the studio adds
+the agentic layer, the renderers and the deliverables around the model.
+
+```bash
+cd backend
+make install     # venv + dependencies (~10 s, no GPU needed)
+make run         # → http://localhost:8000/   (console)  ·  /docs  (API)
+make test        # deterministic-engine test suite, no GPU
+```
+
+Full backend documentation — agents, engine adapter, environment variables,
+endpoints, layout — lives in [`backend/README.md`](backend/README.md), with
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and
+[`docs/GPU-DEPLOY.md`](docs/GPU-DEPLOY.md) for the real-model setup. With no
+GPU/weights the studio runs a deterministic mock engine that writes the same
+file types in the same schema and says so in `/api/capabilities`, the log and
+the artifact manifest. Each run produces `pattern.svg`, `pattern.json`,
+`garment.obj`/`garment.glb`, `garment.gim.png`, twelve turntable frames, a
+copyable `run.log` and `garment-studio.zip`. Removing the model again is one
+command (`bash scripts/teardown-model.sh`); `bash scripts/uninstall.sh` also
+removes this checkout's studio state.
+
+Repository layout for this part: `backend/` (FastAPI studio: five agents +
+SwiftTailor adapter + renderers), `patterns/` (the console), `scripts/`
+(icon tooling). The studio code is BSD-3-Clause-Clear, matching SwiftTailor;
+model weights and upstream assets keep their own licences.

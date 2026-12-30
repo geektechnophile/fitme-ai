@@ -63,6 +63,8 @@ def run_worker(payload: dict, folder: Path) -> tuple[int, str]:
             _PROCS.setdefault(job_id, []).append(proc)
     try:
         out, err = proc.communicate(timeout=LIMIT)
+        from .diagnostics import capture
+        capture(folder, 'worker_diagnostics.log', out, err)
         return proc.returncode, (err or out or "")[-1500:]
     except subprocess.TimeoutExpired:
         proc.kill()
@@ -87,6 +89,7 @@ class JobQueue:
         self.runner = runner
         self.poll = poll
         self._stop = threading.Event()
+        self._executing = threading.Event()
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -131,7 +134,11 @@ class JobQueue:
                 self._wake.wait(self.poll)
                 self._wake.clear()
                 continue
-            self._execute(job)
+            self._executing.set()
+            try:
+                self._execute(job)
+            finally:
+                self._executing.clear()
 
     def _execute(self, job: dict) -> None:
         job_id = job["job_id"]

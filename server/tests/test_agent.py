@@ -807,3 +807,58 @@ def test_a_torn_garment_never_reaches_the_render():
     assert out["outcome"] == "needs_review" and out["skipped"]
     assert any("too tight for this avatar" in f for f in out["faults"])
     assert any("not rendered" in f for f in out["faults"])
+
+
+def test_geometry_framing_ignores_stage_shadows_and_detects_clipping(tmp_path):
+    for i in range(3):
+        # A dark stage shadow touches the bottom edge; the subject itself does not.
+        _frame(tmp_path / f"f_{i:06d}.png", (20, 120), (100, 100, 100))
+    bounds = {"left": -0.25, "right": 0.25, "bottom": -0.7, "top": 0.7}
+    report = {"cuts": [{"name": "rear", "first": 0, "last": 2}],
+              "geometry_framing": {str(i): dict(bounds) for i in range(3)}}
+    assert qc.post_render_video_qc(report, tmp_path)["passed"]
+    report["geometry_framing"]["2"]["top"] = 1.1
+    verdict = qc.post_render_video_qc(report, tmp_path)
+    assert not verdict["passed"]
+    assert verdict["repair"]["frame_spans"] == [[0, 3]]
+    assert 1.0 < verdict["repair"]["distance_scale"] <= 2.5   # measured pull-back (frac / TARGET_FRAC)
+
+
+def test_walk_repair_propagates_all_simulation_controls(tmp_path):
+    req = machine.apply_sim({}, {'cloth_substeps': 12, 'collision_margin': 0.0045,
+                                 'collision_quality': 4, 'air': 3.5, 'ramp_scale': 1.4})
+    assert req['collision_quality'] == 4 and req['air'] == 3.5 and req['ramp_scale'] == 1.4
+    req.update(body='body.npz', out=str(tmp_path), job_id='repair')
+    assert all(machine._walk_job(req, 'walk_bake')[0]['simulation_controls'][k] == req[k]
+               for k in ('cloth_substeps', 'collision_margin', 'collision_quality', 'air', 'ramp_scale'))
+
+
+
+def test_fit_qc_checks_finished_geometry_and_unknown_faults():
+    check = {"used": 0, "attempts": [{"simulated": [{"penetration_count": 0}],
+              "finished": [{"penetration_count": 117, "penetration_mm": 8.2}],
+              "faults": ["shorts: 117 points are up to 8.2 mm inside the skin"]}]}
+    verdict = qc.pre_render_fit_qc(check)
+    assert not verdict["passed"] and verdict["repairable"]
+    assert any("117 vertices" in fault for fault in verdict["faults"])
+    verdict = machine.qc_fit({"outcome": "needs_review", "check": {"faults": ["skin shows through"]},
+                              "faults": ["skin shows through"]})
+    assert not verdict["passed"] and not verdict["repairable"]
+
+
+def test_failed_fit_never_reaches_bake_or_render(tmp_path):
+    calls = []
+    def fit(req):
+        return {"outcome": "needs_review", "faults": ["skin shows through"],
+                "inputs": {"body": "body.npz"}, "check": {"faults": ["skin shows through"]}}
+    def walk(req):
+        calls.append("walk")
+        return {"outcome": "fitted"}
+    stages = [machine.Stage("fit_outfit", (3,), fit, machine.qc_fit),
+              machine.Stage("walk_bake", (5,), walk, lambda r: {"passed": True}),
+              machine.Stage("walk_render", (6,), walk, lambda r: {"passed": True})]
+    agent = machine.Orchestrator(llm=llmmod.Rules(), gate=FakeGate())
+    report = agent.run(machine.Workflow("C", stages), {"out": str(tmp_path)})
+    assert report["outcome"] == "needs_review"
+    assert not calls and report["escalations"]
+    assert not report["stages"][0]["passed"]

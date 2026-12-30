@@ -61,7 +61,16 @@ def settle(spec: GarmentSpec, dressed: Dressed, sim: dict) -> tuple[Outfit | Non
     # these (outfit.settled belongs to the refined cloths, a different vertex count)
     outfit.raw_settled = result["settled"]
     seen = look(outfit)
-    return outfit, tried | {"finished": outfit.report, "seen": seen, "faults": faults(outfit, seen)}
+    return outfit, tried | {"finished": outfit.report, "before_join_cleanup": outfit.before_join_cleanup,
+                            "seen": seen, "faults": faults(outfit, seen)}
+
+
+def attempt_rank(attempt: dict) -> tuple:
+    """Prefer fewer fault types, then less penetration in the exported geometry."""
+    rows = attempt.get("finished") or []
+    return (len(attempt.get("faults") or []),
+            sum(int(r.get("penetration_count", 0)) + int(r.get("layer_penetration_count", 0)) for r in rows),
+            max((float(r.get("penetration_mm", 0)) for r in rows), default=0.0))
 
 
 def objects(spec: GarmentSpec, outfit: Outfit, folder: Path) -> list:
@@ -113,7 +122,7 @@ def main(job_file: str) -> None:
     for _ in range(1 + min(job["max_retries"], RETRIES)):
         outfit, tried = settle(spec, dressed, sim)
         tries.append(tried)
-        if outfit is not None and (best is None or len(tried["faults"]) < len(tries[best[1]]["faults"])):
+        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
             best = outfit, len(tries) - 1
         if not tried["faults"]:
             break

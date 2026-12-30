@@ -21,11 +21,12 @@ import bpy  # isort: skip  (must load first: it provides bmesh and mathutils)
 
 from fitme.blender import TEMPLATE_VERSION
 from fitme.blender.common import reset
-from fitme.blender.garment import RETRIES, objects, photograph, settle
+from fitme.blender.garment import RETRIES, attempt_rank, objects, photograph, settle
 from fitme.body.model import Body
 from fitme.fitting import reconcile
+from fitme.pipeline_events import record as record_progress
 from fitme.garment.drawing import draw
-from fitme.garment.outfit import assemble, frame_for
+from fitme.garment.outfit import assemble, frame_for, placement_record
 from fitme.garment.spec import GarmentSpec
 
 
@@ -46,25 +47,40 @@ def main(job_file: str) -> None:
     spec = GarmentSpec.model_validate(job["spec"])
     worn = frame_for(Body.load(job["body"]))
     frames = [frame_for(Body.load(p)) for p in job["cut"]]
+    progress = job.get("pipeline_events")
     dressed = assemble(spec, frames, worn, ease=job.get("ease"),
-                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0)
+                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
+                       progress=progress)
+    # Preserve the actual initial placement for future jobs; do not reconstruct it
+    # from the settled mesh or claim these preconnected surfaces are unsewn panels.
+    try:
+        (Path(job["folder"]) / "initial_placement.json").write_text(
+            json.dumps(placement_record(dressed), indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Placement snapshot unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
+    record_progress(progress, "garment_settle", "running", "Settling the assembled procedural garment")
     sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
     tries, best = [], None
     for _ in range(1 + min(job["max_retries"], RETRIES)):
         outfit, tried = settle(spec, dressed, sim)
         tries.append(tried)
-        if outfit is not None and (best is None or len(tried["faults"]) < len(tries[best[1]]["faults"])):
+        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
             best = outfit, len(tries) - 1
         if not tried["faults"]:
             break
         sim = {"cloth_substeps": round(sim["cloth_substeps"] * 1.5),
                "collision_margin": round(sim["collision_margin"] * 1.3, 5)}
+    record_progress(progress, "garment_settle", "done" if best is not None else "failed",
+                    "Settling attempts finished" if best is not None else "No settled garment produced")
     folder = Path(job["folder"])
     pieces = [spec.ordered()[i] for i in dressed.piece_of]
+    record_progress(progress, "procedural_pattern_preview", "running", "Drawing a mesh-derived pattern visualization")
     (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
+    record_progress(progress, "procedural_pattern_preview", "done", "Mesh-derived visualization drawn; not a validated sewing pattern")
     info = {"template": f"outfit_fit {TEMPLATE_VERSION}", "blender": bpy.app.version_string,
             "seconds": round(time.time() - start, 1)} | job["plan"]
     swing = None
+    record_progress(progress, "fit_report", "running", "Preparing fit reconciliation")
     if best is not None:
         outfit, used = best
         tried = tries[used]
@@ -88,9 +104,15 @@ def main(job_file: str) -> None:
         report = {"schema_version": "1.0", "outfit": spec.name,
                   "faults": [f for t in tries for f in t["faults"]]} | info
     (folder / "fit_reconciliation_report.json").write_text(json.dumps(report, indent=2) + "\n")
+    record_progress(progress, "fit_report", "done" if best is not None else "failed",
+                    "Fit report written" if best is not None else "Report contains faults; no settled garment")
     if best is not None:
+        record_progress(progress, "fitted_glb", "running", "Exporting the fitted model")
         export_glb(spec, best[0], folder, folder / "output2.glb")
+        record_progress(progress, "fitted_glb", "done", "Fitted GLB exported")
+        record_progress(progress, "fit_thumbnail", "running", "Rendering fit thumbnail")
         photograph(spec, best[0], folder, folder / "thumbnail.jpg", job["pixels"], job["samples"])
+        record_progress(progress, "fit_thumbnail", "done", "Fit thumbnail rendered")
     check = {"attempts": tries, "used": best[1] if best else None,
              "seconds": round(time.time() - start, 1), "blender": bpy.app.version_string,
              "swing": swing,

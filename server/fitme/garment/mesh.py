@@ -33,6 +33,8 @@ class Cloth:
     flats: dict[str, np.ndarray] = field(default_factory=dict)  # same grids in pattern coordinates
     dims: dict[str, float] = field(default_factory=dict)  # finished measurements in metres
     edge: float = 0.015
+    # Optional loose sewing constraints; absent from legacy mesh-derived cloth.
+    sewing_edges: np.ndarray = field(default_factory=lambda: np.empty((0, 2), dtype=np.int64))
 
     def save(self, path) -> None:
         import json
@@ -44,7 +46,7 @@ class Cloth:
         np.savez_compressed(path, faces=self.faces.astype(np.int32), panel=self.panel.astype(np.int16),
                             flat=self.flat.astype(np.float32), rest=self.rest.astype(np.float32),
                             start=self.start.astype(np.float32), pin=self.pin.astype(np.float32),
-                            meta=json.dumps(meta), **arrays)
+                            sewing_edges=self.sewing_edges.astype(np.int32), meta=json.dumps(meta), **arrays)
 
     @classmethod
     def load(cls, path) -> Cloth:
@@ -58,7 +60,8 @@ class Cloth:
                        {k[5:]: d[k] for k in d.files if k.startswith("loop:")},
                        {k[5:]: d[k] for k in d.files if k.startswith("grid:")},
                        {k[5:]: d[k].astype(float) for k in d.files if k.startswith("flat:")},
-                       meta["dims"], meta["edge"])
+                       meta["dims"], meta["edge"],
+                       d["sewing_edges"].astype(np.int64) if "sewing_edges" in d else np.empty((0, 2), dtype=np.int64))
 
     @property
     def edges(self) -> np.ndarray:
@@ -66,6 +69,28 @@ class Cloth:
         e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 3]], f[:, [3, 0]]])
         e = np.unique(np.sort(e, axis=1), axis=0)
         return e[e[:, 0] != e[:, 1]]
+
+
+def validate_sewing_edges(cloth: Cloth) -> np.ndarray:
+    """Return unique loose sewing edges or reject invalid/face-attached edges.
+
+    Sewing constraints must not coincide with a face edge: Blender treats only
+    genuinely loose edges as sewing springs. The validation is independent of
+    the renderer and can also be used by other solvers.
+    """
+    raw = np.asarray(cloth.sewing_edges)
+    if raw.ndim != 2 or raw.shape[1] != 2 or raw.dtype.kind not in 'iu':
+        raise ValueError('sewing edges must be an integer array of shape (N, 2)')
+    if not len(raw):
+        return np.empty((0, 2), dtype=np.int64)
+    pairs = np.sort(raw.astype(np.int64), axis=1)
+    if np.any(pairs < 0) or np.any(pairs >= len(cloth.rest)) or np.any(pairs[:, 0] == pairs[:, 1]):
+        raise ValueError('sewing edge contains invalid vertex indices')
+    pairs = np.unique(pairs, axis=0)
+    surface = {tuple(e) for e in cloth.edges}
+    if any(tuple(e) in surface for e in pairs):
+        raise ValueError('sewing edge is attached to a surface face')
+    return pairs
 
 
 class Builder:

@@ -1,0 +1,15 @@
+{
+  "name": "fitme-pattern-reference",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "generate": "node generate.mjs"
+  },
+  "dependencies": {
+    "@freesewing/config": "4.10.2",
+    "@freesewing/core": "4.10.2",
+    "@freesewing/models": "4.10.2",
+    "@freesewing/plugin-transform": "4.10.2",
+    "@freesewing/sophie": "4.10.2"
+  }
+}

@@ -668,7 +668,7 @@ class WalkAssets:
             bits.append(f"walk '{walk_type}' (cached)")
         return "; ".join(bits)
 
-    def render_preview_async(self, kind: str, asset_id: str) -> None:
+    def render_preview_async(self, kind: str, asset_id: str) -> threading.Thread | None:
         """Fire-and-forget preview render in its own process — the assets appear in the
         gallery immediately and gain their thumbnail when Blender is done. A machine
         without Blender simply never gets the picture."""
@@ -694,4 +694,6 @@ class WalkAssets:
             except Exception:
                 pass  # no Blender here: the asset still works, it just has no picture
 
-        threading.Thread(target=run, daemon=True).start()
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        return thread

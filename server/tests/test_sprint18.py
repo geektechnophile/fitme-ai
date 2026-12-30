@@ -18,6 +18,7 @@ from fitme.garment.colourways import (  # noqa: E402
 from fitme.garment.spec import Fabric, GarmentSpec  # noqa: E402
 from fitme.server.api import App  # noqa: E402
 from fitme.server.db import Database  # noqa: E402
+from fitme.server.gallery import PAGE_SIZE, render_page  # noqa: E402
 from fitme.server.storage import DataRoot  # noqa: E402
 
 
@@ -74,25 +75,42 @@ def test_palette_route_serves_the_catalogue(app):
 
 
 def test_the_app_carries_the_gallery_and_the_old_page_route_is_gone(app):
-    """Owner, 24 Dec: the gallery page code moved into the Assets tab of the app; the
-    standalone `/page` route was deleted and `/` only redirects to `/app`."""
+    """Owner, 24 Dec: `/` only redirects to `/app`. The gallery served at `/page`
+    (and embedded in the Assets tab) was kept by the pipeline-dashboard branch, so
+    both routes coexist after the merge."""
     a, db = app
     root = a.dispatch("GET", "/", {}, b"")
     assert root.status == 302 and root.headers["Location"] == "/app"
-    assert a.dispatch("GET", "/page", {}, b"").status == 404
+    assert a.dispatch("GET", "/page", {}, b"").status == 200
     body = a.dispatch("GET", "/app", {}, b"").body
     assert "FitMe AI" in body
     assert 'id="assets-gallery"' in body          # the gallery lives in the Assets tab
-    assert 'id="ag-filters"' in body and 'id="ag-grid"' in body
-    assert 'id="fit-walk-options"' in body        # the ramp-walk block is gated
+    assert '/page?embed=1' in body                # embedded from the server-rendered page
+    assert 'id="fit-seconds-box"' in body         # the ramp-walk block is gated by the tick
     assert 'id="combo-inner-top"' in body         # the top/bottom combination builder
-    assert "2D Sewing Pattern Marker (100% Scale)" not in body   # no server-rendered page
 
 
-def test_gallery_page_is_no_longer_server_rendered(app):
+def test_pattern_preview_fits_embedded_and_main_gallery(app):
     a, _ = app
-    assert a.dispatch("GET", "/page", {}, b"").status == 404
-    assert a.dispatch("GET", "/page", {"embed": ["1"]}, b"").status == 404
+    for query in ({}, {"embed": ["1"]}):
+        body = a.dispatch("GET", "/page", query, b"").body
+        assert ".marker img { display: block; width: auto; max-width: 100%; height: auto;" in body
+        assert "preview is scaled to fit" in body
+        assert "Download original pattern" in body
+        assert 'alt="2D sewing pattern marker, scaled to fit the preview"' in body
+
+
+def test_embed_mode_drops_the_bar_for_the_assets_tab(app):
+    a, db = app
+    embedded = a.dispatch("GET", "/page", {"embed": ["1"]}, b"").body
+    assert '<header class="glass-bar">' not in embedded and "<article" in embedded
+    assert "outfit gallery" in embedded                  # the page title stays in the tab
+
+
+def test_a_page_outside_the_range_shows_the_last_page(app):
+    _, db = app
+    html = render_page(db, {"page": ["9999"]})
+    assert "page " in html and '<article class="card">' in html
 
 
 def test_outfit_record_carries_its_sheet_facts(app, tmp_path):
@@ -139,3 +157,13 @@ def test_reference_walk_is_whole_fps_and_takes_the_route_and_ramp():
     assert np.allclose(rest[:2], [0.0, 0.0], atol=0.05)     # starts at the route's start
     assert np.linalg.norm(moving[:2] - rest[:2]) > 0.2       # the route really moves the body
     assert np.allclose(walk.pose(3.0)[1], moving)            # default ramp = full walk
+
+
+def test_embedded_catalogue_keeps_its_mode_for_filters_and_pagination(app):
+    a, _ = app
+    body = a.dispatch('GET', '/page', {'embed': ['1'], 'per': ['2'], 'built': ['all']}, b'').body
+    assert 'name="embed" value="1"' in body
+    assert 'embed=1' in body and 'Next ›' in body
+    assert 'repeat(2,minmax(0,1fr))' in body
+    assert 'aria-label="Outfit catalogue"' in body
+    assert 'aria-hidden="true"' in body

@@ -254,8 +254,9 @@ def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, ro
 
 
 def test_root_redirects_to_the_app_and_page_is_gone(base, db):
-    """Owner, 24 Dec: `/` is a front door to `/app`; the standalone gallery page route
-    was deleted (the gallery is rendered inside the Assets tab)."""
+    """Owner, 24 Dec: `/` is a front door to `/app`. The gallery page at `/page`
+    (embedded in the Assets tab) was kept by the pipeline-dashboard branch, so
+    it is served alongside the redirect after the merge."""
     import http.client
     from urllib.parse import urlsplit
 
@@ -273,7 +274,7 @@ def test_root_redirects_to_the_app_and_page_is_gone(base, db):
 
     status, _, headers = raw("/")
     assert status == 302 and headers.get("Location") == "/app"
-    assert raw("/page")[0] == 404
+    assert raw("/page")[0] == 200
     status, body, _ = raw("/app")
     assert status == 200 and "assets-gallery" in body.decode()
 
@@ -618,7 +619,8 @@ def test_job_log_five_steps_times_sources_and_errors(db, root):
     sources = [i["source"] for i in by["fit"]["items"]]
     assert "created" in sources and "cached" in sources
     assert any("fit plan saved" in i["label"] for i in by["fit"]["items"])
-    assert any("too tight at the chest" in e for e in by["fit"]["errors"])
+    assert not by["fit"]["errors"]
+    assert any("too tight at the chest" in e for e in by["fit"]["attempt_history"][0]["faults"])
 
     # step 4: walk style + fit-plan cut are cached; the simulation is created + timed
     assert by["walk_bake"]["status"] == "done" and by["walk_bake"]["seconds"] == 40.1
@@ -638,7 +640,7 @@ def test_job_log_five_steps_times_sources_and_errors(db, root):
     assert any("output3.mp4" in i["label"] for i in by["walk_render"]["items"])
 
     # the flattened error list names the step each error came from
-    assert any("step 3" in e and "too tight" in e for e in log["errors"])
+    assert not any("step 3" in e and "too tight" in e for e in log["errors"])
 
 
 def test_job_log_running_job_lights_the_current_step(db, root):
@@ -880,3 +882,654 @@ def test_job_log_tells_the_tear_story_in_plain_words(db, root):
     assert "extra room added before baking: 2 cm" in text
     assert "added 2 cm room and retried" in text
     assert "walk swing tested — would tear at 01 Jacket" in text
+
+
+def test_job_log_includes_eleven_stage_guide_without_inventing_status(db, root):
+    _fake_c_job(root, db)
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = log['stage_guide']
+    assert [s['n'] for s in stages] == list(range(1, 12))
+    assert [s['title'] for s in stages] == [
+        'Avatar & Sizing Setup', '2D Pattern Drafting', 'Arrangement & Placement',
+        'Virtual Sewing', 'Fabric & Physics Assignment', 'Simulation & Draping',
+        'Layering & Internal Structure', 'Trims & Hardware', 'Fit & Stress Inspection',
+        'Colorways & Rendering', 'Export & Packaging',
+    ]
+    assert all(s['input'] and s['output'] and 'status' not in s for s in stages)
+    assert [s['key'] for s in log['steps']] == ['avatar', 'outfit', 'fit', 'walk_bake', 'walk_render']
+def test_pipeline_progress_shows_only_observed_activity_and_existing_artifacts(db, root):
+    _fake_c_job(root, db)
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = log['stage_guide']
+    assert stages[0]['activity']['title'] == 'Avatar'
+    assert stages[1]['activity'] is None
+    assert stages[5]['activity']['title'] == 'Fit outfit on avatar'
+    assert 'Outfit: shirt-classic' in stages[5]['actual_inputs']
+    assert stages[5]['artifacts'] == []  # not promised by a finished fit record
+    assert stages[9]['artifacts'] == ['output3.mp4']
+    assert stages[10]['artifacts'] == ['output3.mp4']
+    assert all('status' not in stage for stage in stages)
+
+
+def test_pipeline_progress_updates_from_running_to_completed(tmp_path):
+    from fitme.server.pipeline_guide import stage_progress
+    steps = [{'key': 'avatar', 'title': 'Avatar', 'status': 'running', 'detail': 'building'}]
+    running = stage_progress(steps, {'height': 170}, tmp_path)
+    assert running[0]['activity']['status'] == 'running'
+    assert running[0]['actual_inputs'] == ['Height: 170']
+    assert running[0]['artifacts'] == []
+    assert running[3]['activity'] is None
+    (tmp_path / 'avatar.glb').write_bytes(b'actual file')
+    steps[0]['status'] = 'done'
+    completed = stage_progress(steps, {'height': 170}, tmp_path)
+    assert completed[0]['activity']['status'] == 'done'
+    assert completed[0]['artifacts'] == ['avatar.glb']
+    assert completed[3]['activity'] is None
+
+
+def test_pipeline_operation_events_and_preview_files(db, root):
+    from fitme.pipeline_events import record
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    events = folder / 'pipeline_events.jsonl'
+    record(events, 'garment_settle', 'running', 'settling cloth')
+    record(events, 'procedural_pattern_preview', 'done', 'mesh-derived visualization')
+    (folder / 'pattern.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (folder / 'fit_reconciliation_report.json').write_text('{}')
+    (folder / 'thumbnail.jpg').write_bytes(b'jpeg')
+    status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    assert status == 200
+    stages = {stage['key']: stage for stage in log['stage_guide']}
+    assert stages['simulation']['activity']['title'] == 'Garment settling'
+    assert stages['simulation']['activity']['status'] == 'interrupted'  # job already finished
+    assert stages['pattern_drafting']['activity']['status'] == 'done'  # visualization, not stage completion
+    assert stages['pattern_drafting']['artifacts'] == ['pattern.svg']
+    assert stages['fit_inspection']['artifacts'] == ['fit_reconciliation_report.json']
+    assert stages['rendering']['artifacts'] == ['thumbnail.jpg', 'output3.mp4']
+    assert stages['sewing']['activity'] is None
+    assert 'status' not in stages['pattern_drafting']
+
+
+def test_pipeline_events_tolerate_partial_and_invalid_lines(tmp_path):
+    from fitme.pipeline_events import read, record
+    path = tmp_path / 'events.jsonl'
+    record(path, 'garment_settle', 'running', 'started')
+    with path.open('a') as stream:
+        stream.write('{"operation":[] ,"status":"done"}\nnot json\n')
+    record(path, 'garment_settle', 'done', 'finished')
+    with path.open('a') as stream:
+        stream.write('{"operation":')
+    assert read(path) == {'garment_settle': {'status': 'done', 'detail': 'finished'}}
+
+
+def test_live_walk_progress_reaches_related_stage(db, root):
+    from fitme.server.joblog import build_job_log
+    folder = root.job('livewalk0001')
+    folder.mkdir(parents=True, exist_ok=True)
+    job = {'job_id': 'livewalk0001', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'ada', 'outfit': 'dress', 'video': True}}
+    events = [{'status': 'RUNNING', 'detail': 'stage walk_bake attempt 1'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake simulated frame 25 of 100'}]
+    log = build_job_log(job, folder, events)
+    stage = log['stage_guide'][5]
+    assert stage['activity']['title'] == 'Bake the walk cloth'
+    assert stage['activity']['status'] == 'running'
+    assert 'frame 25 of 100' in stage['activity']['detail']
+
+
+def test_pipeline_groups_all_coarse_operations_without_losing_details(db, root):
+    _fake_c_job(root, db)
+    _, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
+    grouped = [op for stage in log['stage_guide'] for op in stage['operations']]
+    assert {op['key'] for op in grouped} == {step['key'] for step in log['steps']}
+    for step in log['steps']:
+        assert next(op for op in grouped if op['key'] == step['key']) == step
+    assert all('status' not in stage for stage in log['stage_guide'])
+
+
+def test_enterprise_pipeline_endpoint_maps_real_files_without_fabrication(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    for name in ('pattern.svg', 'output2.glb', 'thumbnail.jpg', 'fit_reconciliation_report.json'):
+        (folder / name).write_text('{}')
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, result = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert status == 200 and result['overall_status'] == 'COMPLETED'
+    assert len(result['stages']) == 12
+    assert result['stages'][1]['is_draft'] is True
+    assert 'not validated for cutting' in result['stages'][1]['warnings'][0]
+    assert result['stages'][1]['tailor_deliverables'][0]['id'] == 'pattern.svg'
+    assert result['stages'][5]['user_deliverables'][0]['id'] == 'output2.glb'
+    assert result['stages'][8]['user_deliverables'][0]['id'] == 'fit_reconciliation_report.json'
+    assert result['stages'][9]['user_deliverables'][0]['id'] == 'thumbnail.jpg'
+    assert result['stages'][11]['user_deliverables'][0]['id'] == 'output3.mp4'
+    assert not any(d['type'] == 'mtn' for d in result['stages'][11]['tailor_deliverables'])
+    assert result['stages'][2]['status'] == 'NOT RECORDED'
+    assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline', {}, b'').status == 405
+
+
+def test_pipeline_live_walk_and_uncertain_status(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id':'livejob', 'status':'RUNNING', 'template':'agent_workflow',
+           'payload':{'workflow':'C','avatar':'avatar1','outfit':'shirt','video':True}}
+    events = [{'status':'RUNNING','detail':'stage walk_bake attempt 1'},
+              {'status':'PROGRESS','detail':'stage walk_bake walk_bake: 5 files written'}]
+    pipeline = build_pipeline(job, tmp_path, events)
+    assert pipeline['active_stage'] == 6
+    assert pipeline['stages'][5]['status'] == 'RUNNING'
+    assert pipeline['stages'][5]['metrics']['files_written'] == 5
+    assert pipeline['stages'][3]['status'] == 'NOT RECORDED'
+    job['status'] = 'NEEDS_REVIEW'
+    assert build_pipeline(job, tmp_path, events)['source_status'] == 'NEEDS_REVIEW'
+
+
+def test_pipeline_serves_shared_dashboard_assets(db, root):
+    app = App(db, root, preview_builder=lambda _i: None)
+    for path, mime in (('/app/plm-dashboard.js', 'text/javascript'), ('/app/plm-dashboard.css', 'text/css')):
+        response = app.dispatch('GET', path, {}, b'')
+        assert response.status == 200 and response.ctype.startswith(mime)
+
+
+def test_stage_two_and_three_options_follow_actual_files(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pattern.svg').write_text('<svg/>')
+    (folder / 'arrangement_map.glb').write_bytes(b'glTF')
+    (folder / 'tailor_drafting_spec.pdf').write_bytes(b'%PDF-1.4\n%%EOF')
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    drafting, arrangement = data['stages'][1:3]
+    assert any(d['id'] == 'pattern.svg' and d['warning'] for d in drafting['user_deliverables'])
+    assert any(d['id'] == 'tailor_drafting_spec.pdf' for d in drafting['tailor_deliverables'])
+    assert any(d['id'] == 'grading_rule_base.dxf' and d['status'] == 'NOT AVAILABLE' and 'url' not in d for d in drafting['tailor_options'])
+    assert any(d['id'] == 'arrangement_map.glb' for d in arrangement['user_deliverables'])
+    assert any(d['id'] == 'placement_grid.png' and d['status'] == 'NOT AVAILABLE' for d in arrangement['user_options'])
+    assert any(d['id'] == 'construction_stitch_spec.pdf' and d.get('upload_url') for d in arrangement['tailor_options'])
+    assert arrangement['status'] == 'PENDING'
+
+
+def test_stage_three_construction_spec_upload_is_limited_and_not_overwritten(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/attachments/construction-spec'
+    assert app.dispatch('GET', path, {}, b'').status == 405
+    assert app.dispatch('POST', path, {}, b'not a PDF').status == 400
+    assert not (folder / 'construction_stitch_spec.pdf').exists()
+    pdf = b'%PDF-1.4\nfirst\n%%EOF'
+    assert app.dispatch('POST', path, {}, pdf).status == 201
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\nsecond').status == 409
+    assert (folder / 'construction_stitch_spec.pdf').read_bytes() == pdf
+    assert not list(folder.glob('.construction-spec-*'))
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    stage = data['stages'][2]
+    attachment = next(d for d in stage['tailor_deliverables'] if d['id'] == 'construction_stitch_spec.pdf')
+    assert attachment['warning_title'] == 'NOT VALIDATED'
+    assert 'not verified or used' in attachment['warning']
+    assert not any(o['id'] == 'construction_stitch_spec.pdf' for o in stage['tailor_options'])
+    assert stage['status'] == 'PENDING'
+    response = app.dispatch('GET', attachment['url'], {}, b'')
+    assert response.status == 200 and response.ctype == 'application/pdf' and response.body == pdf
+
+
+def test_pipeline_has_evidence_based_options_for_stages_four_to_twelve(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'trim_placement.png').write_bytes(b'png')
+    (folder / 'interlining_topstitch_spec.pdf').write_bytes(b'%PDF-1.4\n%%EOF')
+    (folder / 'output2.glb').write_bytes(b'glTF')
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, log = _get(app, '/api/jobs/logjob0001/pipeline')
+    for stage in log['stages'][3:12]:
+        assert stage['user_deliverables'] or stage['user_options']
+        assert stage['tailor_deliverables'] or stage['tailor_options']
+        for item in stage['user_options'] + stage['tailor_options']:
+            assert item['status'] in ('NOT AVAILABLE', 'AWAITING EVIDENCE') and 'url' not in item
+    assert any(x['id'] == 'trim_placement.png' for x in log['stages'][7]['user_deliverables'])
+    assert any(x['id'] == 'interlining_topstitch_spec.pdf' for x in log['stages'][6]['tailor_deliverables'])
+    assert any(x['id'] == 'output3.mp4' for x in log['stages'][11]['user_deliverables'])
+    assert not any(s['status'] in ('DONE', 'READY') for s in log['stages'][2:11])
+
+
+def test_material_and_lab_dip_uploads_are_not_treated_as_validated(db, root):
+    import io
+    import zipfile
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    base = '/api/jobs/logjob0001/pipeline/attachments/'
+    assert app.dispatch('POST', base + 'material-bom', {}, b'bad input').status == 400
+    assert app.dispatch('POST', base + 'lab-dip', {}, b'bad input').status == 400
+    xlsx = io.BytesIO()
+    with zipfile.ZipFile(xlsx, 'w') as z:
+        z.writestr('[Content_Types].xml', '<Types/>')
+        z.writestr('xl/workbook.xml', '<workbook/>')
+    assert app.dispatch('POST', base + 'material-bom', {}, xlsx.getvalue()).status == 201
+    assert app.dispatch('POST', base + 'material-bom', {}, b'gsm,fiber\n100,cotton').status == 409
+    assert app.dispatch('POST', base + 'lab-dip', {}, b'%PDF-1.4\n%%EOF').status == 201
+    _, data = _get(app, '/api/jobs/logjob0001/pipeline')
+    for index, name in ((4, 'materials_bom.xlsx'), (9, 'lab_dip.pdf')):
+        item = next(x for x in data['stages'][index]['tailor_deliverables'] if x['id'] == name)
+        assert item['status'] == 'UPLOADED' and item['warning_title'] == 'NOT VALIDATED'
+        assert 'not verified or used' in item['warning']
+        assert data['stages'][index]['status'] == 'PENDING'
+    assert app.dispatch('POST', base + 'unknown', {}, b'%PDF-1.4').status == 404
+
+
+def test_walk_frame_progress_uses_current_observed_attempt(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'livewalk', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'ada', 'outfit': 'shirt', 'video': True}}
+    events = [{'status': 'RUNNING', 'detail': 'stage walk_bake attempt 1'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake baking frame 24 of 120'},
+              {'status': 'PROGRESS', 'detail': 'stage walk_bake walk_bake: 5 files written'}]
+    metrics = build_pipeline(job, tmp_path, events)['stages'][5]['metrics']
+    assert metrics['frame'] == 24 and metrics['total_frames'] == 120 and metrics['files_written'] == 5
+    events.append({'status': 'RUNNING', 'detail': 'stage walk_bake attempt 2'})
+    metrics = build_pipeline(job, tmp_path, events)['stages'][5]['metrics']
+    assert 'frame' not in metrics and 'files_written' not in metrics
+
+
+def test_enterprise_work_products_cover_both_audiences_without_claiming_approval(tmp_path):
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'enterprise1', 'status': 'QUEUED', 'payload': {}}
+    stages = build_pipeline(job, tmp_path, [])['stages']
+    assert len(stages) == 12
+    for stage in stages:
+        for role in ('user', 'tailor'):
+            cards = stage[role + '_deliverables'] + stage[role + '_options']
+            assert cards
+            assert len({card['id'] for card in cards}) == len(cards)
+            assert all(card['status'] == 'NOT AVAILABLE' and 'url' not in card for card in cards)
+    assert any(c['id'] == 'pom_grading_chart.xlsx' for c in stages[1]['tailor_options'])
+    assert any(c['id'] == 'production_release_record.pdf' for c in stages[10]['tailor_options'])
+    assert not any(c['id'].endswith('.mtn') for c in stages[11]['tailor_options'])
+
+
+def test_generated_pipeline_evidence_uses_only_real_source_records(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/evidence/'
+    assert app.dispatch('GET', path + 'body-measurements', {}, b'').status == 404
+    (folder / 'measurements.json').write_text(json.dumps({'measurements': {'chest': 90}, 'units': {'length': 'cm'}, 'estimated': ['waist']}))
+    (folder / 'check.json').write_text(json.dumps({'attempts': [{'faults': ['warning']}]}))
+    assert app.dispatch('GET', path + 'simulation-diagnostics', {}, b'').status == 404
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'faults': ['warning']}))
+    (folder / 'walk_bake').mkdir(exist_ok=True)
+    (folder / 'walk_bake' / 'check.json').write_text(json.dumps({'faults': ['tear']}))
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    for stage, role, kind in ((0, 'user', 'body-measurements'), (0, 'tailor', 'body-measurements'),
+                              (5, 'tailor', 'simulation-diagnostics'), (11, 'tailor', 'runway-diagnostics')):
+        card = next(d for d in pipeline['stages'][stage][role + '_deliverables'] if d['id'] == kind + '.json')
+        status, data = _get(app, card['url'])
+        assert status == 200 and data['limitations']
+    _, summary = _get(app, path + 'body-measurements')
+    assert summary['record']['measurements']['chest'] == 90
+    assert summary['record']['estimated'] == ['waist']
+    _, runway = _get(app, path + 'runway-diagnostics')
+    assert runway['checks']['walk_bake/check.json']['faults'] == ['tear']
+    assert app.dispatch('POST', path + 'runway-diagnostics', {}, b'').status == 405
+    (folder / 'walk_bake' / 'check.json').write_text('{broken')
+    (folder / 'walk_render' / 'check.json').unlink(missing_ok=True)
+    assert app.dispatch('GET', path + 'runway-diagnostics', {}, b'').status == 404
+
+
+def test_generated_evidence_rejects_missing_invalid_or_escaping_sources(tmp_path):
+    from fitme.server.pipeline_evidence import evidence
+    folder = tmp_path / 'job'
+    folder.mkdir()
+    external = tmp_path / 'outside.json'
+    external.write_text(json.dumps({'measurements': {'chest': 91}}))
+    (folder / 'measurements.json').symlink_to(external)
+    assert evidence('body-measurements', folder) is None
+    (folder / 'measurements.json').unlink()
+    (folder / 'measurements.json').write_text('[]')
+    assert evidence('body-measurements', folder) is None
+    (folder / 'measurements.json').write_text(json.dumps({'measurements': {'chest': 92}, 'estimated': []}))
+    assert evidence('body-measurements', folder)['record']['measurements']['chest'] == 92
+    assert evidence('unknown', folder) is None
+
+
+def test_draft_documents_use_recorded_spec_and_preserve_unknowns(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    app = App(db, root, preview_builder=lambda _i: None)
+    base = '/api/jobs/logjob0001/pipeline/drafts/'
+    assert app.dispatch('GET', base + 'bom.json', {}, b'').status == 404
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': '<script>x</script>', 'pieces': [
+        {'name': '=FORMULA()', 'kind': 'top', 'fabric': 'cotton', 'look': {'colour': '#abcdef'}}]}}))
+    status, bom = _get(app, base + 'bom.json')
+    assert status == 200 and bom['status'].startswith('DRAFT')
+    assert bom['pieces'][0]['fabric_model'] == 'cotton'
+    assert bom['pieces'][0]['hex'] == '#abcdef'
+    assert bom['pieces'][0]['gsm'] is None and bom['pieces'][0]['fiber_composition'] is None
+    assert 'simulation_preset' in bom['pieces'][0]
+    csv = app.dispatch('GET', base + 'bom.csv', {}, b'')
+    assert "'=FORMULA()" in csv.body
+    page = app.dispatch('GET', base + 'development-summary.html', {}, b'')
+    assert '&lt;script&gt;' in page.body and '<script>' not in page.body
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert any(d['id'] == 'bom.csv' and d['status'] == 'DRAFT' for d in pipeline['stages'][4]['tailor_deliverables'])
+    assert any(d['id'] == 'development-summary.html' for d in pipeline['stages'][10]['user_deliverables'])
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'invalid', 'pieces': []}}))
+    assert app.dispatch('GET', base + 'bom.json', {}, b'').status == 404
+
+
+def test_physical_review_gates_store_only_unverified_evidence(db, root):
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    path = '/api/jobs/logjob0001/pipeline/review/fit-sample'
+    _, before = _get(app, '/api/jobs/logjob0001/pipeline')
+    card = next(d for d in before['stages'][8]['tailor_options'] if d['id'] == 'review_fit-sample.pdf')
+    assert card['status'] == 'AWAITING EVIDENCE' and card['upload_url'] == path
+    assert app.dispatch('POST', path, {}, b'not a pdf').status == 400
+    assert app.dispatch('GET', path, {}, b'').status == 405
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\n%%EOF').status == 201
+    assert app.dispatch('POST', path, {}, b'%PDF-1.4\n%%EOF').status == 409
+    _, after = _get(app, '/api/jobs/logjob0001/pipeline')
+    for role in ('user', 'tailor'):
+        card = next(d for d in after['stages'][8][role + '_deliverables'] if d['id'] == 'review_fit-sample.pdf')
+        assert card['status'] == 'EVIDENCE UPLOADED' and card['warning_title'] == 'NOT VERIFIED'
+        assert app.dispatch('GET', card['url'], {}, b'').status == 200
+    assert not any(x['status'] == 'VERIFIED' for stage in after['stages'] for x in stage['tailor_deliverables'])
+
+
+def test_fit_preparation_activities_precede_simulation_without_fake_sewing(tmp_path):
+    from fitme.pipeline_events import record
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'ordered', 'status': 'RUNNING', 'template': 'agent_workflow',
+           'payload': {'workflow': 'C', 'avatar': 'avatar1', 'outfit': 'shirt'}}
+    events = [{'status': 'RUNNING', 'detail': 'stage fit_outfit attempt 1'}]
+    path = tmp_path / 'pipeline_events.jsonl'
+    # The coarse fit worker starting is not itself proof the solver is running.
+    result = build_pipeline(job, tmp_path, events)
+    assert result['stages'][5]['status'] != 'RUNNING'
+    record(path, 'procedural_pattern_build', 'running', 'Building procedural patterns')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 2
+    assert result['stages'][5]['status'] != 'RUNNING'
+    record(path, 'procedural_pattern_build', 'done', 'Prepared patterns, not validated')
+    record(path, 'garment_placement', 'running', 'Placing cloth')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 3
+    assert result['stages'][1]['status'] == 'OBSERVED'
+    record(path, 'garment_placement', 'done', 'Placed')
+    record(path, 'sewing_topology_check', 'done', 'No loose sewing constraints; preconnected mesh, no separate virtual sewing performed')
+    record(path, 'fabric_assignment', 'running', 'Selecting fabric')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 5
+    assert result['stages'][3]['status'] == 'NOT PERFORMED'
+    record(path, 'fabric_assignment', 'done', 'Fabric identifiers selected')
+    record(path, 'garment_settle', 'running', 'Settling')
+    result = build_pipeline(job, tmp_path, events)
+    assert result['active_stage'] == 6
+    assert result['stages'][4]['status'] == 'OBSERVED'
+
+
+def test_job_diagnostics_are_job_scoped_bounded_and_redact_sensitive_data(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pipeline_events.jsonl').write_text('{"operation":"garment_settle","status":"running","detail":"token=secret-value"}\n')
+    (folder / 'agent_log.json').write_text(json.dumps({'password': 'example-secret', 'measurements': {'chest': 88}, 'stages': []}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, data = _get(app, '/api/jobs/logjob0001/diagnostics')
+    assert status == 200 and data['job']['job_id'] == 'logjob0001'
+    assert data['files']['agent_log.json']['data']['password'] == '[REDACTED]'
+    assert data['files']['agent_log.json']['data']['measurements'] == '[REDACTED]'
+    assert 'secret-value' not in json.dumps(data)
+    assert app.dispatch('POST', '/api/jobs/logjob0001/diagnostics', {}, b'').status == 405
+    assert app.dispatch('GET', '/api/jobs/unknown/diagnostics', {}, b'').status == 404
+
+
+def test_copy_diagnostics_includes_every_stage_and_enriched_deliverable(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'shirt', 'pieces': [{'name': 'top', 'kind': 'top'}]}}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    _, report = _get(app, '/api/jobs/logjob0001/diagnostics')
+    stages = report['pipeline']['stages']
+    assert len(stages) == 12
+    for actual, logged in zip(pipeline['stages'], stages, strict=True):
+        for role in ('user', 'tailor'):
+            cards = actual[role + '_deliverables'] + actual[role + '_options']
+            assert [card['id'] for card in logged[role + '_deliverables']] == [card['id'] for card in cards]
+            for card in logged[role + '_deliverables']:
+                if card['availability'] == 'not_available':
+                    assert card['diagnostic']['level'] == 'warning'
+                    assert 'does not by itself establish a failure' in card['diagnostic']['detail']
+    assert any(item['id'] == 'draft-bom.json' for item in stages[4]['tailor_deliverables'])
+    assert 'files' in report and 'events' in report
+
+
+def test_stage_inventory_and_source_backed_outputs(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'shirt', 'pieces': [{'name': '=unsafe', 'kind': 'top', 'fabric': 'cotton'}]}}))
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'pieces': [{'piece': 'shirt', 'zones': [{'zone': 'trunk', 'stretch_peak': 1.07}]}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    response, payload = _get(app, '/api/jobs/logjob0001/pipeline/stages/9/inventory.json')
+    assert response == 200
+    assert payload['stage']['stage_number'] == 9
+    assert any(card['id'] == 'derived-zone-stretch.svg' for card in payload['deliverables']['user'])
+    assert any(card['status'] == 'NOT AVAILABLE' for card in payload['deliverables']['tailor'])
+    svg = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/derived/zone-stretch.svg', {}, b'')
+    assert svg.status == 200 and '1.070' in svg.body and 'not physical measurement' in svg.body
+    csv = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/derived/component-list.csv', {}, b'')
+    assert csv.status == 200 and "'=unsafe" in csv.body
+    assert app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/13/inventory.json', {}, b'').status == 404
+
+
+def test_repaired_attempt_errors_remain_history_not_current(db, root):
+    from fitme.server.joblog import build_job_log
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'agent_log.json').write_text(json.dumps({'stages': [{'stage': 'walk_render', 'outcome': 'fitted', 'passed': True, 'faults': [], 'attempts': [{'attempt': 1, 'faults': ['cropped'], 'repair': {'distance_scale': 1.15}}, {'attempt': 2, 'faults': []}]}]}))
+    log = build_job_log(db.job('logjob0001'), folder, [])
+    assert log['steps'][4]['errors'] == []
+    assert log['steps'][4]['attempt_history'][0]['faults'] == ['cropped']
+    assert not any('cropped' in error for error in log['errors'])
+
+
+def test_recorded_placement_evidence_for_historical_jobs_and_fit_cautions(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'pipeline_events.jsonl').write_text(json.dumps({'operation': 'garment_placement', 'status': 'done', 'detail': '2 cloth meshes positioned around the avatar'}) + '\n')
+    (folder / 'fit_reconciliation_report.json').write_text(json.dumps({'pieces': [{'piece': 'brief', 'size': {'inside': False}, 'clearance_mm': {'min': -7.2}}]}))
+    (folder / 'check.json').write_text(json.dumps({'used': 0, 'attempts': [{'simulated': [{'piece': 'brief', 'pinched_count': 12}]}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, data = _get(app, '/api/jobs/logjob0001/pipeline/evidence/placement-observations')
+    assert status == 200 and data['initial_mesh_placement'] is None
+    status, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert any(d['id'] == 'placement-observations.json' for d in pipeline['stages'][2]['user_deliverables'])
+    warnings = ' '.join(pipeline['stages'][8]['warnings'])
+    assert 'outside the size chart' in warnings and '-7.2 mm' in warnings and '12 pinched vertices' in warnings
+
+
+
+def test_reset_built_assets_deletes_libraries_but_keeps_uploads_and_job_outputs(db, root):
+    seed_catalogue(db)
+    row = db.gallery()[0]
+    garment = root.outfit(row['outfit_id']); garment.mkdir()
+    (garment / 'outfit.json').write_text('{}')
+    db.conn.execute("UPDATE outfits SET built=1, folder=?, preview='outfit.glb' WHERE outfit_id=?", (str(garment), row['outfit_id']))
+    avatar = root.avatar('avatar1'); avatar.mkdir(); (avatar / 'avatar.glb').write_text('avatar')
+    db.add_avatar('avatar1', None, 'female', 25, 170, {}, str(avatar))
+    photo = root.job('finished') / 'photo-garment'; photo.mkdir(parents=True)
+    (photo / 'outfit.json').write_text(json.dumps({'outfit_id': 'photo-garment'}))
+    (photo / 'outfit.glb').write_text('garment')
+    db.upsert_outfit(dict(outfit_id='photo-garment', name='Photo', variant='', category='dress', sex='female', age_group='adult', min_age=18, max_age=80, simulation_wave=1, default_fabric='', view_coverage='front', built=1, status='passed', faults=[], folder=str(photo), thumbnail=None, preview='outfit.glb', pattern=None, spec={}))
+    job_output = root.job('finished') / 'output3.mp4'; job_output.write_text('keep')
+    upload = root.upload('source.png'); upload.write_text('keep')
+    for kind in ('walks', 'stages'):
+        folder = root.root / kind / 'custom'; folder.mkdir(parents=True); (folder / 'record.json').write_text('{}')
+    app = App(db, root, preview_builder=lambda _: None)
+    response = app.dispatch('POST', '/api/gallery/cache/reset', {}, b'')
+    payload = json.loads(response.body)
+    assert response.status == 200 and not payload['errors']
+    assert db.avatar('avatar1') is None and not avatar.exists()
+    assert db.outfit(row['outfit_id'])['built'] == 0 and not garment.exists()
+    assert db.outfit('photo-garment') is None and not photo.exists()
+    assert not (root.root / 'walks' / 'custom').exists()
+    assert not (root.root / 'stages' / 'custom').exists()
+    assert upload.is_file() and job_output.is_file()
+    assert app.dispatch('GET', '/api/gallery/cache/reset', {}, b'').status == 405
+
+
+def test_reset_refuses_while_work_is_active(db, root):
+    db.submit_job('active', 'fit', {}, str(root.job('active')))
+    app = App(db, root, preview_builder=lambda _: None)
+    assert app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').status == 409
+    db.mark_done('active', 0)
+    app._outfit_preview_inflight.add('test')
+    assert app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').status == 409
+
+
+def test_reset_does_not_follow_asset_directory_symlinks(db, root, tmp_path):
+    outside = tmp_path / 'outside'; outside.mkdir()
+    (outside / 'body.npz').write_text('keep')
+    link = root.avatar('linked'); link.symlink_to(outside, target_is_directory=True)
+    db.add_avatar('linked', None, 'female', 25, 170, {}, str(link))
+    app = App(db, root, preview_builder=lambda _: None)
+    result = json.loads(app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').body)
+    assert result['errors'] and db.avatar('linked') is not None
+    assert (outside / 'body.npz').is_file() and link.is_symlink()
+
+
+def test_reset_clears_embedded_outfit_assets_but_keeps_catalogue_definitions(db, root):
+    from fitme.server.gallery import render_page
+    seed_catalogue(db)
+    row = db.gallery()[0]
+    ident = row['outfit_id']
+    folder = root.outfit(ident); folder.mkdir()
+    for name in ('outfit.json', 'thumbnail.jpg', 'pattern.svg', 'outfit.glb'):
+        (folder / name).write_text('generated')
+    db.conn.execute("UPDATE outfits SET built=1, folder=?, thumbnail='thumbnail.jpg', pattern='pattern.svg', preview='outfit.glb' WHERE outfit_id=?", (str(folder), ident))
+    db.conn.commit()
+    app = App(db, root, preview_builder=lambda _: None)
+    assert f'data-preview="{ident}"' in render_page(db, {}, embed=True)
+    assert app.dispatch('POST', '/api/gallery/cache/reset', {}, b'').status == 200
+    page = render_page(db, {}, embed=True)
+    assert 'No generated outfits' in page and f'data-preview="{ident}"' not in page
+    assert app.dispatch('GET', f'/api/gallery/{ident}/artifacts/outfit.glb', {}, b'').status == 404
+    assert app.dispatch('GET', f'/api/gallery/{ident}/artifacts/pattern.svg', {}, b'').status == 404
+    catalogue = render_page(db, {'built': ['all'], 'q': [ident]}, embed=True)
+    assert f'data-preview="{ident}"' in catalogue
+    assert 'disabled title="2D pattern not generated"' in catalogue
+    assert 'disabled title="3D model not generated"' in catalogue
+
+
+def test_reviewed_walk_reports_actual_status_and_only_applied_repairs(db, root):
+    from fitme.server.pipeline import build_pipeline
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'walk_bake').mkdir(exist_ok=True)
+    (folder / 'walk_bake' / 'check.json').write_text(json.dumps({
+        'faults': ['excessive stretch'], 'cloth': [{'piece': 'Dress', 'measured': True,
+        'stretch_p95': 1.64, 'stretch_median': 1.047}], 'baked': {'frames': 422}}))
+    attempts = [{'attempt': i, 'outcome': 'needs_review', 'faults': ['excessive stretch'],
+                 'repair': {'ease_boost_cm': 2}} for i in (1, 2, 3)]
+    (folder / 'agent_log.json').write_text(json.dumps({'stages': [
+        {'stage': 'walk_bake', 'outcome': 'needs_review', 'passed': False,
+         'faults': ['excessive stretch'], 'attempts': attempts},
+        {'stage': 'walk_render', 'outcome': 'needs_review', 'passed': False,
+         'faults': ['not rendered'], 'attempts': [{'attempt': 1, 'faults': ['not rendered']}]}]}))
+    job = db.job('logjob0001'); job['status'] = 'NEEDS_REVIEW'
+    pipeline = build_pipeline(job, folder, [])
+    assert pipeline['overall_status'] == 'NEEDS REVIEW'
+    assert pipeline['stages'][11]['status'] == 'NEEDS REVIEW'
+    assert pipeline['stages'][11]['metrics']['Dress walk stretch_p95'] == 1.64
+    bake = next(op for op in pipeline['stages'][5]['operations'] if op['key'] == 'walk_bake')
+    assert len([item for item in bake['items'] if 'repair: added' in item['label']]) == 2
+    assert bake['attempt_history'][-1]['repair'] == {}
+    assert bake['attempt_history'][-1]['proposed_repair'] == {'ease_boost_cm': 2}
+
+
+def test_job_timing_is_submission_to_finish_and_preserves_execution_time(tmp_path):
+    from fitme.server.joblog import build_job_log
+    from fitme.server.pipeline import build_pipeline
+    job = {'job_id': 'timed', 'template': 'agent_C', 'status': 'DONE',
+           'payload': {'workflow': 'C'}, 'created_at': 1000, 'started_at': 1010, 'finished_at': 1042.25}
+    (tmp_path / 'agent_log.json').write_text(json.dumps({'seconds': 30, 'stages': []}))
+    log = build_job_log(job, tmp_path, [])
+    assert log['seconds'] == 30  # existing execution-time meaning remains intact
+    assert log['timing'] == {'created_at': 1000.0, 'started_at': 1010.0,
+                             'finished_at': 1042.25, 'total_seconds': 42.25, 'includes_queue': True}
+    assert build_pipeline(job, tmp_path, [])['timing'] == log['timing']
+    job.update(status='RUNNING', finished_at=None)
+    assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
+    job.update(status='CANCELLED', created_at=None, finished_at=None)
+    assert build_pipeline(job, tmp_path, [])['timing']['total_seconds'] is None
+
+
+def test_stage_html_workbooks_are_source_backed_and_not_approvals(db, root):
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'initial_placement.json').write_text(json.dumps({
+        'state': '<script>alert(1)</script>', 'meshes': [{'mesh': 'shirt'}]}))
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    for number, stage in enumerate(pipeline['stages'], 1):
+        for role in ('user', 'tailor'):
+            card = next(d for d in stage[role + '_deliverables']
+                        if d['id'] == f'stage-{number}-workbook.html')
+            assert card['type'] == 'html' and card['status'] == 'DRAFT'
+            response = app.dispatch('GET', card['url'], {}, b'')
+            assert response.status == 200 and response.ctype.startswith('text/html')
+            assert 'NOT FOR PRODUCTION' in response.body
+    response = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/3/workbook.html', {}, b'')
+    assert '&lt;script&gt;' in response.body and '<script>alert' not in response.body
+    assert 'not a cutting marker' in response.body.lower() or 'missing' in response.body.lower()
+    assert app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/13/workbook.html', {}, b'').status == 404
+    assert app.dispatch('GET', '/api/jobs/missing/pipeline/stages/3/workbook.html', {}, b'').status == 404
+
+
+def test_stage_five_material_outputs_and_unverified_evidence(db, root):
+    import struct
+    _fake_c_job(root, db)
+    folder = root.job('logjob0001')
+    (folder / 'job.json').write_text(json.dumps({'spec': {'name': 'Two pieces', 'pieces': [
+        {'name': 'Top', 'kind': 'top', 'fabric': 'cotton'},
+        {'name': 'Legs', 'kind': 'trousers', 'fabric': 'denim'}]}}))
+    (folder / 'fit_reconciliation_report.json').write_text('{"pieces": []}')
+    (folder / 'initial_placement.json').write_text(json.dumps({'meshes': [
+        {'ordered_piece_index': 0}, {'ordered_piece_index': 1}]}))
+    content = json.dumps({'asset': {'version': '2.0'}, 'nodes': [
+        {'name': 'piece0', 'mesh': 0}, {'name': 'piece1', 'mesh': 1}], 'meshes': [{}, {}]}).encode()
+    content += b' ' * (-len(content) % 4)
+    (folder / 'output2.glb').write_bytes(struct.pack('<4sIIII', b'glTF', 2, 20 + len(content), len(content), 0x4e4f534a) + content)
+    app = App(db, root, preview_builder=lambda _i: None)
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    stage = pipeline['stages'][4]
+    for role in ('user', 'tailor'):
+        cards = {d['id']: d for d in stage[role + '_deliverables']}
+        for key in ('material-assigned.glb', 'material-swatches.svg', 'material-care.html', 'draft-bom.xlsx'):
+            assert key in cards and cards[key]['status'] == 'DRAFT'
+            assert app.dispatch('GET', cards[key]['url'], {}, b'').status == 200
+        assert any(d['id'] == 'review_physical-tests.pdf' and d['status'] == 'AWAITING EVIDENCE'
+                   and d.get('upload_url') for d in stage[role + '_options'])
+    preview = app.dispatch('GET', cards['material-assigned.glb']['url'], {}, b'').body
+    _, _, _, n, _ = struct.unpack('<4sIIII', preview[:20])
+    gltf = json.loads(preview[20:20+n])
+    bound = [node['extras']['fitme_material'] for node in gltf['nodes']]
+    assert {entry['fabric_identifier'] for entry in bound} == {'cotton', 'denim'}
+    assert all(entry['gsm_source'] == 'industry_baseline_default' for entry in bound)
+    status, report = _get(app, '/api/jobs/logjob0001/pipeline/materials/care.json')
+    assert status == 200 and len(report['pieces']) == 2
+    assert all(p['gsm_source'] == 'industry_baseline_default' for p in report['pieces'])
+    update = {'pieces': [{'gsm': 200, 'care_wash': 'Sample wash'}, {}]}
+    response = app.dispatch('POST', '/api/jobs/logjob0001/pipeline/material-defaults', {}, json.dumps(update).encode())
+    assert response.status == 200
+    _, report = _get(app, '/api/jobs/logjob0001/pipeline/materials/care.json')
+    assert report['pieces'][0]['gsm'] == 200 and report['pieces'][0]['gsm_source'] == 'user_entered_unverified'
+    assert report['pieces'][1]['gsm_source'] == 'industry_baseline_default'
+    assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline/records/physical-tests', {},
+                        b'{"measured_gsm":200}').status == 200
+    _, pipeline = _get(app, '/api/jobs/logjob0001/pipeline')
+    assert pipeline['stages'][4]['evidence_form']['status'] == 'PENDING_VERIFICATION'
+    assert any(x['status'] == 'PENDING_VERIFICATION' for x in pipeline['stages'][4]['user_options']
+               if x['id'] == 'review_physical-tests.pdf')
+    html = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/5/workbook.html', {}, b'')
+    assert 'material-preview.glb' in html.body and 'industry_baseline_default' in html.body
