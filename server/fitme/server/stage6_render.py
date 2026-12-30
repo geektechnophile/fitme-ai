@@ -57,9 +57,13 @@ def state(folder, start=True):
 
 
 def _generate(folder,signature):
+    # The local _slot semaphore only serialises previews against each other. The shared
+    # slot gate is what keeps this Blender subprocess off the GPU while a queued/agent
+    # stage owns it (slot 6 = walk/studio render) — decomposition Phase 0 fix.
+    from fitme.agent.slots import default_gate
     temp=None; key=str(folder)
     try:
-        with _slot:
+        with _slot, default_gate().hold(6):
             if not folder.is_dir(): raise RuntimeError('Job folder no longer exists')
             temp=Path(tempfile.mkdtemp(prefix='.stage6-',dir=folder))
             root=Path(__file__).resolve().parents[2]

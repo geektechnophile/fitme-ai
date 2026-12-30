@@ -3,7 +3,8 @@
 The contract (all JSON unless said otherwise):
 
     GET  /api/health                          liveness and queue depth
-    GET  /api/runtime                         the runtime probe (GPU, Blender, FFmpeg, ...)
+    GET  /api/ready                           readiness: database + data root (light, probe-free)
+    GET  /api/runtime                         the runtime probe (GPU, Blender, FFmpeg, ...), cached
     GET  /api/avatars                         every avatar
     POST /api/avatars                         typed measurements in, avatar built (409 exists)
     GET  /api/avatars/<id>                    one avatar with its artifact list
@@ -60,7 +61,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from fitme.server import APP_SCHEMA, TERMINAL
 from fitme.server.db import Database
 from fitme.server.queue import JobQueue
-from fitme.server.runtime import probe
+from fitme.server.runtime import probe, probe_cached
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
@@ -225,8 +226,20 @@ class App:
             running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
             return ok({"ok": True, "app": "fitme", "schema": APP_SCHEMA,
                        "queued": queued, "running": running})
+        if method == "GET" and path == "/api/ready":
+            # Readiness stays light: one DB ping + the data root. The heavy bpy/torch
+            # probe lives behind /api/runtime (cached) and must never gate traffic.
+            try:
+                self.db.conn.execute("SELECT 1").fetchone()
+                root_ok = self.root.root.is_dir()
+            except Exception as e:
+                return bad(503, f"not ready: {type(e).__name__}: {e}")
+            if not root_ok:
+                return bad(503, "not ready: data root missing")
+            return ok({"ok": True, "ready": True, "app": "fitme", "schema": APP_SCHEMA,
+                       "database": "ok", "data_root": str(self.root.root)})
         if method == "GET" and path == "/api/runtime":
-            return ok(probe(self.root.root))
+            return ok(probe_cached(self.root.root))
         if path == "/api/outputs":
             if method == "DELETE":
                 return self.delete_outputs()
@@ -1793,8 +1806,14 @@ class App:
         if not wanted:
             raise ValueError(f"{outfit_id} is not a catalogue garment")
         out = self.root.root / "gallery"
-        outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
-                                        say=lambda *_: None)
+        # The library builder subprocesses Blender directly, bypassing the job queue:
+        # hold the shared slot gate (garment_validate = slot 4) so a preview build can
+        # never share the GPU with a queued/agent stage (decomposition Phase 0 fix).
+        from fitme.agent.slots import TEMPLATE_SLOT, default_gate
+
+        with default_gate().hold(TEMPLATE_SLOT.get("garment_validate", 4)):
+            outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
+                                            say=lambda *_: None)
         if broken or not outfits:
             raise RuntimeError((broken.get(outfit_id) if broken else None)
                                or "the garment preview did not build")

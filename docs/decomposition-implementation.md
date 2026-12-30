@@ -1,0 +1,46 @@
+# Decomposition implementation log
+
+Live status of the phase-by-phase extraction from the single-process FitMe
+server into independently deployable components. Blueprint: the Phase 1–3
+audit produced in chat at the start of this branch (components S1–S13,
+extraction steps 0–9). Each phase lands as its own commit with tests green.
+
+| Step | Scope | Status |
+|---|---|---|
+| 0 | Golden contracts, P0 audits/fixes | **done** — see notes below |
+| 1 | Extract pipeline-docs (S11) from `fitme.server` | next |
+| 2 | Shared contracts + artifact manifests | pending |
+| 3 | Slot-lease interface (S12), in-process backend first | pending (call sites already gated in step 0) |
+| 4 | Split API/worker images; async avatar build | pending |
+| 5 | Body (S6) + garment (S7) services | pending |
+| 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
+| 7 | Photo (S9) + video (S10) with pinned weights | pending |
+| 8 | Static web (S1) + asset store | pending |
+| 9 | Pattern-lab quarantine (S13) + reference data | pending |
+
+## Step 0 notes (grounded findings)
+
+- **Ungated GPU paths found and fixed**: `stage6_render` serialised previews only
+  against themselves (`_slot` semaphore) — now also holds slot gate 6;
+  outfit-preview builds (`api._build_outfit_preview` → `fitme.library`) now hold
+  slot 4; avatar GLB export (`fitme.avatar.export`) holds slot 3; rampwalk preview
+  renders hold slot 6. Queue and agent paths already held the shared gate.
+- **Readiness split**: `/api/health` unchanged (liveness + queue depth); new
+  light `/api/ready` (DB ping + data root, 503 when not ready); `/api/runtime`
+  now uses a 60 s cached probe (`FITME_RUNTIME_CACHE_TTL`, 0 disables) instead of
+  spawning bpy/torch child imports per request.
+- **Honest ML status**: `fitme.server.runtime.video_ml_status()` reports
+  mediapipe/ultralytics/cv2 presence, YOLO/SAM weights presence, the effective
+  QC method and whether it is the degraded silhouette fallback. Weights are
+  tracked in `infra/weights.lock` — all currently **missing/external**, none
+  fabricated. Ollama is provisioned in compose behind the `llm` profile.
+- **Golden contracts**: `server/tests/test_contracts_golden.py` locks Job
+  schema routing for all six templates, walk bake→render cache sharing,
+  job.json disk round-trip, worker exit-code folding (3 = needs_review),
+  probe caching, video-ML honesty, and /api/ready vs /api/health.
+- **Test baseline**: `test_contracts_golden` + `test_worker` (minus the
+  bpy studio-render test) green. Broader server/agent/client suites have
+  pre-existing failures on pristine `main` (torch/bpy absent in this sandbox;
+  pipeline warning/status assertion drift; gallery embed assertion) —
+  verified by re-running the failing tests on an unmodified HEAD worktree.
+  Later phases must not add *new* failures beyond this baseline.

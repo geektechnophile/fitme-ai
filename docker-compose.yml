@@ -5,7 +5,24 @@ services:
       dockerfile: Dockerfile.server
     ports:
       - "8080:8080"
+    environment:
+      # Default: an Ollama running on the host. With the `llm` profile below,
+      # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
+      # falls back to its deterministic Rules backend (same state machine).
+      - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
+  # Optional orchestrator-LLM runtime (Slot 0, ~2 GB VRAM while loaded, evicted
+  # with keep_alive=0 before any GPU stage). Start with:
+  #   docker compose --profile llm up -d
+  # Pin the image digest in infra/weights.lock once first pulled.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
 volumes:
   fitme-data:
+  ollama-data:

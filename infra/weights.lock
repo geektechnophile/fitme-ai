@@ -1,0 +1,33 @@
+# Model weights & external model provisioning (decomposition Phase 0).
+#
+# Honesty rule: nothing below is vendored in this repo yet. `sha256: PENDING`
+# means the artefact must be fetched, hashed and committed to this file (never
+# committed as a blob to git) before a deployment may claim the capability.
+# Presence is surfaced by fitme.server.runtime.video_ml_status().
+
+# yolo11n-pose.pt — pose QC fast path
+#   consumer : server/fitme/video/qc.py (candidate search: $FITME_YOLO_POSE_WEIGHTS,
+#              ./yolo11n-pose.pt, <server>/yolo11n-pose.pt)
+#   status   : MISSING — without it (and without mediapipe) QC silently degrades
+#              to the silhouette heuristic. /api/runtime reports this as degraded.
+#   sha256   : PENDING
+#   source   : Ultralytics YOLO11n-pose release asset (pin exact URL when vendoring)
+
+# SAM (variant UNVERIFIED) — segmentation
+#   consumer : server/fitme/video/segment.py (ultralytics SAM(...); /api/runtime
+#              checks $FITME_SAM_WEIGHTS then sam*.pt next to the server)
+#   status   : MISSING + VARIANT UNKNOWN — confirm exact checkpoint/variant and
+#              licence before budgeting VRAM for the video service.
+#   sha256   : PENDING
+
+# mediapipe pose landmarker — bundled inside the mediapipe==0.10.21 wheel
+#   (pyproject [project.optional-dependencies] video — deliberately NOT installed
+#    by Dockerfile.server today, hence degraded Docker deployments.)
+#   status   : WHEEL-BUNDLED when the [video] extra is installed.
+
+# qwen2.5:3b-instruct-q4_K_M — orchestrator advisor (Slot 0)
+#   consumer : server/fitme/agent/llm.py via Ollama ($FITME_LLM_URL, default
+#              http://127.0.0.1:11434, keep_alive=0)
+#   status   : EXTERNAL — not vendored. docker-compose.yml offers it behind the
+#              `llm` profile (ollama/ollama, digest PENDING: pin when first pulled).
+#              The deterministic Rules fallback runs the same state machine without it.
