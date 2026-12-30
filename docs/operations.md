@@ -197,7 +197,7 @@ message naming every problem at once:
 | `LLM_MODEL` | `qwen2.5:1.5b-instruct` | 1–200 chars |
 | `LLM_API_KEY` | *(empty)* | optional; never logged |
 | `LLM_TIMEOUT_MS` | `45000` | 250–600 000 |
-| `SEWFORMER_BASE_URL` | *(empty)* | optional http(s) upstream base; adapter adds `/reconstruct` |
+| `SEWFORMER_BASE_URL` | *(empty)* | optional http(s) upstream base; adapter adds `/reconstruct` and `/debug` |
 | `SEWFORMER_API_KEY` | *(empty)* | optional Bearer token; never logged |
 | `SEWFORMER_TIMEOUT_MS` | `120000` | 1 000–120 000 |
 | `SEWFORMER_MAX_IMAGE_BYTES` | `8388608` | 1 024–16 777 216 |

@@ -11,6 +11,7 @@
  *   GET  /readyz          → 503 until a plan could actually be served
  *   GET  /metrics         → Prometheus text
  *   POST /plan {brief,pass} → { text, usage, hash, model, provider, latency, requestId }
+ *   GET  /sewformer/debug?requestId=… → sanitized diagnostics for one RGB reconstruction
  *
  * This file is startup and shutdown only. The routes live in `app.mjs`, the configuration schema
  * in `config.mjs`, the log format in `log.mjs`, the error format in `problem.mjs` — each one

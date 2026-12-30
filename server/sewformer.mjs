@@ -11,9 +11,34 @@
  *                      (a bare spec with `pattern` is accepted too)
  */
 
+import { DEBUG_REQUEST_ID, MAX_DEBUG_REPLY_BYTES, sanitizeDebugEntries } from "./diagnostics.mjs";
+
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 const MAX_REPLY_BYTES = 4 * 1024 * 1024;
 const DEFAULT_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const DEBUG_FETCH_TIMEOUT_MS = 5_000;
+
+/** Read a debug reply without allowing an upstream to stream an unbounded response. */
+async function readDebugReply(response) {
+  if (!response.body) {
+    const text = await response.text();
+    return Buffer.byteLength(text) <= MAX_DEBUG_REPLY_BYTES ? text : null;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_DEBUG_REPLY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
+}
 
 export class SewformerError extends Error {
   constructor(code, status, detail, hint = "", extra = {}) {
@@ -106,7 +131,7 @@ export function createSewformerReconstructor({ config, fetchImpl = globalThis.fe
 
   const health = () => ({ ok: true, service: "sewformer-adapter", configured: enabled });
 
-  async function reconstruct(image, options = {}) {
+  async function reconstruct(image, options = {}, { requestId } = {}) {
     const inspected = inspectImage(image, maxImageBytes);
     if (!enabled) {
       throw new SewformerError(
@@ -129,6 +154,7 @@ export function createSewformerReconstructor({ config, fetchImpl = globalThis.fe
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(requestId && DEBUG_REQUEST_ID.test(requestId) ? { "X-Request-Id": requestId } : {}),
           ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}),
         },
         body: JSON.stringify({ image: inspected.dataUrl, options }),
@@ -146,7 +172,13 @@ export function createSewformerReconstructor({ config, fetchImpl = globalThis.fe
 
     if (!response.ok) {
       logger?.warn?.("SewFormer upstream rejected a reconstruction", { status: response.status });
-      throw new SewformerError("sewformer_upstream", 502, "the SewFormer service could not reconstruct this photo", "check the upstream service logs");
+      throw new SewformerError(
+        "sewformer_upstream",
+        502,
+        "the SewFormer service could not reconstruct this photo",
+        "check the upstream service logs",
+        { upstreamStatus: response.status },
+      );
     }
     if (Buffer.byteLength(text) > MAX_REPLY_BYTES) {
       throw new SewformerError("sewformer_invalid_response", 502, "the SewFormer response is too large", "check the upstream response contract");
@@ -168,7 +200,55 @@ export function createSewformerReconstructor({ config, fetchImpl = globalThis.fe
     };
   }
 
-  return { health, reconstruct, configured: enabled };
+  /** Fetch only the adapter's bounded, request-scoped debug journal; never return its URL or body. */
+  async function debug(requestId) {
+    const empty = { configured: enabled, available: false, found: false, entries: [], truncated: false };
+    if (!enabled || typeof fetchImpl !== "function") return empty;
+    if (!DEBUG_REQUEST_ID.test(requestId || "")) {
+      throw new SewformerError("bad_request", 400, "a valid debug requestId is required");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEBUG_FETCH_TIMEOUT_MS);
+    try {
+      const response = await fetchImpl(`${settings.upstream}/debug?requestId=${encodeURIComponent(requestId)}`, {
+        headers: {
+          Accept: "application/json",
+          "X-Request-Id": requestId,
+          ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}),
+        },
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        logger?.warn?.("SewFormer debug details unavailable", { status: response.status });
+        return { ...empty, upstreamStatus: response.status };
+      }
+      const text = await readDebugReply(response);
+      if (text === null) return { ...empty, invalidReply: true };
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return { ...empty, invalidReply: true };
+      }
+      if (body?.requestId !== requestId || !Array.isArray(body.entries)) return { ...empty, invalidReply: true };
+      const clean = sanitizeDebugEntries(body.entries, { sourcePrefix: "adapter" });
+      return {
+        configured: true,
+        available: true,
+        found: body.found === true,
+        entries: clean.entries,
+        truncated: clean.truncated || body.truncated === true,
+      };
+    } catch (error) {
+      const reason = error?.name === "AbortError" ? "timeout" : "unavailable";
+      logger?.warn?.("SewFormer debug details unavailable", { reason });
+      return { ...empty, unavailableReason: reason };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return { health, reconstruct, debug, configured: enabled };
 }
 
 export default createSewformerReconstructor;

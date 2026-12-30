@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import { createLocalSewformerAdapter, loadLocalSewformerConfig } from "../server/sewformer-local.mjs";
+import { createLogger } from "../server/log.mjs";
 
 let config;
 try {
@@ -29,7 +30,8 @@ if (missing.length) {
   process.exit(78);
 }
 
-const adapter = createLocalSewformerAdapter({ config, logger: console });
+const logger = createLogger({ service: "sewformer-local", level: "info", format: "pretty" });
+const adapter = createLocalSewformerAdapter({ config, logger, env: process.env });
 const server = http.createServer(adapter.handler);
 server.headersTimeout = 10_000;
 server.requestTimeout = Math.max(15_000, config.timeoutMs + 5_000);

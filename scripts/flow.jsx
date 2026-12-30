@@ -120,6 +120,8 @@ export async function run() {
   // This checks the browser contract without requiring a model or a running external service.
   const originalFetch = globalThis.fetch;
   let reconstructionRequest = null;
+  let debugRequest = null;
+  let failReconstruction = false;
   const rectangle = () => ({
     vertices: [[0, 0], [10, 0], [10, 10], [0, 10]],
     edges: [{ endpoints: [0, 1] }, { endpoints: [1, 2] }, { endpoints: [2, 3] }, { endpoints: [3, 0] }],
@@ -127,7 +129,33 @@ export async function run() {
   const flowSpec = { pattern: { panels: { front: rectangle(), back: rectangle() }, stitches: [[{ panel: "front", edge: 1 }, { panel: "back", edge: 3 }]] } };
   try {
     globalThis.fetch = async (url, init) => {
-      reconstructionRequest = { url: String(url), body: JSON.parse(init.body) };
+      const target = String(url);
+      if (target.startsWith("/planner/sewformer/debug?")) {
+        debugRequest = { url: target, init };
+        const requestId = new URL(target, "http://flow.test").searchParams.get("requestId");
+        return new Response(JSON.stringify({
+          requestId,
+          found: true,
+          entries: [{
+            ts: "2026-01-01T00:00:00.000Z",
+            level: "error",
+            source: "cli",
+            message: "fake CLI failure",
+            stdout: "fake CLI stdout",
+            stderr: "fake CLI stderr",
+          }],
+          adapter: { configured: true, available: true },
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      reconstructionRequest = { url: target, body: JSON.parse(init.body), headers: init.headers };
+      if (failReconstruction) {
+        return new Response(JSON.stringify({
+          code: "sewformer_upstream",
+          detail: "fake reconstruction failure",
+          hint: "check upstream service logs",
+          requestId: init.headers["X-Request-Id"],
+        }), { status: 502, headers: { "Content-Type": "application/problem+json" } });
+      }
       return new Response(JSON.stringify({ spec: flowSpec, model: "flow-sf", source: "sewformer-upstream" }), { status: 200, headers: { "Content-Type": "application/json" } });
     };
     const png = Uint8Array.from(window.atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), (character) => character.charCodeAt(0));
@@ -142,6 +170,18 @@ export async function run() {
     const upstreamSheet = document.querySelector(".sf-pattern-sheet .recovered-pattern");
     check("the upstream preview does not invent measurements or textile properties", !!upstreamSheet && !/BUST|GSM|MEASUREMENTS/.test(upstreamSheet.textContent));
     check("the photo is sent to the same-origin SewFormer route", reconstructionRequest?.url === "/planner/sewformer/reconstruct" && reconstructionRequest.body.image.startsWith("data:image/png;base64,"));
+    check("the reconstruction carries a correlation id", typeof reconstructionRequest.headers["X-Request-Id"] === "string" && reconstructionRequest.headers["X-Request-Id"].length >= 8);
+
+    failReconstruction = true;
+    await click(document.querySelector(".sf-primary"));
+    const failed = await wait(() => document.querySelector('.sf-status[data-tone="error"]'));
+    const debugButton = document.querySelector(".sf-debug-button");
+    check("a failed recovery offers the Debug log action", !!failed && /Debug log/.test(failed.textContent) && !!debugButton && !debugButton.disabled);
+    await click(debugButton);
+    const debugOutput = await wait(() => document.querySelector(".sf-debug-output"));
+    check("Debug log displays detailed stdout and stderr", !!debugOutput && /fake CLI stdout/.test(debugOutput.textContent) && /fake CLI stderr/.test(debugOutput.textContent));
+    const debugId = debugRequest ? new URL(debugRequest.url, "http://flow.test").searchParams.get("requestId") : null;
+    check("Debug log uses the failed request id and never the photo", !!debugRequest && debugId === reconstructionRequest.headers["X-Request-Id"] && !debugRequest.url.includes("base64") && !debugRequest.url.includes("person.png"));
   } finally {
     globalThis.fetch = originalFetch;
   }

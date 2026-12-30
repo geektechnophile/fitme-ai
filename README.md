@@ -26,7 +26,9 @@ bundle) or accessibility metadata (`aria-label`, `title`).
 
 The separate, fully labelled **SewFormer studio** tab is an intentional exception: its RGB upload,
 pattern previews, service status and approximation warnings are written labels, not icon-only
-controls. The drafting board itself remains wordless outside its sheet and dropdowns.
+controls. After a failed reconstruction, its **Debug log** button retrieves bounded, request-scoped
+planner and local-CLI diagnostics with photos, credentials, URLs and local paths redacted. The
+drafting board itself remains wordless outside its sheet and dropdowns.
 
 The skin is a **typewritten sheet**: aged paper, one mono face, hairline and dashed rules
 holding the columns like a typed specification, and nothing painted behind anything — no
@@ -336,9 +338,9 @@ Three harnesses run without a browser:
 npm run verify         # everything below, in order; exits non-zero on the first failure
 npm run lint           # layering, cycles, one logging door, no secrets, no console in src/ (10 checks)
 npm run test           # node:test — config, logging, errors, routes, stitching, transport, GarmentCode, SewFormer (110)
-npm run smoke          # every edge of the board, every studio run, every engine (85 checks)
+npm run smoke          # every edge of the board, every studio run, every engine (88 checks)
 npm run pattern:check  # 2 000 drafts: every garment, four sources, validator + audit + re-draft
-npm run flow           # mounts the real app in jsdom and clicks it through (100 checks)
+npm run flow           # mounts the real app in jsdom and clicks it through (115 checks)
 npm run planner:check  # the HTTP chain end to end: fake model → planner → client (26 checks)
 npm run compose:check  # docker-compose.yml read the way compose reads it (defaults, one model tag)
 npm run deploy:check   # Dockerfiles + compose + nginx: pinned, non-root, healthchecked (31 checks)

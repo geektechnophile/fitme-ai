@@ -14,6 +14,7 @@
  *   GET  /metrics         → Prometheus text
  *   POST /plan {brief}    → { text, usage, hash, model, provider, latency, version }
  *   GET  /sewformer/status → optional RGB adapter configuration/capability boundary
+ *   GET  /sewformer/debug?requestId=… → bounded, sanitized diagnostics for one reconstruction
  *   POST /sewformer/reconstruct {image, options} → upstream SewFormer pattern spec
  *
  * The two SewFormer routes are separate from the planner contract above. Anything that can go wrong comes back as RFC 9457 Problem Details (see problem.mjs) with the
@@ -25,6 +26,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createMetrics } from "./metrics.mjs";
 import { problemBody, sendJson, sendProblem, SECURITY_HEADERS, titleFor } from "./problem.mjs";
 import { createSewformerReconstructor, SewformerError } from "./sewformer.mjs";
+import { createDebugBuffer, DEBUG_REQUEST_ID } from "./diagnostics.mjs";
 
 export const VERSION = "0.3.0";
 
@@ -121,6 +123,7 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
 
   const metrics = createMetrics({ version: VERSION, model: config.model });
   const sewformer = createSewformerReconstructor({ config, fetchImpl, logger });
+  const diagnostics = createDebugBuffer({ now });
   const startedAt = now();
 
   /* --------------------------------------------------------------- upstream */
@@ -359,8 +362,11 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
   }
 
   async function handleReconstruct(req, res, { requestId, route, headers, log }) {
+    const record = (level, message, detail) => diagnostics.record(requestId, { source: "planner", level, message, detail });
+    record("info", "SewFormer reconstruction request received");
     const contentType = String(req.headers["content-type"] || "");
     if (!/^application\/(problem\+)?json\b/i.test(contentType)) {
+      record("warn", "SewFormer reconstruction refused: unsupported media type", { code: "unsupported_media_type", status: 415 });
       sendProblem(res, 415, { code: "unsupported_media_type", detail: "send application/json", instance: route, requestId }, headers);
       return;
     }
@@ -368,6 +374,7 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
     const body = await readReconstructionBody(req);
     if (body.tooLarge) {
       req.resume();
+      record("warn", "SewFormer reconstruction refused: image too large", { code: "image_too_large", status: 413 });
       sendProblem(res, 413, {
         code: "image_too_large",
         detail: `the reconstruction request is larger than ${body.limit} bytes`,
@@ -382,27 +389,37 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
     try {
       parsed = JSON.parse(body.raw || "{}");
     } catch {
+      record("warn", "SewFormer reconstruction refused: malformed JSON", { code: "bad_body", status: 400 });
       sendProblem(res, 400, { code: "bad_body", detail: "the body is not JSON", instance: route, requestId }, headers);
       return;
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      record("warn", "SewFormer reconstruction refused: invalid body", { code: "bad_body", status: 400 });
       sendProblem(res, 400, { code: "bad_body", detail: "send one JSON object", instance: route, requestId }, headers);
       return;
     }
     const options = parsed.options ?? {};
     if (!options || typeof options !== "object" || Array.isArray(options) || !isSafeJson(options)) {
+      record("warn", "SewFormer reconstruction refused: invalid options", { code: "bad_body", status: 400 });
       sendProblem(res, 400, { code: "bad_body", detail: "options must be a bounded JSON object", instance: route, requestId }, headers);
       return;
     }
 
     const started = now();
     try {
-      const result = await sewformer.reconstruct(parsed.image, options);
+      const result = await sewformer.reconstruct(parsed.image, options, { requestId });
+      record("info", "SewFormer reconstruction served", { ms: now() - started, model: result.model });
       log.info("SewFormer reconstruction served", { ms: now() - started, model: result.model });
       sendJson(res, 200, { ...result, source: "sewformer-upstream" }, headers);
     } catch (error) {
-      if (!(error instanceof SewformerError)) throw error;
-      log.warn("SewFormer reconstruction refused", { code: error.code, status: error.status, ms: now() - started });
+      if (!(error instanceof SewformerError)) {
+        record("error", "SewFormer reconstruction failed internally", { code: "internal", status: 500 });
+        throw error;
+      }
+      const detail = { code: error.code, status: error.status, ms: now() - started };
+      if (error.upstreamStatus !== undefined) detail.upstreamStatus = error.upstreamStatus;
+      record("warn", error.message, detail);
+      log.warn("SewFormer reconstruction refused", detail);
       sendProblem(res, error.status, {
         code: error.code,
         detail: error.message,
@@ -624,6 +641,55 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
         return;
       }
 
+      if (route === "/sewformer/debug") {
+        if (req.method !== "GET") {
+          status = 405;
+          res.setHeader("Allow", "GET, OPTIONS");
+          sendProblem(res, 405, { code: "method_not_allowed", detail: "this route takes GET", instance: route, requestId }, headers);
+          return;
+        }
+        const ids = url.searchParams.getAll("requestId");
+        if (ids.length !== 1 || !DEBUG_REQUEST_ID.test(ids[0])) {
+          status = 400;
+          sendProblem(res, 400, { code: "bad_request", detail: "send one valid requestId query parameter", instance: route, requestId }, headers);
+          return;
+        }
+        const debugId = ids[0];
+        res.setHeader("X-Request-Id", debugId);
+        const ip = ipOf(req);
+        const limit = rateLimited(ip, "sewformer-debug");
+        if (limit.limited) {
+          metrics.rateLimited();
+          status = 429;
+          sendProblem(res, 429, {
+            code: "rate",
+            detail: `more than ${config.rateLimit.max} debug requests in ${Math.round(config.rateLimit.windowMs / 1000)}s`,
+            hint: "wait for the window to pass, then try again",
+            instance: route,
+            requestId: debugId,
+          }, { ...headers, "Retry-After": String(limit.retryAfter) });
+          return;
+        }
+        const local = diagnostics.get(debugId);
+        const remote = await sewformer.debug(debugId);
+        const combined = [...local.entries, ...remote.entries].sort((a, b) => a.ts.localeCompare(b.ts));
+        const entries = combined.slice(-30);
+        sendJson(res, 200, {
+          requestId: debugId,
+          found: local.found || remote.found,
+          truncated: local.truncated || remote.truncated || combined.length > entries.length,
+          entries,
+          adapter: {
+            configured: remote.configured,
+            available: remote.available,
+            ...(remote.upstreamStatus !== undefined ? { status: remote.upstreamStatus } : {}),
+            ...(remote.unavailableReason ? { reason: remote.unavailableReason } : {}),
+            ...(remote.invalidReply ? { invalidReply: true } : {}),
+          },
+        }, headers);
+        return;
+      }
+
       if (route === "/sewformer/reconstruct") {
         if (req.method !== "POST") {
           status = 405;
@@ -727,6 +793,7 @@ export function createPlannerApp({ config, logger, fetchImpl = globalThis.fetch,
     metrics,
     close() {
       buckets.clear();
+      diagnostics.clear();
     },
   };
 }

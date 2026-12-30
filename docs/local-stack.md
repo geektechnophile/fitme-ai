@@ -97,8 +97,10 @@ LLM_BASE_URL=http://host.docker.internal:1234/v1 LLM_MODEL=local-model npm run p
 | `SEWFORMER_TIMEOUT_MS` | planner + nginx | `120000` | reconstruction upstream ceiling |
 | `SEWFORMER_MAX_IMAGE_BYTES` | planner | `8388608` | decoded photo ceiling |
 
-The SewFormer route is same-origin at `/planner/sewformer/reconstruct`; its upstream contract and
-prerequisites are in [sewformer.md](sewformer.md). The optional host-side CLI adapter can be started
+The SewFormer routes are same-origin at `/planner/sewformer/reconstruct` and
+`/planner/sewformer/debug?requestId=…`; the latter powers the studio's sanitized **Debug log** button
+and never receives the photo. Their upstream contract, redaction limits and prerequisites are in
+[sewformer.md](sewformer.md). The optional host-side CLI adapter can be started
 with `npm run sewformer:local` after installing the official upstream environment; the document gives
 its repository/Python settings and planner URL guidance, including container networking. With no URL
 it reports `sewformer_not_configured` and the labelled local approximation remains available.
@@ -155,9 +157,9 @@ brief's `layer`/`kind`, so it proves the transport, not the intelligence.
 ## 5. What the tests cover
 
 ```bash
-npm run smoke          # 85 checks: every screen, the 80 studio runs, every engine, the planner's fallbacks
+npm run smoke          # 88 checks: every screen, the 80 studio runs, every engine, the planner's fallbacks
 npm run pattern:check  # 2 000 drafts: every garment, four sources, no DOM needed
-npm run flow           # 100 checks: the real app in jsdom, clicked through end to end
+npm run flow           # 115 checks: the real app in jsdom, clicked through end to end
 npm run planner:check  # 26 checks: the HTTP chain — fake model → planner → the client transport
 ```
 

@@ -56,6 +56,30 @@ Upstream 200 response:
 { "spec": { "pattern": { "panels": { … }, "stitches": [ … ] } }, "model": "…" }
 ```
 
+### Debug log after a failed upload
+
+The studio's **Debug log** button is intentionally separate from the safe reconstruction error. The
+browser sends an `X-Request-Id` correlation id with reconstruction and then calls only the
+same-origin route:
+
+```text
+Browser  GET /planner/sewformer/debug?requestId=<failed-request-id>
+         → planner GET /sewformer/debug?requestId=<failed-request-id>
+         → ${SEWFORMER_BASE_URL}/debug?requestId=<failed-request-id>  (optional Bearer token)
+```
+
+The planner combines its own request events with the included adapter's recent CLI `stdout` and
+`stderr`. This is what exposes the upstream traceback behind the generic `check the upstream service
+logs` response. The button is request-scoped: it does not dump all service logs, and it never sends
+the photo or its data URL to the debug route. If an older adapter cannot provide `/debug`, the
+planner events remain visible and the panel says that upstream CLI output is unavailable.
+
+Diagnostics are bounded and sanitized at both process boundaries: recent request ids and entries
+are evicted, output streams and the upstream reply have size limits, and credentials, private keys,
+URLs, local paths, embedded photos and long encoded payloads are redacted. They are not a general
+log viewer or a replacement for the operator's terminal logs. Reconstruction problem responses
+remain safe and do not contain the CLI output.
+
 A bare spec with `pattern`, or the same object under `data`, is accepted too. The adapter validates
 the image signature and size, bounded request body, panel loops, edge references and stitch pairs;
 it returns RFC 9457 problem responses without upstream bodies, URLs or credentials. The browser
@@ -126,7 +150,17 @@ path. The adapter invokes the CLI as `inference.py -c … -d <request-input> -t 
 finds the predicted `*_specification.json`, validates it with the planner's spec validator, and
 returns `{ "spec": …, "model": "local-sewformer-cli", "source": "sewformer-local-cli" }`.
 Input and output directories are temporary and are removed after each request. The CLI is spawned
-without a shell, and request/output sizes and inference time are bounded.
+without a shell, and request/output sizes and inference time are bounded. The adapter also keeps a
+small request-scoped stdout/stderr journal for `GET /debug?requestId=…`; the planner exposes it through
+the studio's sanitized **Debug log** panel.
+
+The upstream `inference.py` derives `SewFactory/packages` from three parent directories, which can
+point outside the clone (for example, `~/ai-space/SewFactory/packages` instead of
+`~/ai-space/sewformer/SewFactory/packages`). The adapter prepends the repository's actual package
+directory, plus the alternate parent layout, to the CLI child's `PYTHONPATH` and preserves any
+existing `PYTHONPATH`. This fixes `ModuleNotFoundError: No module named 'customconfig'` without
+modifying the upstream checkout. `SEWFORMER_LOCAL_REPO` should name the outer clone containing both
+`Sewformer/` and `SewFactory/`.
 
 The optional settings are:
 
@@ -292,7 +326,7 @@ centimetres added to the template's own hem, `sllength` centimetres added to its
 ## 6. Verifying it
 
 ```sh
-npm run test            # 110 tests: original engine, HTTP adapter, and local CLI adapter suites
+npm run test            # 119 tests: original engine, HTTP adapter, local CLI adapter, and diagnostics suites
 npm run pattern:check   # 2 000 drafts: 500 freesewing, 500 seamly, 500 garmentcode, 500 sewformer
 npm run art             # renders both views and the production sheet for every offered source
 ```
@@ -305,7 +339,9 @@ pair moves together, and that a sleeveless garment loses its sleeves without los
 
 `tests/sewformer-api.test.mjs` separately covers the optional HTTP adapter: configuration, safe
 unconfigured responses, photo/options/auth forwarding, invalid image content, upstream failures,
-malformed specs and timeouts. `tests/sewformer-local.test.mjs` covers the host-side CLI adapter with
-a fake spawned process: configuration, spec discovery/validation, safe failures, authentication and
-timeouts. `scripts/flow.jsx` drives the labelled tab and a real file input with a mocked upstream
-response; no model is needed for those checks.
+malformed specs, timeouts and sanitized debug retrieval. `tests/sewformer-local.test.mjs` covers the
+host-side CLI adapter with a fake spawned process: configuration, spec discovery/validation, safe
+failures, CLI stdout/stderr debug retrieval, Python import-path setup, authentication and timeouts.
+`tests/diagnostics.test.mjs` covers redaction and retention bounds. `scripts/flow.jsx` drives the
+labelled tab, a real file input, a failed recovery and the **Debug log** button with mocked upstream
+responses; no model is needed for those checks.

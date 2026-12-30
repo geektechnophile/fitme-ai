@@ -49,9 +49,9 @@ async function boot({ configured = true, fetchImpl, env = {} } = {}) {
   };
 }
 
-const reconstruct = (base, body) => fetch(`${base}/sewformer/reconstruct`, {
+const reconstruct = (base, body, headers = {}) => fetch(`${base}/sewformer/reconstruct`, {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", ...headers },
   body: typeof body === "string" ? body : JSON.stringify(body),
 });
 
@@ -87,13 +87,14 @@ test("a configured reconstruction forwards the photo, options and bearer token",
     },
   });
   try {
-    const response = await reconstruct(world.base, { image: PNG, options: { input: "rgb" } });
+    const response = await reconstruct(world.base, { image: PNG, options: { input: "rgb" } }, { "X-Request-Id": "req_forward_12345" });
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.source, "sewformer-upstream");
     assert.equal(body.model, "sf-test");
     assert.deepEqual(body.spec, SPEC);
     assert.equal(sent.url, "http://sewformer.test/reconstruct");
+    assert.equal(sent.init.headers["X-Request-Id"], "req_forward_12345");
     assert.equal(sent.init.headers.Authorization, "Bearer adapter-token");
     assert.deepEqual(JSON.parse(sent.init.body).options, { input: "rgb" });
     assert.equal(JSON.parse(sent.init.body).image, PNG);
@@ -136,6 +137,90 @@ test("upstream failures return safe problem details and never leak the upstream 
     const body = await response.json();
     assert.equal(body.code, "sewformer_upstream");
     assert.doesNotMatch(JSON.stringify(body), /SECRET-UPSTREAM-BODY|sewformer\.test/);
+  } finally {
+    await world.close();
+  }
+});
+
+test("debug retrieval combines planner and adapter events without leaking configuration or payloads", async () => {
+  const requestId = "req_debug_12345";
+  let debugSent;
+  const world = await boot({
+    fetchImpl: async (url, init) => {
+      const target = String(url);
+      if (target.includes("/debug?")) {
+        debugSent = { url: target, init };
+        const id = new URL(target).searchParams.get("requestId");
+        return new Response(JSON.stringify({
+          requestId: id,
+          found: true,
+          entries: [{
+            ts: "2026-01-01T00:00:00.000Z",
+            level: "error",
+            source: "cli",
+            message: "CLI failed https://example.test/private",
+            detail: { token: "REMOTE-SECRET" },
+            stdout: "CLI stdout marker",
+            stderr: "Traceback /home/operator/inference.py data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ error: "SECRET-UPSTREAM-BODY" }), { status: 500 });
+    },
+  });
+  try {
+    const response = await reconstruct(world.base, { image: PNG, options: {} }, { "X-Request-Id": requestId });
+    assert.equal(response.status, 502);
+    assert.equal((await response.json()).requestId, requestId);
+    const debugResponse = await fetch(`${world.base}/sewformer/debug?requestId=${requestId}`);
+    assert.equal(debugResponse.status, 200);
+    const debug = await debugResponse.json();
+    assert.equal(debug.requestId, requestId);
+    assert.equal(debug.adapter.available, true);
+    assert.ok(debug.entries.some((entry) => entry.source === "planner"));
+    assert.ok(debug.entries.some((entry) => entry.source === "adapter:cli" && entry.stdout?.includes("CLI stdout marker")));
+    assert.equal(debugSent.init.headers.Authorization, "Bearer adapter-token");
+    const serialized = JSON.stringify(debug);
+    for (const forbidden of ["adapter-token", "sewformer.test", "SECRET-UPSTREAM-BODY", "REMOTE-SECRET", "example.test", "/home/", "data:image"]) {
+      assert.ok(!serialized.includes(forbidden), `debug response leaked ${forbidden}`);
+    }
+  } finally {
+    await world.close();
+  }
+});
+
+test("debug retrieval remains available when the adapter cannot supply CLI output", async () => {
+  const requestId = "req_debug_down_1";
+  const world = await boot({
+    fetchImpl: async (url) => String(url).includes("/debug?")
+      ? new Response("unavailable", { status: 503 })
+      : new Response("failed", { status: 500 }),
+  });
+  try {
+    await reconstruct(world.base, { image: PNG, options: {} }, { "X-Request-Id": requestId });
+    const response = await fetch(`${world.base}/sewformer/debug?requestId=${requestId}`);
+    const debug = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(debug.adapter.configured, true);
+    assert.equal(debug.adapter.available, false);
+    assert.ok(debug.entries.some((entry) => entry.source === "planner"));
+  } finally {
+    await world.close();
+  }
+});
+
+test("debug routes validate ids and work when no RGB adapter is configured", async () => {
+  let called = false;
+  const world = await boot({ configured: false, fetchImpl: async () => { called = true; return new Response("{}", { status: 200 }); } });
+  try {
+    const invalid = await fetch(`${world.base}/sewformer/debug?requestId=bad`);
+    assert.equal(invalid.status, 400);
+    const response = await fetch(`${world.base}/sewformer/debug?requestId=req_debug_none_1`);
+    const debug = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(debug.adapter.configured, false);
+    assert.equal(debug.entries.length, 0);
+    assert.equal(called, false);
   } finally {
     await world.close();
   }

@@ -314,10 +314,10 @@ network at all, mock planner.
 ## Verification
 
 ```bash
-npm run smoke          # 85 checks: the engines, the studio, the 2D generation log, the .val
+npm run smoke          # 88 checks: the engines, the studio, the 2D generation log, the .val
 npm run test           # 95 unit cases, including the GarmentCode port's and SewFormer spec's own claims
 npm run pattern:check  # 2 000 drafts: every garment, four sources, validator + audit + re-draft
-npm run flow           # 100 checks, including all four sources: arm one, watch the sheet change
+npm run flow           # 115 checks, including all four sources: arm one, watch the sheet change
 npm run planner:check  # 26 checks over real HTTP: fake model → planner → the client transport
 ```
 

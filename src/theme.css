@@ -1283,6 +1283,7 @@ body {
 }
 
 .sf-primary:disabled,
+.sf-secondary:disabled,
 .sf-external-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
@@ -1307,6 +1308,41 @@ body {
 
 .sf-status[data-tone="busy"] {
   color: var(--carbon);
+}
+
+.sf-debug-panel {
+  padding: 18px;
+  border: 1px dashed var(--ink-38);
+  background: rgb(28 27 23 / 3%);
+}
+
+.sf-debug-panel .sf-section-heading {
+  margin-bottom: 8px;
+}
+
+.sf-debug-output {
+  max-height: 340px;
+  margin: 12px 0 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--ink-38);
+  background: var(--paper);
+  color: var(--carbon);
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sf-debug-error {
+  color: var(--ribbon);
+  line-height: 1.5;
+}
+
+.sf-debug-empty {
+  margin: 10px 0 0;
+  color: var(--ink-60);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .sf-feature-map {

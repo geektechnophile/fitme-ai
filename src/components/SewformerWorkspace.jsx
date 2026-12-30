@@ -10,6 +10,21 @@ const FABRICS = [
   ["silk", "Silk"],
   ["velvet", "Velvet"],
 ];
+const DEBUG_REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
+
+function makeRequestId() {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return `req_${uuid}`;
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`;
+}
+
+function formatDebugEntry(entry) {
+  const lines = [`[${entry.ts}] ${String(entry.level || "info").toUpperCase()} ${entry.source || "service"}`, entry.message || "diagnostic event"];
+  if (entry.detail) lines.push(entry.detail);
+  if (entry.stdout) lines.push(`stdout:\n${entry.stdout}`);
+  if (entry.stderr) lines.push(`stderr:\n${entry.stderr}`);
+  return lines.join("\n");
+}
 
 function EmptyPreview({ children }) {
   return <div className="sf-empty-preview">{children}</div>;
@@ -129,11 +144,16 @@ export default function SewformerWorkspace() {
   const [shape, setShape] = useState(100);
   const [pose, setPose] = useState(0);
   const [side, setSide] = useState("front");
+  const [lastRequestId, setLastRequestId] = useState(null);
+  const [debugLog, setDebugLog] = useState(null);
+  const [debugBusy, setDebugBusy] = useState(false);
 
   const choosePhoto = (event) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    setLastRequestId(null);
+    setDebugLog(null);
     if (!IMAGE_TYPES.has(file.type)) {
       setStatus({ tone: "error", text: "Choose a PNG, JPEG or WebP RGB photo." });
       input.value = "";
@@ -165,15 +185,20 @@ export default function SewformerWorkspace() {
       setStatus({ tone: "error", text: "Choose one clothed-person RGB photo first." });
       return;
     }
+    const correlationId = makeRequestId();
+    setLastRequestId(correlationId);
+    setDebugLog(null);
     setBusy(true);
     setStatus({ tone: "busy", text: "Sending the photo to the separately deployed SewFormer service…" });
     try {
       const response = await fetch("/planner/sewformer/reconstruct", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Request-Id": correlationId },
         body: JSON.stringify({ image: photo.dataUrl, options: { input: "rgb" } }),
       });
       const body = await response.json().catch(() => null);
+      const returnedId = response.headers.get("X-Request-Id") || body?.requestId;
+      if (typeof returnedId === "string" && DEBUG_REQUEST_ID.test(returnedId)) setLastRequestId(returnedId);
       if (!response.ok) throw new Error(body?.hint || body?.detail || `The reconstruction service returned ${response.status}.`);
       if (!body?.spec) throw new Error("The reconstruction service did not return a sewing-pattern spec.");
       const next = sewformerPreviewFromSpec(body.spec, { model: body.model, source: body.source });
@@ -183,9 +208,35 @@ export default function SewformerWorkspace() {
         text: `SewFormer returned ${next.panelCount} panel(s) and ${next.stitchCount} stitch pair(s). 3D mesh reconstruction and editing still require external services.`,
       });
     } catch (error) {
-      setStatus({ tone: "error", text: error?.message || "The SewFormer service could not be reached. No photo result was produced." });
+      const message = error?.message || "The SewFormer service could not be reached. No photo result was produced.";
+      setStatus({ tone: "error", text: `${message} Use Debug log for sanitized service and CLI diagnostics.` });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const showDebug = async () => {
+    if (!lastRequestId || debugBusy) return;
+    setDebugBusy(true);
+    setDebugLog({ requestId: lastRequestId, entries: [], loading: true });
+    try {
+      const response = await fetch(`/planner/sewformer/debug?requestId=${encodeURIComponent(lastRequestId)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.hint || body?.detail || `The debug service returned ${response.status}.`);
+      setDebugLog({
+        requestId: body?.requestId || lastRequestId,
+        entries: Array.isArray(body?.entries) ? body.entries.filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry)) : [],
+        adapter: body?.adapter,
+        found: body?.found === true,
+        truncated: body?.truncated === true,
+      });
+    } catch (error) {
+      setDebugLog({ requestId: lastRequestId, entries: [], error: error?.message || "The debug log could not be loaded." });
+    } finally {
+      setDebugBusy(false);
     }
   };
 
@@ -225,10 +276,42 @@ export default function SewformerWorkspace() {
               {busy ? "Recovering pattern…" : "Recover sewing pattern from RGB"}
             </button>
             <button type="button" className="sf-secondary" onClick={loadLocal}>Load local approximation</button>
+            <button
+              type="button"
+              className="sf-secondary sf-debug-button"
+              onClick={showDebug}
+              disabled={!lastRequestId || debugBusy}
+            >
+              {debugBusy ? "Loading debug log…" : debugLog ? "Refresh debug log" : "Debug log"}
+            </button>
             <p className="sf-status" data-tone={status.tone} role="status" aria-live="polite">{status.text}</p>
           </div>
         </div>
       </section>
+
+      {debugLog && (
+        <section className="sf-debug-panel" aria-labelledby="sf-debug-title" data-request-id={debugLog.requestId || lastRequestId || undefined}>
+          <div className="sf-section-heading">
+            <div><span className="sf-step">!</span><h2 id="sf-debug-title">Debug log</h2></div>
+            <span className="sf-count">sanitized · request scoped</span>
+          </div>
+          <p className="sf-note">
+            Request {debugLog.requestId || lastRequestId}. Photos, credentials, upstream URLs and local paths are redacted. Only recent bounded events are retained.
+          </p>
+          {debugLog.error ? (
+            <p className="sf-debug-error" role="alert">{debugLog.error}</p>
+          ) : debugLog.loading ? (
+            <p className="sf-debug-empty">Loading sanitized diagnostics…</p>
+          ) : debugLog.entries?.length ? (
+            <pre className="sf-debug-output" role="log" aria-label="Sanitized SewFormer diagnostics">{debugLog.entries.map(formatDebugEntry).join("\n\n")}</pre>
+          ) : (
+            <p className="sf-debug-empty">No diagnostics were retained for this request. Try the reconstruction again, then open Debug log.</p>
+          )}
+          {debugLog.truncated && <p className="sf-note">Older entries or CLI output were truncated to keep this log bounded.</p>}
+          {debugLog.adapter && !debugLog.adapter.configured && <p className="sf-note">The RGB adapter is not configured; only planner events are available.</p>}
+          {debugLog.adapter?.configured && !debugLog.adapter.available && <p className="sf-note">Planner events are shown; upstream CLI output is unavailable because the adapter is unreachable or does not provide debug logs.</p>}
+        </section>
+      )}
 
       <section className="sf-feature-map" aria-label="SewFormer features and service boundaries">
         <div>

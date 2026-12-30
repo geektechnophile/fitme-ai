@@ -25,6 +25,7 @@ const TITLES = {
   method_not_allowed: "Method not allowed",
   unsupported_media_type: "Unsupported media type",
   bad_body: "Malformed request body",
+  bad_request: "Invalid request",
   no_brief: "No brief",
   too_large: "Request body too large",
   image_too_large: "Image too large",

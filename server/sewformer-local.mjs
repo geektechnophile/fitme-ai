@@ -8,6 +8,8 @@
  *
  * The browser never talks to this service directly. It talks to the planner's existing
  * /planner/sewformer/reconstruct route, which forwards to this service through SEWFORMER_BASE_URL.
+ * GET /debug?requestId=… returns only the bounded, sanitized journal for that same request; the
+ * browser reaches it through the planner's /planner/sewformer/debug route, never directly.
  */
 
 import { spawn } from "node:child_process";
@@ -17,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { inspectImage, SewformerError, validateSpec } from "./sewformer.mjs";
 import { sendJson, sendProblem } from "./problem.mjs";
+import { createDebugBuffer, DEBUG_REQUEST_ID } from "./diagnostics.mjs";
 
 const DEFAULT_MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SPEC_BYTES = 4 * 1024 * 1024;
@@ -152,25 +155,54 @@ async function readPredictionSpec(outputDir) {
  * Run the upstream CLI. The signal is supplied by the adapter's bounded request lifecycle; no
  * request data is interpolated into a shell command.
  */
-export function runLocalSewformerInference({ python, inferencePath, configPath, inputDir, outputDir, signal, logger = null } = {}) {
+export function runLocalSewformerInference({ python, inferencePath, configPath, inputDir, outputDir, signal, logger = null, recordDebug = () => {}, env = {} } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
+      const upstreamDir = path.dirname(inferencePath);
+      // The upstream script derives this path from three parent directories. Depending on where
+      // the clone was placed, that can miss the SewFactory directory inside the repository. Keep
+      // both layouts on PYTHONPATH; Python will still find customconfig without editing upstream.
+      const packageDirs = [
+        path.resolve(upstreamDir, "..", "SewFactory", "packages"),
+        path.resolve(upstreamDir, "..", "..", "SewFactory", "packages"),
+      ];
+      const pythonPath = [...new Set([
+        ...packageDirs,
+        upstreamDir,
+        ...(env.PYTHONPATH ? [String(env.PYTHONPATH)] : []),
+      ])].join(path.delimiter);
       child = spawn(python, [inferencePath, "-c", configPath, "-d", inputDir, "-t", "real", "-o", outputDir], {
-        cwd: path.dirname(inferencePath),
+        cwd: upstreamDir,
+        env: { ...env, PYTHONPATH: pythonPath },
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch (error) {
+      recordDebug({ source: "cli", level: "error", message: "the local SewFormer Python process could not be started", detail: { errorCode: error?.code } });
       reject(new SewformerError("sewformer_unavailable", 503, "the local SewFormer Python process could not be started", "check SEWFORMER_LOCAL_PYTHON and the upstream installation"));
       return;
     }
 
-    let stdout = "";
-    let stderr = "";
+    const output = { stdout: "", stderr: "", stdoutTruncated: false, stderrTruncated: false };
     let settled = false;
     let aborted = false;
     let killTimer;
-    const append = (current, chunk) => (current + chunk.toString("utf8")).slice(-MAX_LOG_CHARS);
+    const append = (stream, chunk) => {
+      const next = output[stream] + chunk.toString("utf8");
+      output[stream] = next.slice(-MAX_LOG_CHARS);
+      if (next.length > MAX_LOG_CHARS) output[`${stream}Truncated`] = true;
+    };
+    const recordOutput = (message, level, detail = {}) => {
+      recordDebug({
+        source: "cli",
+        level,
+        message,
+        detail: { ...detail, ...(output.stdoutTruncated || output.stderrTruncated ? { outputTruncated: true } : {}) },
+        stdout: output.stdout,
+        stderr: output.stderr,
+        outputTruncated: output.stdoutTruncated || output.stderrTruncated,
+      });
+    };
     const finish = (error) => {
       if (settled) return;
       settled = true;
@@ -185,19 +217,25 @@ export function runLocalSewformerInference({ python, inferencePath, configPath, 
       killTimer = setTimeout(() => child.kill("SIGKILL"), 2000);
     }
 
-    child.stdout?.on("data", (chunk) => { stdout = append(stdout, chunk); });
-    child.stderr?.on("data", (chunk) => { stderr = append(stderr, chunk); });
-    child.on("error", () => finish(new SewformerError(
-      "sewformer_unavailable",
-      503,
-      "the local SewFormer Python process could not be started",
-      "check SEWFORMER_LOCAL_PYTHON and the upstream installation",
-    )));
+    child.stdout?.on("data", (chunk) => { append("stdout", chunk); });
+    child.stderr?.on("data", (chunk) => { append("stderr", chunk); });
+    child.on("error", (error) => {
+      recordOutput("the local SewFormer Python process could not be started", "error", { errorCode: error?.code });
+      finish(new SewformerError(
+        "sewformer_unavailable",
+        503,
+        "the local SewFormer Python process could not be started",
+        "check SEWFORMER_LOCAL_PYTHON and the upstream installation",
+      ));
+    });
     child.on("close", (code, signalName) => {
       if (aborted) {
+        recordOutput("local SewFormer inference was aborted", "warn", { code, signal: signalName, aborted: true });
+        logger?.warn?.("local SewFormer inference aborted", { code, signal: signalName, output: (stderrOrStdout(output)) });
         finish(timeoutError());
       } else if (code !== 0) {
-        logger?.error?.("local SewFormer inference failed", { code, signal: signalName, output: (stderr || stdout).slice(-4000) });
+        recordOutput("local SewFormer CLI exited with an error", "error", { code, signal: signalName });
+        logger?.error?.("local SewFormer inference failed", { code, signal: signalName, output: stderrOrStdout(output) });
         finish(new SewformerError(
           "sewformer_upstream",
           502,
@@ -205,6 +243,7 @@ export function runLocalSewformerInference({ python, inferencePath, configPath, 
           "check the local SewFormer CLI logs and model setup",
         ));
       } else {
+        recordOutput("local SewFormer CLI exited successfully", "info", { code, signal: signalName });
         finish();
       }
     });
@@ -213,19 +252,29 @@ export function runLocalSewformerInference({ python, inferencePath, configPath, 
   });
 }
 
+function stderrOrStdout(output) {
+  return (output.stderr || output.stdout).slice(-4000);
+}
+
 /** Create an HTTP handler and a reconstruct function; inference is injectable for offline tests. */
-export function createLocalSewformerAdapter({ config, runInference = runLocalSewformerInference, logger = null } = {}) {
+export function createLocalSewformerAdapter({ config, runInference = runLocalSewformerInference, logger = null, env = {} } = {}) {
   if (!config) throw new Error("createLocalSewformerAdapter needs a local configuration");
   const maxImageBytes = config.maxImageBytes || DEFAULT_MAX_IMAGE_BYTES;
   const timeoutMs = config.timeoutMs || 120000;
   const requestLimit = Math.ceil((maxImageBytes * 4) / 3) + MAX_REQUEST_OVERHEAD;
+  const diagnostics = createDebugBuffer();
 
-  async function reconstruct(image) {
-    const inspected = inspectImage(image, maxImageBytes);
-    const work = await fs.mkdtemp(path.join(os.tmpdir(), "sewformer-local-"));
+  async function reconstruct(image, { requestId: suppliedRequestId } = {}) {
+    const id = DEBUG_REQUEST_ID.test(suppliedRequestId || "") ? suppliedRequestId : requestId();
+    const log = logger?.child?.({ requestId: id }) || logger;
+    const record = (entry) => diagnostics.record(id, entry);
     const controller = new AbortController();
     let timer;
+    let work;
+    record({ source: "adapter", level: "info", message: "local reconstruction started" });
     try {
+      const inspected = inspectImage(image, maxImageBytes);
+      work = await fs.mkdtemp(path.join(os.tmpdir(), "sewformer-local-"));
       const inputDir = path.join(work, "input");
       const outputDir = path.join(work, "output");
       await fs.mkdir(inputDir);
@@ -242,21 +291,35 @@ export function createLocalSewformerAdapter({ config, runInference = runLocalSew
         inputDir,
         outputDir,
         signal: controller.signal,
-        logger,
+        logger: log,
+        recordDebug: record,
+        env,
       });
       if (controller.signal.aborted) throw timeoutError();
       const spec = await readPredictionSpec(outputDir);
       validateSpec(spec);
-      return { spec, model: config.model || "local-sewformer-cli", source: "sewformer-local-cli" };
+      const result = { spec, model: config.model || "local-sewformer-cli", source: "sewformer-local-cli" };
+      record({ source: "adapter", level: "info", message: "local reconstruction served", detail: { model: result.model } });
+      return result;
     } catch (error) {
+      const failure = controller.signal.aborted ? timeoutError() : error;
+      record({
+        source: "adapter",
+        level: "error",
+        message: failure instanceof SewformerError ? failure.message : "the local SewFormer adapter could not answer",
+        detail: { code: failure?.code || "internal", status: failure?.status || 500 },
+      });
       if (controller.signal.aborted) throw timeoutError();
       throw error;
     } finally {
       clearTimeout(timer);
-      try {
-        await fs.rm(work, { recursive: true, force: true });
-      } catch (cleanupError) {
-        logger?.warn?.("could not remove temporary SewFormer files", { error: cleanupError?.message });
+      if (work) {
+        try {
+          await fs.rm(work, { recursive: true, force: true });
+        } catch (cleanupError) {
+          record({ source: "adapter", level: "warn", message: "could not remove temporary SewFormer files", detail: { error: cleanupError?.message } });
+          log?.warn?.("could not remove temporary SewFormer files", { error: cleanupError?.message });
+        }
       }
     }
   }
@@ -272,8 +335,11 @@ export function createLocalSewformerAdapter({ config, runInference = runLocalSew
   }
 
   async function handler(req, res) {
-    const id = requestId();
-    const route = String(req.url || "/").split("?")[0];
+    const url = new URL(req.url || "/", "http://localhost");
+    const route = url.pathname;
+    const incoming = String(req.headers["x-request-id"] || "");
+    const id = DEBUG_REQUEST_ID.test(incoming) ? incoming : requestId();
+    const log = logger?.child?.({ requestId: id }) || logger;
     try {
       if (route === "/healthz" && req.method === "GET") {
         sendJson(res, 200, { ok: true, service: "sewformer-local-adapter" });
@@ -283,17 +349,29 @@ export function createLocalSewformerAdapter({ config, runInference = runLocalSew
         sendJson(res, 200, health());
         return;
       }
-      if (route !== "/reconstruct") {
+      const isDebug = route === "/debug";
+      const isReconstruct = route === "/reconstruct";
+      if (!isDebug && !isReconstruct) {
         sendProblem(res, 404, { code: "not_found", detail: "not a local SewFormer route", instance: route, requestId: id });
         return;
       }
-      if (req.method !== "POST") {
-        res.setHeader("Allow", "POST");
-        sendProblem(res, 405, { code: "method_not_allowed", detail: "this route takes POST", instance: route, requestId: id });
+      const expectedMethod = isDebug ? "GET" : "POST";
+      if (req.method !== expectedMethod) {
+        res.setHeader("Allow", expectedMethod);
+        sendProblem(res, 405, { code: "method_not_allowed", detail: `this route takes ${expectedMethod}`, instance: route, requestId: id });
         return;
       }
       if (config.apiKey && req.headers.authorization !== `Bearer ${config.apiKey}`) {
         sendProblem(res, 401, { code: "unauthorized", detail: "a valid bearer token is required", instance: route, requestId: id });
+        return;
+      }
+      if (isDebug) {
+        const ids = url.searchParams.getAll("requestId");
+        if (ids.length !== 1 || !DEBUG_REQUEST_ID.test(ids[0])) {
+          sendProblem(res, 400, { code: "bad_request", detail: "send one valid requestId query parameter", instance: route, requestId: id });
+          return;
+        }
+        sendJson(res, 200, diagnostics.get(ids[0]));
         return;
       }
       if (!/^application\/(problem\+)?json\b/i.test(String(req.headers["content-type"] || ""))) {
@@ -312,10 +390,10 @@ export function createLocalSewformerAdapter({ config, runInference = runLocalSew
       if (!isObject(options) || (options.input !== undefined && options.input !== "rgb")) {
         throw new SewformerError("bad_body", 400, "options must be a bounded RGB input object");
       }
-      sendJson(res, 200, await reconstruct(parsed.image));
+      sendJson(res, 200, await reconstruct(parsed.image, { requestId: id }));
     } catch (error) {
       if (error instanceof SewformerError) {
-        logger?.warn?.("local SewFormer request refused", { code: error.code, status: error.status });
+        log?.warn?.("local SewFormer request refused", { code: error.code, status: error.status });
         sendProblem(res, error.status, {
           code: error.code,
           detail: error.message,
@@ -324,7 +402,7 @@ export function createLocalSewformerAdapter({ config, runInference = runLocalSew
           requestId: id,
         });
       } else {
-        logger?.error?.("local SewFormer adapter error", { error });
+        log?.error?.("local SewFormer adapter error", { error });
         if (!res.headersSent) sendProblem(res, 500, { code: "internal", detail: "the local SewFormer adapter could not answer", instance: route, requestId: id });
       }
     }
