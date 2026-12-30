@@ -74,21 +74,20 @@ def test_palette_route_serves_the_catalogue(app):
     assert r.status == 200 and json.loads(r.body)["palette"][0]["hex"].startswith("#")
 
 
-def test_gallery_page_is_paged_glassy_and_has_the_preview_popup(app):
+def test_the_app_carries_the_gallery_and_the_old_page_route_is_gone(app):
+    """Owner, 24 Dec: `/` only redirects to `/app`. The gallery served at `/page`
+    (and embedded in the Assets tab) was kept by the pipeline-dashboard branch, so
+    both routes coexist after the merge."""
     a, db = app
-    page = a.dispatch("GET", "/page", {}, b"")
-    assert page.status == 200
-    body = page.body
-    assert "FitMe AI — outfit gallery" in body and "backdrop-filter" in body
-    assert "-apple-system" in body                       # the iOS / iPadOS system font
-    assert "2D Sewing Pattern Marker (100% Scale)" in body
-    assert "Cut Piece Layouts" in body and "Seam Allowances" in body
-    assert "Measurement Specs for Cutting" in body and "Measurement Specs for Stitching" in body
-    # 12 cards on the first page, and a next link when there are more
-    cards = body.count('<article class="card">')
-    assert cards == min(PAGE_SIZE, len(db.gallery())) and "Next ›" in body
-    second = a.dispatch("GET", "/page", {"page": ["2"]}, b"").body
-    assert "page 2 of" in second and second.count('<article class="card">') == PAGE_SIZE
+    root = a.dispatch("GET", "/", {}, b"")
+    assert root.status == 302 and root.headers["Location"] == "/app"
+    assert a.dispatch("GET", "/page", {}, b"").status == 200
+    body = a.dispatch("GET", "/app", {}, b"").body
+    assert "FitMe AI" in body
+    assert 'id="assets-gallery"' in body          # the gallery lives in the Assets tab
+    assert '/page?embed=1' in body                # embedded from the server-rendered page
+    assert 'id="fit-seconds-box"' in body         # the ramp-walk block is gated by the tick
+    assert 'id="combo-inner-top"' in body         # the top/bottom combination builder
 
 
 def test_pattern_preview_fits_embedded_and_main_gallery(app):

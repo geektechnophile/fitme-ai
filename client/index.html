@@ -88,10 +88,31 @@
       <div id="fit-selection" class="fit-panel fit-selection fit-current" aria-label="Avatar and outfit selection">
         <h3><svg aria-hidden="true"><use href="#fit-i-person"/></svg> Selection</h3>
         <label class="fit-field" title="Avatar"><span class="fit-field-icon"><svg aria-hidden="true"><use href="#fit-i-person"/></svg></span><span class="fit-sr">Avatar</span><select id="fit-avatar" aria-label="Avatar"></select><small id="fit-avatar-note" class="hint"></small></label>
+        <div class="seg" id="fit-source" role="tablist" aria-label="Garment source">
+          <button type="button" data-source="catalogue" class="active">Catalogue outfit</button>
+          <button type="button" data-source="builder">Build a combination</button>
+        </div>
+        <div id="fit-source-catalogue">
         <label class="fit-field" title="Search outfits"><span class="fit-field-icon"><svg aria-hidden="true"><use href="#fit-i-search"/></svg></span><span class="fit-sr">Search outfits</span><input id="fit-filter" type="search" aria-label="Search outfits" placeholder="Search outfits"></label>
         <label class="fit-field" title="Outfit"><span class="fit-field-icon"><svg aria-hidden="true"><use href="#fit-i-hanger"/></svg></span><span class="fit-sr">Outfit</span><select id="fit-outfit" aria-label="Outfit"></select><small id="fit-outfit-note" class="hint"></small></label>
         <label class="fit-toggle" title="Show every garment, not only those matching this avatar"><input type="checkbox" id="fit-outfit-all" aria-label="Show every garment, not only matching garments"><svg aria-hidden="true"><use href="#fit-i-hanger"/></svg><span>Show all garments</span></label>
         <div id="fit-outfit-preview" class="outfit-preview"><p class="hint">Choose an outfit to see its preview.</p></div>
+        </div>
+        <div id="fit-source-builder" hidden>
+          <p class="hint">Pick any inner or outer top and bottom — the pieces are combined into
+            one outfit and fitted together.</p>
+          <div class="builder-grid">
+            <label class="fit-field" title="Inner top">Inner top <select id="combo-inner-top" aria-label="Inner top"></select></label>
+            <label class="fit-field" title="Outer top">Outer top <select id="combo-outer-top" aria-label="Outer top"></select></label>
+            <label class="fit-field" title="Inner bottom">Inner bottom <select id="combo-inner-bottom" aria-label="Inner bottom"></select></label>
+            <label class="fit-field" title="Outer bottom">Outer bottom <select id="combo-outer-bottom" aria-label="Outer bottom"></select></label>
+          </div>
+          <div id="fit-combo-list" class="combo-list"><p class="hint">nothing added yet — choose a garment above</p></div>
+          <div class="row">
+            <button type="button" class="link" id="combo-clear">Clear combination</button>
+            <small id="fit-combo-note" class="hint"></small>
+          </div>
+        </div>
       </div>
       <div id="fit-appearance" class="fit-panel fit-appearance" aria-label="Colour and fabric">
         <h3><svg aria-hidden="true"><use href="#fit-i-palette"/></svg> Appearance</h3>

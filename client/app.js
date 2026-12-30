@@ -478,6 +478,104 @@ $("fit-palette").addEventListener('keydown', event => {
 });
 $("fit-fabric").addEventListener("change", () => { fitLook.fabric = $("fit-fabric").value; renderLook(); });
 
+/* ------------------------------------------------------- outfit combination */
+/* Any inner or outer top and bottom, chosen from the garments made for this avatar.
+   The pieces are merged into one spec and fitted together (owner, 24 Dec). */
+const COMBO_ROLES = [
+  { key: "inner-top", label: "Inner top", select: "combo-inner-top", kinds: ["top"], layer: (l) => l <= 2 },
+  { key: "outer-top", label: "Outer top", select: "combo-outer-top", kinds: ["top"], layer: (l) => l >= 2 },
+  { key: "inner-bottom", label: "Inner bottom", select: "combo-inner-bottom", kinds: ["trousers", "skirt"], layer: (l) => l <= 2 },
+  { key: "outer-bottom", label: "Outer bottom", select: "combo-outer-bottom", kinds: ["trousers", "skirt"], layer: (l) => l >= 3 },
+];
+let fitCombo = {};   // role key -> {outfit_id, name, pieces}
+
+function rowSpec(row) {
+  try { return typeof row.spec === "string" ? JSON.parse(row.spec) : row.spec; } catch { return null; }
+}
+
+function comboRolePieces(row, role) {
+  const spec = rowSpec(row);
+  if (!spec || !Array.isArray(spec.pieces)) return [];
+  return spec.pieces.filter((p) => role.kinds.includes(p.kind) && role.layer(Number(p.layer) || 1));
+}
+
+function renderComboSelectors() {
+  const avatar = fitAvatarsCache.find((a) => a.avatar_id === $("fit-avatar").value);
+  COMBO_ROLES.forEach((role) => {
+    const sel = $(role.select);
+    if (!sel) return;
+    const options = fitGalleryCache.filter((o) => outfitFitsAvatar(o, avatar)
+      && comboRolePieces(o, role).length);
+    const keep = fitCombo[role.key] ? fitCombo[role.key].outfit_id : "";
+    sel.innerHTML = '<option value="">None</option>'
+      + options.map((o) => `<option value="${o.outfit_id}">${esc(o.name)} (${esc(o.category)})</option>`).join("");
+    if (keep && options.some((o) => o.outfit_id === keep)) sel.value = keep;
+    else if (keep) delete fitCombo[role.key];
+  });
+  renderComboList();
+}
+
+function renderComboList() {
+  const box = $("fit-combo-list");
+  const items = COMBO_ROLES
+    .filter((r) => fitCombo[r.key])
+    .map((r) => {
+      const c = fitCombo[r.key];
+      const names = c.pieces.map((p) => esc(p.name || p.kind)).join(", ");
+      return `<div class="combo-item">
+        <span class="badge">${esc(r.label)}</span> ${esc(c.name)} — ${names}
+        <button type="button" class="link danger" data-combo-del="${r.key}">remove</button>
+      </div>`;
+    }).join("");
+  const count = comboPieces().length;
+  box.innerHTML = items || '<p class="hint">nothing added yet — choose a garment above</p>';
+  $("fit-combo-note").textContent = count
+    ? `${count} piece${count === 1 ? "" : "s"} in this combination`
+    : "";
+}
+
+function comboPieces() {
+  const seen = new Set();
+  const out = [];
+  COMBO_ROLES.forEach((r) => {
+    (fitCombo[r.key]?.pieces || []).forEach((p) => {
+      const key = `${p.kind}|${p.name}|${p.layer}|${p.fabric}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(p);
+    });
+  });
+  return out;
+}
+
+function comboSpec() {
+  const pieces = comboPieces();
+  return { name: "My combination", pieces };
+}
+
+COMBO_ROLES.forEach((role) => {
+  $(role.select).addEventListener("change", () => {
+    const value = $(role.select).value;
+    if (!value) delete fitCombo[role.key];
+    else {
+      const row = fitGalleryCache.find((o) => o.outfit_id === value);
+      if (row) fitCombo[role.key] = { outfit_id: row.outfit_id, name: row.name, pieces: comboRolePieces(row, role) };
+    }
+    renderComboList();
+  });
+});
+$("combo-clear").addEventListener("click", () => { fitCombo = {}; renderComboSelectors(); });
+
+/* the catalogue / builder switch */
+$("fit-source").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-source]");
+  if (!b) return;
+  document.querySelectorAll("#fit-source button").forEach((x) => x.classList.toggle("active", x === b));
+  const builder = b.dataset.source === "builder";
+  $("fit-source-catalogue").hidden = builder;
+  $("fit-source-builder").hidden = !builder;
+});
+
 async function refreshFitSelectors() {
   $("fit-avatar-note").textContent = "loading…";
   $("fit-outfit-note").textContent = "loading…";
@@ -488,6 +586,7 @@ async function refreshFitSelectors() {
   api("/api/gallery").then((list) => {
     fitGalleryCache = list;
     fitOutfitOptions(list);
+    renderComboSelectors();   // the combination builder offers pieces for this avatar
   }).catch((e) => {
     $("fit-outfit").innerHTML = '<option value="">cannot load outfits</option>';
     $("fit-outfit-note").textContent = `cannot load outfits: ${e.message}`;
@@ -552,24 +651,39 @@ $("fit-avatar").addEventListener("change", () => {
   suggestWalkType();
   renderEaseInputs();
   fitOutfitOptions(fitGalleryCache);   // a new avatar means a new valid-garment list
+  renderComboSelectors();
 });
 $("fit-outfit-all").addEventListener("change", () => fitOutfitOptions(fitGalleryCache));
 $("fit-mode").addEventListener("change", syncFitMode);
 /* the walk length belongs to the ramp-walk video only (owner, 24 Dec) */
 $("fit-walk").addEventListener("change", () => { $("fit-seconds-box").hidden = !$("fit-walk").checked; });
 
+function builderMode() {
+  const active = document.querySelector("#fit-source button.active");
+  return !!active && active.dataset.source === "builder";
+}
+
 $("fit-start").addEventListener("click", async () => {
   const avatarId = $("fit-avatar").value;
+  if (!avatarId) {
+    say("fit-result", "pick an avatar first");
+    return raiseAlert("pick an avatar first");
+  }
+  const building = builderMode();
   const outfitId = $("fit-outfit").value;
-  if (!avatarId || !outfitId) {
-    say("fit-result", "pick an avatar and an outfit");
+  if (!building && !outfitId) {
+    say("fit-result", "pick an outfit");
     return raiseAlert("pick an avatar and an outfit first");
+  }
+  if (building && !comboPieces().length) {
+    say("fit-result", "add at least one garment to the combination");
+    return raiseAlert("add at least one garment to the combination first");
   }
   try {
     say("fit-result", "starting…");
     const [avatars, gallery] = await Promise.all([api("/api/avatars"), api("/api/gallery")]);
     const avatar = avatars.find((a) => a.avatar_id === avatarId);
-    const outfit = gallery.find((o) => o.outfit_id === outfitId);
+    const outfit = building ? null : gallery.find((o) => o.outfit_id === outfitId);
     const walk = $("fit-walk").checked;
     const req = {
       workflow: "C", avatar: avatar.folder, mode: $("fit-mode").value,
@@ -577,12 +691,18 @@ $("fit-start").addEventListener("click", async () => {
     };
     if (walk) req.seconds = Number($("fit-seconds").value);
     if ($("fit-walk-type").value) req.walk_type = $("fit-walk-type").value;
-    // The API may hand `spec` back already parsed — never assume a string.
-    const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;
-    if (spec) req.spec = spec;
-    req.outfit = outfit.outfit_id;   // the agent fits by catalogue id when it exists
-    req.variant = outfit.variant || ""; // there, and falls back to the spec otherwise
-    req.name = outfit.name;
+    if (building) {
+      const spec = comboSpec();
+      req.spec = spec;
+      req.name = spec.name;
+    } else {
+      // The API may hand `spec` back already parsed — never assume a string.
+      const spec = typeof outfit.spec === "string" ? JSON.parse(outfit.spec) : outfit.spec;
+      if (spec) req.spec = spec;
+      req.outfit = outfit.outfit_id;   // the agent fits by catalogue id when it exists
+      req.variant = outfit.variant || ""; // there, and falls back to the spec otherwise
+      req.name = outfit.name;
+    }
     if ($("fit-mode").value === "custom_tailored") {
       const ease = {};
       document.querySelectorAll("[data-ease]:not([disabled])").forEach((inp) => {
