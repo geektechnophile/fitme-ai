@@ -1,0 +1,10 @@
+FROM python:3.11-slim
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/README.md ./
+COPY backend/app ./app
+COPY backend/data ./data
+COPY patterns /app/patterns
+RUN pip install "fastapi>=0.115" "uvicorn>=0.30" "pydantic>=2.7" "numpy>=1.26" "pillow>=10"
+ENV PYTHONPATH=/app/backend FITME_ENGINE=auto
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
