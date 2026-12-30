@@ -9,7 +9,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 |---|---|---|
 | 0 | Golden contracts, P0 audits/fixes | **done** — see notes below |
 | 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
-| 2 | Shared contracts + artifact manifests | pending |
+| 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | pending (call sites already gated in step 0) |
 | 4 | Split API/worker images; async avatar build | pending |
 | 5 | Body (S6) + garment (S7) services | pending |
@@ -58,3 +58,20 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   asserted in `tests/test_pipeline_docs.py`).
 - Verified: golden + pipeline-docs tests green; `test_server.py` still fails
   exactly the 7 baseline tests, no new ones.
+
+## Step 2 notes
+
+- New `fitme/contracts/` package: lazy facade (`Job`, `split`, `JOB_SCHEMA`,
+  `TEMPLATES`, `GarmentSpec`, `Person`) over the canonical schema homes, so
+  importing it pulls in nothing heavy. Canonical modules were *not* moved —
+  every existing import keeps working.
+- `fitme/contracts/manifests.py`: `ArtifactManifest`/`ArtifactEntry`
+  (pydantic, extra=forbid), `write_manifest` (atomic replace, sha256+size per
+  file, symlinks skipped, `cache/` excluded by default, never self-listed),
+  `load_manifest`, `verify_manifest` (missing/changed detection, traversal
+  names treated as changed).
+- Integration: `fitme.worker.run()` writes `manifest.json` (subject_type=job,
+  producer=fitme.worker, schema_version=JOB_SCHEMA) after telemetry; failures
+  are swallowed so bookkeeping can never fail a finished job. Verified by
+  `tests/test_contracts_package.py` (fake template end-to-end) and green
+  worker/golden/pipeline-docs suites.
