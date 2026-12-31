@@ -12,7 +12,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
 | 4 | Split API/worker images; async avatar build | **partial** — images + extras + compose profiles done; default switch blocked (see notes) |
-| 5 | Body (S6) + garment (S7) services | **steps 1–2 done** — callable seams + job CLIs + body image; RPC routing pending |
+| 5 | Body (S6) + garment (S7) services | **steps 1–3 done** — async avatar routing live; HTTP/RPC surface pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
 | 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
@@ -189,3 +189,33 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   environment baseline). Still pending: HTTP/RPC surfaces and routing
   `POST /api/avatars` + outfit previews through these components (step 3),
   which is what finally unblocks the step-4 default image switch.
+
+## Step 5 notes (step 3: async avatar routing)
+
+- `fitme.job`: `GeometryInputs` gains optional `person`/`skin`;
+  `split()` routes person-mode `avatar_build` to the new `fitme.avatar_job`
+  template (prebuilt-body mode unchanged, golden tests lock both key sets).
+- `fitme/avatar_job.py`: thin worker template around `fitme.avatar.build_avatar`
+  — builds in a staging sibling folder, copies avatar.glb/body.npz/
+  measurements.json (+ appearance.json when skinned) into the job folder,
+  writes check.json from the report's file check and a manifest; exit
+  0/1/2 (built/broke/refused), staging always cleaned up.
+- `POST /api/avatars` accepts `{"async": true}`: validates the Person as
+  before, then submits an `avatar_build` person job and answers 202
+  `{job_id, avatar_id, events, record}`. Duplicate pending builds for the
+  same avatar_id -> 409; no queue -> clean 503 (sync path untouched when
+  `async` is absent/false). On completion `JobQueue._collect` registers the
+  avatar row (job folder as the avatar folder; typed+measured merged exactly
+  like the sync path; user_id is not carried by the job schema and stays
+  None on this path).
+- Client: `client/app.js` now sends `async: true` for Output 1 and polls via
+  the new `waitForJob` helper (1500 ms GET polling, resolves on
+  DONE/NEEDS_REVIEW, rejects with the job error), then refreshes the avatar
+  options. Sync response handling kept as fallback.
+- The `/api/upgrade/avatar-job` endpoint still wraps the sync builder in a
+  thread (its client expects avatar.glb copied into its own job folder);
+  migrating it onto the queue is left with the Phase 6 jobs work.
+- Verified: `test_avatar_async` green (split routing both modes, API 202/
+  503/409, collect registration merging, adapter artifact copying with a
+  faked builder, refusal); server/client/sprint18 failures unchanged vs
+  baseline (10 pre-existing).

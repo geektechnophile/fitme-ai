@@ -169,3 +169,35 @@ class JobQueue:
                                        report.get("mode"), report)
             except Exception:
                 pass
+        try:
+            self._register_avatar(job_id, folder)
+        except Exception:
+            pass  # registration is bookkeeping; it must never fail the queue
+
+    def _register_avatar(self, job_id: str, folder: Path) -> None:
+        """Phase 5: a finished person-built avatar job becomes a real avatar row.
+
+        The artifacts live in the job folder (body.npz, avatar.glb,
+        measurements.json — the same names the synchronous builder writes), so
+        the avatar record simply points there. Measurements merge the typed
+        Person values with the measured file, exactly as the sync API does.
+        """
+        job = self.db.job(job_id)
+        if not job or job["status"] not in ("DONE", "NEEDS_REVIEW"):
+            return
+        payload = json.loads(job["payload"])
+        geo = payload.get("geometry_inputs") or {}
+        person_data = geo.get("person")
+        if not person_data:
+            return
+        avatar_id = job["avatar_id"] or (payload.get("identifiers") or {}).get("avatar_id")
+        measurements_path = folder / "measurements.json"
+        if not avatar_id or self.db.avatar(avatar_id) or not measurements_path.is_file():
+            return
+        from fitme.avatar import Person
+
+        person = Person(**person_data)
+        measurements = dict(person.typed())
+        measurements.update(json.loads(measurements_path.read_text(encoding="utf-8")))
+        self.db.add_avatar(avatar_id, None, person.sex, person.age, person.height,
+                           measurements, str(folder))

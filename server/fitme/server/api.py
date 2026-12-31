@@ -352,6 +352,7 @@ class App:
         user_id = data.pop("user_id", None)
         avatar_id = data.pop("avatar_id", None) or uuid.uuid4().hex[:12]
         skin = data.pop("skin", None)
+        async_build = bool(data.pop("async", False))
         if skin is not None and (not isinstance(skin, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", skin)):
             return bad(400, "skin must be a six-digit hex colour")
         try:
@@ -361,6 +362,35 @@ class App:
         folder = self.root.avatar(avatar_id)
         if folder.exists():
             return bad(409, f"{avatar_id} already exists")
+        if async_build:
+            # Phase 5: body component via the job queue instead of a synchronous
+            # in-request build. The worker template (fitme.avatar_job) builds the
+            # body and exports the GLB; the queue registers the avatar row when
+            # the job lands. Clients poll /api/jobs/<id> (see client waitForJob).
+            if self.queue is None:
+                return bad(503, "async avatar builds need the job queue; "
+                                "omit async to build synchronously")
+            if self._avatar_job_pending(avatar_id):
+                return bad(409, f"{avatar_id} is already being built")
+            from fitme.job import JOB_SCHEMA
+
+            job_id = f"avatar-{uuid.uuid4().hex[:10]}"
+            job_folder = self.root.job(job_id)
+            payload = {
+                "schema_version": JOB_SCHEMA,
+                "identifiers": {"job_id": job_id, "template": "avatar_build",
+                                "avatar_id": avatar_id},
+                "geometry_inputs": {"body": str(job_folder / "body.npz"),
+                                    "person": person.model_dump(mode="json"),
+                                    "skin": skin},
+                "outputs_and_telemetry": {"folder": str(job_folder), "output": "avatar.glb",
+                                          "report": "check.json",
+                                          "telemetry": "telemetry.json"}}
+            self.queue.submit(job_id, "avatar_build", payload, avatar_id=avatar_id)
+            return Response(202, json.dumps(
+                {"job_id": job_id, "avatar_id": avatar_id, "status": "QUEUED",
+                 "events": f"/api/jobs/{job_id}/events",
+                 "record": f"/api/avatars/{avatar_id}"}, indent=1) + "\n")
         try:
             options = {"skin": skin} if skin is not None else {}
             built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id, **options)
@@ -394,6 +424,19 @@ class App:
         return {"python": sys.version.split()[0], "dependencies": dependencies,
                 "note": "Presence only; binary compatibility and runtime functionality are not tested.",
                 "install": "python -m pip install -e ."}
+
+    def _avatar_job_pending(self, avatar_id: str) -> bool:
+        """True when an async avatar_build job for this avatar is queued/running."""
+        for row in self.db.jobs(limit=100):
+            if row["status"] not in ("QUEUED", "RUNNING") or row["template"] != "avatar_build":
+                continue
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                continue
+            if (payload.get("identifiers") or {}).get("avatar_id") == avatar_id:
+                return True
+        return False
 
     @staticmethod
     def _avatar_dependency_error(names: str | list[str] | None) -> str:

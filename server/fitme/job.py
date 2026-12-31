@@ -57,6 +57,8 @@ class GeometryInputs(Strict):
     ease_boost_cm: float = Field(0.0, ge=0, le=12)  # extra room per part when a tight garment tore
     levels: dict[str, float] | None = None  # where the tape measurements sit, for avatar_build
     textures: dict[str, str] | None = None  # skin pictures for avatar_build: colour and surface
+    person: dict | None = None  # a fitme.avatar.Person as JSON: build the body from it (avatar_build)
+    skin: str | None = None  # skin hex colour for the person-built avatar
 
     @field_validator("fit_mode")
     @classmethod
@@ -160,6 +162,15 @@ def split(job: Job) -> tuple[str, dict]:
     name = job.identifiers.template
     common = {"body": g.body, "folder": o.folder, "report": o.report}
     if name == "avatar_build":
+        if g.person is not None:
+            # Person mode (decomposition Phase 5): no prebuilt body.npz — the
+            # fitme.avatar_job template builds the body, then runs the same
+            # Blender export the prebuilt path uses.
+            return "fitme.avatar_job", {
+                "person": g.person, "skin": g.skin,
+                "avatar_id": job.identifiers.avatar_id or job.identifiers.job_id,
+                "folder": o.folder, "output": o.output or "avatar.glb",
+                "report": o.report or "check.json"}
         return "fitme.blender.avatar", {
             "avatar_id": job.identifiers.avatar_id or job.identifiers.job_id, "body": g.body,
             "levels": g.levels, "colour": (g.textures or {}).get("colour"),
