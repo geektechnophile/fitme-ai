@@ -12,7 +12,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
 | 4 | Split API/worker images; async avatar build | **partial** — images + extras + compose profiles done; default switch blocked (see notes) |
-| 5 | Body (S6) + garment (S7) services | **step 1 done** — `fitme.body.service.build_body` callable; RPC/image split pending |
+| 5 | Body (S6) + garment (S7) services | **steps 1–2 done** — callable seams + job CLIs + body image; RPC routing pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
 | 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
@@ -163,3 +163,29 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   switch). S7 garment is already a package (`fitme/garment`); its callable
   seam (`apply_look`, catalogue, spec) needs no move, only the image/RPC
   split, which follows the same pattern once S6 proves it.
+
+## Step 5 notes (step 2: deployable body + callable garment)
+
+- `fitme/body/service.py` grows the component surface: `BodyJobRequest`
+  (strict pydantic), `build_body_for_person(person)`, `write_body_artifacts`
+  (body.npz + measurements.json + manifest, subject_type=body), `run_job`,
+  and a process-per-job CLI (`--probe` dependency presence without importing
+  torch; `--check` validation; exit 0/1/2 mirroring fitme.worker, missing
+  torch/anny/warp = exit 1 with a named dependency). `fitme.avatar` now calls
+  `build_body_for_person`.
+- `Dockerfile.body`: torch-CPU wheel (explicit CPU index) + anny/warp +
+  numpy/scipy/pillow/pydantic, no BLAS/GL/bpy apt stack beyond libgomp1;
+  compose profile `body`. This is the S6 image the step-4 blocker pointed at.
+- New `fitme/garment/service.py` (S7 seam): `load_spec` (closed-vocabulary
+  validation), `apply_look` (delegates colourways), `build_outfit` (cut for +
+  worn by the same body via `outfit.assemble`, CPU-only), `build_outfit_from_npz`
+  (optional cloth saves + summary + manifest), and the same CLI shape
+  (`--probe` catalogue size, `--check` spec+look, job mode exits 0/1/2).
+  Top-level imports stay torch/bpy-free (geometry imports are lazy).
+- Verified: `test_body_service` + `test_garment_service` green (8 passed,
+  real torch builds skip in this sandbox; garment build test runs when
+  `FITME_TEST_BODY_NPZ` points at a real body). avatar/garments/fitting
+  suites: failure count identical before/after (20, all missing-torch/bpy
+  environment baseline). Still pending: HTTP/RPC surfaces and routing
+  `POST /api/avatars` + outfit previews through these components (step 3),
+  which is what finally unblocks the step-4 default image switch.

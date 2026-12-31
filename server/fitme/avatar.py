@@ -195,7 +195,7 @@ def build_avatar(person: Person, out: Path | str, avatar_id: str | None = None,
                  skin: str | None = None) -> Report:
     """Fit a body to `person`, export it and check the file. Nothing is left behind on failure."""
     from fitme.body import skin as paint
-    from fitme.body.service import build_body
+    from fitme.body.service import build_body_for_person
 
     avatar_id = avatar_id or uuid.uuid4().hex
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", avatar_id):
@@ -204,7 +204,7 @@ def build_avatar(person: Person, out: Path | str, avatar_id: str | None = None,
     if folder.exists():
         raise FileExistsError(f"{folder} already exists")
 
-    body, m = build_body(person.sex, person.age, person.targets())
+    body, m = build_body_for_person(person)
     held = gpu_memory_mb()
     typed, got = person.typed(), public(m)
     match = compare(typed, got)
