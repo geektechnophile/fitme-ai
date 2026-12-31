@@ -14,6 +14,9 @@ services:
       # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate.
       - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
+      - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
@@ -31,6 +34,12 @@ services:
       # Coordinate GPU slots with the jobs runner over the shared volume.
       - FITME_SLOT_BACKEND=file
       - FITME_SLOT_LEASE_DIR=/data/.slots
+      # Edna advisor (agent threads run in this process): same defaults as fitme.
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
+      - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - fitme-data:/data
   # Split-topology jobs runner (Phase 6): owns execution, polls jobs.db.

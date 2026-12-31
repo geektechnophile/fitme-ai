@@ -57,7 +57,14 @@ def fake_connector(session, **kw):
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for var in ("FITME_EDNA_ENABLED", "FITME_EDNA_ADVISORY", "EDNA_MCP_URL", "EDNA_MCP_TOKEN"):
+    # Unit tests must not inherit the developer shell's Edna config. The
+    # opt-in live test (FITME_EDNA_LIVE=1) needs it intact: stripping the
+    # token here made it connect tokenless (401) and never become healthy,
+    # even with Edna up — found by the live run on the Edna host.
+    names = ["FITME_EDNA_ENABLED", "FITME_EDNA_ADVISORY"]
+    if os.environ.get("FITME_EDNA_LIVE") != "1":
+        names += ["EDNA_MCP_URL", "EDNA_MCP_TOKEN"]
+    for var in names:
         monkeypatch.delenv(var, raising=False)
 
 
@@ -280,6 +287,7 @@ def test_fashion_gate_advisory_never_changes_verdict(tmp_path, monkeypatch):
 @pytest.mark.skipif(not (os.environ.get("EDNA_MCP_URL") and os.environ.get("FITME_EDNA_LIVE") == "1"),
                     reason="live Edna check is opt-in (set EDNA_MCP_URL + FITME_EDNA_LIVE=1 on the Edna host)")
 def test_live_edna_health():
+    assert edna.edna_token(), "EDNA_MCP_TOKEN is not set — source ../.env first"
     conn = edna.EdnaConnector()
     conn.start()
     try:
