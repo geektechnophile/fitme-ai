@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import urllib.request
 
 TE_CODEPOINTS = re.compile(r"[\u0C00-\u0C7F]")
 TOP_K_DEFAULT = 6
@@ -142,52 +141,48 @@ def format_context(rows):
 
 
 def ollama_host() -> str:
-    """Edna's OLLAMA_HOST first; fitme's resolved endpoint (FITME_LLM_URL /
-    OLLAMA_HOST) second so one Ollama serves both stacks."""
-    host = os.environ.get("OLLAMA_HOST")
-    if host:
-        return host.rstrip("/")
-    try:
-        from fitme.agent.llm import ENDPOINT
+    """Endpoint from the shared gateway's single resolver (FITME_LLM_URL
+    or OLLAMA_HOST) so one Ollama serves both stacks."""
+    from fitme.agent.llm_client import resolve_endpoint
 
-        return ENDPOINT.rstrip("/")
-    except Exception:
-        return "http://localhost:11434"
+    return resolve_endpoint().rstrip("/")
 
 
 def ollama_model() -> str:
-    return os.environ.get("OLLAMA_MODEL") or "qwen2.5:7b-instruct"
+    from fitme.agent.llm_client import resolve_model
+
+    return resolve_model()
 
 
 def ollama_chat(question: str, context: str, *, transport=None, timeout: float = 120.0) -> str:
-    """One persona LLM turn. `transport(url, body_bytes, timeout) -> bytes`
-    is injectable for tests; the default posts to Ollama /api/chat."""
-    body = json.dumps(
+    """One persona LLM turn through the shared Ollama gateway (circuit
+    breaker + keep_alive=0). `transport(url, body_bytes, timeout) -> bytes`
+    remains an injectable seam for tests; without it the gateway answers.
+    Edna vs. the plain LLM advisor now differ only in this RAG context."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
         {
-            "model": ollama_model(),
-            "stream": False,
-            "options": {"temperature": 0.2},
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        "Retrieved corpus context:\n\n"
-                        f"{context}\n\n"
-                        f"User question: {question}"
-                    ),
-                },
-            ],
-        }
-    ).encode()
-    url = ollama_host() + "/api/chat"
-    if transport is None:
-        def transport(u, b, t):  # noqa: F811 - default urllib transport
-            req = urllib.request.Request(
-                u, data=b, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=t) as resp:
-                return resp.read()
-    return json.loads(transport(url, body, timeout))["message"]["content"]
+            "role": "user",
+            "content": (
+                "Retrieved corpus context:\n\n"
+                f"{context}\n\n"
+                f"User question: {question}"
+            ),
+        },
+    ]
+    if transport is not None:
+        body = json.dumps(
+            {
+                "model": ollama_model(),
+                "stream": False,
+                "options": {"temperature": 0.2},
+                "messages": messages,
+            }
+        ).encode()
+        return json.loads(transport(ollama_host() + "/api/chat", body, timeout))["message"]["content"]
+    from fitme.agent.llm_client import get_llm_client
+
+    return get_llm_client().chat(messages, timeout=timeout, temperature=0.2)
 
 
 def retrieve_rows(question: str, lang: str = None, k: int = TOP_K_DEFAULT, *,

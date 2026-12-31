@@ -198,17 +198,20 @@ def test_connector_inprocess_backend_failure_maps_to_unavailable(monkeypatch):
         conn.close()
 
 
-def test_connector_auto_mode_resolution(monkeypatch):
-    # No corpus env, no injected service -> remote (existing deployments unchanged).
-    assert edna.EdnaConnector().mode == "remote"
-    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://u:p@host/db")
+def test_connector_is_inprocess_only_after_transport_split(monkeypatch):
+    # Consolidation P1: internal paths are in-process only (one
+    # transport). FITME_EDNA_MODE no longer selects a remote client
+    # here — remote wire interop is the optional adapter
+    # (fitme.agent.edna_remote, CLI --remote).
     assert edna.EdnaConnector().mode == "inprocess"
     monkeypatch.setenv("FITME_EDNA_MODE", "remote")
-    assert edna.EdnaConnector().mode == "remote"  # explicit wins over auto
+    assert edna.EdnaConnector().mode == "inprocess"
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://u:p@host/db")
+    assert edna.EdnaConnector().mode == "inprocess"
 
 
-def test_connector_remote_mode_unchanged_with_fake_session(monkeypatch):
-    monkeypatch.setenv("FITME_EDNA_MODE", "remote")
+def test_remote_adapter_mode_unchanged_with_fake_session():
+    from fitme.agent.edna_remote import RemoteEdnaConnector
 
     class FakeSession:
         async def call_tool(self, name, args):
@@ -226,7 +229,7 @@ def test_connector_remote_mode_unchanged_with_fake_session(monkeypatch):
     async def open_session():
         yield FakeSession()
 
-    conn = edna.EdnaConnector(url="http://edna.test:8766/mcp", token="t",
+    conn = RemoteEdnaConnector(url="http://edna.test:8766/mcp", token="t",
                               session_factory=lambda: open_session(), backoff_base=0)
     assert conn.mode == "remote"
     try:
@@ -490,3 +493,148 @@ def test_subprocess_boot_smoke_unified_backend(tmp_path):
         assert "MCP stack is not installed" in out
     # component-tagged startup lines reached stderr in both cases
     assert '"component": "fitme-ai"' in out and '"event": "server.start"' in out
+
+
+# -- shared Ollama gateway: circuit breaker (P1) + contracts -------------------
+
+def test_circuit_breaker_opens_probes_and_closes():
+    from fitme.agent.llm_client import (CircuitBreaker, CircuitOpenError,
+                                       SharedLLMClient)
+
+    now = [1000.0]
+    breaker = CircuitBreaker(threshold=2, cooldown_s=30.0, clock=lambda: now[0])
+    state = {"fail": True, "calls": 0}
+
+    def transport(method, url, payload):
+        state["calls"] += 1
+        if state["fail"]:
+            raise ConnectionError("ollama down")
+        return {"response": "ok"}
+
+    client = SharedLLMClient(transport=transport, breaker=breaker,
+                             endpoint="http://ollama.test")
+    for _ in range(2):
+        with pytest.raises(ConnectionError):
+            client.generate("hi")
+    assert breaker.is_open()
+    calls_at_open = state["calls"]
+    with pytest.raises(CircuitOpenError):
+        client.generate("hi")
+    assert state["calls"] == calls_at_open  # fail-fast: transport untouched
+    now[0] += 31.0  # cooldown elapsed: one half-open probe allowed
+    state["fail"] = False
+    assert client.generate("hi") == "ok"
+    assert breaker.state() == "closed"
+
+
+def test_llm_diagnose_fails_fast_to_rules_via_breaker():
+    from fitme.agent.llm import LLM, Rules
+    from fitme.agent.llm_client import CircuitBreaker
+
+    calls = {"generate": 0}
+
+    def transport(method, url, payload):
+        if method == "GET":
+            return {"models": [{"name": "qwen2.5:3b-instruct-q4_K_M"}]}
+        calls["generate"] += 1
+        raise ConnectionError("ollama down")
+
+    breaker = CircuitBreaker(threshold=2, cooldown_s=30.0)
+    advisor = LLM(transport=transport, breaker=breaker)
+    for _ in range(2):
+        out = advisor.diagnose(["boom"], {"repairable": True, "fix": {}})
+        assert out["by"] == "rules"
+    assert calls["generate"] == 2 and breaker.is_open()
+    out = advisor.diagnose(["boom"], {"repairable": True, "fix": {}})
+    assert out["by"] == "rules"
+    assert calls["generate"] == 2  # circuit open: no third serial burn
+    assert Rules().diagnose(["boom"], {"repairable": True, "fix": {}})["decision"] == out["decision"]
+
+
+def test_parse_edna_contract_and_lenient_fallbacks():
+    from fitme.agent.stage_validation import _parse_edna
+
+    assert _parse_edna('{"verdict": "concerns", "summary": "edge fray"}') == ("concerns", "edge fray")
+    assert _parse_edna('{"decision": "pass"}')[0] == "validated"  # synonym path
+    assert _parse_edna("totally garbled") == ("unavailable", "totally garbled")
+
+
+def test_attempt_event_held_when_gate_blocks_a_pass(tmp_path):
+    from fitme.agent import machine, stage_validation as sv
+    from fitme.agent.machine import Orchestrator, Stage, Workflow
+
+    class FakeGate:
+        def hold(self, *slots):
+            class Ctx:
+                def __enter__(self):
+                    pass
+
+                def __exit__(self, *exc):
+                    return False
+
+            return Ctx()
+
+    class StubConnector:
+        def available(self):
+            return True
+
+        def wait_healthy(self, timeout=3.0):
+            return True
+
+        def chat_sync(self, question, history=None, timeout=30.0):
+            return '{"verdict": "rejected", "summary": "beyond enterprise limits"}'
+
+    def run(request):
+        folder = Path(request["out"])
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "output2.glb").write_bytes(b"glb")
+        return {"outcome": "fitted", "faults": [], "check": {"faults": []}}
+
+    def passed_qc(report):
+        return {"passed": True, "repairable": False, "faults": [], "repair": {}}
+
+    stage = Stage("fit_outfit", (3,), run, passed_qc)
+    agent = Orchestrator(llm=machine.Rules(), gate=FakeGate(),
+                         validator=sv.EdnaStageValidator(connector=StubConnector()))
+    report = agent.run(Workflow("C", [stage]), {"out": str(tmp_path), "job_id": "j-held"})
+    assert report["stages"][0]["passed"] is False
+    records = sv.read_records(tmp_path)
+    assert records and records[-1]["attempt_event"]["verdict"] == "held"
+    assert records[-1]["attempt_event"]["edna_verdict"] == "rejected"
+    assert records[-1]["attempt_event"]["qc_passed"] is True
+    assert records[-1]["attempt_event"]["job_id"] == "j-held"
+
+
+def test_fashion_gate_verdict_field(tmp_path):
+    import hashlib
+
+    from fitme.agent.fashion_designer import publish_gate
+
+    doc = {"anything": 1}
+    digest = hashlib.sha256(
+        json.dumps(doc, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    (tmp_path / "fashion_check.json").write_text(json.dumps(
+        {"doc_sha256": digest, "published": True, "outcome": "published"}))
+    published, report = publish_gate(doc, folder=tmp_path)
+    assert published is True
+    assert report["gate_verdict"] == "validated"  # backfilled on cache hit
+
+
+def test_edna_ask_endpoint(app, monkeypatch):
+    svc, _ = fake_service()
+    monkeypatch.setattr(edna, "_connector", edna.EdnaConnector(service=svc))
+    resp = app.dispatch("POST", "/api/edna/ask", {},
+                        json.dumps({"question": "hoodie gsm?"}).encode())
+    assert resp.status == 200
+    assert json.loads(resp.body)["answer"] == "fake in-process answer"
+    resp = app.dispatch("POST", "/api/edna/ask", {}, b"{}")
+    assert resp.status == 400
+
+    def no_connect():
+        raise EdnaBackendUnavailable("SUPABASE_DB_URL is not set")
+
+    monkeypatch.setattr(edna, "_connector",
+                        edna.EdnaConnector(service=EdnaService(connect=no_connect)))
+    resp = app.dispatch("POST", "/api/edna/ask", {},
+                        json.dumps({"question": "hoodie gsm?"}).encode())
+    assert resp.status == 503

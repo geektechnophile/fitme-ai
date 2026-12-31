@@ -547,6 +547,9 @@ def validate_folder(folder, body_mm=None, avatar_folder=None) -> dict:
     return validate_document(doc, body_mm, folder=folder, avatar_folder=avatar_folder)
 
 
+from fitme.agent.contracts import GateVerdict
+
+
 def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict]:
     """The publish decision: validate (cached in folder/fashion_check.json by
     document hash) and report whether the pattern may be shown or fitted."""
@@ -556,6 +559,10 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict
         try:
             cached = json.loads(cache.read_text(encoding="utf-8"))
             if cached.get("doc_sha256") == digest:
+                cached.setdefault(
+                    "gate_verdict",
+                    GateVerdict.VALIDATED.value if cached.get("published")
+                    else GateVerdict.CONCERNS.value)
                 return bool(cached.get("published")), cached
         except Exception:
             pass
@@ -569,6 +576,11 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict
             report["edna_advice"] = fashion_advice(report)
         except Exception as e:  # the gate must never fail because Edna is down
             report["edna_advice"] = f"unavailable: {type(e).__name__}: {e}"
+    # One gate vocabulary across the backend (P2): the fashion gate's
+    # published/held maps onto the same GateVerdict as the stage gate.
+    report["gate_verdict"] = (
+        GateVerdict.VALIDATED.value if report.get("published")
+        else GateVerdict.CONCERNS.value)
     if cache is not None:
         try:
             tmp = cache.with_suffix(".json.tmp")

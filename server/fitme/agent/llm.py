@@ -18,13 +18,15 @@ state machine on it — the agent is autonomous with or without the model.
 from __future__ import annotations
 
 import json
-import os
-import urllib.error
-import urllib.request
 
-MODEL = os.environ.get("FITME_LLM_MODEL") or os.environ.get("OLLAMA_MODEL") or "qwen2.5:3b-instruct-q4_K_M"
-_raw_endpoint = os.environ.get("FITME_LLM_URL") or os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434"
-ENDPOINT = _raw_endpoint if "://" in _raw_endpoint else f"http://{_raw_endpoint}"
+from fitme.agent.contracts import AdvisorDecision, extract_json_obj
+from fitme.agent.llm_client import SharedLLMClient, resolve_endpoint, resolve_model
+
+# Endpoint/model resolution lives in the shared gateway now (one
+# resolver for the advisor and the Edna persona); these constants keep
+# the historical names/defaults for existing importers.
+MODEL = resolve_model("qwen2.5:3b-instruct-q4_K_M")
+ENDPOINT = resolve_endpoint()
 
 DECISIONS = ("pass", "retry", "repair", "escalate")
 # what a diagnosis may ever ask for; values are clamped in `clamp_fix`
@@ -80,17 +82,26 @@ def decide(text: str, faults: list[str], fallback: dict) -> dict:
     may never turn a failing QC into a pass — a `pass` on failure escalates instead.
     """
     verdict = fallback.get("decision") or ("escalate" if faults else "pass")
+    data = extract_json_obj(text)
+    if data is None:
+        return {"decision": verdict, "fix": fallback.get("fix", {}), "by": "fallback"}
     try:
-        data = json.loads(text) if isinstance(text, str) else dict(text)
+        parsed = AdvisorDecision.model_validate(data)
     except Exception:
         return {"decision": verdict, "fix": fallback.get("fix", {}), "by": "fallback"}
-    decision = str(data.get("decision", "")).lower()
-    if decision not in DECISIONS:
-        return {"decision": verdict, "fix": fallback.get("fix", {}), "by": "fallback"}
+    return _bounded(parsed.decision, parsed.fix, faults, fallback, verdict)
+
+
+def _bounded(decision: str, fix_raw, faults: list[str], fallback: dict,
+             verdict: str) -> dict:
+    """The shared clamp layer: a validated decision becomes a bounded
+    repair dict. A model may never turn failing QC into a pass — that
+    escalates instead. Used by decide() (text path, Edna) and by the
+    LLM advisor (structured-output path) so both clamp identically."""
     if faults and decision == "pass":
         return {"decision": "escalate", "fix": {}, "by": "model-ignored"}
-    fix = clamp_fix(data.get("fix") or fallback.get("fix") or {})
-    return {"decision": decision, "fix": fix, "by": "model" if decision else "fallback"}
+    fix = clamp_fix(fix_raw or fallback.get("fix") or {})
+    return {"decision": decision, "fix": fix, "by": "model"}
 
 
 class Rules:
@@ -111,44 +122,36 @@ class Rules:
 
 
 class LLM:
-    """Ollama's HTTP API. `transport(method, url, payload)` is injectable for tests."""
+    """Ollama advisor over the shared gateway (`fitme.agent.llm_client`).
+
+    `transport(method, url, payload)` stays injectable for tests and is
+    forwarded to the client. The model is never resident: keep_alive=0
+    on every call, `unload()` is the slot gate's hand-off, and the
+    shared circuit breaker fails fast to Rules when Ollama is down.
+    """
 
     name = "ollama"
 
-    def __init__(self, model: str = MODEL, endpoint: str = ENDPOINT, transport=None):
+    def __init__(self, model: str = MODEL, endpoint: str = ENDPOINT,
+                 transport=None, breaker=None):
         self.model = model
         self.endpoint = endpoint.rstrip("/")
-        self._transport = transport or self._http
-
-    def _http(self, method: str, url: str, payload: dict | None) -> dict:
-        data = None if payload is None else json.dumps(payload).encode()
-        req = urllib.request.Request(url, data=data, method=method,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read().decode() or "{}")
+        self._client = SharedLLMClient(model=model, endpoint=endpoint,
+                                       transport=transport, breaker=breaker)
 
     def _generate(self, payload: dict) -> dict:
-        payload = {"model": self.model, "keep_alive": 0, "stream": False} | payload
-        return self._transport("POST", f"{self.endpoint}/api/generate", payload)
+        # compat shim: merged defaults, one gateway call
+        merged = {"model": self.model, "keep_alive": 0, "stream": False} | payload
+        return self._client.request("POST", "/api/generate", merged)
 
     def available(self) -> bool:
-        try:
-            tags = self._transport("GET", f"{self.endpoint}/api/tags", None)
-            names = [m.get("name", "") for m in tags.get("models", [])]
-            return any(self.model.split(":")[0] in n for n in names) or bool(names)
-        except Exception:
-            return False
+        return self._client.available()
 
     def unload(self) -> None:
-        """Keep-alive 0 everywhere: ask for nothing so the server evicts the model."""
-        try:
-            self._generate({"prompt": ""})
-        except Exception:
-            pass  # the gate must never fail because the model was already gone
+        self._client.unload(self.model)
 
     def generate(self, prompt: str) -> str:
-        answer = self._generate({"prompt": prompt, "format": "json"})
-        return str(answer.get("response", ""))
+        return self._client.generate(prompt, model=self.model, format_json=True)
 
     def diagnose(self, faults: list[str], context: dict | None = None) -> dict:
         """Ask the model for one bounded decision; fall back to Rules when it misbehaves."""
@@ -165,7 +168,10 @@ class LLM:
             "exposure_ev (-2..2), frame_span [first,last), samples (1-64). "
             "Only suggest fix values that address the faults.")
         try:
-            return decide(self.generate(prompt), faults, fallback)
+            parsed = self._client.generate_json(prompt, AdvisorDecision,
+                                              model=self.model, timeout=30.0)
+            verdict = fallback.get("decision") or ("escalate" if faults else "pass")
+            return _bounded(parsed.decision, parsed.fix, faults, fallback, verdict)
         except Exception:
             return fallback | {"by": "rules"}
 
@@ -181,9 +187,14 @@ def pick() -> "LLM | Rules | object":
         from fitme.agent.edna import EdnaAdvisor, edna_enabled, get_connector
 
         if edna_enabled():
-            connector = get_connector()
-            if connector.wait_healthy(timeout=3.0):
-                return EdnaAdvisor(connector)
+            from fitme.agent.llm_client import get_llm_client
+
+            # Circuit-breaker fast path: if Ollama is known-down, don't
+            # spend the Edna probe — the run goes straight to Rules.
+            if not get_llm_client().breaker.is_open():
+                connector = get_connector()
+                if connector.wait_healthy(timeout=3.0):
+                    return EdnaAdvisor(connector)
     except Exception:
         pass
     llm = LLM()

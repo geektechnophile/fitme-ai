@@ -73,12 +73,15 @@ def pipeline_stages_for(stage_name: str) -> tuple[int, ...]:
     return STAGE_PIPELINE_MAP.get(stage_name, ())
 
 
+from fitme.agent.contracts import GateVerdict, StageVerdict, extract_json_obj
+
+
 def blocks_pass(record: dict) -> bool:
     """A validation blocks an otherwise-passing stage: concerns or rejected.
 
     `unavailable` never blocks (Edna down must not stop the pipeline — the
     deterministic QC chain already ran), and `validated` never blocks."""
-    return (record or {}).get("verdict") in ("concerns", "rejected")
+    return GateVerdict.blocks_verdict((record or {}).get("verdict"))
 
 
 # ---------------------------------------------------------------- deterministic core
@@ -157,21 +160,19 @@ def _metrics(check: dict, limit: int = 24) -> dict:
 
 
 def _parse_edna(text: str) -> tuple[str, str]:
-    """Lenient verdict extraction. Anything unparseable is `unavailable`, which
-    never blocks — a garbled answer must not fail a good outcome."""
+    """Verdict extraction: the StageVerdict contract first, lenient
+    synonyms and a word-scan second. Anything unparseable is
+    `unavailable`, which never blocks — a garbled answer must not
+    fail a good outcome."""
     if not text:
         return "unavailable", ""
-    data = None
-    try:
-        data = json.loads(text)
-    except Exception:
-        match = re.search(r"\{.*\}", text, re.S)
-        if match:
-            try:
-                data = json.loads(match.group(0))
-            except Exception:
-                data = None
+    data = extract_json_obj(text)
     if isinstance(data, dict):
+        try:
+            parsed = StageVerdict.model_validate(data)
+            return parsed.verdict, parsed.summary.strip()[:300]
+        except Exception:
+            pass  # loose/legacy replies fall through to the synonym map
         word = str(data.get("verdict") or data.get("decision") or "").strip().lower()
         summary = str(data.get("summary") or data.get("reason") or "").strip()[:300]
         if word in ("validated", "valid", "pass", "passed", "approved", "ok"):

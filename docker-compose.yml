@@ -16,7 +16,6 @@ services:
       - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
-      - FITME_EDNA_MODE=${FITME_EDNA_MODE:-auto}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
@@ -45,7 +44,6 @@ services:
       - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
-      - FITME_EDNA_MODE=${FITME_EDNA_MODE:-auto}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}

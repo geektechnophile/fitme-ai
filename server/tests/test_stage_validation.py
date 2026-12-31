@@ -171,11 +171,24 @@ def test_edna_never_turns_a_failing_qc_into_a_pass(tmp_path):
 
     stage = Stage("fit_outfit", (3,), run, qc)
     answer = '{"verdict": "validated", "summary": "fine really"}'
-    report, _ = run_agent(stage, tmp_path, validator(answer))
+    conn = FakeConnector(answer)
+    report, _ = run_agent(stage, tmp_path, sv.EdnaStageValidator(connector=conn))
     entry = report["stages"][0]
     assert entry["passed"] is False
     assert report["outcome"] != "fitted"
-    assert all(a["edna_validation"]["verdict"] == "validated" for a in entry["attempts"])
+    # P0 (consolidation): QC already failed, so the validator is never even
+    # called — an Edna "validated" could not have passed this attempt anyway
+    # (downgrade-only), and skipping saves the serial RAG+LLM round-trip per
+    # attempt (the advisor is about to call Edna itself on repairable faults).
+    # The skip is recorded honestly on every attempt.
+    assert conn.questions == []
+    assert all(a["edna_validation"]["verdict"] == "unavailable"
+               and a["edna_validation"]["edna"]["verdict"] == "skipped"
+               for a in entry["attempts"])
+    records = sv.read_records(tmp_path)
+    assert records and all(r["attempt_event"]["verdict"] == "fail"
+                           and r["attempt_event"]["edna_verdict"] == "skipped"
+                           for r in records)
 
 
 def test_blocked_bake_withholds_the_render(tmp_path, monkeypatch):

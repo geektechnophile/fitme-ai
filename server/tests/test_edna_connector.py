@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from fitme.agent import edna
+from fitme.agent import edna_remote
 
 
 class FakeSession:
@@ -51,7 +52,7 @@ def fake_connector(session, **kw):
     async def open_session():
         yield session
 
-    return edna.EdnaConnector(url="http://edna.test:8766/mcp", token="t",
+    return edna_remote.RemoteEdnaConnector(url="http://edna.test:8766/mcp", token="t",
                               session_factory=lambda: open_session(), backoff_base=0, **kw)
 
 
@@ -82,7 +83,7 @@ def test_real_factory_produces_a_cm():
     """Regression: _real_factory must return a callable producing an async CM
     (the first live --check caught it returning the bare function)."""
     pytest.importorskip("mcp.client.streamable_http")
-    conn = edna.EdnaConnector(url="http://localhost:8766/mcp", token="t")
+    conn = edna_remote.RemoteEdnaConnector(url="http://localhost:8766/mcp", token="t")
     cm = conn._real_factory()  # exactly what _connect enters
     assert hasattr(cm, "__aenter__")
 
@@ -103,7 +104,7 @@ def test_session_cm_entered_and_exited_by_same_task():
         finally:
             exited.append(asyncio.current_task())
 
-    conn = edna.EdnaConnector(url="http://edna.test:8766/mcp", token="t",
+    conn = edna_remote.RemoteEdnaConnector(url="http://edna.test:8766/mcp", token="t",
                               session_factory=factory, backoff_base=0)
     try:
         assert conn.call_sync("search_corpus", {"query": "x"}) == {"hits": [1]}
@@ -288,7 +289,7 @@ def test_fashion_gate_advisory_never_changes_verdict(tmp_path, monkeypatch):
                     reason="live Edna check is opt-in (set EDNA_MCP_URL + FITME_EDNA_LIVE=1 on the Edna host)")
 def test_live_edna_health():
     assert edna.edna_token(), "EDNA_MCP_TOKEN is not set — source ../.env first"
-    conn = edna.EdnaConnector()
+    conn = edna_remote.RemoteEdnaConnector()
     conn.start()
     try:
         assert conn.wait_healthy(timeout=30)

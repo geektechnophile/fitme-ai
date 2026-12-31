@@ -174,6 +174,31 @@ class App:
         except ValueError as e:
             return bad(400, str(e))
 
+    def edna_ask(self, body: bytes) -> Response:
+        """POST {question, lang?} -> Edna ask_edna result (unified backend).
+
+        The single versioned endpoint the Edna voice deployment should
+        call instead of maintaining a copy of the RAG brain (persona,
+        BGE-M3, retrieval fallbacks live here once). Same trust posture
+        as the rest of this API: trusted network only, no auth.
+        """
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except Exception:
+            return bad(400, "body must be JSON")
+        question = str(payload.get("question") or "").strip()
+        if not question:
+            return bad(400, "question is required")
+        from fitme.agent.edna import EdnaUnavailable, get_connector
+
+        try:
+            out = get_connector().call_sync(
+                "ask_edna", {"question": question, "lang": payload.get("lang")},
+                timeout=90)
+        except EdnaUnavailable as e:
+            return bad(503, f"edna unavailable: {e}")
+        return ok(out)
+
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
         if method == "GET" and path == "/page":
             # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
@@ -216,6 +241,10 @@ class App:
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
+        if path == "/api/edna/ask":
+            if method != "POST":
+                return bad(405, "POST Edna questions here")
+            return self.edna_ask(body)
         if path == "/api/upgrade/diagnostics":
             if method != "GET":
                 return bad(405, "GET diagnostics here")

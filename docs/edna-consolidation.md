@@ -192,3 +192,60 @@ the sandbox — unchanged from the first pass):
 - CI workflow executions (triggered by pushing this branch).
 - Base-image digest pinning (needs registry access; tags pinned to
   `3.11-slim-bookworm` meanwhile).
+
+## 7. Duplication-consolidation refactor (2026-12-31, second pass)
+
+Follow-up refactor eliminating the duplicated stacks from the first
+audit's wake-up list. Dispositions by item:
+
+- **P0 — wasted validator calls**: the stage validator now runs only on
+  deterministic QC passes (Orchestrator in `machine.py`). On QC failure
+  the attempt is recorded as skipped (`edna.verdict: "skipped"`) and the
+  loop goes straight to the advisor — the validator could only downgrade
+  passes, so the call never changed anything. A failed stage previously
+  cost up to 2 serial RAG+LLM round-trips (validator + advisor, ≤45s
+  each, with GPU<->LLM thrash between); now at most one (the advisor),
+  and the LLM loads once per attempt.
+- **P1 — one Ollama gateway**: `fitme/agent/llm_client.py` is the single
+  client (endpoint/model resolution, keep_alive=0, injected-transport
+  seam, structured JSON, telemetry) behind a shared circuit breaker
+  (3 failures -> 30s open -> half-open probe). `llm.py`'s advisor and
+  `rag_agent.ollama_chat` both delegate to it; Edna-with-RAG and plain-LLM
+  now differ only in injected context. `pick()` and
+  `EdnaAdvisor.available()` consult the breaker per call — Ollama-down
+  fails straight to Rules in milliseconds (connector heartbeat cadence
+  is 30s and failure-driven, not per-run).
+- **P1 — one transport**: remote MCP removed from internal paths. The
+  slim `fitme.agent.edna.EdnaConnector` is in-process only (same public
+  interface); the remote machinery survives as the optional adapter
+  `fitme.agent.edna_remote` (CLI `--remote`) for external interop. MCP
+  *serving* (`fitme.edna.server`, FITME_EDNA_SERVE_MCP=1) remains for
+  external consumers. `FITME_EDNA_MODE` is no longer consulted.
+- **P1 — voice/RAG dedup**: `POST /api/edna/ask` on the unified backend
+  is the single versioned contract the Edna voice deployment should call
+  (persona/RAG/retrieval live once, in `fitme.edna`). The Edna-repo-side
+  change (swap the avatar server's local copy for this endpoint) is a
+  separate-deployment patch, documented here, not executed from fitme.
+- **P1 — one JSON contract layer**: `fitme/agent/contracts.py` —
+  `AdvisorDecision`/`StageVerdict` pydantic schemas (Ollama `format=`
+  structured output on direct model calls), one `extract_json_obj`
+  parser behind both `decide()` and `_parse_edna()` (lenient
+  synonyms/word-scan remain as fallbacks), one clamp layer (`_bounded`).
+- **P2 — canonical AttemptEvent**: every stage attempt emits one
+  `AttemptEvent` (request_id/job_id/stage/attempt/qc_passed/verdict/
+  edna_verdict/latency_ms/faults) fanned out from `_emit_attempt_event`
+  to the structured log (always) and `edna_validation_log.jsonl` (event
+  embedded on the validation record); job-event SSE unchanged.
+- **P2 — one gate vocabulary**: `GateVerdict` enum shared by the stage
+  gate (`blocks_pass`) and the fashion publish gate (`gate_verdict`
+  field on fashion_check.json; `validated` = published, `concerns` =
+  held). Persisted stage-gate strings unchanged.
+
+Verification: targeted suites green (agent LLM hand-off tests, connector
+adapter tests, in-process service tests incl. new breaker/contract/
+held-event/ask-endpoint tests, stage-validation incl. the updated P0
+test, fashion designer, api light, avatar paths); full sandbox suite
+still at the 99-failure baseline with zero new failures. CLI smokes:
+in-process `--check` ok with 6 tools; `--remote --check` clean
+`ok: false` when the SDK/service is absent. Docker/live gates remain
+host-only as listed in §6.

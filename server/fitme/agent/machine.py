@@ -28,6 +28,8 @@ from typing import Callable
 from fitme.agent import qc as qcpolicy
 from fitme.agent import stage_validation
 from fitme.agent.llm import Rules, pick
+from fitme.agent.contracts import AttemptEvent
+from fitme.edna.log import get_request_id, log_event
 from fitme.agent.slots import lease_service
 
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
@@ -814,8 +816,73 @@ class Orchestrator:
                        detail=f"Edna fashion designer verdict: {record.get('verdict')} — "
                               f"{(record.get('edna') or {}).get('summary', '')}"[:300])
         record.setdefault("job_id", request.get("job_id"))
-        stage_validation.append_record(request.get("out"), record)
-        return record
+        return record  # file fan-out happens in _emit_attempt_event
+
+    def _skipped_validation_record(self, stage, attempt, report, request) -> dict | None:
+        """P0: deterministic QC already failed this attempt, so the Edna
+        validator — a serial RAG+LLM call that can only downgrade passes
+        — cannot change the outcome. Skip it (saves up to 45s/attempt and
+        a GPU<->LLM thrash cycle: the advisor is about to call Edna anyway
+        on a repairable failure). Recorded honestly; never blocks by
+        itself (verdict unavailable). None when the gate is disabled."""
+        if self._resolve_validator() is None:
+            return None
+        from datetime import datetime, timezone
+
+        return {
+            "kind": "edna_stage_validation", "v": 1,
+            "at": datetime.now(timezone.utc).isoformat(),
+            "job_id": request.get("job_id"),
+            "machine_stage": stage.name, "attempt": attempt,
+            "pipeline_stages": list(stage_validation.pipeline_stages_for(stage.name)),
+            "machine_outcome": (report or {}).get("outcome"),
+            "deterministic": {"verdict": "qc_failed",
+                            "faults": (report or {}).get("faults") or [],
+                            "fashion_check": None},
+            "edna": {"called": False, "verdict": "skipped",
+                     "summary": "validator skipped: deterministic QC already failed",
+                     "ms": 0},
+            "skipped": True, "skip_reason": "qc_failed",
+            "verdict": "unavailable", "faults": [],
+        }
+
+    def _emit_attempt_event(self, stage, attempt, report, verdict, record,
+                            request, t0, qc_passed) -> None:
+        """One canonical AttemptEvent per attempt (consolidation P2): fan
+        out to the structured log always, and to edna_validation_log.jsonl
+        (event embedded on the record) when a validation record exists.
+        The EDNA_VALIDATION job events keep flowing from _validate_outcome.
+        Never raises."""
+        try:
+            from datetime import datetime, timezone
+
+            if verdict.get("passed"):
+                final = "pass"
+            elif qc_passed:
+                final = "held"  # the gate blocked a deterministic pass
+            else:
+                final = "fail"
+            event = AttemptEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                request_id=get_request_id(),
+                job_id=request.get("job_id"),
+                stage=stage.name,
+                pipeline_stages=list(
+                    stage_validation.pipeline_stages_for(stage.name)),
+                attempt=attempt,
+                outcome=(report or {}).get("outcome"),
+                qc_passed=bool(qc_passed),
+                verdict=final,
+                edna_verdict=((record or {}).get("edna") or {}).get("verdict"),
+                latency_ms=int((time.time() - t0) * 1000),
+                faults=[str(f)[:200] for f in (verdict.get("faults") or [])][:10],
+            )
+            log_event("fitme-ai", "attempt", **event.model_dump())
+            if record is not None:
+                record["attempt_event"] = event.model_dump()
+                stage_validation.append_record(request.get("out"), record)
+        except Exception:
+            pass  # observability must never fail a run
 
     def run(self, workflow: str | Workflow, request: dict) -> dict:
         wf = workflow if isinstance(workflow, Workflow) else build_workflow(workflow, request)
@@ -872,6 +939,7 @@ class Orchestrator:
                     stopped = True      # the user stopped us mid-attempt
                     break
                 verdict = stage.qc(last)
+                qc_passed = bool(verdict.get("passed"))
                 self._emit(stage=stage.name, status="RESULT",
                            detail=f"attempt {attempt + 1} {last.get('outcome', '?')} "
                                   f"in {last.get('seconds', '?')}s — "
@@ -887,12 +955,20 @@ class Orchestrator:
                         "baked": {k: (check.get("baked") or {}).get(k) for k in
                                   ("frames", "complete", "timed_out", "torn_early", "stopped_at")}}
                 entry["attempts"].append(attempt_record)
-                # Enterprise gate (stages 1-12): every produced outcome is validated
-                # by the Edna fashion designer. A concerns/rejected verdict blocks a
-                # deterministic pass (needs review, no auto-repair — a person decides);
-                # it can never turn a fail into a pass, and an unreachable Edna leaves
-                # the deterministic verdict standing (recorded as unavailable).
-                record = self._validate_outcome(stage, attempt + 1, last, request)
+                # Enterprise gate (stages 1-12): deterministic PASSES are
+                # validated by the Edna fashion designer (concerns/rejected
+                # blocks the pass — needs review, no auto-repair). P0: on a
+                # deterministic FAIL the validator is skipped entirely — it
+                # can only downgrade passes, so calling it (a serial 45s
+                # RAG+LLM round-trip, after which the advisor would call Edna
+                # again on a repairable failure) cannot change the outcome
+                # and just thrashes GPU<->LLM loads. The skip is recorded
+                # honestly (see _skipped_validation_record).
+                if qc_passed:
+                    record = self._validate_outcome(stage, attempt + 1, last, request)
+                else:
+                    record = self._skipped_validation_record(
+                        stage, attempt + 1, last, request)
                 if record is not None:
                     attempt_record["edna_validation"] = {
                         "verdict": record.get("verdict"),
@@ -914,6 +990,8 @@ class Orchestrator:
                                    detail="Edna fashion-designer gate: outcome not "
                                           "accepted as-is — "
                                           + "; ".join(record.get("faults") or [])[:240])
+                self._emit_attempt_event(stage, attempt + 1, last, verdict,
+                                         record, request, t0, qc_passed)
                 if verdict.get("passed") or not verdict.get("repairable"):
                     break
                 if attempt >= self.max_retries:

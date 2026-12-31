@@ -8,7 +8,7 @@ Boundary (see docs/edna-consolidation.md): `analyze_image` (CLIP/OCR/vision
 pipeline in the Edna avatar server) and `ingest_drive_pending` (the offline
 ingestion CLI in the Edna repo) are NOT vendored; in-process they raise
 EdnaBackendUnavailable with routing guidance, and remain available through
-remote MCP mode (`FITME_EDNA_MODE=remote`).
+the remote adapter (`fitme.agent.edna_remote`).
 """
 
 from __future__ import annotations
@@ -169,7 +169,7 @@ class EdnaService:
         raise EdnaBackendUnavailable(
             "analyze_image is not available in-process: it needs the Edna avatar "
             "vision pipeline (CLIP/OCR in avatar-ui/server, kept with the Edna UI "
-            "deployment). Use FITME_EDNA_MODE=remote to call the Edna MCP service.")
+            "deployment). Use the remote adapter (fitme.agent.edna_remote) to call an external Edna MCP service.")
 
     def ingest_drive_pending(self, dry_run: bool = False, limit: int = 0) -> dict:
         if _stub():
@@ -178,7 +178,7 @@ class EdnaService:
         raise EdnaBackendUnavailable(
             "corpus ingestion runs in the Edna repo (ingestion/ingest.py over the "
             "local CORPUS folders) and is not vendored into fitme. Use "
-            "FITME_EDNA_MODE=remote, or run the ingestion CLI in ~/ai-space/Edna.")
+            "the remote adapter, or run the ingestion CLI in ~/ai-space/Edna.")
 
     # -- dispatch used by the connector and the MCP server --------------------
 
