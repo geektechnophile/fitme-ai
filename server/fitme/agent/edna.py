@@ -129,19 +129,34 @@ class EdnaConnector:
     # -- session lifecycle (runs on the connector loop) ------------------------
 
     def _real_factory(self):
+        import inspect
+
         from mcp import ClientSession
-        from mcp.client.streamable_http import streamablehttp_client
+        try:
+            from mcp.client.streamable_http import streamable_http_client
+        except ImportError:  # older SDKs named it streamablehttp_client(url, headers=...)
+            from mcp.client.streamable_http import streamablehttp_client as streamable_http_client
 
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        params = inspect.signature(streamable_http_client).parameters
 
         @asynccontextmanager
         async def open_session():
-            async with streamablehttp_client(self.url, headers=headers) as streams:
+            kwargs: dict = {}
+            if "headers" in params:
+                kwargs["headers"] = headers
+            elif "http_client" in params and headers:
+                # mcp>=1.10: auth travels on a pre-configured httpx client.
+                from mcp.client.streamable_http import create_mcp_http_client
+
+                kwargs["http_client"] = create_mcp_http_client(headers=headers)
+            async with streamable_http_client(self.url, **kwargs) as streams:
                 async with ClientSession(streams[0], streams[1]) as session:
                     await session.initialize()
                     yield session
 
-        return open_session
+        # _connect calls the factory once and enters the result: hand it the CM.
+        return open_session()
 
     async def _connect(self):
         if self._session is not None:
@@ -189,6 +204,8 @@ class EdnaConnector:
             try:
                 return await fn(await self._connect())
             except Exception as e:
+                if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+                    e = e.exceptions[0]  # anyio wraps connect failures; surface the cause
                 raise EdnaUnavailable(f"{self.url}: {type(e).__name__}: {e}") from e
 
     # -- async primary interface ------------------------------------------------

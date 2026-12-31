@@ -70,6 +70,15 @@ def test_module_imports_without_mcp_installed():
     assert "LIGHT-OK" in proc.stdout
 
 
+def test_real_factory_produces_a_cm():
+    """Regression: _real_factory must return a callable producing an async CM
+    (the first live --check caught it returning the bare function)."""
+    pytest.importorskip("mcp.client.streamable_http")
+    conn = edna.EdnaConnector(url="http://localhost:8766/mcp", token="t")
+    cm = conn._real_factory()  # exactly what _connect enters
+    assert hasattr(cm, "__aenter__")
+
+
 def test_env_configuration(monkeypatch):
     assert edna.edna_enabled() is False
     assert edna.edna_url() == "http://localhost:8766/mcp"
