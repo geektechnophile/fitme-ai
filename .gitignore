@@ -21,6 +21,11 @@ __pycache__/
 /client/upgrade/node_modules/
 /client/upgrade/dist/
 
+# Edna avatar UI build artifacts (reproducible with npm ci && npm run build)
+/avatar-ui/node_modules/
+/avatar-ui/dist/
+/avatar-ui/.env
+
 # Reference tools dependencies (reproducible with npm ci)
 /tools/pattern-reference/node_modules/
 
@@ -31,3 +36,9 @@ Thumbs.db
 *.swp
 node_modules/
 .env
+
+# scripts/start.sh / stop.sh runtime state (pids, logs)
+/.run/
+
+# Edna ingestion registry (runtime state; point FITME_EDNA_REGISTRY_DB at /data)
+server/fitme/edna/registry.sqlite3

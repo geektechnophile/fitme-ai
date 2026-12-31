@@ -26,6 +26,26 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+# Decomposition Phase 4: named dependency groups for the split images. The base
+# `dependencies` list still installs everything (the default monolith image,
+# Dockerfile.server, relies on that); Dockerfile.api installs --no-deps plus its
+# light subset explicitly. When the default topology switches to api+jobs+worker
+# services (Phase 6), these groups become the source of truth and the base list
+# shrinks to the API/library set.
+worker = ["bpy==4.5.18"]
+# Edna garment service, consolidated in-process (fitme.agent.edna +
+# fitme.edna; docs/edna-consolidation.md). Versions aligned with Edna's
+# mcp_server/requirements.txt: `mcp` drives remote mode and the optional
+# in-process MCP serving (FITME_EDNA_SERVE_MCP=1), `psycopg2-binary` reads
+# the Supabase corpus. The langchain adapters were dropped 2026-12-31:
+# no fitme code imports them (grep-verified in the consolidation audit).
+edna = ["mcp>=1.2,<2", "uvicorn>=0.30", "starlette>=0.37", "psycopg2-binary>=2.9",
+        "websockets>=12", "edge-tts>=7.0"]
+# Optional BGE-M3 embeddings for vector retrieval (~2 GB model download on
+# first use, cached under $HF_HOME). Without it, retrieval degrades to the
+# pg_trgm keyword path — reported honestly in edna_health, never silent.
+edna-embed = ["sentence-transformers>=3.0"]
+body = ["anny==0.6.2", "torch==2.16.0", "warp-lang==1.20.1"]
 # Sprint 7: video intake. mediapipe==0.10.21 is the last release whose wheel bundles
 # the pose landmarker models (later ones fetch them at runtime); protobuf must stay
 # below 5 or MediaPipe's tflite runtime breaks. If pip's resolver fights over

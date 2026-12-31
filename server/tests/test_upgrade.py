@@ -10,6 +10,7 @@ SERVER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVER))
 
 from fitme.server import api  # noqa: E402
+from fitme.server import static as static_web  # noqa: E402
 from fitme.server.db import Database  # noqa: E402
 from fitme.server.storage import DataRoot  # noqa: E402
 
@@ -19,9 +20,12 @@ def app(tmp_path, monkeypatch):
     root = DataRoot(tmp_path / "data")
     db = Database(root.root / "app.db")
     upgrade = tmp_path / "upgrade"
-    monkeypatch.setattr(api, "UPGRADE_ROOT", upgrade)
-    monkeypatch.setattr(api, "UPGRADE_DIST", upgrade / "built")
-    monkeypatch.setattr(api, "UPGRADE_MODELS", upgrade / "assets-obj")
+    # Phase 8: the constants live in fitme.server.static; api re-exports them
+    # so the `api.UPGRADE_*` reads below see the same patched values.
+    for module in (api, static_web):
+        monkeypatch.setattr(module, "UPGRADE_ROOT", upgrade)
+        monkeypatch.setattr(module, "UPGRADE_DIST", upgrade / "built")
+        monkeypatch.setattr(module, "UPGRADE_MODELS", upgrade / "assets-obj")
     return api.App(db, root, builder=lambda *args, **kwargs: None, agent=lambda *args: None)
 
 
@@ -144,7 +148,10 @@ def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
     from fitme.agent.machine import build_workflow
     from fitme.server.gallery import seed_catalogue
     seed_catalogue(app.db)
-    app.db.add_avatar("testavatar", None, "male", 30, 170, {"height": 170}, str(app.root.avatar("testavatar")))
+    avatar_folder = app.root.avatar("testavatar")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")  # a real avatar folder has its body
+    app.db.add_avatar("testavatar", None, "male", 30, 170, {"height": 170}, str(avatar_folder))
     outfit = app.db.gallery()[0]
     submitted = []
     def agent_run(body):

@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from fitme.contracts.manifests import write_manifest
 from fitme.job import JOB_SCHEMA, Job, split
 
 SERVER = Path(__file__).parent.parent
@@ -198,6 +199,14 @@ def run(job: Job) -> int:
     data = telemetry(job, check, status, faults, seconds)
     Path(place(folder, out.telemetry or "telemetry.json")).write_text(
         json.dumps(data, indent=2) + "\n")
+    try:
+        # The artifact handoff (contracts Phase 2): whoever consumes this job folder
+        # next reads manifest.json instead of listing the directory. Bookkeeping only —
+        # it must never fail a finished job, so any error here is swallowed.
+        write_manifest(folder, subject_type="job", subject_id=job.identifiers.job_id,
+                       producer="fitme.worker", schema_version=JOB_SCHEMA)
+    except Exception:
+        pass
     print(f"{job.identifiers.job_id}: {status} in {data['seconds']} s"
           + (f" — {'; '.join(faults)}" if faults else ""))
     return data["exit_code"]

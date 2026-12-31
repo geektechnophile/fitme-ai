@@ -62,8 +62,16 @@ def stage_html(job_id, stage, folder, avatar_folder=None):
                 from fitme.pattern_first.job import load_blueprint
                 authored = load_blueprint(folder)
                 if authored:
-                    content = authored[1].encode('utf-8')
-                    caption = 'Draft authored pattern blueprint — pending physical sample fit'
+                    # Fashion-designer publish gate: an inaccurate pattern is
+                    # not embedded on screen either — its faults are recorded.
+                    from fitme.agent.fashion_designer import publish_gate
+                    allowed, _fashion = publish_gate(authored[0], folder)
+                    if allowed:
+                        content = authored[1].encode('utf-8')
+                        caption = 'Draft authored pattern blueprint — pending physical sample fit'
+                    else:
+                        caption = ('Authored pattern HELD by fashion-designer validation — '
+                                   'not published; faults in fashion_check.json')
                 else:
                     from .dimensioned_pattern import overview
                     legacy = overview(folder)

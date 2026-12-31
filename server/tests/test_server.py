@@ -95,7 +95,7 @@ def test_queue_is_fifo_and_one_at_a_time(db, root):
     assert order == [1, 2, 3]  # first in, first out
     assert all(db.job(f"j{i}")["status"] == "DONE" for i in (1, 2, 3))
     assert json.loads((root.job("j2") / "telemetry.json").read_text())["job_id"] == 2
-    tele = db.conn.execute("SELECT report FROM telemetry WHERE job_id='j2'").fetchone()
+    tele = db.jobs_conn.execute("SELECT report FROM telemetry WHERE job_id='j2'").fetchone()
     assert json.loads(tele["report"])["job_id"] == 2  # receipts filed in the database too
 
 
@@ -305,7 +305,7 @@ def test_dummy_job_reaches_done_through_the_worker(root):
     assert (folder / "frame.png").read_bytes()[:4] == b"\x89PNG"
     assert (folder / "telemetry.json").is_file()
     assert json.loads((folder / "telemetry.json").read_text())["status"] == "passed"
-    assert db.conn.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0] == 1
+    assert db.jobs_conn.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0] == 1
     db.close()
 
 

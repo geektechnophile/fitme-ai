@@ -13,8 +13,11 @@ and `machine` (routing, retries, escalation logs).
 """
 
 from fitme.agent.llm import LLM, Rules, decide
-from fitme.agent.machine import Orchestrator, Workflow, route, build_workflow
-from fitme.agent.slots import SLOTS, SlotGate, default_gate
+from fitme.agent.machine import Orchestrator, Workflow, build_workflow, qc_fashion, route, run_fashion_check
+from fitme.agent.slots import (SLOTS, FileLeaseBackend, InProcessLeaseBackend,
+                               LeaseHandle, SlotGate, SlotLease, default_gate, lease_service)
 
 __all__ = ["LLM", "Rules", "decide", "Orchestrator", "Workflow", "route", "build_workflow",
-           "SLOTS", "SlotGate", "default_gate"]
+           "run_fashion_check", "qc_fashion",
+           "SLOTS", "SlotGate", "default_gate", "FileLeaseBackend", "InProcessLeaseBackend", "LeaseHandle",
+           "SlotLease", "lease_service"]

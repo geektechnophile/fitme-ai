@@ -52,7 +52,7 @@ def tail(folder, name):
 
 def build_diagnostics(job, folder, events, pipeline=None):
     from .joblog import build_job_log
-    from .pipeline import build_pipeline
+    from fitme.pipeline_docs.pipeline import build_pipeline
     log = build_job_log(job, folder, events)
     pipeline = pipeline if pipeline is not None else build_pipeline(job, folder, events)
     # Include every work-product slot, including dynamic API additions. Never copy
@@ -60,7 +60,8 @@ def build_diagnostics(job, folder, events, pipeline=None):
     stages = []
     for stage in pipeline['stages']:
         entry = {key: stage.get(key) for key in ('stage_number', 'name', 'status',
-                 'activity_summary', 'input', 'intended_output', 'operations', 'warnings', 'metrics')}
+                 'activity_summary', 'input', 'intended_output', 'operations', 'warnings', 'metrics',
+                 'edna_validation')}
         for audience in ('user', 'tailor'):
             entries = []
             for group in ('deliverables', 'options'):
@@ -91,7 +92,8 @@ def build_diagnostics(job, folder, events, pipeline=None):
              'fit_reconciliation_report.json', 'fit_plan/fit_plan.json', 'initial_placement.json',
              'walk_bake/check.json', 'walk_render/check.json', 'worker_diagnostics.log',
              'agent_diagnostics.log', 'fitting_diagnostics.log',
-             'walk_bake/agent_diagnostics.log', 'walk_render/agent_diagnostics.log')
+             'walk_bake/agent_diagnostics.log', 'walk_render/agent_diagnostics.log',
+             'edna_validation_log.jsonl')
     report = {'schema_version': '1.0', 'job': {k: job.get(k) for k in
               ('job_id', 'template', 'status', 'exit_code', 'error', 'created_at', 'started_at', 'finished_at')},
               'runtime': {'python': platform.python_version(), 'platform': platform.platform()},

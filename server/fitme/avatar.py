@@ -195,7 +195,7 @@ def build_avatar(person: Person, out: Path | str, avatar_id: str | None = None,
                  skin: str | None = None) -> Report:
     """Fit a body to `person`, export it and check the file. Nothing is left behind on failure."""
     from fitme.body import skin as paint
-    from fitme.body.solve import from_measurements, measurer
+    from fitme.body.service import build_body_for_person
 
     avatar_id = avatar_id or uuid.uuid4().hex
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", avatar_id):
@@ -204,8 +204,7 @@ def build_avatar(person: Person, out: Path | str, avatar_id: str | None = None,
     if folder.exists():
         raise FileExistsError(f"{folder} already exists")
 
-    body = from_measurements(person.sex, person.age, person.targets(), max_iter=40)
-    m = measurer().measure(body.vertices, body.heads)
+    body, m = build_body_for_person(person)
     held = gpu_memory_mb()
     typed, got = person.typed(), public(m)
     match = compare(typed, got)
@@ -268,8 +267,13 @@ def export(body, m: dict[str, float], avatar_id: str, work: Path) -> dict:
     (work / "job.json").write_text(json.dumps(job))
     env = os.environ | {"PYTHONPATH": os.pathsep.join(
         [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
-    run = subprocess.run([sys.executable, "-m", "fitme.blender.avatar", str(work / "job.json")],
-                         capture_output=True, text=True, timeout=300, env=env)
+    # Same gate the queue holds for the avatar_build template (slot 3): the synchronous
+    # API path must not share the GPU with a queued/agent stage (Phase 0 fix).
+    from fitme.agent.slots import lease_service
+
+    with lease_service().lease(3):
+        run = subprocess.run([sys.executable, "-m", "fitme.blender.avatar", str(work / "job.json")],
+                             capture_output=True, text=True, timeout=300, env=env)
     if run.returncode or not (work / "check.json").exists():
         raise RuntimeError(f"Blender stopped with code {run.returncode}: {run.stderr[-2000:]}")
     return json.loads((work / "check.json").read_text())

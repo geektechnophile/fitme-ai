@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+# Video intake image (decomposition Phase 7): the worker stack (bpy/torch for
+# the avatar fit + GLB export) PLUS the [video] ML extras. MediaPipe 0.10.21 is
+# pinned because its wheel bundles the pose-landmarker models (later wheels
+# fetch them at runtime); protobuf stays <5 for its tflite runtime. If pip's
+# resolver fights over opencv-contrib, install mediapipe with --no-deps first
+# (see server/pyproject.toml) — the build will tell you.
+# YOLO/SAM weights are NOT baked in: see infra/weights.lock (provision via
+# FITME_YOLO_POSE_WEIGHTS / FITME_SAM_WEIGHTS on the volume). Without them the
+# intake runs the MediaPipe pose path, and without MediaPipe the honest
+# silhouette fallback — /api/runtime and `service --probe` say which.
+#
+# BuildKit (2026-12-31): dependency layer before source, cache mounts. Root
+# like the worker (shared job folders; see Dockerfile.worker).
+FROM python:3.11-slim-bookworm
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg
+WORKDIR /app/server
+COPY server/pyproject.toml ./pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; reqs = p['dependencies'] + p['optional-dependencies']['video']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
+    && pip install -r /tmp/req.txt
+COPY server ./
+RUN pip install --no-deps -e .
+CMD ["python", "-m", "fitme.video.service", "--probe"]

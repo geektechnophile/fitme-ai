@@ -71,12 +71,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.command == "probe":
         from fitme.agent.llm import pick
-        from fitme.agent.slots import SLOTS, default_gate
+        from fitme.agent.slots import SLOTS, lease_service
 
         llm = pick()
         print(json.dumps({"advisor": llm.name, "slots": SLOTS,
-                          "gate_busy": default_gate().busy,
-                          "peaks": default_gate().peak_report()}, indent=1))
+                          "gate_busy": lease_service().busy,
+                          "peaks": lease_service().peak_report()}, indent=1))
         return 0
 
     if a.command == "profile":

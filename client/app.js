@@ -167,6 +167,22 @@ function follow(jobId, outId, label = "the job") {
   es.onerror = () => es.close();
 }
 
+/* Poll a job to completion (the async avatar build). Resolves with the job on
+   DONE/NEEDS_REVIEW, rejects with the job's plain-words error otherwise. */
+async function waitForJob(jobId, outId, label = "the job") {
+  for (;;) {
+    const j = await api(`/api/jobs/${jobId}`);
+    const events = j.events || [];
+    const last = events[events.length - 1];
+    say(outId, `${j.status}  ${last ? (last.detail || "") : label}`);
+    if (["DONE", "NEEDS_REVIEW", "REFUSED", "BROKE"].includes(j.status)) {
+      if (j.status === "DONE" || j.status === "NEEDS_REVIEW") return j;
+      throw new Error(j.error || `${label} ${j.status.toLowerCase()}`);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
 /* ---------------------------------------------------------------- base */
 $("base-confirm").addEventListener("click", async () => {
   const body = {
@@ -176,13 +192,20 @@ $("base-confirm").addEventListener("click", async () => {
   };
   if ($("base-unit").value === "in") body.height = body.height * 2.54; // the API takes cm
   if ($("base-weight").value) body.weight = Math.round(weightKg() * 10) / 10;
+  body.async = true;  // build on the job queue; progress by polling the job
   try {
     say("base-result", "building Output 1 …");
     const a = await api("/api/avatars", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    say("base-result", "your avatar is ready", { artifacts: a.artifacts });
+    if (a.job_id) {
+      await waitForJob(a.job_id, "base-result", "the avatar build");
+      api("/api/avatars").then(fitAvatarOptions).catch(() => {});
+      say("base-result", "your avatar is ready");
+    } else {
+      say("base-result", "your avatar is ready", { artifacts: a.artifacts });
+    }
   } catch (e) {
     say("base-result", `could not build: ${e.message}`);
     raiseAlert(`the avatar could not be built: ${e.message}`);

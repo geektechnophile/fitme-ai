@@ -688,9 +688,14 @@ class WalkAssets:
 
         def run():
             try:
-                subprocess.run([sys.executable, "-m", "fitme.blender.stage",
-                                str(folder / "preview_job.json")],
-                               capture_output=True, timeout=600, env=env)
+                # Preview renders subprocess Blender directly; hold the shared gate
+                # (slot 6) so they cannot collide with a queued/agent GPU stage.
+                from fitme.agent.slots import lease_service
+
+                with lease_service().lease(6):
+                    subprocess.run([sys.executable, "-m", "fitme.blender.stage",
+                                    str(folder / "preview_job.json")],
+                                   capture_output=True, timeout=600, env=env)
             except Exception:
                 pass  # no Blender here: the asset still works, it just has no picture
 

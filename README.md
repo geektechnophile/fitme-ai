@@ -1,8 +1,8 @@
 # fitme-ai
 
-A virtual fitting agent for one local server. When it's finished, a phone video or typed-in sizes become a 3D avatar, the avatar tries on an outfit, and the result is a 60-second ramp-walk video.
+A virtual fitting agent for one local server. A phone video or typed-in sizes become a 3D avatar, the avatar tries on an outfit, and the result is a ramp-walk video.
 
-**What works today:** the avatar, from typed-in sizes (Sprint 1 of 10). See the [plan](docs/ai_virtual_fitting_10_sprint_plan_reordered.md) for the rest.
+**What works today:** all of it, end to end — typed-size and video avatars, the garment library and fitting, ramp walks, garment-photo intake, and the agent's three workflows (video→avatar, photo→gallery asset, fit+walk), with the mobile client, the PLM dashboard and the upgrade prototype on top. The codebase is partway through a service decomposition: split images for the API, jobs runner, body builder, video intake and static web exist as opt-in Docker profiles, while the monolith remains the default (see [docs/decomposition-implementation.md](docs/decomposition-implementation.md) for the phase log). Pattern experiments live in the quarantined pattern lab ([docs/pattern-lab.md](docs/pattern-lab.md)).
 
 ![A woman of 160 cm and a man of 172 cm, seen from the front, the side and the back, and in mid-step](docs/images/sample-avatars.jpg)
 
@@ -20,6 +20,47 @@ python3.11 -m venv .venv
 . .venv/bin/activate
 pip install -e ".[test]"
 ```
+
+That installs the full stack (Blender via `bpy`, the CPU body builder, SciPy/Warp). For the video-intake ML models (MediaPipe pose, YOLO) add the `video` extra: `pip install -e ".[test,video]"` — without it, video QC degrades honestly to silhouette checks and says so in its report. YOLO/SAM weight files are not downloaded automatically; see `infra/weights.lock` for what to provision.
+
+## Run with Docker
+
+The default service is the monolith — API, job queue, agent and static files in one container, data in the `fitme-data` volume:
+
+```bash
+docker compose up -d            # http://localhost:18080/app
+docker compose logs -f fitme    # follow the server
+```
+
+Host ports are a unique block (18080/18081/18082) so fitme never collides with other apps on the same machine; override per service with `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT` in the root `.env` (see `.env.example`).
+
+Split services are opt-in profiles over the same data volume:
+
+```bash
+docker compose --profile web --profile api --profile jobs up -d
+# web  http://localhost:18082/app  (static files, proxies /api to the API service)
+# api  http://localhost:18081      (light API: no bpy/torch; jobs are queued for the runner)
+# jobs                          (FIFO worker runner: avatar builds, fits, renders)
+```
+
+One-command start/stop for the whole machine setup (ComfyUI if found, the Edna stack in `~/ai-space/Edna`, and fitme — each health-checked in turn):
+
+```bash
+./scripts/start.sh              # monolith; --split for api+jobs+web, --ollama for the llm profile
+./scripts/stop.sh               # reverse order; --down also removes containers/networks (volumes kept)
+```
+
+| Profile | Service | What it runs |
+| --- | --- | --- |
+| `api` | `fitme-api` (18081) | REST API + static fallback, no in-process queue |
+| `jobs` | `fitme-jobs` | `fitme.server --jobs-only`: executes queued jobs from `jobs.db` |
+| `worker` | `fitme-worker` | Blender worker image (`fitme.worker --probe`) |
+| `body` | `fitme-body` | CPU body builder image (`fitme.body.service --probe`, no Blender) |
+| `video` | `fitme-video` | Video-intake image with the ML extras (`fitme.video.service --probe`) |
+| `web` | `fitme-web` (18082) | Static web server; proxies `/api/*` to `FITME_API_ORIGIN` |
+| `llm` | `ollama` (127.0.0.1:11434) | Local LLM for the agent's advisor role; without it the deterministic rules backend runs the same state machine |
+
+Honest limits of the split: the agent's workflow stages (video fit, photo settle, walk render) still run as subprocesses inside the API process, so full agent runs need the monolith (or a full-stack API image). The light API serves the catalogue, avatars, jobs and pages, and queues work for the jobs runner; an agent run submitted there ends with a clean "broke" report naming the missing stage rather than hanging.
 
 ## Upgrade page
 
@@ -47,6 +88,34 @@ python -m fitme.server --root . --port 8080
 Then submit a new avatar job; old failed jobs do not restart automatically. If only Warp is missing and the other dependencies are already installed, `python -m pip install warp-lang==1.20.1` is a targeted repair (the import name is `warp`, but the package is `warp-lang`). The equivalent targeted SciPy repair is `python -m pip install scipy==1.17.1`. The upgrade notifications panel has a pipeline-log view with a dependency-presence check; presence alone does not verify binary compatibility. A package installed into a different Python or virtual environment will not fix the server.
 
 For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
+
+## Pages and layout
+
+| Path | What |
+| --- | --- |
+| `/` | Front door: redirects to `/app` |
+| `/app` | The thin mobile client (`client/index.html` + `app.js`) |
+| `/brain` | PLM dashboard (`client/brain.html`) |
+| `/page` | Outfit gallery page, generated from the catalogue database (`/page?embed=1` for the Assets-tab copy) |
+| `/upgrade` | Upgrade prototype: built bundle plus OBJ models under `/upgrade/assets-obj/` |
+| `/api/health`, `/api/ready`, `/api/runtime` | Liveness, readiness and runtime probes |
+| `/api/avatars`, `/api/gallery`, `/api/jobs`, `/api/agent/run`, `/api/uploads` | The REST API |
+
+```
+server/fitme/     Python package — server (API, queue, DB, static), agent (orchestrator),
+                  body, garment, blender (worker templates), photo, video,
+                  pipeline_docs, contracts; pattern_first/ + garment pattern modules
+                  are the quarantined pattern lab
+client/           Static web: the app, brain dashboard, upgrade prototype, android/ WebView shell
+server/tests/     pytest suite
+tools/            Previews and one-off utilities
+docs/             Design docs, the measurements guide, decomposition log
+infra/            weights.lock — pinned ML weight files and their provisioning status
+Dockerfile.*      Monolith (Dockerfile.server) plus split images: api, worker, body, video, web
+docker-compose.yml  Services and profiles
+```
+
+Selected environment variables: `FITME_LLM_URL`/`FITME_LLM_MODEL` (agent advisor endpoint; `OLLAMA_HOST`/`OLLAMA_MODEL` honoured as fallbacks; Ollama by default, rules fallback), `EDNA_MCP_URL`/`EDNA_MCP_TOKEN` + `FITME_EDNA_ENABLED=1` (consult the Edna garment MCP service as the agent advisor — persistent session with heartbeat/reconnect; see `.env.example`), `FITME_EDNA_ADVISORY=1` (attach Edna stitching advice to `fashion_check.json`; never changes the publish verdict), `FITME_EDNA_MODE` (`auto`|`inprocess`|`remote`) + `SUPABASE_DB_URL` (Edna's corpus brain consolidated in-process inside fitme — unified backend, graceful fallback to remote MCP; see `docs/edna-consolidation.md`), `FITME_EDNA_SERVE_MCP=1` (serve Edna's MCP tools from fitme on :8766, replacing Edna's standalone `mcp` container), `EDNA_UI_ORIGINS` (comma-separated browser origin allowlist for the Edna UI; empty = allow all), `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` (cross-process GPU slot leases on a shared volume, used by the split profiles), `FITME_STATIC_ORIGIN` (the API 302s static GETs to an external static host), `FITME_API_ORIGIN` (the web server's `/api` proxy upstream), `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` (local video-ML weights).
 
 ## Make an avatar
 
@@ -137,12 +206,15 @@ python -m fitme.worker --check job.json  # validate the job and stop
 python -m fitme.worker --probe           # which render engine this machine can use
 ```
 
-A job names its template (`avatar_build`, `garment_validate`, `outfit_fit`, `studio_render`)
-and fills in the sections it needs: identifiers, geometry inputs, fit controls, simulation
-controls, render controls, and outputs and telemetry. The worker validates it, runs the
-template in headless Blender and writes `telemetry.json` — status, clipping vertex count, a
-bounding-box check, keyframe samples and the render settings used. Exit codes: 0 passed,
-3 a person should look, 2 the job was refused, 1 it broke.
+A job names its template (`avatar_build`, `garment_validate`, `outfit_fit`, `walk_bake`,
+`walk_render`, `studio_render`) and fills in the sections it needs: identifiers, geometry
+inputs, fit controls, simulation controls, render controls, and outputs and telemetry. An
+`avatar_build` job may instead carry a `person` directly; then the body is fitted on the CPU
+first (the `fitme.avatar_job` template) and registered as an avatar when the job finishes.
+The worker validates it, runs the template in headless Blender and writes `telemetry.json` —
+status, clipping vertex count, a bounding-box check, keyframe samples and the render settings
+used — plus a `manifest.json` listing every output file with its size and hash. Exit codes:
+0 passed, 3 a person should look, 2 the job was refused, 1 it broke.
 
 `studio_render` uses the canonical studio scene (1 unit = 1 m, neutral ramp backdrop,
 three-point light). The render engine resolves per machine: EEVEE when `FITME_EEVEE=1` says it
@@ -152,7 +224,8 @@ on the processor — and the choice lands in the telemetry.
 ## Test
 
 ```bash
+cd server
 pytest
 ```
 
-This builds real avatars and settles real garments, and takes about five minutes.
+This builds real avatars and settles real garments, and takes about five minutes; it needs the full install above (Blender + torch). Tests that only touch contracts, static serving, leases or the DB split run anywhere.

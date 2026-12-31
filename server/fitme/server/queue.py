@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-from fitme.agent.slots import TEMPLATE_SLOT, default_gate
+from fitme.agent.slots import TEMPLATE_SLOT, lease_service
 from fitme.server import EXIT_STATUS
 from fitme.server.db import Database
 from fitme.server.storage import DataRoot
@@ -120,9 +121,7 @@ class JobQueue:
         """Wait until nothing is queued or running — for scripts and tests."""
         end = time.time() + timeout
         while time.time() < end:
-            row = self.db.conn.execute(
-                "SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED', 'RUNNING')").fetchone()
-            if row[0] == 0:
+            if self.db.active_jobs() == 0:
                 return
             time.sleep(0.1)
         raise TimeoutError("the queue did not drain in time")
@@ -146,7 +145,7 @@ class JobQueue:
         folder = Path(job["folder"])
         try:
             # one GPU stage at a time, LLM unloaded first — the same gate the agent holds
-            with default_gate().hold(TEMPLATE_SLOT.get(job["template"], 0)):
+            with lease_service().hold(TEMPLATE_SLOT.get(job["template"], 0)):
                 code, error = self.runner(json.loads(job["payload"]), folder)
         except Exception as e:  # a broken runner must not kill the queue
             code, error = 1, f"{type(e).__name__}: {e}"
@@ -169,3 +168,48 @@ class JobQueue:
                                        report.get("mode"), report)
             except Exception:
                 pass
+        try:
+            self._register_avatar(job_id, folder)
+        except Exception:
+            pass  # registration is bookkeeping; it must never fail the queue
+
+    def _register_avatar(self, job_id: str, folder: Path) -> None:
+        """Phase 5: a finished person-built avatar job becomes a real avatar row.
+
+        The artifacts are copied into the canonical avatar home
+        (`<root>/avatars/<avatar_id>` — the same layout the synchronous builder
+        writes) and the row points there, never at the build's job folder:
+        job-folder paths leaking into later fits is what produced the missing
+        `<root>/jobs/avatar-<job>/body.npz` failures (2026-12-31). The job
+        folder keeps its own copies for the job-artifact views. Measurements
+        merge the typed Person values with the measured file, exactly as the
+        sync API does.
+        """
+        job = self.db.job(job_id)
+        if not job or job["status"] not in ("DONE", "NEEDS_REVIEW"):
+            return
+        payload = json.loads(job["payload"])
+        geo = payload.get("geometry_inputs") or {}
+        person_data = geo.get("person")
+        if not person_data:
+            return
+        avatar_id = job["avatar_id"] or (payload.get("identifiers") or {}).get("avatar_id")
+        measurements_path = folder / "measurements.json"
+        if not avatar_id or self.db.avatar(avatar_id) or not measurements_path.is_file():
+            return
+        from fitme.avatar import Person
+
+        person = Person(**person_data)
+        measurements = dict(person.typed())
+        measurements.update(json.loads(measurements_path.read_text(encoding="utf-8")))
+        dest = self.root.avatar(avatar_id)
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in ("body.npz", "avatar.glb", "measurements.json",
+                     "colour.png", "surface.png", "appearance.json"):
+            source = folder / name
+            if source.is_file() and not (dest / name).is_file():
+                shutil.copyfile(source, dest / name)
+        if not (dest / "body.npz").is_file():
+            return  # never register a hollow avatar (avatar_job fails loudly upstream)
+        self.db.add_avatar(avatar_id, None, person.sex, person.age, person.height,
+                           measurements, str(dest))

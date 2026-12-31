@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# Blender worker image (decomposition Phase 4): everything heavy lives here and
+# ONLY here — bpy (the reason Python is pinned to 3.11), torch/anny/warp for the
+# body model, GL libraries and ffmpeg for headless rendering.
+#
+# The worker is process-per-job by design: one job.json in, telemetry.json +
+# artifacts out, exit code 0/1/2/3 (see fitme.worker). VRAM returns to the pool
+# when the process exits, so never add a long-lived server mode to this image.
+#
+# BuildKit (2026-12-31): dependency layer (extracted from pyproject.toml)
+# before source, apt/pip cache mounts. Runs as root ON PURPOSE: it writes job
+# artifacts into host-shared folders owned by the invoking user — dropping
+# privileges here needs the Phase 6 volume-ownership migration first.
+FROM python:3.11-slim-bookworm
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg
+WORKDIR /app/server
+COPY server/pyproject.toml ./pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c "import tomllib; reqs = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
+    && pip install -r /tmp/req.txt
+COPY server ./
+RUN pip install --no-deps -e .
+# Default command is the pre-flight probe; real jobs override it, e.g.
+#   docker run ... python -m fitme.worker /data/jobs/<id>/job.json
+CMD ["python", "-m", "fitme.worker", "--probe"]

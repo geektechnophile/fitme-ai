@@ -4,8 +4,135 @@ services:
       context: .
       dockerfile: Dockerfile.server
     ports:
-      - "8080:8080"
+      - "${FITME_PORT:-18080}:8080"
+      # Edna avatar WebSocket (merged topology, §9; active with FITME_AVATAR=1)
+      - "${EDNA_AVATAR_HOST_PORT:-8765}:8765"
+    environment:
+      # Default: an Ollama running on the host. With the `llm` profile below,
+      # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
+      # falls back to its deterministic Rules backend (same state machine).
+      - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
+      # Edna garment MCP (host-side by default); set FITME_EDNA_ENABLED=1 and
+      # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate,
+      # and FITME_STAGE_VALIDATION=1 (default) for per-outcome validation.
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
+      - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
+      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
+      # Merged avatar (§9): active with FITME_AVATAR=1; UI dist at /avatar/
+      - FITME_AVATAR=${FITME_AVATAR:-0}
+      - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
+      - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
+      - EDNA_TTS=${EDNA_TTS:-edge}
+      - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
+      - FITME_EDNA_REGISTRY_DB=${FITME_EDNA_REGISTRY_DB:-/data/edna/registry.sqlite3}
+      - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
+      # Edna avatar UI dist (in-repo: cd avatar-ui && npm ci && npm run build);
+      # served by fitme at /avatar/ when FITME_AVATAR=1. Override EDNA_AVATAR_DIST
+      # to point at a dist built elsewhere.
+      - ${EDNA_AVATAR_DIST:-./avatar-ui/dist}:/app/avatar-ui:ro
+  # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
+  # The DB split (Phase 6) removed the old one-writer warning: catalog writes
+  # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process
+  # GPU work coordinates via the file lease below.
+  fitme-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    profiles: ["api"]
+    ports:
+      - "${FITME_API_PORT:-18081}:8080"
+    environment:
+      # Coordinate GPU slots with the jobs runner over the shared volume.
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
+      # Edna advisor (agent threads run in this process): same defaults as fitme.
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
+      - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
+      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
+      - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
+      - FITME_EDNA_REGISTRY_DB=${FITME_EDNA_REGISTRY_DB:-/data/edna/registry.sqlite3}
+      - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - fitme-data:/data
+  # Split-topology jobs runner (Phase 6): owns execution, polls jobs.db.
+  #   docker compose --profile api --profile jobs up -d
+  fitme-jobs:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    profiles: ["jobs"]
+    environment:
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.server", "--root", "/data", "--jobs-only"]
+  fitme-body:
+    build:
+      context: .
+      dockerfile: Dockerfile.body
+    profiles: ["body"]
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.body.service", "--probe"]
+  # Video intake image (Phase 7): worker stack + [video] ML extras for the
+  # standalone video service. YOLO/SAM weight files are volume-mounted per
+  # infra/weights.lock; without them QC degrades honestly (mediapipe, then
+  # silhouette). Photo intake needs no ML and can reuse this image.
+  # Static web server (Phase 8): serves /app, /brain, /upgrade + models and
+  # proxies /api/* + /page to the API service. Pair with the api profile:
+  #   docker compose --profile web --profile api --profile jobs up -d
+  # (the default `fitme` monolith still serves everything itself; the API can
+  # also redirect asset GETs to an external origin via FITME_STATIC_ORIGIN).
+  fitme-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    profiles: ["web"]
+    ports:
+      - "${FITME_WEB_PORT:-18082}:8080"
+    environment:
+      - FITME_API_ORIGIN=http://fitme-api:8080
+  fitme-video:
+    build:
+      context: .
+      dockerfile: Dockerfile.video
+    profiles: ["video"]
+    environment:
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.video.service", "--probe"]
+  fitme-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    profiles: ["worker"]
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.worker", "--probe"]
+  # Optional orchestrator-LLM runtime (Slot 0, ~2 GB VRAM while loaded, evicted
+  # with keep_alive=0 before any GPU stage). Start with:
+  #   docker compose --profile llm up -d
+  # Pin the image digest in infra/weights.lock once first pulled.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["llm"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
 volumes:
   fitme-data:
+  ollama-data:

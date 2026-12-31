@@ -26,8 +26,11 @@ from pathlib import Path
 from typing import Callable
 
 from fitme.agent import qc as qcpolicy
+from fitme.agent import stage_validation
 from fitme.agent.llm import Rules, pick
-from fitme.agent.slots import default_gate
+from fitme.agent.contracts import AttemptEvent
+from fitme.edna.log import get_request_id, log_event
+from fitme.agent.slots import lease_service
 
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
 LIMIT = 3600
@@ -293,6 +296,15 @@ def _fit_target(req: dict) -> tuple[str, str] | None:
 
 
 def run_fit(req: dict) -> dict:
+    body_path = Path(req.get("avatar") or "") / "body.npz"
+    if not body_path.is_file():
+        # A clear fault beats a raw traceback deep inside the fitting child: the
+        # avatar record points at a folder without its body (e.g. an old async
+        # build registered to its job folder). serve()/agent_run resolve and
+        # heal the folder first; reaching here means the body is truly absent.
+        return {"outcome": "broke",
+                "faults": [f"the avatar body was not found at {body_path} — rebuild "
+                           "the avatar (POST /api/avatars) or check /api/avatars"]}
     args = ["-m", "fitme.fitting", "--avatar", req["avatar"], "--out", req["out"]]
     target = _fit_target(req)
     if target is None:
@@ -542,6 +554,44 @@ def qc_walk_render(report: dict) -> dict:
     return verdict
 
 
+def run_fashion_check(req: dict) -> dict:
+    """The fashion-designer gate as an agent stage body (Phase: publish gate).
+
+    Validates a 2D pattern-first document — `req["pattern"]` may be a folder
+    (with pattern-first.json), a document dict, or a path — against body
+    measurements and garment geometry (see fitme.agent.fashion_designer).
+    The report rides along so `qc_fashion` can hold the run: an inaccurate
+    pattern is never published on screen or handed to fitting.
+    """
+    from fitme.agent.fashion_designer import publish_gate, validate_document
+
+    pattern = req.get("pattern")
+    folder = req.get("folder")
+    if isinstance(pattern, dict):
+        _allowed, report = publish_gate(pattern, folder)
+    else:
+        path = Path(pattern) if pattern else Path(folder)
+        if path.is_dir():
+            doc = json.loads((path / "pattern-first.json").read_text(encoding="utf-8"))
+            _allowed, report = publish_gate(doc, path)
+        else:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            _allowed, report = publish_gate(doc, folder or str(path.parent))
+    return {"outcome": "fitted" if report["published"] else "rejected",
+            "faults": [f["message"] for f in report["faults"]],
+            "fashion_check": report}
+
+
+def qc_fashion(report: dict) -> dict:
+    """Hold any run whose pattern the fashion-designer gate did not publish."""
+    check = report.get("fashion_check") or {}
+    if check.get("published"):
+        return {"passed": True, "repairable": False, "faults": [], "repair": {}}
+    return {"passed": False, "repairable": False,
+            "faults": [f["message"] for f in check.get("faults") or []] or report.get("faults") or [],
+            "repair": {}}
+
+
 def apply_render_repair(req: dict, repair: dict) -> dict:
     out = dict(req)
     prev = out.get("render_repair") or {}
@@ -588,6 +638,11 @@ def run_walk_bake_guarded(req: dict) -> dict:
 def run_walk_render_guarded(req: dict) -> dict:
     """Render only when the bake delivered a cache — and only when the cloth came
     through the walk whole: a torn garment must never reach the video."""
+    if req.get("edna_stage_blocked"):
+        return {"outcome": "needs_review", "skipped": True, "seconds": 0,
+                "faults": ["the Edna fashion-designer validation blocked the walk bake "
+                           "(enterprise standards not met), so the runway video was "
+                           "not rendered"]}
     if req.get("cloth_torn"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
                 "faults": ["walk simulation tear risk exceeded the stretch safety limit; "
@@ -633,6 +688,19 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
         from fitme.garment.colourways import apply_look
 
         request["spec"] = apply_look(request["spec"], request["look"]).model_dump(mode="json")
+
+    # The avatar may arrive as a bare avatar_id or as a stale folder path (older
+    # async builds registered to their job folder). Resolve it to the folder
+    # that actually holds body.npz — healing the avatar row when the canonical
+    # avatars/<id> folder has the body — so no stage chases a missing path.
+    if isinstance(request.get("avatar"), str) and request["avatar"]:
+        try:
+            from fitme.server.storage import resolve_avatar_folder
+
+            request["avatar"] = str(resolve_avatar_folder(
+                folder_path.parent.parent, db, request["avatar"]))
+        except Exception:
+            pass  # unresolved: run_fit faults clearly instead of a raw traceback
 
     def _sink(e: dict) -> None:
         # the phone's log reads "stage <name> <detail>" — the stage name must survive
@@ -693,19 +761,128 @@ class Orchestrator:
     gate: object = None
     sink: Callable[[dict], None] | None = None
     cancelled: Callable[[], bool] | None = None   # the user stopped this job
+    validator: object = None   # Edna stage-outcome validator; None = resolve lazily
 
     def __post_init__(self):
         if self.llm is None:
             self.llm = pick()
         if self.gate is None:
-            self.gate = default_gate()
+            self.gate = lease_service()
         self.events: list[dict] = []
+        self._validator_ready = self.validator is not None
 
     def _emit(self, **event) -> None:
         event = {"at": round(time.time(), 1)} | event
         self.events.append(event)
         if self.sink:
             self.sink(event)
+
+    def _resolve_validator(self):
+        if not self._validator_ready:
+            self._validator_ready = True
+            if self.validator is None:
+                try:
+                    self.validator = stage_validation.resolve_validator()
+                except Exception:
+                    self.validator = None
+        return self.validator
+
+    def _validate_outcome(self, stage, attempt, report, request) -> dict | None:
+        """Edna fashion-designer validation of one produced outcome (business
+        rule, stages 1–12): the call is appended to the job's event log, the
+        record to edna_validation_log.jsonl and the attempt record. Returns the
+        record, or None when the gate is disabled. Never raises."""
+        validator = self._resolve_validator()
+        if validator is None:
+            return None
+        numbers = stage_validation.pipeline_stages_for(stage.name)
+        try:
+            reachable = bool(validator.available())
+        except Exception:
+            reachable = False
+        if reachable:
+            self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                       detail=f"calling Edna fashion designer to validate the "
+                              f"{stage.name} outcome (pipeline stages "
+                              f"{', '.join(map(str, numbers)) or '?'}, attempt {attempt})")
+        try:
+            record = validator.validate(stage.name, attempt, report, request)
+        except Exception as e:  # a broken validator must not break the run
+            record = stage_validation.unavailable_record(
+                stage.name, attempt, report, request,
+                f"validator failed: {type(e).__name__}: {e}")
+        if (record.get("edna") or {}).get("called"):
+            self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                       detail=f"Edna fashion designer verdict: {record.get('verdict')} — "
+                              f"{(record.get('edna') or {}).get('summary', '')}"[:300])
+        record.setdefault("job_id", request.get("job_id"))
+        return record  # file fan-out happens in _emit_attempt_event
+
+    def _skipped_validation_record(self, stage, attempt, report, request) -> dict | None:
+        """P0: deterministic QC already failed this attempt, so the Edna
+        validator — a serial RAG+LLM call that can only downgrade passes
+        — cannot change the outcome. Skip it (saves up to 45s/attempt and
+        a GPU<->LLM thrash cycle: the advisor is about to call Edna anyway
+        on a repairable failure). Recorded honestly; never blocks by
+        itself (verdict unavailable). None when the gate is disabled."""
+        if self._resolve_validator() is None:
+            return None
+        from datetime import datetime, timezone
+
+        return {
+            "kind": "edna_stage_validation", "v": 1,
+            "at": datetime.now(timezone.utc).isoformat(),
+            "job_id": request.get("job_id"),
+            "machine_stage": stage.name, "attempt": attempt,
+            "pipeline_stages": list(stage_validation.pipeline_stages_for(stage.name)),
+            "machine_outcome": (report or {}).get("outcome"),
+            "deterministic": {"verdict": "qc_failed",
+                            "faults": (report or {}).get("faults") or [],
+                            "fashion_check": None},
+            "edna": {"called": False, "verdict": "skipped",
+                     "summary": "validator skipped: deterministic QC already failed",
+                     "ms": 0},
+            "skipped": True, "skip_reason": "qc_failed",
+            "verdict": "unavailable", "faults": [],
+        }
+
+    def _emit_attempt_event(self, stage, attempt, report, verdict, record,
+                            request, t0, qc_passed) -> None:
+        """One canonical AttemptEvent per attempt (consolidation P2): fan
+        out to the structured log always, and to edna_validation_log.jsonl
+        (event embedded on the record) when a validation record exists.
+        The EDNA_VALIDATION job events keep flowing from _validate_outcome.
+        Never raises."""
+        try:
+            from datetime import datetime, timezone
+
+            if verdict.get("passed"):
+                final = "pass"
+            elif qc_passed:
+                final = "held"  # the gate blocked a deterministic pass
+            else:
+                final = "fail"
+            event = AttemptEvent(
+                ts=datetime.now(timezone.utc).isoformat(),
+                request_id=get_request_id(),
+                job_id=request.get("job_id"),
+                stage=stage.name,
+                pipeline_stages=list(
+                    stage_validation.pipeline_stages_for(stage.name)),
+                attempt=attempt,
+                outcome=(report or {}).get("outcome"),
+                qc_passed=bool(qc_passed),
+                verdict=final,
+                edna_verdict=((record or {}).get("edna") or {}).get("verdict"),
+                latency_ms=int((time.time() - t0) * 1000),
+                faults=[str(f)[:200] for f in (verdict.get("faults") or [])][:10],
+            )
+            log_event("fitme-ai", "attempt", **event.model_dump())
+            if record is not None:
+                record["attempt_event"] = event.model_dump()
+                stage_validation.append_record(request.get("out"), record)
+        except Exception:
+            pass  # observability must never fail a run
 
     def run(self, workflow: str | Workflow, request: dict) -> dict:
         wf = workflow if isinstance(workflow, Workflow) else build_workflow(workflow, request)
@@ -762,6 +939,7 @@ class Orchestrator:
                     stopped = True      # the user stopped us mid-attempt
                     break
                 verdict = stage.qc(last)
+                qc_passed = bool(verdict.get("passed"))
                 self._emit(stage=stage.name, status="RESULT",
                            detail=f"attempt {attempt + 1} {last.get('outcome', '?')} "
                                   f"in {last.get('seconds', '?')}s — "
@@ -777,6 +955,43 @@ class Orchestrator:
                         "baked": {k: (check.get("baked") or {}).get(k) for k in
                                   ("frames", "complete", "timed_out", "torn_early", "stopped_at")}}
                 entry["attempts"].append(attempt_record)
+                # Enterprise gate (stages 1-12): deterministic PASSES are
+                # validated by the Edna fashion designer (concerns/rejected
+                # blocks the pass — needs review, no auto-repair). P0: on a
+                # deterministic FAIL the validator is skipped entirely — it
+                # can only downgrade passes, so calling it (a serial 45s
+                # RAG+LLM round-trip, after which the advisor would call Edna
+                # again on a repairable failure) cannot change the outcome
+                # and just thrashes GPU<->LLM loads. The skip is recorded
+                # honestly (see _skipped_validation_record).
+                if qc_passed:
+                    record = self._validate_outcome(stage, attempt + 1, last, request)
+                else:
+                    record = self._skipped_validation_record(
+                        stage, attempt + 1, last, request)
+                if record is not None:
+                    attempt_record["edna_validation"] = {
+                        "verdict": record.get("verdict"),
+                        "pipeline_stages": record.get("pipeline_stages"),
+                        "edna": record.get("edna"), "faults": record.get("faults")}
+                    entry.setdefault("edna_validations", []).append(record)
+                    if verdict.get("passed") and stage_validation.blocks_pass(record):
+                        gate_faults = list(verdict.get("faults") or [])
+                        gate_faults += [f for f in (last.get("faults") or [])
+                                        if f not in gate_faults]
+                        gate_faults += record.get("faults") or []
+                        verdict = {**verdict, "passed": False, "repairable": False,
+                                   "faults": gate_faults}
+                        if last.get("outcome") == "fitted":
+                            last["outcome"] = "needs_review"
+                        if stage.name == "walk_bake":
+                            last.setdefault("inputs", {})["edna_stage_blocked"] = True
+                        self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                                   detail="Edna fashion-designer gate: outcome not "
+                                          "accepted as-is — "
+                                          + "; ".join(record.get("faults") or [])[:240])
+                self._emit_attempt_event(stage, attempt + 1, last, verdict,
+                                         record, request, t0, qc_passed)
                 if verdict.get("passed") or not verdict.get("repairable"):
                     break
                 if attempt >= self.max_retries:

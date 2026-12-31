@@ -3,7 +3,8 @@
 The contract (all JSON unless said otherwise):
 
     GET  /api/health                          liveness and queue depth
-    GET  /api/runtime                         the runtime probe (GPU, Blender, FFmpeg, ...)
+    GET  /api/ready                           readiness: database + data root (light, probe-free)
+    GET  /api/runtime                         the runtime probe (GPU, Blender, FFmpeg, ...), cached
     GET  /api/avatars                         every avatar
     POST /api/avatars                         typed measurements in, avatar built (409 exists)
     GET  /api/avatars/<id>                    one avatar with its artifact list
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import html
 import importlib.util
+import uuid
 import json
 import io
 import os
@@ -60,27 +62,19 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from fitme.server import APP_SCHEMA, TERMINAL
 from fitme.server.db import Database
 from fitme.server.queue import JobQueue
-from fitme.server.runtime import probe
+from fitme.server.runtime import probe, probe_cached
+from fitme.server.static import (CLIENT, CLIENT_FILES, UPGRADE_ASSET_TYPES, UPGRADE_DIST,
+                                   UPGRADE_MODELS, UPGRADE_ROOT, Response, bad, ok, static_response)
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
 MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
-CLIENT = Path(__file__).resolve().parents[3] / "client"
-CLIENT_FILES = {"index.html", "app.js", "style.css", "brain.html", "plm-dashboard.js", "plm-dashboard.css"}
-UPGRADE_ROOT = CLIENT / "upgrade"
-UPGRADE_DIST = UPGRADE_ROOT / "built"
-UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
+# CLIENT/UPGRADE_* live in fitme.server.static (Phase 8) and are re-exported above.
 AVATAR_DEPENDENCIES = {
     "scipy": "scipy==1.17.1", "warp": "warp-lang==1.20.1", "anny": "anny==0.6.2",
     "torch": "torch==2.16.0", "bpy": "bpy==4.5.18", "numpy": "numpy==1.26.4",
     "PIL": "pillow==13.0.0", "pydantic": "pydantic==2.14.4",
-}
-UPGRADE_ASSET_TYPES = {
-    ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-    ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
-    ".woff": "font/woff", ".woff2": "font/woff2", ".wasm": "application/wasm",
 }
 
 # the artifact segment is optional so old links without /artifacts/ keep working
@@ -112,21 +106,6 @@ GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-z0-9._-]+)))?$")
-
-
-class Response:
-    def __init__(self, status: int, body, ctype: str = "application/json",
-                 headers: dict[str, str] | None = None):
-        self.status, self.body, self.ctype = status, body, ctype
-        self.headers = headers or {}
-
-
-def ok(data) -> Response:
-    return Response(200, json.dumps(data, indent=1) + "\n")
-
-
-def bad(status: int, message: str) -> Response:
-    return Response(status, json.dumps({"error": message}) + "\n")
 
 
 def clean(row: dict, *fields: str) -> dict:
@@ -175,7 +154,8 @@ class App:
 
     # ---- dispatch
 
-    def dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
+    def dispatch(self, method: str, path: str, query: dict, body: bytes,
+                 host: str = "") -> Response:
         try:
             # Serialize asset creation, job submission and reset, but leave ordinary
             # read-only status/health requests responsive during synchronous builds.
@@ -190,43 +170,81 @@ class App:
                     if (method == 'POST' and path.startswith('/api/gallery/') and path.endswith('/preview')
                             and generation != self._asset_generation):
                         return bad(409, 'Asset cache was reset; select the outfit again to rebuild its preview.')
-                    return self._dispatch(method, path, query, body)
-            return self._dispatch(method, path, query, body)
+                    return self._dispatch(method, path, query, body, host)
+            return self._dispatch(method, path, query, body, host)
         except ValueError as e:
             return bad(400, str(e))
 
-    def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
-        if method == "GET" and path == "/":
-            # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
-            return Response(302, "moved to /app\n", "text/plain; charset=utf-8",
-                            {"Location": "/app"})
+    def _edna_tool(self, body: bytes, tool: str, key: str,
+                   timeout: float = 90) -> Response:
+        """Shared plumbing for the /api/edna/* contract endpoints."""
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except Exception:
+            return bad(400, "body must be JSON")
+        text = str(payload.get(key) or "").strip()
+        if not text:
+            return bad(400, f"{key} is required")
+        from fitme.agent.edna import EdnaUnavailable, get_connector
+
+        args = {key: text, "lang": payload.get("lang")}
+        if tool == "search_corpus":
+            args["top_k"] = payload.get("top_k", 6)
+        try:
+            out = get_connector().call_sync(tool, args, timeout=timeout)
+        except EdnaUnavailable as e:
+            return bad(503, f"edna unavailable: {e}")
+        return ok(out)
+
+    def edna_ask(self, body: bytes) -> Response:
+        """POST {question, lang?} -> Edna ask_edna result (unified backend).
+
+        The single versioned endpoint the Edna voice deployment should
+        call instead of maintaining a copy of the RAG brain (persona,
+        BGE-M3, retrieval fallbacks live here once). Same trust posture
+        as the rest of this API: trusted network only, no auth.
+        """
+        return self._edna_tool(body, "ask_edna", "question")
+
+    def edna_search(self, body: bytes) -> Response:
+        """POST {query, top_k?, lang?} -> Edna search_corpus result
+        (retrieval only, no LLM call) — the search half of the same
+        shared contract."""
+        return self._edna_tool(body, "search_corpus", "query")
+
+    def _dispatch(self, method: str, path: str, query: dict, body: bytes,
+                  host: str = "") -> Response:
         if method == "GET" and path == "/page":
-            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy
+            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
+            # DB-backed, so it stays API-side; everything else static is fitme.server.static.
             return Response(200, self.page(query), "text/html; charset=utf-8")
-        if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
-            return self._upgrade()
-        if method in ("GET", "HEAD") and path == "/upgrade/models.json":
-            return self._upgrade_models()
-        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets-obj/"):
-            return self._upgrade_models(path[len("/upgrade/assets-obj/"):])
-        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
-            return self._upgrade(path[len("/upgrade/assets/"):])
+        static = static_response(method, path, host)
+        if static is not None:
+            return static
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
             return ok(catalogue())
-        if method == "GET" and (path == "/app" or path.startswith("/app/")):
-            name = "index.html" if path == "/app" else path[len("/app/"):]
-            return self._client(name)
-        if method == "GET" and path == "/brain":
-            return self._client("brain.html")
-        if method == "GET" and path == "/api/health":
-            queued = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'").fetchone()[0]
-            running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
+        if method == "GET" and path in ("/api/health", "/healthz"):
+            queued = self.db.count_jobs("QUEUED")
+            running = self.db.count_jobs("RUNNING")
             return ok({"ok": True, "app": "fitme", "schema": APP_SCHEMA,
                        "queued": queued, "running": running})
+        if method == "GET" and path in ("/api/ready", "/readyz"):
+            # Readiness stays light: one DB ping + the data root. The heavy bpy/torch
+            # probe lives behind /api/runtime (cached) and must never gate traffic.
+            try:
+                self.db.conn.execute("SELECT 1").fetchone()
+                root_ok = self.root.root.is_dir()
+            except Exception as e:
+                return bad(503, f"not ready: {type(e).__name__}: {e}")
+            if not root_ok:
+                return bad(503, "not ready: data root missing")
+            return ok({"ok": True, "ready": True, "app": "fitme", "schema": APP_SCHEMA,
+                       "database": "ok", "data_root": str(self.root.root),
+                       "edna": _edna_ready()})
         if method == "GET" and path == "/api/runtime":
-            return ok(probe(self.root.root))
+            return ok(probe_cached(self.root.root))
         if path == "/api/outputs":
             if method == "DELETE":
                 return self.delete_outputs()
@@ -237,6 +255,14 @@ class App:
             return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
+        if path == "/api/edna/ask":
+            if method != "POST":
+                return bad(405, "POST Edna questions here")
+            return self.edna_ask(body)
+        if path == "/api/edna/search":
+            if method != "POST":
+                return bad(405, "POST Edna searches here")
+            return self.edna_search(body)
         if path == "/api/upgrade/diagnostics":
             if method != "GET":
                 return bad(405, "GET diagnostics here")
@@ -339,6 +365,7 @@ class App:
         user_id = data.pop("user_id", None)
         avatar_id = data.pop("avatar_id", None) or uuid.uuid4().hex[:12]
         skin = data.pop("skin", None)
+        async_build = bool(data.pop("async", False))
         if skin is not None and (not isinstance(skin, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", skin)):
             return bad(400, "skin must be a six-digit hex colour")
         try:
@@ -348,6 +375,35 @@ class App:
         folder = self.root.avatar(avatar_id)
         if folder.exists():
             return bad(409, f"{avatar_id} already exists")
+        if async_build:
+            # Phase 5: body component via the job queue instead of a synchronous
+            # in-request build. The worker template (fitme.avatar_job) builds the
+            # body and exports the GLB; the queue registers the avatar row when
+            # the job lands. Clients poll /api/jobs/<id> (see client waitForJob).
+            if self.queue is None:
+                return bad(503, "async avatar builds need the job queue; "
+                                "omit async to build synchronously")
+            if self._avatar_job_pending(avatar_id):
+                return bad(409, f"{avatar_id} is already being built")
+            from fitme.job import JOB_SCHEMA
+
+            job_id = f"avatar-{uuid.uuid4().hex[:10]}"
+            job_folder = self.root.job(job_id)
+            payload = {
+                "schema_version": JOB_SCHEMA,
+                "identifiers": {"job_id": job_id, "template": "avatar_build",
+                                "avatar_id": avatar_id},
+                "geometry_inputs": {"body": str(job_folder / "body.npz"),
+                                    "person": person.model_dump(mode="json"),
+                                    "skin": skin},
+                "outputs_and_telemetry": {"folder": str(job_folder), "output": "avatar.glb",
+                                          "report": "check.json",
+                                          "telemetry": "telemetry.json"}}
+            self.queue.submit(job_id, "avatar_build", payload, avatar_id=avatar_id)
+            return Response(202, json.dumps(
+                {"job_id": job_id, "avatar_id": avatar_id, "status": "QUEUED",
+                 "events": f"/api/jobs/{job_id}/events",
+                 "record": f"/api/avatars/{avatar_id}"}, indent=1) + "\n")
         try:
             options = {"skin": skin} if skin is not None else {}
             built = self.builder(person, self.root.root / "avatars", avatar_id=avatar_id, **options)
@@ -381,6 +437,19 @@ class App:
         return {"python": sys.version.split()[0], "dependencies": dependencies,
                 "note": "Presence only; binary compatibility and runtime functionality are not tested.",
                 "install": "python -m pip install -e ."}
+
+    def _avatar_job_pending(self, avatar_id: str) -> bool:
+        """True when an async avatar_build job for this avatar is queued/running."""
+        for row in self.db.jobs(limit=100):
+            if row["status"] not in ("QUEUED", "RUNNING") or row["template"] != "avatar_build":
+                continue
+            try:
+                payload = json.loads(row["payload"])
+            except (ValueError, TypeError):
+                continue
+            if (payload.get("identifiers") or {}).get("avatar_id") == avatar_id:
+                return True
+        return False
 
     @staticmethod
     def _avatar_dependency_error(names: str | list[str] | None) -> str:
@@ -467,7 +536,11 @@ class App:
             if avatar["sex"] != ("male" if category in ("man", "boy") else "female"):
                 raise ValueError("avatar type does not match the built avatar")
             outfit = clean(dict(outfit), "spec")
-            req = {"workflow": "C", "avatar": avatar["folder"],
+            from fitme.server.storage import resolve_avatar_folder
+
+            avatar_folder = str(resolve_avatar_folder(
+                self.root.root, self.db, avatar["avatar_id"]))
+            req = {"workflow": "C", "avatar": avatar_folder,
                    "outfit": outfit["outfit_id"], "variant": outfit.get("variant") or "",
                    "name": outfit.get("name"), "mode": "auto_size_tier",
                    "video": data.get("video", False), "fit_only": not data.get("video", False)}
@@ -578,11 +651,19 @@ class App:
         job_id = job.identifiers.job_id
         if self.db.job(job_id):
             return bad(409, f"{job_id} already exists")
-        if self.queue is None:
-            return bad(503, "the queue is not running")
-        row = self.queue.submit(job_id, job.identifiers.template, payload,
-                                avatar_id=job.identifiers.avatar_id,
-                                outfit_id=job.identifiers.outfit_id)
+        if self.queue is not None:
+            row = self.queue.submit(job_id, job.identifiers.template, payload,
+                                    avatar_id=job.identifiers.avatar_id,
+                                    outfit_id=job.identifiers.outfit_id)
+        else:
+            # No in-process queue (split topology, Phase 6): the jobs runner owns
+            # execution and polls the jobs table, so accepting the job here is
+            # enough — it will be picked up within one poll interval.
+            folder = self.root.job(job_id)
+            folder.mkdir(parents=True, exist_ok=True)
+            row = self.db.submit_job(job_id, job.identifiers.template, payload,
+                                     str(folder), job.identifiers.avatar_id,
+                                     job.identifiers.outfit_id)
         return Response(201, json.dumps(clean(row, "payload"), indent=1) + "\n")
 
     def outputs(self) -> Response:
@@ -694,12 +775,23 @@ class App:
         if row is None:
             return bad(404, 'job not found')
         if name in ('blueprint.svg', 'blueprint.json', 'blueprint.dxf', 'blueprint.pdf'):
-            from .pipeline import build_pipeline
+            from fitme.pipeline_docs.pipeline import build_pipeline
             from fitme.pattern_first.job import load_job_blueprint
             pipeline = build_pipeline(row, Path(row['folder']), self.db.events(job_id))
             source = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
             if not source:
                 return bad(404, 'pattern-first draft unavailable for this job')
+            # Fashion-designer publish gate: a 2D pattern is shown (and later
+            # fitted) only when its geometry is accurate against the body
+            # measurements; the verdict is cached as fashion_check.json.
+            from fitme.agent.fashion_designer import publish_gate
+            allowed, fashion = publish_gate(source[0], Path(row['folder']),
+                                            self._pipeline_avatar_folder(row, pipeline))
+            if not allowed:
+                return Response(409, json.dumps({
+                    "error": "pattern held by the fashion-designer check",
+                    "faults": fashion["faults"], "guidance": fashion["guidance"],
+                    "report": f"/api/jobs/{job_id}/artifacts/fashion_check.json"}) + "\n")
             try:
                 if name.endswith('.svg'):
                     return Response(200, source[1], 'image/svg+xml')
@@ -713,11 +805,11 @@ class App:
             except Exception:
                 return bad(500, 'pattern export could not be generated')
         if name in ('overview.svg', 'dimensioned.svg', 'measurements.json'):
-            from .dimensioned_pattern import svg, overview, json_document
+            from fitme.pipeline_docs.dimensioned_pattern import svg, overview, json_document
             result = (overview(Path(row['folder'])) if name == 'overview.svg' else
                       svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder'])))
             return Response(200, result, 'image/svg+xml' if name.endswith('.svg') else 'application/json') if result else bad(404, 'recorded panel outlines unavailable')
-        from .stage2_products import generate
+        from fitme.pipeline_docs.stage2_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'required recorded source is unavailable')
 
@@ -727,7 +819,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .stage7_products import generate
+        from fitme.pipeline_docs.stage7_products import generate
         result = generate(Path(row['folder']), name)
         return Response(200, *result) if result else bad(404, 'recorded garment specification unavailable')
 
@@ -737,8 +829,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage6_products import marker, knit_sheet, yarn_sheet, doc_html, review_html, cache_files, cache_zip
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage6_products import marker, knit_sheet, yarn_sheet, doc_html, review_html, cache_files, cache_zip
         from .stage6_render import state as render_state
         folder = Path(row['folder'])
         draft = make_drafts(folder)
@@ -788,8 +880,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage5_materials import care_document, care_html, swatches_svg, material_glb
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage5_materials import care_document, care_html, swatches_svg, material_glb
         draft = make_drafts(Path(row['folder']))
         if draft is None:
             return bad(404, 'recorded garment specification unavailable')
@@ -807,8 +899,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .draft_products import make_drafts
-        from .stage5_materials import overrides, parse_defaults, save_defaults
+        from fitme.pipeline_docs.draft_products import make_drafts
+        from fitme.pipeline_docs.stage5_materials import overrides, parse_defaults, save_defaults
         folder = Path(row['folder'])
         draft = make_drafts(folder)
         if draft is None:
@@ -836,8 +928,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .draft_products import make_drafts, bom_csv, bom_html, tech_html
-        from .draft_exports import bom_xlsx, records, report_pdf
+        from fitme.pipeline_docs.draft_products import make_drafts, bom_csv, bom_html, tech_html
+        from fitme.pipeline_docs.draft_exports import bom_xlsx, records, report_pdf
         draft = make_drafts(Path(row['folder']))
         if draft is None:
             return bad(404, 'fitting garment specification not available')
@@ -863,15 +955,15 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .pipeline import build_pipeline
-        from .pipeline_evidence import evidence, _read
-        from .draft_exports import report_pdf
+        from fitme.pipeline_docs.pipeline import build_pipeline
+        from fitme.pipeline_docs.pipeline_evidence import evidence, _read
+        from fitme.pipeline_docs.draft_exports import report_pdf
         folder = Path(row['folder'])
         if kind == 'fit-inspection':
             report = _read(folder, 'fit_reconciliation_report.json')
             if not report:
                 return bad(404, 'fit report not available')
-            from .review_notes import load as load_observation
+            from fitme.pipeline_docs.review_notes import load as load_observation
             sections = [('Recorded fit reconciliation', report),
                         ('User-entered physical POM observations (unverified)', load_observation(folder, 'fit-pom')),
                         ('User-entered feedback (unverified)', load_observation(folder, 'fit-feedback')),
@@ -896,7 +988,7 @@ class App:
                 sections.append(('Recorded design fit preferences',
                                  [{'piece': p.get('name'), 'fit': p.get('fit')} for p in pieces if isinstance(p, dict)]))
             if kind == 'runway-diagnostics':
-                from .review_notes import load as load_observation
+                from fitme.pipeline_docs.review_notes import load as load_observation
                 sections.append(('User-entered runway feedback (unverified)', load_observation(folder, 'runway-feedback')))
         return Response(200, report_pdf(title, sections), 'application/pdf')
 
@@ -906,7 +998,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, 'job not found')
-        from .derived_artifacts import component_csv, strain_svg
+        from fitme.pipeline_docs.derived_artifacts import component_csv, strain_svg
         content = component_csv(Path(row['folder'])) if name == 'component-list.csv' else strain_svg(Path(row['folder']))
         if content is None:
             return bad(404, 'source data not recorded')
@@ -922,7 +1014,7 @@ class App:
         if response.status != 200:
             return response
         pipeline = json.loads(response.body)
-        from .stage_documents import stage_html
+        from fitme.pipeline_docs.stage_documents import stage_html
         document = stage_html(job_id, pipeline['stages'][stage_number - 1],
                               Path(row['folder']), self._pipeline_avatar_folder(row, pipeline))
         return Response(200, document, 'text/html; charset=utf-8')
@@ -950,7 +1042,7 @@ class App:
             return ok(inventory)
         if fmt == 'html':
             return self.pipeline_stage_workbook(method, job_id, stage_number)
-        from .draft_exports import report_pdf
+        from fitme.pipeline_docs.draft_exports import report_pdf
         return Response(200, report_pdf(f'Stage {stage_number} - recorded work product inventory',
                                         [('Stage and activity', inventory['stage']),
                                          ('User options and recorded files', audiences['user']),
@@ -961,7 +1053,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .review_notes import load, parse, save
+        from fitme.pipeline_docs.review_notes import load, parse, save
         folder = Path(row['folder'])
         if method == 'GET':
             record = load(folder, slot)
@@ -985,7 +1077,7 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f'no job {job_id}')
-        from .evidence_records import get_record, parse_record, save_record
+        from fitme.pipeline_docs.evidence_records import get_record, parse_record, save_record
         folder = Path(row['folder'])
         if method == 'GET':
             record = get_record(folder, slot)
@@ -1036,8 +1128,17 @@ class App:
 
     def _pipeline_avatar_folder(self, row, pipeline):
         avatar_id = pipeline.get("avatar_id")
-        avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
-        return Path(avatar["folder"]) if avatar else None
+        if not avatar_id or not re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id):
+            return None
+        avatar = self.db.avatar(avatar_id)
+        if not avatar:
+            return None
+        try:
+            from fitme.server.storage import resolve_avatar_folder
+
+            return resolve_avatar_folder(self.root.root, self.db, avatar_id)
+        except Exception:
+            return Path(avatar["folder"])
 
     def pipeline_evidence(self, method: str, job_id: str, kind: str) -> Response:
         if method != "GET":
@@ -1045,8 +1146,8 @@ class App:
         row = self.db.job(job_id)
         if row is None:
             return bad(404, f"no job {job_id}")
-        from .pipeline import build_pipeline
-        from .pipeline_evidence import evidence
+        from fitme.pipeline_docs.pipeline import build_pipeline
+        from fitme.pipeline_docs.pipeline_evidence import evidence
         pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
         result = evidence(kind, Path(row["folder"]), self._pipeline_avatar_folder(row, pipeline))
         return ok(result) if result is not None else bad(404, "source evidence is not available")
@@ -1075,7 +1176,7 @@ class App:
         if marker == "/pipeline":
             if method != "GET":
                 return bad(405, "GET for pipeline status")
-            from .pipeline import build_pipeline
+            from fitme.pipeline_docs.pipeline import build_pipeline
             pipeline = build_pipeline(row, Path(row["folder"]), self.db.events(job_id))
             avatar_id = pipeline.get("avatar_id")
             avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
@@ -1092,7 +1193,7 @@ class App:
                             "url": f"/api/avatars/{avatar_id}/artifacts/{filename}", "status": "CACHED",
                             "meta": {"bytes": path.stat().st_size}})
             # Generated on request from real records, never guessed or persisted as approvals.
-            from .pipeline_evidence import evidence
+            from fitme.pipeline_docs.pipeline_evidence import evidence
             avatar_folder = self._pipeline_avatar_folder(row, pipeline)
             for stage_no, roles, kind, label, description in (
                 (1, ('user', 'tailor'), 'body-measurements', 'Body measurement summary', 'Source measurements and estimated fields; no size recommendation is inferred.'),
@@ -1110,7 +1211,7 @@ class App:
                         stage[role + '_deliverables'].append({
                             'id': kind + '.json', 'label': label, 'type': 'json', 'status': 'GENERATED',
                             'url': f'/api/jobs/{job_id}/pipeline/evidence/{kind}', 'description': description, 'meta': {}})
-            from .draft_products import make_drafts
+            from fitme.pipeline_docs.draft_products import make_drafts
             material_draft = make_drafts(Path(row['folder']))
             if material_draft is not None:
                 for stage_no, audience, filename, label, typ in (
@@ -1138,7 +1239,7 @@ class App:
             if material_draft is not None:
                 stage = pipeline['stages'][4]
                 folder = Path(row['folder'])
-                from .stage5_materials import material_glb
+                from fitme.pipeline_docs.stage5_materials import material_glb
                 stage['material_defaults_form'] = {
                     'url': f'/api/jobs/{job_id}/pipeline/material-defaults',
                     'pieces': material_draft['pieces']}
@@ -1170,7 +1271,7 @@ class App:
                             'url': url, 'description': description, 'meta': {},
                             'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                             'warning': 'Current solver presets are not measured properties and may differ from historical settings. Baseline values do not alter the simulation.'})
-            from .derived_artifacts import component_csv, strain_svg
+            from fitme.pipeline_docs.derived_artifacts import component_csv, strain_svg
             folder = Path(row['folder'])
             for stage_no, filename, label, typ, generate in (
                 (2, 'component-list.csv', 'Recorded design component list', 'csv', component_csv),
@@ -1183,7 +1284,7 @@ class App:
                             'url': f'/api/jobs/{job_id}/pipeline/derived/{filename}', 'meta': {},
                             'warning_title': 'DRAFT — NOT FOR PRODUCTION',
                             'warning': 'Derived from recorded job data; not a validated specification or physical test.'})
-            from .review_notes import load as load_observation
+            from fitme.pipeline_docs.review_notes import load as load_observation
             for stage_no, slot in ((9, 'fit-pom'), (9, 'fit-feedback'), (12, 'runway-feedback')):
                 record = load_observation(Path(row['folder']), slot)
                 stage = pipeline['stages'][stage_no - 1]
@@ -1191,7 +1292,7 @@ class App:
                     'slot': slot, 'url': f'/api/jobs/{job_id}/pipeline/observations/{slot}',
                     'status': 'PENDING_VERIFICATION' if record else 'AWAITING EVIDENCE',
                     'record': record or {}})
-            from .evidence_records import get_record
+            from fitme.pipeline_docs.evidence_records import get_record
             for slot, stage_no in (('physical-tests', 5), ('lab-dip', 10)):
                 record = get_record(Path(row['folder']), slot)
                 pipeline['stages'][stage_no - 1]['evidence_form'] = {
@@ -1220,7 +1321,7 @@ class App:
                         pipeline['stages'][stage_no - 1][audience + '_options'].append(card)
             # Replace the legacy preview with a dimensioned view without modifying
             # the recorded SVG used as the source for other stages.
-            from .dimensioned_pattern import measurements as pattern_measurements
+            from fitme.pipeline_docs.dimensioned_pattern import measurements as pattern_measurements
             dimensions = pattern_measurements(Path(row['folder']))
             if dimensions:
                 stage2 = pipeline['stages'][1]
@@ -1240,7 +1341,7 @@ class App:
                         'warning_title':'DRAFT — NOT VALIDATED FOR CUTTING',
                         'warning':'Mesh outlines are not approved patterns; missing construction details are not inferred.'})
             # Stage two products are source-backed drafts, not production approval.
-            from .stage2_products import model as stage2_model
+            from fitme.pipeline_docs.stage2_products import model as stage2_model
             m2 = stage2_model(Path(row['folder']))
             if m2:
                 st = pipeline['stages'][1]
@@ -1338,9 +1439,9 @@ class App:
                         'meta':{}, 'warning_title':'DRAFT — NOT FOR PRODUCTION',
                         'warning':'Internal layers are not recorded or simulated; baseline examples are not approved manufacturing settings.'})
             # Stage six previews are derived from the fitted GLB, not another simulation.
-            from .pipeline_evidence import _read
+            from fitme.pipeline_docs.pipeline_evidence import _read
             from .stage6_render import state as stage6_state
-            from .stage6_products import marker as stage6_marker, yarn_sheet, cache_files
+            from fitme.pipeline_docs.stage6_products import marker as stage6_marker, yarn_sheet, cache_files
             folder = Path(row['folder'])
             stage6 = pipeline['stages'][5]
             render = stage6_state(folder, start=(row.get('status') not in ('QUEUED', 'RUNNING') and
@@ -1506,6 +1607,17 @@ class App:
             workflow = route(request)
         except Exception as e:
             return bad(400, str(e))
+        # The avatar may be named by id, or by a stale folder an old async build
+        # registered (its job folder). Resolve to the folder holding body.npz —
+        # a clear 400 beats a stage failing minutes later on a missing path.
+        if isinstance(request.get("avatar"), str) and request["avatar"]:
+            from fitme.server.storage import resolve_avatar_folder
+
+            try:
+                request["avatar"] = str(resolve_avatar_folder(
+                    self.root.root, self.db, request["avatar"]))
+            except ValueError as e:
+                return bad(400, str(e))
         # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
         # cached records ride along with the request so the walk job reuses them
         # instead of generating a stage or a walk again. `walk_fresh` is the owner's
@@ -1571,7 +1683,7 @@ class App:
         if method != 'POST':
             return bad(405, 'POST to reset built assets')
         from fitme.library import builds
-        active = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED','RUNNING')").fetchone()[0]
+        active = self.db.active_jobs()
         self._asset_threads = [t for t in self._asset_threads if t.is_alive()]
         if active or self._asset_threads or self._outfit_preview_inflight or (self.queue and self.queue._executing.is_set()):
             return bad(409, 'Wait for running or queued jobs and asset previews to finish before resetting assets.')
@@ -1793,8 +1905,14 @@ class App:
         if not wanted:
             raise ValueError(f"{outfit_id} is not a catalogue garment")
         out = self.root.root / "gallery"
-        outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
-                                        say=lambda *_: None)
+        # The library builder subprocesses Blender directly, bypassing the job queue:
+        # hold the shared slot gate (garment_validate = slot 4) so a preview build can
+        # never share the GPU with a queued/agent stage (decomposition Phase 0 fix).
+        from fitme.agent.slots import TEMPLATE_SLOT, lease_service
+
+        with lease_service().lease(TEMPLATE_SLOT.get("garment_validate", 4)):
+            outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
+                                            say=lambda *_: None)
         if broken or not outfits:
             raise RuntimeError((broken.get(outfit_id) if broken else None)
                                or "the garment preview did not build")
@@ -1884,63 +2002,6 @@ class App:
                  "gif": "image/gif", "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
-    def _client(self, name: str) -> Response:
-        """The thin mobile client (Sprint 10): a fixed set of static files, nothing else."""
-        if name not in CLIENT_FILES:
-            return bad(404, "no such client file")
-        path = CLIENT / name
-        if not path.is_file():
-            return bad(404, "the thin client is not installed")
-        ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
-                 "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
-        return Response(200, path.read_text(), ctype)
-
-    def _upgrade(self, asset: str | None = None) -> Response:
-        """Serve only the built upgrade page and its generated, flat asset files."""
-        dist_root = UPGRADE_DIST.resolve()
-        if asset is None:
-            page = UPGRADE_DIST / "index.html"
-            if (not dist_root.is_relative_to(UPGRADE_ROOT.resolve()) or
-                    not page.resolve().is_relative_to(dist_root) or not page.is_file()):
-                return Response(503, "<!doctype html><title>Upgrade unavailable</title>"
-                                "<h1>Upgrade page files are missing</h1>"
-                                "<p>Restore the supplied <code>client/upgrade/built</code> "
-                                "files and reload.</p>",
-                                "text/html; charset=utf-8")
-            return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
-            return bad(404, "no such upgrade asset")
-        ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
-        if ctype is None:
-            return bad(404, "no such upgrade asset")
-        if not dist_root.is_relative_to(UPGRADE_ROOT.resolve()):
-            return bad(404, "no such upgrade asset")
-        asset_root = (dist_root / "assets").resolve()
-        path = (asset_root / asset).resolve()
-        if (not asset_root.is_relative_to(dist_root) or
-                not path.is_relative_to(asset_root) or not path.is_file()):
-            return bad(404, "no such upgrade asset")
-        return Response(200, path.read_bytes(), ctype)
-
-    def _upgrade_models(self, name: str | None = None) -> Response:
-        """List and serve only OBJ models inside the upgrade asset directory."""
-        root = UPGRADE_ROOT.resolve()
-        models = UPGRADE_MODELS.resolve()
-        if not models.is_relative_to(root) or not models.is_dir():
-            return bad(404, "upgrade models are unavailable")
-        if name is None:
-            files = sorted(path.name for path in models.iterdir()
-                           if path.suffix.lower() == ".obj" and path.is_file()
-                           and path.resolve().is_relative_to(models))
-            return ok({"models": files})
-        if (not name or "/" in name or "\\" in name or "\0" in name or
-                Path(name).suffix.lower() != ".obj"):
-            return bad(404, "no such upgrade model")
-        path = (models / name).resolve()
-        if not path.is_relative_to(models) or not path.is_file():
-            return bad(404, "no such upgrade model")
-        return Response(200, path.read_bytes(), "text/plain; charset=utf-8")
-
     def page(self, query: dict) -> str:
         from fitme.server.gallery import render_page
 
@@ -1949,12 +2010,41 @@ class App:
 
 
 
+from fitme.edna.log import set_request_id
+
+
+def _ui_origins() -> list[str]:
+    """Allowed browser origins for the Edna UI (EDNA_UI_ORIGINS, comma list).
+
+    Empty means the legacy behaviour: any origin gets `*`. When set, only
+    listed origins are echoed back (with Vary: Origin) and preflights for
+    them are answered by do_OPTIONS.
+    """
+    return [o.strip() for o in os.environ.get("EDNA_UI_ORIGINS", "").split(",") if o.strip()]
+
+
+def _edna_ready() -> dict:
+    """Edna subsystem status for /readyz: mode + configuration + the
+    connector's cached heartbeat state. Never performs I/O, so readiness
+    stays light and can never gate traffic on Edna.
+    """
+    try:
+        from fitme.agent.edna import get_connector
+
+        return get_connector().subsystem_health()
+    except Exception as e:
+        return {"mode": "unavailable", "available": False,
+                "error": f"{type(e).__name__}: {e}"}
+
+
 def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet
             pass
 
         def _run(self, method: str):
+            request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+            set_request_id(request_id)
             url = urlsplit(self.path)
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
@@ -1963,10 +2053,18 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 response = bad(413, "the body is too large")
             else:
                 body = self.rfile.read(length) if length else b""
-                response = app.dispatch(method, unquote(url.path), query, body)
+                response = app.dispatch(method, unquote(url.path), query, body,
+                                        host=self.headers.get("Host", ""))
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            _origin = self.headers.get("Origin", "")
+            _origins = _ui_origins()
+            if _origin and _origins and _origin in _origins:
+                self.send_header("Access-Control-Allow-Origin", _origin)
+                self.send_header("Vary", "Origin")
+            elif not _origins:
+                self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Request-ID", request_id)
             for key, value in response.headers.items():
                 self.send_header(key, value)
             if response.ctype != "text/event-stream" and (url.path.startswith('/api/') or url.path in ('/', '/page') or url.path.startswith('/app')):
@@ -1986,6 +2084,24 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.end_headers()
             if method != "HEAD":            # HEAD answers with the headers only
                 self.wfile.write(payload)
+
+        def do_OPTIONS(self):
+            origin = self.headers.get("Origin", "")
+            origins = _ui_origins()
+            self.send_response(204)
+            if origin and (not origins or origin in origins):
+                self.send_header("Access-Control-Allow-Origin",
+                                 origin if origins else "*")
+                if origins:
+                    self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods",
+                             "GET, POST, DELETE, HEAD, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers",
+                             self.headers.get("Access-Control-Request-Headers",
+                                              "Content-Type"))
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             self._run("GET")

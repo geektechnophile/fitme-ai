@@ -1,0 +1,206 @@
+"""The avatar body-path bug (2026-12-31): async avatar builds registered to
+their job folder, so later fits/walks chased `<root>/jobs/avatar-<job>/body.npz`
+that was never written there. Registration now copies artifacts to the
+canonical `avatars/<id>` home, resolution heals stale rows, the avatar job
+fails loudly on missing artifacts, and run_fit faults clearly."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from fitme.server.db import Database
+from fitme.server.queue import JobQueue
+from fitme.server.storage import (DataRoot, heal_avatar_folders,
+                                  resolve_avatar_folder)
+
+PERSON = {"sex": "female", "age": 25, "height": 162,
+          "chest": 88, "waist": 72, "hip": 96}
+
+
+@pytest.fixture
+def world(tmp_path):
+    root = DataRoot(tmp_path / "data")
+    db = Database(root.root / "app.db")
+    return root, db
+
+
+def _seed_async_build(root, db, avatar_id="avatar-abc123", job_id="avatar-job1",
+                      body=True):
+    """A finished async avatar build exactly as the bug left it: artifacts in
+    the job folder, and (pre-fix) the row pointing at that job folder."""
+    folder = root.job(job_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    if body:
+        (folder / "body.npz").write_bytes(b"body")
+    (folder / "avatar.glb").write_bytes(b"glb")
+    (folder / "measurements.json").write_text("{}")
+    payload = {"geometry_inputs": {"person": PERSON},
+               "identifiers": {"avatar_id": avatar_id}}
+    db.submit_job(job_id, "avatar_build", payload, str(folder), avatar_id=avatar_id)
+    db.mark_done(job_id, 0)
+    return folder
+
+
+def test_registration_copies_artifacts_to_the_canonical_avatar_folder(world):
+    root, db = world
+    folder = _seed_async_build(root, db)
+    queue = JobQueue(db, root, runner=lambda payload, f: (0, ""))
+    queue._register_avatar("avatar-job1", folder)
+    row = db.avatar("avatar-abc123")
+    assert row is not None
+    assert Path(row["folder"]) == root.avatar("avatar-abc123")
+    assert (root.avatar("avatar-abc123") / "body.npz").is_file()
+    assert (root.avatar("avatar-abc123") / "avatar.glb").is_file()
+    # the job folder keeps its own copies for the job-artifact views
+    assert (folder / "body.npz").is_file()
+
+
+def test_registration_never_registers_a_hollow_avatar(world):
+    root, db = world
+    folder = _seed_async_build(root, db, body=False)
+    queue = JobQueue(db, root, runner=lambda payload, f: (0, ""))
+    queue._register_avatar("avatar-job1", folder)
+    assert db.avatar("avatar-abc123") is None
+
+
+def test_resolve_by_id_heals_a_stale_job_folder_row(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    canonical = root.avatar("avatar-abc123")
+    canonical.mkdir(parents=True)
+    (canonical / "body.npz").write_bytes(b"body")
+    resolved = resolve_avatar_folder(root.root, db, "avatar-abc123")
+    assert resolved == canonical
+    assert db.avatar("avatar-abc123")["folder"] == str(canonical)
+
+
+def test_resolve_by_stale_folder_path_finds_the_row(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    canonical = root.avatar("avatar-abc123")
+    canonical.mkdir(parents=True)
+    (canonical / "body.npz").write_bytes(b"body")
+    assert resolve_avatar_folder(root.root, db, str(stale)) == canonical
+
+
+def test_resolve_unknown_avatar_lists_every_tried_folder(world):
+    root, db = world
+    with pytest.raises(ValueError, match="no avatar body found"):
+        resolve_avatar_folder(root.root, db, "avatar-missing")
+
+
+def test_startup_heal_repoints_rows_whose_body_moved(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    canonical = root.avatar("avatar-abc123")
+    canonical.mkdir(parents=True)
+    (canonical / "body.npz").write_bytes(b"body")
+    healthy = root.avatar("avatar-ok")
+    healthy.mkdir(parents=True)
+    (healthy / "body.npz").write_bytes(b"body")
+    db.add_avatar("avatar-ok", None, "male", 30, 178, {}, str(healthy))
+    assert heal_avatar_folders(db, root.root) == 1
+    assert db.avatar("avatar-abc123")["folder"] == str(canonical)
+    assert db.avatar("avatar-ok")["folder"] == str(healthy)
+
+
+def test_avatar_job_fails_loudly_when_the_builder_artifacts_are_missing(tmp_path, monkeypatch):
+    from fitme import avatar_job
+
+    def fake_build(person, staging, avatar_id=None, skin=None):
+        folder = Path(staging) / avatar_id
+        folder.mkdir(parents=True)
+        (folder / "measurements.json").write_text("{}")  # body.npz/glb never produced
+        return object()
+
+    monkeypatch.setattr("fitme.avatar.build_avatar", fake_build)
+    folder = tmp_path / "jobs" / "avatar-job9"
+    job_file = tmp_path / "job.json"
+    job_file.write_text(json.dumps({"folder": str(folder), "avatar_id": "a1",
+                                    "person": PERSON}))
+    assert avatar_job.main(str(job_file)) == 1
+    assert not (folder / "body.npz").exists()
+
+
+def test_run_fit_faults_clearly_when_the_body_is_absent(tmp_path):
+    from fitme.agent import machine
+
+    report = machine.run_fit({"avatar": str(tmp_path / "nope"), "out": str(tmp_path)})
+    assert report["outcome"] == "broke"
+    assert "body.npz" in " ".join(report["faults"])
+    assert "rebuild" in " ".join(report["faults"])
+
+
+def _app_with_fake_agent(db, root, seen):
+    from fitme.server.api import App
+
+    def fake_agent(request, job_id, folder):
+        seen.update(request)
+        seen["job_id"] = job_id
+
+    return App(db, root, queue=None, agent=fake_agent, builder=lambda *a, **k: None)
+
+
+def test_agent_run_resolves_a_bare_avatar_id_to_its_body_folder(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    canonical = root.avatar("avatar-abc123")
+    canonical.mkdir(parents=True)
+    (canonical / "body.npz").write_bytes(b"body")
+    seen = {}
+    app = _app_with_fake_agent(db, root, seen)
+    resp = app.agent_run(json.dumps(
+        {"workflow": "C", "avatar": "avatar-abc123", "outfit": "some-outfit"}).encode())
+    assert resp.status == 202
+    app._asset_threads[-1].join(timeout=5)
+    assert seen["avatar"] == str(canonical)
+
+
+def test_agent_run_rejects_an_unknown_avatar_with_a_clear_400(world):
+    root, db = world
+    app = _app_with_fake_agent(db, root, {})
+    resp = app.agent_run(json.dumps(
+        {"workflow": "C", "avatar": "avatar-missing", "outfit": "some-outfit"}).encode())
+    assert resp.status == 400
+    body = resp.body.decode() if isinstance(resp.body, bytes) else resp.body
+    assert "no avatar body found" in body
+
+
+def test_resolve_adopts_a_body_stranded_in_an_old_build_job_folder(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build99")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "measurements.json").write_text(
+        json.dumps({"avatar_id": "avatar-abc123"}))
+    resolved = resolve_avatar_folder(root.root, db, "avatar-abc123")
+    assert resolved == root.avatar("avatar-abc123")
+    assert (resolved / "body.npz").is_file()
+    assert db.avatar("avatar-abc123")["folder"] == str(resolved)
+
+
+def test_startup_heal_adopts_stranded_bodies(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build99")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "measurements.json").write_text(
+        json.dumps({"avatar_id": "avatar-abc123"}))
+    assert heal_avatar_folders(db, root.root) == 1
+    assert db.avatar("avatar-abc123")["folder"] == str(root.avatar("avatar-abc123"))
+    assert (root.avatar("avatar-abc123") / "body.npz").is_file()
