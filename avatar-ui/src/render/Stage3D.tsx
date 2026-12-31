@@ -46,9 +46,10 @@ export default function Stage3D(p: Props) {
   const dpr = useMemo(() => Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1), [quality]);
   return <Canvas flat dpr={dpr} shadows={quality === 'low' ? false : 'percentage'} frameloop={p.hidden ? 'never' : 'always'} camera={{ fov: 24, near: .05, far: 30, position: [0, 1.25, 3] }} gl={{ antialias: true, powerPreference: 'high-performance' }} aria-hidden
     onCreated={({ gl, scene }) => { scene.background = new T.Color(BACKDROP); const el = gl.domElement; el.style.touchAction = 'none'; el.style.cursor = 'grab';
-      // Cursor turntable: the avatar follows the pointer's angle around the stage centre,
-      // so orbiting the cursor in a full circle rotates the avatar 360° (either direction,
-      // hover or drag). Screen-space angle increases clockwise; three.js yaw positive is
+      // Cursor turntable: while the pointer button is held (drag), the avatar follows
+      // the pointer's angle around the stage centre, so orbiting the cursor in a full
+      // circle rotates the avatar 360° (either direction). Plain hover never rotates.
+      // Screen-space angle increases clockwise; three.js yaw positive is
       // counter-clockwise from above, hence the sign flip. Deadzone near centre (angle
       // is unstable there) re-anchors instead of accumulating noise.
       const angleOf = (e: PointerEvent): number | null => {
@@ -57,7 +58,9 @@ export default function Stage3D(p: Props) {
       };
       el.addEventListener('pointerdown', e => { const t = turn.current; t.drag = true; t.lastAngle = angleOf(e); el.style.cursor = 'grabbing'; try { el.setPointerCapture(e.pointerId); } catch { /* already released */ } });
       el.addEventListener('pointermove', e => {
-        const t = turn.current, a = angleOf(e);
+        const t = turn.current;
+        if (!t.drag) return; // rotate only while the mouse button is held down
+        const a = angleOf(e);
         if (a === null) { t.lastAngle = null; return; }
         if (t.lastAngle !== null) { const d = ((a - t.lastAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI; t.target -= d; }
         t.lastAngle = a;
