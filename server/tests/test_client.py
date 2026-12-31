@@ -289,6 +289,9 @@ def test_a_fresh_walk_is_generated_not_reused(world):
     from fitme.rampwalk import WalkAssets
 
     WalkAssets(root.root).build_walk("adult_female")   # cached, so reuse is possible
+    avatar_folder = root.avatar("a")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")  # a real avatar folder has its body
     run = post(app, "/api/agent/run", json.dumps({
         "workflow": "C", "avatar": str(root.avatar("a")), "outfit": "x",
         "video": True, "stage_id": "white_cyclorama",

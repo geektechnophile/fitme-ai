@@ -57,3 +57,93 @@ class DataRoot:
         import shutil
 
         return shutil.disk_free_space(self.root)
+
+
+def resolve_avatar_folder(root: Path | str, db, value: str) -> Path:
+    """The folder that actually holds an avatar's body.npz.
+
+    Accepts a folder path or a bare avatar_id. Candidates, in order: the value
+    itself (absolute, or relative to the data root / cwd), the avatar row's
+    folder, then the canonical `<root>/avatars/<avatar_id>`. The first
+    candidate containing body.npz wins, and the avatar row is healed to point
+    at it when it pointed somewhere else — older async builds registered to
+    their job folder, which is how fits ended up chasing
+    `<root>/jobs/avatar-<job>/body.npz` (2026-12-31). Raises ValueError
+    listing every tried location when no candidate has a body.
+    """
+    root = Path(root)
+    value = str(value)
+    path = Path(value)
+    candidates: list[Path] = []
+    if path.is_absolute():
+        candidates.append(path)
+    else:
+        candidates.append(root / path)
+        candidates.append(path)
+    avatar_id = None
+    if db is not None:
+        row = None
+        for key in (value, path.name):
+            if not key:
+                continue
+            try:
+                row = db.avatar(key) or row
+            except Exception:
+                row = row
+            if row:
+                break
+        if row is None:
+            try:
+                row = db.avatar_by_folder(str(path))
+            except Exception:
+                row = None
+        if row:
+            avatar_id = row["avatar_id"]
+            candidates.append(Path(row["folder"]))
+    if avatar_id is None and "/" not in value and "\\" not in value \
+            and SAFE.fullmatch(path.name):
+        avatar_id = path.name
+    if avatar_id:
+        candidates.append(root / "avatars" / avatar_id)
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for candidate in candidates:
+        if candidate not in seen:
+            seen.add(candidate)
+            unique.append(candidate)
+    for folder in unique:
+        if (folder / "body.npz").is_file():
+            if db is not None and avatar_id:
+                try:
+                    row = db.avatar(avatar_id)
+                    if row and Path(row["folder"]) != folder:
+                        db.set_avatar_folder(avatar_id, str(folder))
+                except Exception:
+                    pass
+            return folder
+    raise ValueError(
+        f"no avatar body found for {value!r} (body.npz missing in every known "
+        f"folder: {', '.join(str(c) for c in unique)}) — rebuild the avatar "
+        "with POST /api/avatars")
+
+
+def heal_avatar_folders(db, root: Path | str) -> int:
+    """Startup repair for avatar rows registered before the canonical-folder
+    fix: point each row at `<root>/avatars/<avatar_id>` when the body lives
+    there but the row's own folder lost it. Returns how many rows healed."""
+    root = Path(root)
+    healed = 0
+    try:
+        rows = db.conn.execute(
+            "SELECT avatar_id, folder FROM avatars").fetchall()
+    except Exception:
+        return 0
+    for row in rows:
+        folder = Path(row["folder"])
+        if (folder / "body.npz").is_file():
+            continue
+        canonical = root / "avatars" / row["avatar_id"]
+        if (canonical / "body.npz").is_file():
+            db.set_avatar_folder(row["avatar_id"], str(canonical))
+            healed += 1
+    return healed

@@ -399,3 +399,22 @@ auto-reconnect with backoff, token from `.env`.
   `FITME_EDNA_LIVE=1`, skipped in sandbox) and the regression set identical
   to baseline. The Phase 4/7 live checks (health/tools printout, Edna restart
   mid-conversation recovery) run on the Edna host against the real server.
+- Avatar canonical home (2026-12-31 bugfix): async avatar builds registered
+  their avatars to the build's job folder, so later fits/walks chased
+  `<root>/jobs/avatar-<job>/body.npz` (never written there). Registration now
+  copies artifacts into `<root>/avatars/<avatar_id>` and points the row there;
+  `fitme.avatar_job` fails loudly when builder artifacts are missing instead
+  of filing a hollow job; `resolve_avatar_folder` (storage) heals stale rows
+  at agent-run time, and `heal_avatar_folders` repairs them at server start.
+- Stage-validation gate (business rule, 2026-12-31): every autonomous stage
+  outcome (pipeline stages 1–12) is validated by the Edna fashion designer
+  before acceptance — deterministic enterprise checks (outcome/fault
+  coherence, claimed artifacts) plus an Edna standards review. `concerns` /
+  `rejected` hold the outcome at needs-review (a blocked walk bake also
+  withholds the render); Edna can never turn a deterministic fail into a pass,
+  and an unreachable Edna records `unavailable` and leaves the deterministic
+  verdict standing. Every call is appended to the stage logs:
+  `EDNA_VALIDATION` job events, `edna_validation_log.jsonl` in the job folder,
+  attempt records in `agent_log.json`, and a per-stage `edna_validation`
+  summary in the pipeline projection/support diagnostics
+  (`fitme.agent.stage_validation`). `FITME_STAGE_VALIDATION=0` disables it.

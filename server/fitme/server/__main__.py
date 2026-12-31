@@ -68,6 +68,14 @@ def main(argv: list[str]) -> int:
         return 0
 
     db = Database(root.root / "app.db")
+    # Repair avatar rows registered to job folders before the canonical
+    # avatars/<id> layout (their body lives in avatars/ but the row did not
+    # point there — later fits then chased a missing jobs/.../body.npz).
+    from fitme.server.storage import heal_avatar_folders
+
+    healed = heal_avatar_folders(db, root.root)
+    if healed:
+        print(f"healed {healed} avatar folder(s) to avatars/<id>", flush=True)
     if args.seed_gallery:
         counts = seed(db, root)
         print(f"gallery: {counts['catalogue_rows']} catalogue rows, "

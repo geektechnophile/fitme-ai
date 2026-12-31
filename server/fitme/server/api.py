@@ -487,7 +487,11 @@ class App:
             if avatar["sex"] != ("male" if category in ("man", "boy") else "female"):
                 raise ValueError("avatar type does not match the built avatar")
             outfit = clean(dict(outfit), "spec")
-            req = {"workflow": "C", "avatar": avatar["folder"],
+            from fitme.server.storage import resolve_avatar_folder
+
+            avatar_folder = str(resolve_avatar_folder(
+                self.root.root, self.db, avatar["avatar_id"]))
+            req = {"workflow": "C", "avatar": avatar_folder,
                    "outfit": outfit["outfit_id"], "variant": outfit.get("variant") or "",
                    "name": outfit.get("name"), "mode": "auto_size_tier",
                    "video": data.get("video", False), "fit_only": not data.get("video", False)}
@@ -1075,8 +1079,17 @@ class App:
 
     def _pipeline_avatar_folder(self, row, pipeline):
         avatar_id = pipeline.get("avatar_id")
-        avatar = self.db.avatar(avatar_id) if avatar_id and re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id) else None
-        return Path(avatar["folder"]) if avatar else None
+        if not avatar_id or not re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id):
+            return None
+        avatar = self.db.avatar(avatar_id)
+        if not avatar:
+            return None
+        try:
+            from fitme.server.storage import resolve_avatar_folder
+
+            return resolve_avatar_folder(self.root.root, self.db, avatar_id)
+        except Exception:
+            return Path(avatar["folder"])
 
     def pipeline_evidence(self, method: str, job_id: str, kind: str) -> Response:
         if method != "GET":
@@ -1545,6 +1558,17 @@ class App:
             workflow = route(request)
         except Exception as e:
             return bad(400, str(e))
+        # The avatar may be named by id, or by a stale folder an old async build
+        # registered (its job folder). Resolve to the folder holding body.npz —
+        # a clear 400 beats a stage failing minutes later on a missing path.
+        if isinstance(request.get("avatar"), str) and request["avatar"]:
+            from fitme.server.storage import resolve_avatar_folder
+
+            try:
+                request["avatar"] = str(resolve_avatar_folder(
+                    self.root.root, self.db, request["avatar"]))
+            except ValueError as e:
+                return bad(400, str(e))
         # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
         # cached records ride along with the request so the walk job reuses them
         # instead of generating a stage or a walk again. `walk_fresh` is the owner's

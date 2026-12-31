@@ -295,6 +295,9 @@ def test_agent_run_resolves_stage_and_walk_type_so_the_job_reuses_them(app_and_d
     app, db, root, seen, done = app_and_db
     assets = WalkAssets(root.root)
     assets.build_walk("adult_female")
+    avatar_folder = root.avatar("a1")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")  # a real avatar folder has its body
 
     resp = _post(app, "/api/agent/run", {
         "workflow": "C", "avatar": "a1", "outfit": "polo", "video": True,

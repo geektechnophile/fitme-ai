@@ -50,6 +50,14 @@ def main(job_file: str) -> int:
         return 1
     try:
         src = staging / avatar_id
+        missing = [name for name in ("avatar.glb", "body.npz", "measurements.json")
+                   if not (src / name).is_file()]
+        if missing:
+            # Fail loudly instead of filing a hollow job folder that registers
+            # as an avatar whose body.npz does not exist (2026-12-31).
+            print(f"the avatar build broke: the builder did not produce "
+                  f"{', '.join(missing)} in {src}", file=sys.stderr)
+            return 1
         for name in ("avatar.glb", "body.npz", "measurements.json"):
             if (src / name).is_file():
                 shutil.copyfile(src / name, folder / name)

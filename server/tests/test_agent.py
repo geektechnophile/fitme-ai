@@ -759,7 +759,10 @@ def test_the_fit_hands_its_plan_to_the_walk(tmp_path, monkeypatch):
         return 0, ""
 
     monkeypatch.setattr(machine, "_child", fake_child)
-    req = {"out": str(out), "avatar": str(tmp_path / "avatars" / "ada"),
+    avatar_folder = tmp_path / "avatars" / "ada"
+    avatar_folder.mkdir(parents=True)
+    (avatar_folder / "body.npz").write_bytes(b"x")  # a real avatar folder has its body
+    req = {"out": str(out), "avatar": str(avatar_folder),
            "spec": spec, "mode": "custom_tailored"}
     report = machine.run_fit(req)
     inputs = report["inputs"]

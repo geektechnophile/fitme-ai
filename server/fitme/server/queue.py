@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -175,10 +176,14 @@ class JobQueue:
     def _register_avatar(self, job_id: str, folder: Path) -> None:
         """Phase 5: a finished person-built avatar job becomes a real avatar row.
 
-        The artifacts live in the job folder (body.npz, avatar.glb,
-        measurements.json — the same names the synchronous builder writes), so
-        the avatar record simply points there. Measurements merge the typed
-        Person values with the measured file, exactly as the sync API does.
+        The artifacts are copied into the canonical avatar home
+        (`<root>/avatars/<avatar_id>` — the same layout the synchronous builder
+        writes) and the row points there, never at the build's job folder:
+        job-folder paths leaking into later fits is what produced the missing
+        `<root>/jobs/avatar-<job>/body.npz` failures (2026-12-31). The job
+        folder keeps its own copies for the job-artifact views. Measurements
+        merge the typed Person values with the measured file, exactly as the
+        sync API does.
         """
         job = self.db.job(job_id)
         if not job or job["status"] not in ("DONE", "NEEDS_REVIEW"):
@@ -197,5 +202,14 @@ class JobQueue:
         person = Person(**person_data)
         measurements = dict(person.typed())
         measurements.update(json.loads(measurements_path.read_text(encoding="utf-8")))
+        dest = self.root.avatar(avatar_id)
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in ("body.npz", "avatar.glb", "measurements.json",
+                     "colour.png", "surface.png", "appearance.json"):
+            source = folder / name
+            if source.is_file() and not (dest / name).is_file():
+                shutil.copyfile(source, dest / name)
+        if not (dest / "body.npz").is_file():
+            return  # never register a hollow avatar (avatar_job fails loudly upstream)
         self.db.add_avatar(avatar_id, None, person.sex, person.age, person.height,
-                           measurements, str(folder))
+                           measurements, str(dest))

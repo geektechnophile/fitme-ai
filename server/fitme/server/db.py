@@ -325,6 +325,20 @@ class Database:
         row = self.conn.execute("SELECT * FROM avatars WHERE avatar_id=?", (avatar_id,)).fetchone()
         return dict(row) if row else None
 
+    def avatar_by_folder(self, folder: str) -> dict | None:
+        """The avatar row registered to this exact folder (legacy async rows
+        pointed at their build's job folder)."""
+        row = self.conn.execute(
+            "SELECT * FROM avatars WHERE folder=?", (folder,)).fetchone()
+        return dict(row) if row else None
+
+    def set_avatar_folder(self, avatar_id: str, folder: str) -> None:
+        """Repoint an avatar row at the folder that holds its artifacts
+        (the storage.heal/resolve repair path)."""
+        self.conn.execute(
+            "UPDATE avatars SET folder=? WHERE avatar_id=?", (folder, avatar_id))
+        self.conn.commit()
+
     def add_fit_report(self, job_id: str | None, avatar_id: str | None, outfit_id: str | None,
                        mode: str | None, report: dict) -> None:
         self.conn.execute(

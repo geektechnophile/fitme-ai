@@ -121,7 +121,11 @@ def test_queue_collect_registers_the_finished_avatar(tmp_path):
     queue._collect("avatar-job1", folder)
 
     row = db.avatar("reg-woman")
-    assert row is not None and row["folder"] == str(folder)
+    # the row points at the canonical avatar home, not the build's job folder
+    # (job-folder paths leaking into later fits caused the body.npz bug)
+    assert row is not None and row["folder"] == str(root.avatar("reg-woman"))
+    assert (root.avatar("reg-woman") / "body.npz").is_file()
+    assert (folder / "body.npz").is_file()  # the job folder keeps its own copy
     measurements = json.loads(row["measurements"])
     assert measurements["chest"] == 87.5  # measured wins over typed, as in the sync API
     assert measurements["waist"] == 72  # typed value survives where unmeasured

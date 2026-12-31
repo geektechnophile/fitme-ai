@@ -11,10 +11,12 @@ services:
       # falls back to its deterministic Rules backend (same state machine).
       - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
       # Edna garment MCP (host-side by default); set FITME_EDNA_ENABLED=1 and
-      # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate.
+      # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate,
+      # and FITME_STAGE_VALIDATION=1 (default) for per-outcome validation.
       - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
@@ -38,6 +40,7 @@ services:
       - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

@@ -148,7 +148,10 @@ def test_fit_job_uses_real_outfit_and_cached_walk(app, monkeypatch):
     from fitme.agent.machine import build_workflow
     from fitme.server.gallery import seed_catalogue
     seed_catalogue(app.db)
-    app.db.add_avatar("testavatar", None, "male", 30, 170, {"height": 170}, str(app.root.avatar("testavatar")))
+    avatar_folder = app.root.avatar("testavatar")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")  # a real avatar folder has its body
+    app.db.add_avatar("testavatar", None, "male", 30, 170, {"height": 170}, str(avatar_folder))
     outfit = app.db.gallery()[0]
     submitted = []
     def agent_run(body):

@@ -312,6 +312,17 @@ def build_pipeline(job, folder, events):
     active = 12 if stages[11]['status'] == 'RUNNING' else next((s['stage_number'] for s in stages if s['status'] == 'RUNNING'), None)
     if active is None:
         active = next((s['stage_number'] for s in stages if s['status'] in ('READY', 'FAILED')), None)
+    # Edna fashion-designer validation log (stages 1-12): the latest record per
+    # stage from edna_validation_log.jsonl; stages whose autonomous outcome was
+    # never produced honestly report NOT RECORDED.
+    try:
+        from fitme.agent.stage_validation import NOT_RECORDED, stage_summaries
+
+        summaries = stage_summaries(folder)
+    except Exception:
+        summaries = {}
+    for stage in stages:
+        stage['edna_validation'] = summaries.get(stage['stage_number']) or dict(NOT_RECORDED)
     avatar = job.get('avatar_id') or (Path(payload['avatar']).name if isinstance(payload.get('avatar'), str) else None)
     return {'job_id': jid, 'workflow': log.get('workflow'), 'outfit_id': job.get('outfit_id') or payload.get('outfit'),
             'outfit_name': payload.get('name'), 'avatar_id': avatar, 'overall_status': overall,

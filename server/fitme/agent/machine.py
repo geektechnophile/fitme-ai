@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from fitme.agent import qc as qcpolicy
+from fitme.agent import stage_validation
 from fitme.agent.llm import Rules, pick
 from fitme.agent.slots import lease_service
 
@@ -293,6 +294,15 @@ def _fit_target(req: dict) -> tuple[str, str] | None:
 
 
 def run_fit(req: dict) -> dict:
+    body_path = Path(req.get("avatar") or "") / "body.npz"
+    if not body_path.is_file():
+        # A clear fault beats a raw traceback deep inside the fitting child: the
+        # avatar record points at a folder without its body (e.g. an old async
+        # build registered to its job folder). serve()/agent_run resolve and
+        # heal the folder first; reaching here means the body is truly absent.
+        return {"outcome": "broke",
+                "faults": [f"the avatar body was not found at {body_path} — rebuild "
+                           "the avatar (POST /api/avatars) or check /api/avatars"]}
     args = ["-m", "fitme.fitting", "--avatar", req["avatar"], "--out", req["out"]]
     target = _fit_target(req)
     if target is None:
@@ -626,6 +636,11 @@ def run_walk_bake_guarded(req: dict) -> dict:
 def run_walk_render_guarded(req: dict) -> dict:
     """Render only when the bake delivered a cache — and only when the cloth came
     through the walk whole: a torn garment must never reach the video."""
+    if req.get("edna_stage_blocked"):
+        return {"outcome": "needs_review", "skipped": True, "seconds": 0,
+                "faults": ["the Edna fashion-designer validation blocked the walk bake "
+                           "(enterprise standards not met), so the runway video was "
+                           "not rendered"]}
     if req.get("cloth_torn"):
         return {"outcome": "needs_review", "skipped": True, "seconds": 0,
                 "faults": ["walk simulation tear risk exceeded the stretch safety limit; "
@@ -671,6 +686,19 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
         from fitme.garment.colourways import apply_look
 
         request["spec"] = apply_look(request["spec"], request["look"]).model_dump(mode="json")
+
+    # The avatar may arrive as a bare avatar_id or as a stale folder path (older
+    # async builds registered to their job folder). Resolve it to the folder
+    # that actually holds body.npz — healing the avatar row when the canonical
+    # avatars/<id> folder has the body — so no stage chases a missing path.
+    if isinstance(request.get("avatar"), str) and request["avatar"]:
+        try:
+            from fitme.server.storage import resolve_avatar_folder
+
+            request["avatar"] = str(resolve_avatar_folder(
+                folder_path.parent.parent, db, request["avatar"]))
+        except Exception:
+            pass  # unresolved: run_fit faults clearly instead of a raw traceback
 
     def _sink(e: dict) -> None:
         # the phone's log reads "stage <name> <detail>" — the stage name must survive
@@ -731,6 +759,7 @@ class Orchestrator:
     gate: object = None
     sink: Callable[[dict], None] | None = None
     cancelled: Callable[[], bool] | None = None   # the user stopped this job
+    validator: object = None   # Edna stage-outcome validator; None = resolve lazily
 
     def __post_init__(self):
         if self.llm is None:
@@ -738,12 +767,55 @@ class Orchestrator:
         if self.gate is None:
             self.gate = lease_service()
         self.events: list[dict] = []
+        self._validator_ready = self.validator is not None
 
     def _emit(self, **event) -> None:
         event = {"at": round(time.time(), 1)} | event
         self.events.append(event)
         if self.sink:
             self.sink(event)
+
+    def _resolve_validator(self):
+        if not self._validator_ready:
+            self._validator_ready = True
+            if self.validator is None:
+                try:
+                    self.validator = stage_validation.resolve_validator()
+                except Exception:
+                    self.validator = None
+        return self.validator
+
+    def _validate_outcome(self, stage, attempt, report, request) -> dict | None:
+        """Edna fashion-designer validation of one produced outcome (business
+        rule, stages 1–12): the call is appended to the job's event log, the
+        record to edna_validation_log.jsonl and the attempt record. Returns the
+        record, or None when the gate is disabled. Never raises."""
+        validator = self._resolve_validator()
+        if validator is None:
+            return None
+        numbers = stage_validation.pipeline_stages_for(stage.name)
+        try:
+            reachable = bool(validator.available())
+        except Exception:
+            reachable = False
+        if reachable:
+            self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                       detail=f"calling Edna fashion designer to validate the "
+                              f"{stage.name} outcome (pipeline stages "
+                              f"{', '.join(map(str, numbers)) or '?'}, attempt {attempt})")
+        try:
+            record = validator.validate(stage.name, attempt, report, request)
+        except Exception as e:  # a broken validator must not break the run
+            record = stage_validation.unavailable_record(
+                stage.name, attempt, report, request,
+                f"validator failed: {type(e).__name__}: {e}")
+        if (record.get("edna") or {}).get("called"):
+            self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                       detail=f"Edna fashion designer verdict: {record.get('verdict')} — "
+                              f"{(record.get('edna') or {}).get('summary', '')}"[:300])
+        record.setdefault("job_id", request.get("job_id"))
+        stage_validation.append_record(request.get("out"), record)
+        return record
 
     def run(self, workflow: str | Workflow, request: dict) -> dict:
         wf = workflow if isinstance(workflow, Workflow) else build_workflow(workflow, request)
@@ -815,6 +887,33 @@ class Orchestrator:
                         "baked": {k: (check.get("baked") or {}).get(k) for k in
                                   ("frames", "complete", "timed_out", "torn_early", "stopped_at")}}
                 entry["attempts"].append(attempt_record)
+                # Enterprise gate (stages 1-12): every produced outcome is validated
+                # by the Edna fashion designer. A concerns/rejected verdict blocks a
+                # deterministic pass (needs review, no auto-repair — a person decides);
+                # it can never turn a fail into a pass, and an unreachable Edna leaves
+                # the deterministic verdict standing (recorded as unavailable).
+                record = self._validate_outcome(stage, attempt + 1, last, request)
+                if record is not None:
+                    attempt_record["edna_validation"] = {
+                        "verdict": record.get("verdict"),
+                        "pipeline_stages": record.get("pipeline_stages"),
+                        "edna": record.get("edna"), "faults": record.get("faults")}
+                    entry.setdefault("edna_validations", []).append(record)
+                    if verdict.get("passed") and stage_validation.blocks_pass(record):
+                        gate_faults = list(verdict.get("faults") or [])
+                        gate_faults += [f for f in (last.get("faults") or [])
+                                        if f not in gate_faults]
+                        gate_faults += record.get("faults") or []
+                        verdict = {**verdict, "passed": False, "repairable": False,
+                                   "faults": gate_faults}
+                        if last.get("outcome") == "fitted":
+                            last["outcome"] = "needs_review"
+                        if stage.name == "walk_bake":
+                            last.setdefault("inputs", {})["edna_stage_blocked"] = True
+                        self._emit(stage=stage.name, status="EDNA_VALIDATION",
+                                   detail="Edna fashion-designer gate: outcome not "
+                                          "accepted as-is — "
+                                          + "; ".join(record.get("faults") or [])[:240])
                 if verdict.get("passed") or not verdict.get("repairable"):
                     break
                 if attempt >= self.max_retries:
