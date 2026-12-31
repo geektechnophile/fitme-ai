@@ -217,7 +217,7 @@ class EdnaConnector:
         self._healthy.set()
         ready.set()
         try:
-            self._tools_cache = await self._fetch_tools(session)
+            self._tools_cache = await asyncio.wait_for(self._fetch_tools(session), 10.0)
         except Exception:
             self._tools_cache = None
         return session
@@ -279,7 +279,7 @@ class EdnaConnector:
             self._healthy.set()
             ready.set()
             try:
-                self._tools_cache = await self._fetch_tools(session)
+                self._tools_cache = await asyncio.wait_for(self._fetch_tools(session), 10.0)
             except Exception:
                 self._tools_cache = None
             drop.clear()
@@ -309,11 +309,17 @@ class EdnaConnector:
                           "description": getattr(tool, "description", "") or ""})
         return tools
 
-    async def _with_reconnect(self, fn, connect_timeout: float = 10.0):
+    async def _with_reconnect(self, fn, connect_timeout: float = 10.0, call_timeout: float = 60.0):
         last: Exception | None = None
         for attempt in range(2):
             try:
-                return await fn(await self._ensure_session(connect_timeout))
+                # Bound the call itself: on a stale session (Edna restarted
+                # mid-flight) the SDK call can hang in stream resumption
+                # instead of failing — wait_for cancels only this inner
+                # call task, never the session owner, so scopes stay intact
+                # and the retry below runs on a fresh session.
+                return await asyncio.wait_for(
+                    fn(await self._ensure_session(connect_timeout)), call_timeout)
             except Exception as e:
                 last = e
                 if attempt == 0:
@@ -332,9 +338,14 @@ class EdnaConnector:
 
     # -- async primary interface ------------------------------------------------
 
-    async def call(self, tool: str, args: dict | None = None):
-        """One tool call on the persistent session (auto-reconnects once)."""
-        result = await self._with_reconnect(lambda s: s.call_tool(tool, args or {}))
+    async def call(self, tool: str, args: dict | None = None, timeout: float = 60.0):
+        """One tool call on the persistent session (auto-reconnects once).
+
+        `timeout` bounds each attempt; a hung call on a stale session fails
+        fast into the reconnect/retry path instead of hanging indefinitely.
+        """
+        result = await self._with_reconnect(lambda s: s.call_tool(tool, args or {}),
+                                             call_timeout=timeout)
         return _parse_result(result)
 
     async def tools(self, connect_timeout: float = 10.0) -> list[dict]:
@@ -355,9 +366,9 @@ class EdnaConnector:
         session = await self._ensure_session(10.0)
         ping = getattr(session, "send_ping", None)
         if ping is not None:
-            await ping()
+            await asyncio.wait_for(ping(), 10.0)
         else:
-            await self._fetch_tools(session)
+            await asyncio.wait_for(self._fetch_tools(session), 10.0)
 
     async def heartbeat_loop(self, interval: float = 60.0) -> None:
         """Ping every `interval`s: keeps the session warm, tracks health, reconnects."""
@@ -389,7 +400,8 @@ class EdnaConnector:
         tool), so this yields the answer once it arrives — the agent advisor
         consumes complete answers anyway.
         """
-        result = await self.call("ask_edna", {"question": question, "history": history or []})
+        result = await self.call("ask_edna", {"question": question, "history": history or []},
+                                 timeout=45.0)
         yield _as_text(result)
 
     # -- background loop + synchronous bridges ----------------------------------
@@ -439,7 +451,7 @@ class EdnaConnector:
 
     def call_sync(self, tool: str, args: dict | None = None, timeout: float = 30.0):
         self.start()
-        return self._submit(self.call(tool, args), timeout)
+        return self._submit(self.call(tool, args, timeout=timeout), timeout)
 
     def chat_sync(self, question: str, history: list | None = None, timeout: float = 120.0) -> str:
         self.start()

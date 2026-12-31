@@ -172,6 +172,25 @@ def test_reconnect_after_dropped_session():
         conn.close()
 
 
+def test_hung_call_times_out_per_attempt_instead_of_hanging():
+    """Regression (live host): a tool call on the stale pre-restart session
+    hung inside the SDK until the outer 180s sync timeout. The per-attempt
+    wait_for must cut it off and fail via the reconnect path, quickly."""
+    class HangSession(FakeSession):
+        async def call_tool(self, name, args):
+            await asyncio.sleep(10)
+            return await super().call_tool(name, args)
+
+    conn = fake_connector(HangSession())
+    try:
+        started = time.time()
+        with pytest.raises(edna.EdnaUnavailable):
+            conn.call_sync("ask_edna", {}, timeout=1)
+        assert time.time() - started < 6  # 2 attempts x 1s bound, not 10s+
+    finally:
+        conn.close()
+
+
 def test_heartbeat_pings_and_marks_healthy():
     session = FakeSession()
     conn = fake_connector(session)
