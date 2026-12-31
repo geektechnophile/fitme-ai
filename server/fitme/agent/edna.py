@@ -321,6 +321,8 @@ class EdnaConnector:
                 return await asyncio.wait_for(
                     fn(await self._ensure_session(connect_timeout)), call_timeout)
             except Exception as e:
+                if isinstance(e, TimeoutError):
+                    e = EdnaUnavailable(f"{self.url}: call timed out after {call_timeout}s")
                 last = e
                 if attempt == 0:
                     # Signal the owner to drop + reconnect the session (it
@@ -445,6 +447,8 @@ class EdnaConnector:
             raise EdnaUnavailable(
                 f"timed out after {timeout}s waiting for Edna at {self.url}") from None
         except Exception as e:
+            if isinstance(e, EdnaUnavailable):
+                raise  # already carries a clean message; don't double-wrap
             if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
                 e = e.exceptions[0]
             raise EdnaUnavailable(f"{type(e).__name__}: {e}") from e
