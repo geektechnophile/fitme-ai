@@ -606,7 +606,14 @@ def main(argv: list[str] | None = None) -> int:
                 question = line.strip()
                 if not question:
                     continue
-                answer = connector.chat_sync(question, history, timeout=180)
+                try:
+                    answer = connector.chat_sync(question, history, timeout=180)
+                except EdnaUnavailable as e:
+                    # Stay alive across an Edna restart: the owner task keeps
+                    # reconnecting in the background; the next question works.
+                    print(f"[edna unavailable: {e} — still reconnecting, ask again]",
+                          file=sys.stderr, flush=True)
+                    continue
                 history.append({"role": "user", "content": question})
                 history.append({"role": "assistant", "content": answer})
                 print(answer, flush=True)
