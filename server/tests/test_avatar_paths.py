@@ -173,3 +173,34 @@ def test_agent_run_rejects_an_unknown_avatar_with_a_clear_400(world):
     assert resp.status == 400
     body = resp.body.decode() if isinstance(resp.body, bytes) else resp.body
     assert "no avatar body found" in body
+
+
+def test_resolve_adopts_a_body_stranded_in_an_old_build_job_folder(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build99")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "measurements.json").write_text(
+        json.dumps({"avatar_id": "avatar-abc123"}))
+    resolved = resolve_avatar_folder(root.root, db, "avatar-abc123")
+    assert resolved == root.avatar("avatar-abc123")
+    assert (resolved / "body.npz").is_file()
+    assert db.avatar("avatar-abc123")["folder"] == str(resolved)
+
+
+def test_startup_heal_adopts_stranded_bodies(world):
+    root, db = world
+    stale = root.job("avatar-oldjob")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build99")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "measurements.json").write_text(
+        json.dumps({"avatar_id": "avatar-abc123"}))
+    assert heal_avatar_folders(db, root.root) == 1
+    assert db.avatar("avatar-abc123")["folder"] == str(root.avatar("avatar-abc123"))
+    assert (root.avatar("avatar-abc123") / "body.npz").is_file()
