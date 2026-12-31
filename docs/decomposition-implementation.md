@@ -11,7 +11,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
-| 4 | Split API/worker images; async avatar build | **partial** — images done; async avatar live (step 5.3); default switch awaits agent-runner split |
+| 4 | Split API/worker images; async avatar build | **partial by design** — images + async avatar done; split topology opt-in, monolith stays default because agent stages are same-image subprocesses (`fitme.worker`/`fitme.fitting` via `sys.executable`): converting them to queue jobs needs a bpy-capable verification env, not a blind refactor |
 | 5 | Body (S6) + garment (S7) services | **steps 1–3 done** — async avatar routing live; HTTP/RPC surface pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | **done (physical)** — jobs.db split + migration, jobs-only runner, file lease backend, cross-process submit; agent runs still in-process threads |
 | 7 | Photo (S9) + video (S10) with pinned weights | **done (physical)** — `fitme.photo.service`/`fitme.video.service` job-file CLIs under slot leases + `Dockerfile.video` + `fitme-video` profile; weights still MISSING per weights.lock (honest degradation, nothing fabricated) |
