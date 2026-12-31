@@ -217,6 +217,14 @@ class EdnaStageValidator:
         return self._connector
 
     def available(self) -> bool:
+        if self._probed and self._connector is not None:
+            # Cheap live re-check: a DB that died after the probe must
+            # stop paying chat/connect timeouts on every stage; the
+            # connector heartbeat (5s retry when down) restores this.
+            try:
+                return bool(self._connector.available())
+            except Exception:
+                return False
         if not self._probed:
             self._probed = True
             try:

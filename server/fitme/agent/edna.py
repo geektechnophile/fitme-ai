@@ -170,7 +170,15 @@ class EdnaConnector:
                 asyncio.to_thread(self._svc().call_tool, tool, args or {}),
                 timeout)
         except EdnaBackendUnavailable as e:
+            # DB/backend down: clear cached health NOW so pick()/advisors
+            # fail fast to Ollama/Rules on the next attempt instead of
+            # paying a connect timeout per stage (SUPABASE failure mode).
+            self._healthy.clear()
             raise EdnaUnavailable(str(e)) from e
+        except TimeoutError:
+            self._healthy.clear()
+            raise EdnaUnavailable(
+                f"timed out after {timeout}s calling edna tool {tool}") from None
         except ValueError as e:
             raise EdnaUnavailable(str(e)) from e
 
@@ -189,7 +197,9 @@ class EdnaConnector:
                     "error": f"{type(e).__name__}: {e}"}
 
     async def ping(self) -> None:
-        await asyncio.to_thread(self._svc().ping)
+        # Bounded: a hung DB connect must clear availability fast,
+        # not stall the heartbeat (SUPABASE_DB_URL failure mode).
+        await asyncio.wait_for(asyncio.to_thread(self._svc().ping), timeout=10.0)
 
     async def heartbeat_loop(self, interval: float = 30.0) -> None:
         """Ping the corpus DB every `interval`s; tracks cached availability
@@ -197,11 +207,14 @@ class EdnaConnector:
         cheap enough to leave on)."""
         while not self._closed:
             try:
-                await asyncio.to_thread(self._svc().ping)
+                await self.ping()
                 self._healthy.set()
+                await asyncio.sleep(interval)
             except Exception:
                 self._healthy.clear()
-            await asyncio.sleep(interval)
+                # Retry a dead DB sooner than the healthy cadence so the
+                # cached-unhealthy window (and recovery) stays ~5s.
+                await asyncio.sleep(min(interval, 5.0))
 
     async def chat_stream(self, question: str, history: list | None = None) -> AsyncIterator[str]:
         """Ask Edna one question; yields the answer text (complete, as the
@@ -244,9 +257,11 @@ class EdnaConnector:
         try:
             return future.result(timeout)
         except TimeoutError:
+            self._healthy.clear()
             raise EdnaUnavailable(
                 f"timed out after {timeout}s waiting for Edna at {self.url}") from None
         except Exception as e:
+            self._healthy.clear()
             if isinstance(e, EdnaUnavailable):
                 raise  # already carries a clean message; don't double-wrap
             if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
@@ -408,6 +423,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--url", help="MCP URL override, remote mode only (default: EDNA_MCP_URL or http://localhost:8766/mcp)")
     p.add_argument("--timeout", type=float, default=30.0, help="per-call timeout seconds")
     a = p.parse_args(argv)
+    if a.remote and not (a.url or os.environ.get("EDNA_MCP_URL")
+                         or os.environ.get("FITME_EDNA_URL")):
+        print("error: --remote requires an explicit MCP URL (--url or "
+              "EDNA_MCP_URL); refusing to guess (no silent fallback to "
+              "in-process)", file=sys.stderr)
+        return 2
+    if a.remote and not edna_token():
+        print("warning: no EDNA_MCP_TOKEN configured; proceeding without "
+              "bearer auth (trusted-network mode only)", file=sys.stderr)
     if a.remote:
         from fitme.agent.edna_remote import RemoteEdnaConnector
 

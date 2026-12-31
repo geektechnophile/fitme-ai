@@ -14,6 +14,7 @@ the remote adapter (`fitme.agent.edna_remote`).
 from __future__ import annotations
 
 import os
+import re
 import time
 
 from fitme.edna import rag_agent
@@ -39,6 +40,17 @@ def _stub() -> bool:
 
 def _rag_k() -> int:
     return int(os.environ.get("EDNA_RAG_K", "6"))
+
+
+_URL_USERINFO_RE = re.compile(r"://[^@\s/]+@")
+
+
+def _safe_error(e: BaseException) -> str:
+    """Log-safe error text: type + message with URL userinfo (the
+    credentials inside SUPABASE_DB_URL) redacted. Health surfaces
+    expose only booleans; this keeps the tool-call log equally clean."""
+    msg = _URL_USERINFO_RE.sub("://***@", str(e))
+    return f"{type(e).__name__}: {msg[:200]}"
 
 
 class EdnaService:
@@ -191,7 +203,7 @@ class EdnaService:
         except Exception as e:
             log_event("edna", "tool.call", tool=tool, ok=False,
                       ms=round((time.perf_counter() - started) * 1000),
-                      error=f"{type(e).__name__}: {e}")
+                      error=_safe_error(e))
             raise
         log_event("edna", "tool.call", tool=tool, ok=True,
                   ms=round((time.perf_counter() - started) * 1000))

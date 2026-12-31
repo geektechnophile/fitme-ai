@@ -99,7 +99,14 @@ def default_connect():
     except ImportError as e:
         raise EdnaBackendUnavailable(
             "psycopg2 is not installed (fitme[edna] extra)") from e
-    return psycopg2.connect(url)
+    try:
+        # connect_timeout bounds a dead/unroutable DB so availability
+        # probes fail fast instead of stalling; the URL (it carries
+        # credentials) is never put into errors or logs.
+        return psycopg2.connect(url, connect_timeout=5)
+    except Exception as e:
+        raise EdnaBackendUnavailable(
+            f"database connection failed ({type(e).__name__})") from e
 
 
 def vector_search(cur, lang: str, qvec: str, k: int):
@@ -175,6 +182,7 @@ def ollama_chat(question: str, context: str, *, transport=None, timeout: float =
             {
                 "model": ollama_model(),
                 "stream": False,
+                "keep_alive": 0,
                 "options": {"temperature": 0.2},
                 "messages": messages,
             }

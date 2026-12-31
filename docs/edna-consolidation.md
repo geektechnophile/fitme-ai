@@ -249,3 +249,84 @@ still at the 99-failure baseline with zero new failures. CLI smokes:
 in-process `--check` ok with 6 tools; `--remote --check` clean
 `ok: false` when the SDK/service is absent. Docker/live gates remain
 host-only as listed in §6.
+
+## 8. Verification addendum (gap closure before sign-off)
+
+The §7 refactor (`95dbeb8`) plus the follow-up hardening commit were
+verified against the four sign-off gaps:
+
+1. **Regression set equality (not count equality).** Baseline worktree at
+   pre-refactor `6430ea8` vs current tree, same sandbox venv:
+   `pytest server/tests -q --tb=no` FAILED node-IDs were normalized to
+   `tests/...` (path prefixes differ across worktrees), sorted, and
+   diffed. Result: **identical 99-ID sets** — zero new failures, zero
+   fixed. (Artifacts: `/tmp/baseline_norm.txt` == `/tmp/current_norm.txt`
+   in the verification sandbox; reproduce with
+   `git worktree add /tmp/base-wt 6430ea8`, run both suites, strip
+   everything before `tests/`, `sort`, `diff`.)
+2. **P0/P1 evidence.**
+   - P0: `test_p0_qc_failure_calls_edna_once_advisor_only` — on QC
+     failure the shared connector sees exactly **one** chat call (the
+     advisor's); the validator is never invoked and the attempt records
+     `edna.verdict=skipped`.
+   - One Ollama client: `rg "urllib|urlopen" server/fitme` hits only
+     `agent/llm_client.py` for Ollama (`fitme/server/static.py`'s
+     `http.client` is the static-server API proxy, not an LLM stack;
+     `edna_remote.py`'s httpx is the optional MCP adapter). `llm.LLM`
+     and `rag_agent.ollama_chat` both delegate to `SharedLLMClient`
+     (per-instance client objects, one process-wide `_BREAKER`, one
+     transport implementation, `keep_alive=0` on every payload —
+     asserted by `test_edna_and_llm_share_one_breaker_and_keep_alive_zero`,
+     which trips the breaker via the LLM advisor and watches the Edna
+     persona chat fail fast with zero transport calls on the same
+     breaker).
+   - Structured output, precisely: direct Ollama advisor calls send
+     `format=<AdvisorDecision schema>` (`generate_json`;
+     `test_llm_diagnose_sends_structured_format_schema`). The Edna paths
+     (`decide()` for the advisor, `_parse_edna()` for the validator)
+     arrive as persona text via `ask_edna`, so they validate into the
+     **same** pydantic contracts through the **one** `extract_json_obj`
+     + shared `_bounded` clamp — they cannot use Ollama `format=`
+     without abandoning the RAG persona turn. `chat_json` exists on the
+     gateway but currently has no caller.
+   - Voice/avatar drift: **not yet consumed.** The Edna deployment's
+     `avatar-ui/server/edna_avatar_server.py` still imports its own
+     `rag/agent.py` (`answer_question` l.217, `retrieve_rows` l.384)
+     and reads `SUPABASE_DB_URL` itself (l.324/352). The fitme side of
+     the shared contract is complete (`POST /api/edna/ask` +
+     `POST /api/edna/search`); swapping the avatar server's two local
+     calls for those endpoints is the remaining Edna-repo patch.
+3. **SUPABASE_DB_URL failure mode + secret hygiene.**
+   - Dead/unreachable DB: `psycopg2.connect(..., connect_timeout=5)`
+     bounds connects; the first failed tool call clears cached
+     connector health immediately and the heartbeat retries every 5s
+     while down (30s when up), so `pick()`/advisors/validator fail fast
+     to Ollama/Rules instead of paying a ≤45s chat per stage
+     (`test_db_outage_clears_health_and_advisor_fails_fast_after_first_failure`,
+     `test_validator_stops_calling_when_connector_health_drops`,
+     `test_slow_db_fails_fast_and_logs_stay_clean`). Residual bounded
+     costs: one ≤3s `wait_healthy` probe per `pick()`/validator refresh
+     and one 5s connect on the first failing attempt.
+   - Hygiene: health/diagnostics expose only `supabase_configured:
+     true|false` (bool of presence); `default_connect` errors carry
+     only the exception type; tool-call error logs redact URL userinfo
+     (`://***@`) via `_safe_error`. No code path logs the URL.
+   - `--remote` without URL: CLI exits 2 with an explicit error, never
+     silently falling back to in-process
+     (`test_remote_cli_requires_explicit_url`); a missing bearer token
+     warns loudly on stderr.
+4. **Host-only gates (pending on the RTX 4070/8GB host — no Docker
+   daemon or GPU in the sandbox).** Run, in order:
+   - `docker compose build fitme` (cold), then edit one source line and
+     `docker compose build fitme` again — second build must be
+     dramatically faster (BuildKit cache mounts hit); record both times
+     and `docker images fitme-ai-fitme`.
+   - Boot with `SUPABASE_DB_URL` set and unset: `GET /readyz` → 200 with
+     both `fitme-ai`/`edna` fields (`edna.configured` true/false
+     respectively, never the URL).
+   - One real GPU workflow (e.g. a fit stage): confirm the LLM unloads
+     (`keep_alive=0` in the shared-client payloads / Ollama ps empty)
+     before the worker subprocess starts, and no OOM within 8GB VRAM
+     (`nvidia-smi` during the run).
+   - `FITME_EDNA_SERVE_MCP=1` boot + one external MCP `tools/list`
+     (SDK-bearing image) if MCP serving will be used.

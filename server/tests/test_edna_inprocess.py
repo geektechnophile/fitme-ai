@@ -638,3 +638,163 @@ def test_edna_ask_endpoint(app, monkeypatch):
     resp = app.dispatch("POST", "/api/edna/ask", {},
                         json.dumps({"question": "hoodie gsm?"}).encode())
     assert resp.status == 503
+
+
+# -- verification-gap closure (P0/P1 evidence + SUPABASE failure mode) ------------
+
+def test_edna_and_llm_share_one_breaker_and_keep_alive_zero(monkeypatch):
+    """P1 proof: one circuit breaker governs both Ollama stacks. Trip it via
+    the LLM advisor; the Edna persona chat (rag_agent -> shared client) must
+    then fail fast with CircuitOpenError without touching the transport.
+    Every posted payload on the shared client carries keep_alive=0."""
+    from fitme.agent import llm_client as lc
+    from fitme.agent.llm import LLM
+    from fitme.agent.llm_client import CircuitBreaker, CircuitOpenError
+    from fitme.edna import rag_agent
+
+    calls = {"total": 0, "payloads": []}
+
+    def transport(method, url, payload):
+        calls["total"] += 1
+        calls["payloads"].append(payload)
+        if method == "GET":
+            return {"models": [{"name": "qwen2.5:3b-instruct-q4_K_M"}]}
+        raise ConnectionError("ollama down")
+
+    breaker = CircuitBreaker(threshold=2, cooldown_s=30.0)
+    advisor = LLM(transport=transport, breaker=breaker)
+    advisor.diagnose(["boom"], {"repairable": True, "fix": {}})
+    advisor.diagnose(["boom"], {"repairable": True, "fix": {}})
+    assert breaker.is_open()
+    posted = [pl for pl in calls["payloads"] if pl]
+    assert posted and all(pl.get("keep_alive") == 0 for pl in posted)
+    monkeypatch.setattr(lc, "_BREAKER", breaker)
+    before = calls["total"]
+    with pytest.raises(CircuitOpenError):
+        rag_agent.ollama_chat("q?", "ctx")
+    assert calls["total"] == before  # rag failed fast on the same breaker
+
+
+def test_llm_diagnose_sends_structured_format_schema():
+    """P1 proof: the advisor sends Ollama structured output (format=<schema>)
+    for the shared AdvisorDecision contract, and the clamp still bounds it."""
+    from fitme.agent.llm import LLM
+    from fitme.agent.llm_client import CircuitBreaker
+
+    captured = {}
+
+    def transport(method, url, payload):
+        if method == "GET":
+            return {"models": [{"name": "qwen2.5:3b-instruct-q4_K_M"}]}
+        captured.update(payload or {})
+        return {"response": '{"decision": "repair", "fix": {"cloth_substeps": 99}}'}
+
+    advisor = LLM(transport=transport, breaker=CircuitBreaker())
+    out = advisor.diagnose(["boom"], {"repairable": True, "fix": {}})
+    assert out["decision"] == "repair" and out["fix"]["cloth_substeps"] == 40
+    fmt = captured.get("format") or {}
+    assert set((fmt.get("properties") or {}).keys()) == {"decision", "fix"}
+
+
+def test_default_connect_bounds_timeout_and_never_leaks_credentials(monkeypatch):
+    import sys
+    import types
+
+    from fitme.edna import rag_agent
+
+    captured = {}
+    fake_pg = types.ModuleType("psycopg2")
+
+    def fake_connect(url, connect_timeout=None):
+        captured["connect_timeout"] = connect_timeout
+        raise Exception("could not connect: postgresql://user:S3CRET@db.host:5432/db")
+
+    fake_pg.connect = fake_connect
+    monkeypatch.setitem(sys.modules, "psycopg2", fake_pg)
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://user:S3CRET@db.host:5432/db")
+    with pytest.raises(rag_agent.EdnaBackendUnavailable) as ei:
+        rag_agent.default_connect()
+    assert captured["connect_timeout"] == 5
+    assert "S3CRET" not in str(ei.value)
+
+
+def test_slow_db_fails_fast_and_logs_stay_clean(capsys):
+    import time as _time
+
+    from fitme.edna.service import EdnaService
+
+    def slow_connect():
+        _time.sleep(2)
+        raise Exception("boom postgresql://user:S3CRET@db.host/db")
+
+    conn = edna.EdnaConnector(service=EdnaService(connect=slow_connect))
+    started = _time.monotonic()
+    elapsed = 99.9
+    try:
+        with pytest.raises(edna.EdnaUnavailable):
+            conn.call_sync("ask_edna", {"question": "hi"}, timeout=0.5)
+        elapsed = _time.monotonic() - started
+    finally:
+        conn.close()
+    assert elapsed < 1.5  # bounded by the call timeout, not the 2s DB hang
+    assert "S3CRET" not in capsys.readouterr().err
+
+
+def test_remote_cli_requires_explicit_url():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    server_root = str(Path(edna.__file__).resolve().parent.parent.parent)
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": server_root}
+    proc = subprocess.run(
+        [sys.executable, "-m", "fitme.agent.edna", "--remote", "--check"],
+        capture_output=True, text=True, env=env, timeout=60)
+    assert proc.returncode == 2
+    assert "--remote requires an explicit MCP URL" in proc.stderr
+    assert '"mode": "inprocess"' not in proc.stdout  # never silently fell back
+
+
+def test_edna_search_endpoint(app, monkeypatch):
+    svc, _ = fake_service()
+    monkeypatch.setattr(edna, "_connector", edna.EdnaConnector(service=svc))
+    resp = app.dispatch("POST", "/api/edna/search", {},
+                        json.dumps({"query": "hoodie gsm", "top_k": 3}).encode())
+    assert resp.status == 200
+    body = json.loads(resp.body)
+    assert body["results"][0]["slug"] == "hoodie-basics"
+    resp = app.dispatch("POST", "/api/edna/search", {}, b"{}")
+    assert resp.status == 400
+
+
+def test_db_outage_clears_health_and_advisor_fails_fast_after_first_failure():
+    """Gap 3a proof: with SUPABASE_DB_URL set but the DB unreachable, the
+    first Edna advisor attempt pays one bounded connect; the failure clears
+    cached connector health immediately, so every later attempt short-
+    circuits to Rules with NO further DB connects (no 45s-per-stage stall).
+    """
+    from fitme.agent.edna import EdnaAdvisor
+    from fitme.edna.rag_agent import EdnaBackendUnavailable
+    from fitme.edna.service import EdnaService
+
+    connects = {"n": 0}
+
+    def dead_connect():
+        connects["n"] += 1
+        raise EdnaBackendUnavailable("database connection failed (OperationalError)")
+
+    conn = edna.EdnaConnector(service=EdnaService(connect=dead_connect))
+    conn._healthy.set()  # was healthy at startup (stale cache)
+    advisor = EdnaAdvisor(connector=conn)
+    try:
+        out1 = advisor.diagnose(["seam gap"], {"repairable": True, "fix": {}})
+        assert out1["by"] == "rules"       # fell back, honestly
+        assert connects["n"] >= 1          # paid bounded connect(s): the ask
+                                           # attempt (+ heartbeat ping)
+        assert not conn.available()        # health cleared by the failure
+        paid = connects["n"]
+        out2 = advisor.diagnose(["seam gap"], {"repairable": True, "fix": {}})
+        assert out2["by"] == "rules"
+        assert connects["n"] == paid       # fast path: no second connect stall
+    finally:
+        conn.close()

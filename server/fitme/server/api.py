@@ -174,6 +174,27 @@ class App:
         except ValueError as e:
             return bad(400, str(e))
 
+    def _edna_tool(self, body: bytes, tool: str, key: str,
+                   timeout: float = 90) -> Response:
+        """Shared plumbing for the /api/edna/* contract endpoints."""
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except Exception:
+            return bad(400, "body must be JSON")
+        text = str(payload.get(key) or "").strip()
+        if not text:
+            return bad(400, f"{key} is required")
+        from fitme.agent.edna import EdnaUnavailable, get_connector
+
+        args = {key: text, "lang": payload.get("lang")}
+        if tool == "search_corpus":
+            args["top_k"] = payload.get("top_k", 6)
+        try:
+            out = get_connector().call_sync(tool, args, timeout=timeout)
+        except EdnaUnavailable as e:
+            return bad(503, f"edna unavailable: {e}")
+        return ok(out)
+
     def edna_ask(self, body: bytes) -> Response:
         """POST {question, lang?} -> Edna ask_edna result (unified backend).
 
@@ -182,22 +203,13 @@ class App:
         BGE-M3, retrieval fallbacks live here once). Same trust posture
         as the rest of this API: trusted network only, no auth.
         """
-        try:
-            payload = json.loads(body.decode() or "{}")
-        except Exception:
-            return bad(400, "body must be JSON")
-        question = str(payload.get("question") or "").strip()
-        if not question:
-            return bad(400, "question is required")
-        from fitme.agent.edna import EdnaUnavailable, get_connector
+        return self._edna_tool(body, "ask_edna", "question")
 
-        try:
-            out = get_connector().call_sync(
-                "ask_edna", {"question": question, "lang": payload.get("lang")},
-                timeout=90)
-        except EdnaUnavailable as e:
-            return bad(503, f"edna unavailable: {e}")
-        return ok(out)
+    def edna_search(self, body: bytes) -> Response:
+        """POST {query, top_k?, lang?} -> Edna search_corpus result
+        (retrieval only, no LLM call) — the search half of the same
+        shared contract."""
+        return self._edna_tool(body, "search_corpus", "query")
 
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
         if method == "GET" and path == "/page":
@@ -245,6 +257,10 @@ class App:
             if method != "POST":
                 return bad(405, "POST Edna questions here")
             return self.edna_ask(body)
+        if path == "/api/edna/search":
+            if method != "POST":
+                return bad(405, "POST Edna searches here")
+            return self.edna_search(body)
         if path == "/api/upgrade/diagnostics":
             if method != "GET":
                 return bad(405, "GET diagnostics here")

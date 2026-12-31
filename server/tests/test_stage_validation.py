@@ -264,3 +264,53 @@ def test_pipeline_projection_surfaces_the_validation_per_stage(tmp_path):
     assert by_number[7]["edna_validation"]["status"] == "NOT RECORDED"
     assert by_number[12]["edna_validation"]["status"] == "NOT RECORDED"
     assert len(by_number) == 12
+
+
+def test_p0_qc_failure_calls_edna_once_advisor_only(tmp_path):
+    """P0 proof: on a deterministic QC failure the shared connector sees
+    exactly ONE chat call — the advisor's. The validator (which could only
+    downgrade a pass) is never invoked, so a failed stage costs one
+    RAG+LLM round-trip, not two."""
+    from fitme.agent.edna import EdnaAdvisor
+
+    def run(request):
+        folder = Path(request["out"])
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "output2.glb").write_bytes(b"glb")
+        return {"outcome": "needs_review", "faults": ["still penetrating"], "check": {}}
+
+    def qc(report):
+        return {"passed": False, "repairable": True,
+                "faults": report["faults"], "repair": {}}
+
+    conn = FakeConnector('{"decision": "repair", "fix": {"cloth_substeps": 12}}')
+    events = []
+    agent = Orchestrator(llm=EdnaAdvisor(connector=conn), gate=FakeGate(),
+                         sink=events.append,
+                         validator=sv.EdnaStageValidator(connector=conn))
+    report = agent.run(Workflow("C", [Stage("fit_outfit", (3,), run, qc)]),
+                       {"out": str(tmp_path), "job_id": "job-p0"})
+    entry = report["stages"][0]
+    assert len(conn.questions) == 1
+    assert "garment-construction advisor" in conn.questions[0]
+    assert "fashion designer validating" not in conn.questions[0]
+    assert entry["passed"] is False
+    assert entry["attempts"][0]["diagnosis"]["by"] == "edna"
+    assert entry["attempts"][0]["edna_validation"]["edna"]["verdict"] == "skipped"
+
+
+def test_validator_stops_calling_when_connector_health_drops(tmp_path):
+    """Gap 3a (validator half): after the first probe, if connector health
+    drops (DB outage), validate() records `unavailable` WITHOUT another
+    chat call instead of paying a chat timeout on every stage attempt."""
+    conn = FakeConnector('{"verdict": "validated", "summary": "ok"}', healthy=True)
+    v = sv.EdnaStageValidator(connector=conn)
+    assert v.available() is True
+    conn.healthy = False  # DB died after the probe
+    assert v.available() is False
+    stage = fit_stage()
+    report = stage.run({"out": str(tmp_path)})
+    record = v.validate("fit_outfit", 1, report, {"out": str(tmp_path)})
+    assert conn.questions == []  # no chat call paid
+    assert record["edna"]["verdict"] == "unavailable"
+    assert record["edna"]["called"] is False
