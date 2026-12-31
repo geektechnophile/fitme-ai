@@ -5,6 +5,7 @@ the connector is exercised against a fake MCP session injected through the
 session factory; the live check is opt-in via EDNA_MCP_URL + FITME_EDNA_LIVE=1.
 """
 
+import asyncio
 import json
 import os
 import subprocess
@@ -77,6 +78,51 @@ def test_real_factory_produces_a_cm():
     conn = edna.EdnaConnector(url="http://localhost:8766/mcp", token="t")
     cm = conn._real_factory()  # exactly what _connect enters
     assert hasattr(cm, "__aenter__")
+
+
+def test_session_cm_entered_and_exited_by_same_task():
+    """Regression (live host): anyio cancel scopes in the MCP transport may
+    only be exited by the task that entered them. The connector's owner task
+    must enter AND exit the session CM; a short-lived bootstrap entering it
+    raised 'Attempted to exit cancel scope in a different task'."""
+    entered, exited = [], []
+    session = FakeSession({"search_corpus": {"hits": [1]}})
+
+    @asynccontextmanager
+    async def factory():
+        entered.append(asyncio.current_task())
+        try:
+            yield session
+        finally:
+            exited.append(asyncio.current_task())
+
+    conn = edna.EdnaConnector(url="http://edna.test:8766/mcp", token="t",
+                              session_factory=factory, backoff_base=0)
+    try:
+        assert conn.call_sync("search_corpus", {"query": "x"}) == {"hits": [1]}
+    finally:
+        conn.close()
+    assert entered and exited and entered[-1] is exited[-1]
+
+
+def test_submit_timeout_does_not_cancel_session():
+    """A sync-bridge timeout must not cancel the loop coroutine (that tore
+    anyio scopes live); the session stays usable afterwards."""
+    session = FakeSession({"search_corpus": {"hits": []}})
+    conn = fake_connector(session)
+    try:
+        conn.start()
+        assert conn.wait_healthy(timeout=3) is True
+
+        async def slow():
+            await asyncio.sleep(5)
+            return "late"
+
+        with pytest.raises(edna.EdnaUnavailable, match="timed out"):
+            conn._submit(slow(), timeout=0.05)
+        assert conn.call_sync("search_corpus", {}) == {"hits": []}
+    finally:
+        conn.close()
 
 
 def test_env_configuration(monkeypatch):

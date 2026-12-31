@@ -125,6 +125,17 @@ class EdnaConnector:
         self._connect_failures = 0
         self._closed = False
         self._started = False
+        # Session ownership: the MCP transport's anyio cancel scopes may only
+        # be entered/exited by ONE task (the owner). _session_owner enters the
+        # session CM, holds it, and exits it; every other task (heartbeat,
+        # callers) merely waits for/uses the ready session. Entering the CM
+        # in a short-lived task and exiting it from another raised
+        # "Attempted to exit cancel scope in a different task" on the live
+        # host — this split is the fix.
+        self._owner_task: asyncio.Task | None = None
+        self._session_entered_by: asyncio.Task | None = None
+        self._ready_event: asyncio.Event | None = None
+        self._drop_event: asyncio.Event | None = None
 
     # -- session lifecycle (runs on the connector loop) ------------------------
 
@@ -158,29 +169,132 @@ class EdnaConnector:
         # _connect calls the factory once and enters the result: hand it the CM.
         return open_session()
 
-    async def _connect(self):
-        if self._session is not None:
+    def _loop_events(self):
+        """(ready, drop) events, created on the connector loop thread."""
+        if self._ready_event is None:
+            self._ready_event = asyncio.Event()
+        if self._drop_event is None:
+            self._drop_event = asyncio.Event()
+        return self._ready_event, self._drop_event
+
+    def _session_ready_now(self) -> bool:
+        return (self._session is not None
+                and not (self._drop_event is not None and self._drop_event.is_set()))
+
+    async def _ensure_session(self, timeout: float = 10.0):
+        """Return the live session, waiting for the owner to (re)connect.
+
+        Never enters/exits the session CM here when the owner task exists —
+        that keeps anyio cancel scopes task-consistent. Without an owner
+        (async use without start()), falls back to entering the CM in the
+        calling task, which then also exits it (same-task rule).
+        """
+        ready, _drop = self._loop_events()
+        if self._session_ready_now():
             return self._session
+        owner = self._owner_task
+        if owner is not None and not owner.done():
+            try:
+                await asyncio.wait_for(ready.wait(), timeout)
+            except TimeoutError:
+                raise EdnaUnavailable(
+                    f"{self.url}: timed out after {timeout}s waiting for Edna session") from None
+            if self._session is None:
+                raise EdnaUnavailable(f"{self.url}: Edna session dropped while waiting")
+            return self._session
+        # Direct mode (no owner): enter here, in the calling task.
         factory = self._session_factory or self._real_factory
         cm = factory()
         session = await cm.__aenter__()
         self._session_cm, self._session = cm, session
+        self._session_entered_by = asyncio.current_task()
         self._connect_failures = 0
         self._healthy.set()
+        ready.set()
         try:
             self._tools_cache = await self._fetch_tools(session)
         except Exception:
             self._tools_cache = None
         return session
 
+    # Back-compat name: _connect used to enter the CM in the calling task.
+    async def _connect(self, timeout: float = 10.0):
+        return await self._ensure_session(timeout)
+
     async def _disconnect(self):
+        """Drop the current session. With an owner, only SIGNAL it — the
+        owner exits the CM in its own task. Direct mode exits here."""
         self._healthy.clear()
-        cm, self._session_cm, self._session = self._session_cm, None, None
-        if cm is not None:
+        current = asyncio.current_task()
+        if self._session_cm is not None and self._session_entered_by is current:
+            cm, self._session_cm, self._session = self._session_cm, None, None
+            self._session_entered_by = None
+            if self._ready_event is not None:
+                self._ready_event.clear()
+            self._tools_cache = None
             try:
                 await cm.__aexit__(None, None, None)
             except Exception:
                 pass
+            return
+        ready, drop = self._loop_events()
+        ready.clear()  # waiters must not grab the about-to-be-dropped session
+        drop.set()
+
+    async def _sleep_or_drop(self, delay: float):
+        if delay <= 0:
+            await asyncio.sleep(0)
+            return
+        _ready, drop = self._loop_events()
+        try:
+            await asyncio.wait_for(drop.wait(), delay)
+        except TimeoutError:
+            pass
+
+    async def _session_owner(self):
+        """The sole task that enters/exits the MCP session CM (anyio rule)."""
+        failures = 0
+        ready, drop = self._loop_events()
+        while not self._closed:
+            factory = self._session_factory or self._real_factory
+            cm = factory()
+            try:
+                session = await cm.__aenter__()
+            except Exception:
+                self._healthy.clear()
+                delay = min(self._backoff_base * (2 ** failures), 30.0)
+                failures += 1
+                await self._sleep_or_drop(delay)
+                drop.clear()
+                continue
+            failures = 0
+            self._session_cm, self._session = cm, session
+            self._session_entered_by = asyncio.current_task()
+            self._connect_failures = 0
+            self._healthy.set()
+            ready.set()
+            try:
+                self._tools_cache = await self._fetch_tools(session)
+            except Exception:
+                self._tools_cache = None
+            drop.clear()
+            # Hold the session until a drop is signalled (failed call, ping
+            # failure, or shutdown). Poll so _closed is seen promptly.
+            while not self._closed and not drop.is_set():
+                await asyncio.sleep(0.2)
+            self._session, self._session_cm = None, None
+            self._session_entered_by = None
+            ready.clear()
+            self._healthy.clear()
+            self._tools_cache = None
+            try:
+                await cm.__aexit__(None, None, None)  # same task that entered
+            except Exception:
+                pass
+            if self._closed:
+                break
+            await self._sleep_or_drop(min(self._backoff_base, 30.0))
+            drop.clear()
 
     async def _fetch_tools(self, session) -> list[dict]:
         listed = await session.list_tools()
@@ -190,23 +304,26 @@ class EdnaConnector:
                           "description": getattr(tool, "description", "") or ""})
         return tools
 
-    async def _with_reconnect(self, fn):
-        try:
-            return await fn(await self._connect())
-        except EdnaUnavailable:
-            raise
-        except Exception:
-            await self._disconnect()
-            delay = min(self._backoff_base * (2 ** self._connect_failures), 30.0)
-            self._connect_failures += 1
-            if delay:
-                await asyncio.sleep(delay)
+    async def _with_reconnect(self, fn, connect_timeout: float = 10.0):
+        last: Exception | None = None
+        for attempt in range(2):
             try:
-                return await fn(await self._connect())
+                return await fn(await self._ensure_session(connect_timeout))
             except Exception as e:
-                if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
-                    e = e.exceptions[0]  # anyio wraps connect failures; surface the cause
-                raise EdnaUnavailable(f"{self.url}: {type(e).__name__}: {e}") from e
+                last = e
+                if attempt == 0:
+                    # Signal the owner to drop + reconnect the session (it
+                    # exits the CM in its own task), then wait for ready.
+                    await self._disconnect()
+                    self._connect_failures += 1
+                    await self._sleep_or_drop(
+                        min(self._backoff_base * (2 ** self._connect_failures), 30.0))
+        e = last
+        if isinstance(e, EdnaUnavailable):
+            raise e
+        if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+            e = e.exceptions[0]  # anyio wraps connect failures; surface the cause
+        raise EdnaUnavailable(f"{self.url}: {type(e).__name__}: {e}") from e
 
     # -- async primary interface ------------------------------------------------
 
@@ -215,22 +332,22 @@ class EdnaConnector:
         result = await self._with_reconnect(lambda s: s.call_tool(tool, args or {}))
         return _parse_result(result)
 
-    async def tools(self) -> list[dict]:
+    async def tools(self, connect_timeout: float = 10.0) -> list[dict]:
         if self._tools_cache is not None:
             return self._tools_cache
-        return await self._with_reconnect(self._fetch_tools)
+        return await self._with_reconnect(self._fetch_tools, connect_timeout)
 
     async def health(self) -> dict:
         started = time.time()
         try:
-            tools = await self.tools()
+            tools = await self.tools(connect_timeout=4.0)
             return {"ok": True, "url": self.url, "tools": [t["name"] for t in tools],
                     "tool_count": len(tools), "ms": round((time.time() - started) * 1000)}
         except Exception as e:
             return {"ok": False, "url": self.url, "error": f"{type(e).__name__}: {e}"}
 
     async def ping(self) -> None:
-        session = await self._connect()
+        session = await self._ensure_session(10.0)
         ping = getattr(session, "send_ping", None)
         if ping is not None:
             await ping()
@@ -248,7 +365,9 @@ class EdnaConnector:
                 self._healthy.set()
             except Exception:
                 self._healthy.clear()
-                await self._disconnect()
+                await self._disconnect()  # signals the owner; it exits/reconnects
+                if self._closed:
+                    break
                 delay = min(self._backoff_base * (2 ** failures), 30.0)
                 failures += 1
                 if delay:
@@ -285,10 +404,12 @@ class EdnaConnector:
         asyncio.run_coroutine_threadsafe(self._bootstrap(heartbeat_seconds), self._loop)
 
     async def _bootstrap(self, heartbeat_seconds: float):
-        try:
-            await self._connect()
-        except Exception:
-            pass  # the heartbeat keeps retrying; availability stays false meanwhile
+        # NOTE: bootstrap must NOT enter the session CM itself — this task
+        # ends immediately, and an anyio scope entered here could never be
+        # exited by another task. The owner task owns the session lifecycle;
+        # the heartbeat keeps retrying via _ensure_session meanwhile.
+        self._loop_events()
+        self._owner_task = asyncio.create_task(self._session_owner())
         asyncio.create_task(self.heartbeat_loop(heartbeat_seconds))
 
     def _submit(self, coro, timeout: float | None):
@@ -297,7 +418,16 @@ class EdnaConnector:
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)
         try:
             return future.result(timeout)
+        except TimeoutError:
+            # Do NOT cancel the future: the coroutine may sit alongside
+            # anyio-managed MCP transport scopes, and cancelling it tore
+            # those scopes apart on the live host. The abandoned call just
+            # finishes (or times out internally) against the owner's session.
+            raise EdnaUnavailable(
+                f"timed out after {timeout}s waiting for Edna at {self.url}") from None
         except Exception as e:
+            if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+                e = e.exceptions[0]
             raise EdnaUnavailable(f"{type(e).__name__}: {e}") from e
 
     def call_sync(self, tool: str, args: dict | None = None, timeout: float = 30.0):
@@ -332,17 +462,32 @@ class EdnaConnector:
         return self.chat_sync(question, history, timeout)
 
     async def _shutdown(self):
-        await self._disconnect()
+        self._closed = True
+        _ready, drop = self._loop_events()
+        drop.set()  # owner wakes, exits the CM in its own task, and returns
         current = asyncio.current_task()
-        for task in asyncio.all_tasks():
-            if task is not current:
-                task.cancel()
+        owner = self._owner_task
+        if owner is not None and owner is not current and not owner.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(owner), timeout=10)
+            except Exception:
+                pass  # owner stuck entering a dead transport; loop stops anyway
+        others = [t for t in asyncio.all_tasks()
+                  if t is not current and t is not owner and not t.done()]
+        for task in others:
+            task.cancel()
+        if others:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*others, return_exceptions=True), timeout=2)
+            except Exception:
+                pass
 
     def close(self) -> None:
         self._closed = True
         if self._loop is not None and self._started:
             try:
-                asyncio.run_coroutine_threadsafe(self._shutdown(), self._loop).result(5)
+                asyncio.run_coroutine_threadsafe(self._shutdown(), self._loop).result(15)
             except Exception:
                 pass
             self._loop.call_soon_threadsafe(self._loop.stop)
