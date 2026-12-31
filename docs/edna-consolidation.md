@@ -1,0 +1,149 @@
+# Edna backend consolidation into fitme-ai — discovery & design
+
+Phase 1 audit (2026-12-31) of `geektechnophile/Edna` (`main`) vs this repo,
+and the resulting unified-backend design. Findings are grounded in the files
+named below; anything that could not be executed in the sandbox is listed at
+the end rather than claimed.
+
+## 1. File classification — Edna repo
+
+**UI — separate deployment, DO NOT merge into the backend:**
+`avatar-ui/src/**` (React app), `avatar-ui/public/**`, `avatar-ui/index.html`,
+`avatar-ui/vite.config.ts`, `avatar-ui/package.json` (+lock), `avatar-ui/nginx.conf`,
+`avatar-ui/Dockerfile` (node build → nginx), `avatar-ui/tools/**` (character/voice/
+motion build-time tools), `avatar-ui/docs/acceptance/**` (screenshots).
+
+**Backend / agentic AI — merge target (now in `server/fitme/edna/`):**
+- `rag/agent.py` (221 lines) — retrieval (BGE-M3 embed → Supabase pgvector,
+  cross-language widening, pg_trgm fallback) + doc-09 persona prompt + Ollama
+  chat. → `fitme/edna/rag_agent.py` (ported, deps injectable).
+- `mcp_server/edna_mcp_server.py` (269 lines) — six tool functions:
+  `ask_edna`, `search_corpus`, `analyze_image`, `ingest_drive_pending`,
+  `ingestion_status`, `edna_health` + FastMCP wiring/bearer auth.
+  → `fitme/edna/service.py` (tool logic) + `fitme/edna/server.py` (MCP serving).
+- `ingestion/registry.py` (225 lines, SQLite stdlib) → vendored as
+  `fitme/edna/registry.py` (backs `ingestion_status`).
+
+**Backend staying with the Edna deployment (documented boundary):**
+- `avatar-ui/server/edna_avatar_server.py` (550 lines) — the WebSocket voice
+  brain the avatar UI speaks to (port 8765 behind nginx `/avatar-ws`: STT/TTS
+  via edge-tts, visemes, emotion/gesture protocol in
+  `avatar-ui/docs/BACKEND_CONTRACT.md`). The UI's `WebSocketBackend` targets
+  `config.json`'s `url` (`ws://127.0.0.1:8765/avatar` in compose via the nginx
+  proxy). fitme's server is plain HTTP; absorbing the voice pipeline is a
+  separate project. `analyze_image` depends on this module (CLIP/OCR/vision),
+  so in-process mode reports it unavailable and routes callers to remote mode.
+- `ingestion/` pipeline (`ingest.py` CLI, `extract.py`, `parsers.py`,
+  `visuals.py` CLIP/OCR, `indexer.py`, … ~3k lines) — offline corpus-building
+  tooling that writes the same Supabase tables the merged service reads.
+  `ingest_drive_pending` therefore stays a remote-mode/Edna-CLI operation.
+- `garment-knowledge/**` — corpus source markdown (EN/TE). Already loaded into
+  Supabase (`garment_knowledge_documents`/`chunks`, 184 chunks); the merged
+  service only reads those tables. `rag/chunker.py|embedder.py|load_*.py` and
+  `rag/schema.sql` remain the offline loading path in the Edna repo.
+
+**Infra/config:** `avatar-ui/docker-compose.yml` (services `ui`, `server`,
+`mcp` — `server`+`mcp` share `avatar-ui/server/Dockerfile`),
+`BUILD_AND_RUN.md`, `DEPLOY.md`, `start-edna.sh`, `stop-edna.sh`.
+
+## 2. fitme → Edna remote-call map (complete)
+
+One client only: `server/fitme/agent/edna.py` (`EdnaConnector`, streamable-HTTP
+MCP, `EDNA_MCP_URL` default `http://localhost:8766/mcp`, `EDNA_MCP_TOKEN` bearer,
+per-call bounds: call 60s / chat 45s / ping+tools 10s, fresh-session retry).
+
+| Caller | Mechanism | Edna tool |
+|---|---|---|
+| `llm.pick()` → `EdnaAdvisor.diagnose()` | `chat_sync` | `ask_edna` |
+| `stage_validation` (stage gate) | `chat_sync` | `ask_edna` |
+| `fashion_advice` (fashion gate) | `chat_sync` (45s) | `ask_edna` |
+| CLI `--agent` / `--call` | `chat_sync` / `call_sync` | `ask_edna` / any |
+| CLI `--check`, pick() probe | `health_sync`/`tools_sync` | `edna_health`+tools list |
+
+No other fitme code touches `:8766` (compose env plumbing + `scripts/start.sh`
+health-wait only).
+
+## 3. Dependency & runtime compatibility matrix
+
+| Concern | fitme-ai | Edna backend | Unified decision |
+|---|---|---|---|
+| Python | `==3.11.*` (bpy hard pin) | 3.12-slim image, no bpy | **3.11**; Edna code is 3.10+-compatible (`str \| None`) |
+| torch | `==2.16.0` (PyPI, CUDA wheels) | CPU-only wheel via pytorch CPU index | Keep fitme pin for monolith; embeddings are an **opt-in extra** (`edna-embed`) so light images stay light; trigram fallback when absent |
+| pydantic | `==2.14.4` | via `mcp` SDK (v2) | Compatible; no change |
+| MCP SDK | `mcp>=1.0` (extra) | `mcp>=1.2.0,<2.0`, `uvicorn>=0.30`, `starlette>=0.37` | Align: `mcp>=1.2,<2` + uvicorn/starlette in `edna` extra |
+| DB driver | — | `psycopg2-binary>=2.9` | Add to `edna` extra |
+| Embeddings | — | `sentence-transformers>=3.0` (bge-m3, ~2 GB) | New opt-in extra `edna-embed`; lazy import, keyword fallback |
+| langchain | `langchain-mcp-adapters`, `langchain-ollama` in extra | examples only | **Unused in fitme code (grep-verified) → dropped** |
+| HTTP | stdlib server + urllib | FastMCP/uvicorn for MCP; urllib for Ollama | Keep both; MCP serving optional (`FITME_EDNA_SERVE_MCP=1`) |
+| Env | `EDNA_MCP_URL/TOKEN`, `FITME_EDNA_ENABLED`, `OLLAMA_*`/`FITME_LLM_*` | `SUPABASE_DB_URL`, `OLLAMA_HOST/MODEL`, `EDNA_MCP_TOKEN`, `EDNA_REGISTRY_DB`, `EDNA_MCP_STUB`, `EDNA_RAG_K` | New: `SUPABASE_DB_URL`, `FITME_EDNA_MODE=auto\|inprocess\|remote`, `FITME_EDNA_SERVE_MCP`, `EDNA_UI_ORIGINS`. No name collisions beyond the shared `EDNA_MCP_TOKEN` (same secret, same role) |
+| Ports | 8080 (host 18080) | MCP 8766, WS brain 8765, UI 8090 | MCP serving optional on 8766 inside fitme |
+| GPU | Slot-gated Blender/torch stages; LLM unloaded before GPU work | bge-m3 encode on CPU; Ollama host-side | Co-location safe: Edna calls happen between stages, outside slot holds (diagnose pattern) |
+
+## 4. Build audit (before)
+
+- All six fitme Dockerfiles: `python:3.11-slim` floating tag, **no
+  `# syntax=` directive, no cache mounts**, and the fatal ordering
+  `COPY server ./` **before** `pip install` — every code edit invalidates the
+  dependency layer (torch/bpy re-install). Root user. `Dockerfile.server`
+  installs the full monolith deps (`.[edna]`).
+- `.dockerignore` existed but thin (no `.env*`, tests, `.github`, logs).
+- **No CI at all** (no `.github/workflows`).
+- Edna UI Dockerfile already uses an npm cache mount; brain Dockerfile uses uv
+  + apt cache mounts (good patterns, mirrored here). Both float tags.
+- No lockfile in fitme (`uv.lock` absent; pyproject ranges partly floating).
+
+## 5. Unified design (implemented)
+
+- `fitme/edna/rag_agent.py` — faithful port of `rag/agent.py` (persona prompt
+  verbatim, same SQL, same widening/trigram policy) with injectable
+  connect/embed/chat seams and lazy heavy imports.
+- `fitme/edna/service.py` — the six MCP tool contracts as typed service
+  methods. `analyze_image`/`ingest_drive_pending` raise an explicit
+  unavailable error in-process (see boundary above).
+- `fitme/agent/edna.py` — `FITME_EDNA_MODE`: `auto` (in-process when
+  `SUPABASE_DB_URL` is set, else remote MCP), `inprocess`, `remote`. Same
+  public interface (`call/chat/tools/health/available/wait_healthy`), same
+  bounds (bounded executor), `EdnaUnavailable` on failure. Remote path
+  unchanged.
+- `fitme/edna/server.py` — optional in-process MCP serving (FastMCP +
+  uvicorn thread, bearer middleware identical to Edna's), started from
+  `fitme.server` when `FITME_EDNA_SERVE_MCP=1`.
+- Routes: `/healthz` (alias of `/api/health`), `/readyz` (alias of `/api/ready`
+  + `edna` subsystem block). CORS: `EDNA_UI_ORIGINS` allowlist echoed per
+  request + OPTIONS preflight; empty ⇒ legacy `*`.
+- Compose (fitme): pass through `SUPABASE_DB_URL`, `FITME_EDNA_MODE`,
+  `FITME_EDNA_SERVE_MCP`, `EDNA_UI_ORIGINS` on `fitme` + `fitme-api`.
+
+### Single env change for the separate Edna UI deployment
+
+None needed for the avatar UI itself (it speaks WebSocket to the brain service,
+which stays in the Edna deployment). For MCP clients that previously pointed
+at Edna's `:8766`, point them at the unified backend instead:
+`EDNA_MCP_URL=http://<fitme-host>:8766/mcp` (when `FITME_EDNA_SERVE_MCP=1`) —
+same path, same bearer token. If the WS brain is later merged, the UI change
+is the one-line `public/config.json` `url` → `ws://<fitme-host>:8080/avatar`
+(already documented in Edna's `BACKEND_CONTRACT.md`).
+
+### Changes to apply in the Edna repo (not executable from here)
+
+- `avatar-ui/docker-compose.yml`: the `mcp` service can be dropped once
+  `FITME_EDNA_SERVE_MCP=1` on fitme (keep `server`+`ui` for the voice avatar).
+- Load/refresh corpus chunks with the existing `rag/` pipeline (unchanged);
+  the merged service reads the same Supabase tables.
+
+## 6. Not executed in the sandbox (explicit)
+
+- Docker builds / cold-vs-warm timings / image sizes: no Docker daemon and no
+  registry access in this environment. Dockerfile changes are static
+  (syntax/cache-mount/layering) and must be timed on the host:
+  `time docker compose build fitme` before/after, then touch a source file
+  and rebuild to see the dependency layer stay cached.
+- Edna UI build: UI source lives in the Edna repo, not here.
+- Live Supabase/Ollama: no credentials or services in the sandbox; service
+  tests use injected fakes. Live check on host:
+  `python -m fitme.agent.edna --check` with `FITME_EDNA_MODE=inprocess`.
+- CI workflow run: no GitHub Actions access from the sandbox.
+- Base-image digest pinning: needs registry access; tags pinned to
+  `3.11-slim-bookworm` meanwhile.
+- `uv.lock`: see the build notes in the commit/PR description (resolution of
+  the full fitme pin set needs host-side verification).

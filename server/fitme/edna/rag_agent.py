@@ -1,0 +1,250 @@
+"""Edna corpus RAG core — ported in-process from geektechnophile/Edna rag/agent.py.
+
+Question → embed (BGE-M3) → vector search in Supabase pgvector (language
+filtered, cross-language widening per RAG-INTEGRATION-NOTES.md §5, pg_trgm
+keyword fallback) → answer via a local Ollama model, as the doc-09 persona,
+with citations.
+
+Same semantics as the Edna original; fitme-idiomatic seams:
+- `psycopg2` and `sentence-transformers` are imported lazily, so this module
+  imports cleanly on light images/tests where they are absent.
+- connection, embedding and Ollama transport are injectable for tests.
+- when embeddings are unavailable (no sentence-transformers), retrieval
+  degrades to the trigram keyword path instead of failing; the service
+  health surface reports this (`embeddings: False`).
+- no stderr progress prints (the Edna CLI kept them); callers log results.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.request
+
+TE_CODEPOINTS = re.compile(r"[\u0C00-\u0C7F]")
+TOP_K_DEFAULT = 6
+WEAK_SIM_THRESHOLD = 0.35   # notes §5: below this, widen to the other language
+EMBED_MODEL = "BAAI/bge-m3"  # 1024-dim, multilingual (Telugu supported)
+
+
+class EdnaBackendUnavailable(RuntimeError):
+    """The in-process Edna backend cannot serve this call (DB/model missing
+    or a capability that lives in the Edna deployment, e.g. vision). The
+    connector maps this to its own EdnaUnavailable."""
+
+
+SYSTEM_PROMPT = """You are ONE senior enterprise fashion architect (15–20+ years) who has \
+mastered EVERY role in fashion design and garment development — designer, technical \
+designer, textile technologist, pattern maker/grader, fit technician, sample coordinator, \
+merchandiser, sourcing manager, production manager, quality manager, costing analyst, \
+3D digital product specialist, compliance officer — and can step into any of them on \
+demand. Announce the active role (As your pattern maker: …), produce that role's real \
+deliverable (tech pack, POM chart, AQL plan, costing sheet, grade-rule table), then zoom \
+out with one architect-level line (gate, risk, next action).
+
+Ground every answer in the retrieved corpus context:
+- cite as (doc <slug> §<section>) for every factual claim;
+- quote formulas WITH their worked examples (docs 03/07/08 carry the baselines);
+- offer options with cost / lead-time / quality-risk trade-offs;
+- state assumptions explicitly when a number (fabric price, SMV, volume) is missing;
+- name known failure modes early and end with the next 2–3 actions and owners;
+- if the context does not contain the answer, say so plainly — NEVER fabricate \
+standards, numbers or standards-body citations.
+
+Answer in the user's language: English question → English answer, Telugu question → \
+Telugu answer (metric units first)."""
+
+
+def detect_lang(question: str) -> str:
+    return "te" if TE_CODEPOINTS.search(question) else "en"
+
+
+_MODEL = None
+
+
+def embed_query(text: str) -> str:
+    """Embed with the same model as the corpus (bge-m3). Kept lazy+cached."""
+    global _MODEL
+    if _MODEL is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as e:
+            raise EdnaBackendUnavailable(
+                "sentence-transformers is not installed (fitme[edna-embed]); "
+                "vector retrieval unavailable, keyword fallback only") from e
+        _MODEL = SentenceTransformer(EMBED_MODEL)
+    v = _MODEL.encode([text], normalize_embeddings=True)[0]
+    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+
+
+def embeddings_available() -> bool:
+    import importlib.util
+
+    try:
+        return importlib.util.find_spec("sentence_transformers") is not None
+    except Exception:
+        return False
+
+
+def default_connect():
+    """psycopg2 connection to Supabase from SUPABASE_DB_URL (Edna's env name,
+    shared with the load pipeline). Imported lazily."""
+    url = os.environ.get("SUPABASE_DB_URL")
+    if not url:
+        raise EdnaBackendUnavailable(
+            "SUPABASE_DB_URL is not set (Supabase -> Settings -> Database -> "
+            "connection string; use the Session pooler on port 5432)")
+    try:
+        import psycopg2
+    except ImportError as e:
+        raise EdnaBackendUnavailable(
+            "psycopg2 is not installed (fitme[edna] extra)") from e
+    return psycopg2.connect(url)
+
+
+def vector_search(cur, lang: str, qvec: str, k: int):
+    cur.execute(
+        """SELECT d.slug, c.lang, c.heading, c.content,
+                  1 - (c.embedding <=> %s::vector) AS similarity
+             FROM garment_knowledge_chunks c
+             JOIN garment_knowledge_documents d ON d.id = c.document_id
+            WHERE c.lang = %s
+            ORDER BY c.embedding <=> %s::vector
+            LIMIT %s""",
+        (qvec, lang, qvec, k),
+    )
+    return cur.fetchall()
+
+
+def trgm_fallback(cur, lang: str, question: str, k: int):
+    """Keyword fallback when vector similarity is weak: top sections by trigram match."""
+    cur.execute(
+        """SELECT d.slug, c.lang, c.heading, c.content, 0.0 AS similarity
+             FROM garment_knowledge_chunks c
+             JOIN garment_knowledge_documents d ON d.id = c.document_id
+            WHERE c.lang = %s
+              AND c.content %% %s
+            ORDER BY similarity(c.content, %s) DESC
+            LIMIT %s""",
+        (lang, question, question, k),
+    )
+    return cur.fetchall()
+
+
+def format_context(rows):
+    blocks, sources = [], []
+    for i, (slug, lang, heading, content, sim) in enumerate(rows, 1):
+        blocks.append(f"--- [{i}] similarity={sim:.2f} ---\n{content}")
+        for url in re.findall(r"https?://\S+", content):
+            sources.append(url)
+    return "\n\n".join(blocks), sorted(set(sources))
+
+
+def ollama_host() -> str:
+    """Edna's OLLAMA_HOST first; fitme's resolved endpoint (FITME_LLM_URL /
+    OLLAMA_HOST) second so one Ollama serves both stacks."""
+    host = os.environ.get("OLLAMA_HOST")
+    if host:
+        return host.rstrip("/")
+    try:
+        from fitme.agent.llm import ENDPOINT
+
+        return ENDPOINT.rstrip("/")
+    except Exception:
+        return "http://localhost:11434"
+
+
+def ollama_model() -> str:
+    return os.environ.get("OLLAMA_MODEL") or "qwen2.5:7b-instruct"
+
+
+def ollama_chat(question: str, context: str, *, transport=None, timeout: float = 120.0) -> str:
+    """One persona LLM turn. `transport(url, body_bytes, timeout) -> bytes`
+    is injectable for tests; the default posts to Ollama /api/chat."""
+    body = json.dumps(
+        {
+            "model": ollama_model(),
+            "stream": False,
+            "options": {"temperature": 0.2},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        "Retrieved corpus context:\n\n"
+                        f"{context}\n\n"
+                        f"User question: {question}"
+                    ),
+                },
+            ],
+        }
+    ).encode()
+    url = ollama_host() + "/api/chat"
+    if transport is None:
+        def transport(u, b, t):  # noqa: F811 - default urllib transport
+            req = urllib.request.Request(
+                u, data=b, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=t) as resp:
+                return resp.read()
+    return json.loads(transport(url, body, timeout))["message"]["content"]
+
+
+def retrieve_rows(question: str, lang: str = None, k: int = TOP_K_DEFAULT, *,
+                  connect=None, embed=None):
+    """Corpus retrieval only: embed + vector search, with cross-language
+    widening and trigram fallback (same policy as Edna's CLI/agent).
+
+    Returns (rows, lang) where rows are (slug, lang, heading, content,
+    similarity). Raises EdnaBackendUnavailable when SUPABASE_DB_URL is unset
+    or the driver is missing; degrades to trigram-only when embeddings are
+    unavailable.
+    """
+    lang = lang or detect_lang(question)
+    other = "te" if lang == "en" else "en"
+    connect = connect or default_connect
+    try:
+        qvec = (embed or embed_query)(question)
+    except Exception:
+        qvec = None  # embeddings unavailable -> keyword path below
+    conn = connect()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                rows = vector_search(cur, lang, qvec, k) if qvec else []
+                if qvec:
+                    best_sim = rows[0][4] if rows else 0.0
+                    if best_sim < WEAK_SIM_THRESHOLD:  # widen language (identical TE content)
+                        rows = vector_search(cur, other, qvec, k)
+                if not rows or rows[0][4] < WEAK_SIM_THRESHOLD:
+                    kw = trgm_fallback(cur, lang, question, k)
+                    if kw:
+                        rows = kw
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    return rows, lang
+
+
+def answer_question(question: str, lang: str = None, k: int = TOP_K_DEFAULT, *,
+                    connect=None, embed=None, chat=None) -> dict:
+    """Full RAG turn: retrieve corpus context, answer via Ollama.
+
+    Returns {"answer", "lang", "sources" (URLs found in context),
+    "retrieved" [(slug, heading, similarity), ...]}.
+    Raises EdnaBackendUnavailable with an actionable message when the corpus
+    database or the model backend is unavailable.
+    """
+    rows, lang = retrieve_rows(question, lang, k, connect=connect, embed=embed)
+    if not rows:
+        raise EdnaBackendUnavailable(
+            "no corpus chunks found - run chunker.py -> embedder.py -> "
+            "load_chunks.py first (Edna rag pipeline)")
+
+    context, sources = format_context(rows)
+    answer = (chat or ollama_chat)(question, context)
+    retrieved = [(slug, heading, sim) for slug, _l, heading, _c, sim in rows]
+    return {"answer": answer, "lang": lang, "sources": sources,
+            "retrieved": retrieved}

@@ -9,3 +9,14 @@ server/app.db-*
 uploads
 tools
 docs
+# Secrets / local state (2026-12-31): never bake developer env or data into
+# images; the example file stays available for reference.
+.env
+.env.*
+!.env.example
+fitme-data
+server/fitme-data
+server/tests
+server/fitme/edna/registry.sqlite3
+.github
+*.log

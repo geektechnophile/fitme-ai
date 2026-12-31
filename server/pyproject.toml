@@ -33,10 +33,17 @@ test = ["pytest>=8"]
 # services (Phase 6), these groups become the source of truth and the base list
 # shrinks to the API/library set.
 worker = ["bpy==4.5.18"]
-# Edna MCP garment service integration (fitme.agent.edna). `mcp` is what the
-# connector needs; the langchain adapters are included per the Edna setup
-# instructions for projects that drive Edna through a LangChain agent loop.
-edna = ["mcp>=1.0", "langchain-mcp-adapters>=0.1", "langchain-ollama>=0.2"]
+# Edna garment service, consolidated in-process (fitme.agent.edna +
+# fitme.edna; docs/edna-consolidation.md). Versions aligned with Edna's
+# mcp_server/requirements.txt: `mcp` drives remote mode and the optional
+# in-process MCP serving (FITME_EDNA_SERVE_MCP=1), `psycopg2-binary` reads
+# the Supabase corpus. The langchain adapters were dropped 2026-12-31:
+# no fitme code imports them (grep-verified in the consolidation audit).
+edna = ["mcp>=1.2,<2", "uvicorn>=0.30", "starlette>=0.37", "psycopg2-binary>=2.9"]
+# Optional BGE-M3 embeddings for vector retrieval (~2 GB model download on
+# first use, cached under $HF_HOME). Without it, retrieval degrades to the
+# pg_trgm keyword path — reported honestly in edna_health, never silent.
+edna-embed = ["sentence-transformers>=3.0"]
 body = ["anny==0.6.2", "torch==2.16.0", "warp-lang==1.20.1"]
 # Sprint 7: video intake. mediapipe==0.10.21 is the last release whose wheel bundles
 # the pose landmarker models (later ones fetch them at runtime); protobuf must stay

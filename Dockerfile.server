@@ -1,10 +1,33 @@
-FROM python:3.11-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+# syntax=docker/dockerfile:1
+# Monolith image: HTTP API + job queue + agent threads in one process, with
+# Edna's brain consolidated in-process (fitme.edna — corpus tools run locally
+# when SUPABASE_DB_URL is set; FITME_EDNA_MODE=remote falls back to the Edna
+# MCP service). See docs/edna-consolidation.md.
+#
+# BuildKit layering (2026-12-31): system packages, then the Python dependency
+# layer extracted from pyproject.toml, THEN the source — a one-line code edit
+# never re-downloads torch/bpy again, and apt/pip downloads sit in BuildKit
+# cache mounts. Runtime drops to the unprivileged `appuser` (entrypoint).
+FROM python:3.11-slim-bookworm
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg
 WORKDIR /app/server
+COPY server/pyproject.toml ./pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; reqs = p['dependencies'] + p['optional-dependencies']['edna']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
+    && pip install -r /tmp/req.txt
 COPY server ./
 COPY client /app/client
-RUN pip install -e ".[edna]"
+RUN pip install --no-deps -e .
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && useradd --create-home --uid 10001 appuser \
+    && mkdir -p /data && chown appuser:appuser /data
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 EXPOSE 8080
 CMD ["python", "-m", "fitme.server", "--root", "/data", "--port", "8080"]

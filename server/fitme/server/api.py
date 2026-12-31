@@ -185,12 +185,12 @@ class App:
             from fitme.garment.colourways import catalogue
 
             return ok(catalogue())
-        if method == "GET" and path == "/api/health":
+        if method == "GET" and path in ("/api/health", "/healthz"):
             queued = self.db.count_jobs("QUEUED")
             running = self.db.count_jobs("RUNNING")
             return ok({"ok": True, "app": "fitme", "schema": APP_SCHEMA,
                        "queued": queued, "running": running})
-        if method == "GET" and path == "/api/ready":
+        if method == "GET" and path in ("/api/ready", "/readyz"):
             # Readiness stays light: one DB ping + the data root. The heavy bpy/torch
             # probe lives behind /api/runtime (cached) and must never gate traffic.
             try:
@@ -201,7 +201,8 @@ class App:
             if not root_ok:
                 return bad(503, "not ready: data root missing")
             return ok({"ok": True, "ready": True, "app": "fitme", "schema": APP_SCHEMA,
-                       "database": "ok", "data_root": str(self.root.root)})
+                       "database": "ok", "data_root": str(self.root.root),
+                       "edna": _edna_ready()})
         if method == "GET" and path == "/api/runtime":
             return ok(probe_cached(self.root.root))
         if path == "/api/outputs":
@@ -1961,6 +1962,30 @@ class App:
 
 
 
+def _ui_origins() -> list[str]:
+    """Allowed browser origins for the Edna UI (EDNA_UI_ORIGINS, comma list).
+
+    Empty means the legacy behaviour: any origin gets `*`. When set, only
+    listed origins are echoed back (with Vary: Origin) and preflights for
+    them are answered by do_OPTIONS.
+    """
+    return [o.strip() for o in os.environ.get("EDNA_UI_ORIGINS", "").split(",") if o.strip()]
+
+
+def _edna_ready() -> dict:
+    """Edna subsystem status for /readyz: mode + configuration + the
+    connector's cached heartbeat state. Never performs I/O, so readiness
+    stays light and can never gate traffic on Edna.
+    """
+    try:
+        from fitme.agent.edna import get_connector
+
+        return get_connector().subsystem_health()
+    except Exception as e:
+        return {"mode": "unavailable", "available": False,
+                "error": f"{type(e).__name__}: {e}"}
+
+
 def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet
@@ -1978,7 +2003,13 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 response = app.dispatch(method, unquote(url.path), query, body)
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            _origin = self.headers.get("Origin", "")
+            _origins = _ui_origins()
+            if _origin and _origins and _origin in _origins:
+                self.send_header("Access-Control-Allow-Origin", _origin)
+                self.send_header("Vary", "Origin")
+            elif not _origins:
+                self.send_header("Access-Control-Allow-Origin", "*")
             for key, value in response.headers.items():
                 self.send_header(key, value)
             if response.ctype != "text/event-stream" and (url.path.startswith('/api/') or url.path in ('/', '/page') or url.path.startswith('/app')):
@@ -1998,6 +2029,24 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.end_headers()
             if method != "HEAD":            # HEAD answers with the headers only
                 self.wfile.write(payload)
+
+        def do_OPTIONS(self):
+            origin = self.headers.get("Origin", "")
+            origins = _ui_origins()
+            self.send_response(204)
+            if origin and (not origins or origin in origins):
+                self.send_header("Access-Control-Allow-Origin",
+                                 origin if origins else "*")
+                if origins:
+                    self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods",
+                             "GET, POST, DELETE, HEAD, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers",
+                             self.headers.get("Access-Control-Request-Headers",
+                                              "Content-Type"))
+            self.send_header("Access-Control-Max-Age", "86400")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             self._run("GET")

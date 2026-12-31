@@ -1,17 +1,27 @@
+# syntax=docker/dockerfile:1
 # Body component image (decomposition Phase 5): torch-CPU + anny/warp and the
 # light scientific stack — NO bpy/OpenGL (the body solve is CPU maths; the GLB
 # export stays with the Blender worker). Process-per-job like fitme.worker:
 #   python -m fitme.body.service /data/jobs/<id>/job.json
 # writes body.npz + measurements.json + manifest.json and exits, so VRAM/RAM
 # return to the pool between builds. Default command is the dependency probe.
-FROM python:3.11-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
+#
+# BuildKit (2026-12-31): pinned deps (torch from the CPU index, as before)
+# before source, pip cache mount. Root like the worker (shared job folders).
+FROM python:3.11-slim-bookworm
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1
 WORKDIR /app/server
-COPY server ./
-RUN pip install --no-deps -e . \
- && pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.16.0" \
+COPY server/pyproject.toml ./pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.16.0" \
  && pip install "anny==0.6.2" "warp-lang==1.20.1" "numpy==1.26.4" "scipy==1.17.1" \
     "pillow==13.0.0" "pydantic==2.14.4"
+COPY server ./
+RUN pip install --no-deps -e .
 CMD ["python", "-m", "fitme.body.service", "--probe"]

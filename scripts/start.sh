@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start everything fitme needs on this machine, in dependency order:
 #   1. ComfyUI   (native process, auto-detected — skipped if not found)
-#   2. Edna      (docker compose in ~/ai-space/Edna/avatar-ui — skipped if absent)
+#   2. Edna      (remote MCP only — compose in ~/ai-space/Edna/avatar-ui;
+#                 skipped when FITME_EDNA_MODE resolves in-process)
 #   3. Ollama    (checked only; host install expected, --ollama starts the
 #                 compose `llm` profile service instead)
 #   4. fitme     (docker compose: monolith `fitme` by default, --split for
@@ -14,7 +15,7 @@
 #   scripts/start.sh [--split] [--ollama] [--build]
 #                    [--skip-comfy] [--skip-edna] [--skip-fitme]
 # Env overrides: COMFY_DIR, COMFY_PORT (8188), COMFY_EXTRA_ARGS, EDNA_DIR,
-#                FITME_ROOT
+#                FITME_ROOT, FITME_EDNA_MODE, SUPABASE_DB_URL
 set -uo pipefail
 
 ROOT="${FITME_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -92,6 +93,16 @@ start_comfy() {
 start_edna() {
   log "Edna"
   [ "$SKIP_EDNA" = 1 ] && { echo "skipped (--skip-edna)"; return 0; }
+  # Unified backend (docs/edna-consolidation.md): Edna's brain runs inside
+  # fitme when FITME_EDNA_MODE=inprocess, or auto with SUPABASE_DB_URL set —
+  # no remote MCP service to start. (The avatar voice UI still lives in the
+  # Edna deployment; start it separately if you want the talking avatar.)
+  local mode="${FITME_EDNA_MODE:-auto}"
+  if [ "$mode" = "inprocess" ] \
+     || { [ "$mode" = "auto" ] && [ -n "${SUPABASE_DB_URL:-}" ]; }; then
+    echo "Edna unified in-process (FITME_EDNA_MODE=$mode) — no remote MCP service needed"
+    return 0
+  fi
   local dir="$EDNA_DIR/avatar-ui"
   [ -f "$dir/docker-compose.yml" ] || { echo "not found at $dir — skipped"; return 0; }
   have docker || { warn "docker not found"; return 1; }

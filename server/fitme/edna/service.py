@@ -1,0 +1,199 @@
+"""The in-process Edna service: Edna's six MCP tool contracts as typed calls.
+
+Ported from geektechnophile/Edna `mcp_server/edna_mcp_server.py` tool
+functions (same names, same result shapes) so fitme — and, optionally, the
+MCP server in `fitme.edna.server` — can call Edna without the network hop.
+
+Boundary (see docs/edna-consolidation.md): `analyze_image` (CLIP/OCR/vision
+pipeline in the Edna avatar server) and `ingest_drive_pending` (the offline
+ingestion CLI in the Edna repo) are NOT vendored; in-process they raise
+EdnaBackendUnavailable with routing guidance, and remain available through
+remote MCP mode (`FITME_EDNA_MODE=remote`).
+"""
+
+from __future__ import annotations
+
+import os
+
+from fitme.edna import rag_agent
+from fitme.edna.rag_agent import EdnaBackendUnavailable
+
+TOOL_NAMES = ["ask_edna", "search_corpus", "analyze_image",
+              "ingest_drive_pending", "ingestion_status", "edna_health"]
+
+TOOL_DESCRIPTIONS = {
+    "ask_edna": "Full RAG answer: persona reply + source URLs + retrieved chunks.",
+    "search_corpus": "Retrieval only (no LLM call): chunk text + doc/heading/similarity.",
+    "analyze_image": "Vision description + OCR + CLIP neighbours with a grounded answer.",
+    "ingest_drive_pending": "Run one local-folder corpus ingestion pass (PENDING -> COMPLETED/FAILED).",
+    "ingestion_status": "Registry counts + currently failed ingestion files.",
+    "edna_health": "Capabilities/config presence (no secrets).",
+}
+
+
+def _stub() -> bool:
+    return os.environ.get("EDNA_MCP_STUB") == "1"
+
+
+def _rag_k() -> int:
+    return int(os.environ.get("EDNA_RAG_K", "6"))
+
+
+class EdnaService:
+    """Edna's knowledge backend in-process. Dependencies are injectable for
+    tests: `connect` (DB-API connection factory), `embed` (text -> vector
+    literal), `chat` (question, context -> answer text). Defaults come from
+    `fitme.edna.rag_agent` (env-driven Supabase + BGE-M3 + Ollama)."""
+
+    def __init__(self, *, connect=None, embed=None, chat=None):
+        self._connect = connect
+        self._embed = embed
+        self._chat = chat
+
+    # -- capability probes ---------------------------------------------------
+
+    def configured(self) -> bool:
+        """Corpus DB configured (SUPABASE_DB_URL present). Cheap, no I/O."""
+        return bool(os.environ.get("SUPABASE_DB_URL"))
+
+    def ping(self) -> bool:
+        """One bounded round-trip: SELECT 1 against the corpus DB."""
+        conn = (self._connect or rag_agent.default_connect)()
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+            return True
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def health(self) -> dict:
+        """Mirrors Edna's edna_health tool (booleans/URLs only, never secrets)
+        plus the in-process extras."""
+        return {
+            "service": "edna",
+            "version": 1,
+            "mode": "inprocess",
+            "stub": _stub(),
+            "tools": list(TOOL_NAMES),
+            "supabase_configured": self.configured(),
+            "ollama_host": rag_agent.ollama_host(),
+            "ollama_model": rag_agent.ollama_model(),
+            "embeddings": rag_agent.embeddings_available(),
+            "token_required": bool(os.environ.get("EDNA_MCP_TOKEN")),
+        }
+
+    def tools(self) -> list[dict]:
+        return [{"name": name, "description": TOOL_DESCRIPTIONS[name]}
+                for name in TOOL_NAMES]
+
+    # -- the tools ------------------------------------------------------------
+
+    def ask(self, question: str, lang: str | None = None) -> dict:
+        """Edna's ask_edna: full cited answer from the corpus."""
+        question = (question or "").strip()
+        if not question:
+            raise ValueError("question is empty")
+        if _stub():
+            return {"answer": "[stub] Edna MCP stub answer.", "lang": lang or "en",
+                    "sources": [], "retrieved": [], "stub": True}
+        res = rag_agent.answer_question(
+            question, lang=lang or None, k=_rag_k(),
+            connect=self._connect, embed=self._embed, chat=self._chat)
+        return {
+            "answer": res["answer"],
+            "lang": res["lang"],
+            "sources": res["sources"],
+            "retrieved": [
+                {"slug": slug, "heading": heading, "similarity": round(float(sim), 4)}
+                for slug, heading, sim in res["retrieved"]
+            ],
+        }
+
+    def search(self, query: str, top_k: int = 6, lang: str | None = None) -> dict:
+        """Edna's search_corpus: retrieval only, no LLM generation."""
+        query = (query or "").strip()
+        if not query:
+            raise ValueError("query is empty")
+        k = max(1, min(int(top_k or 6), 20))
+        if _stub():
+            return {"lang": lang or "en", "results": [], "stub": True}
+        rows, used_lang = rag_agent.retrieve_rows(
+            query, lang=lang or None, k=k,
+            connect=self._connect, embed=self._embed)
+        return {
+            "lang": used_lang,
+            "results": [
+                {"slug": slug, "lang": row_lang, "heading": heading,
+                 "similarity": round(float(sim), 4), "content": content}
+                for slug, row_lang, heading, content, sim in rows
+            ],
+        }
+
+    def ingestion_status(self) -> dict:
+        """Registry counts + failed files, from the vendored SQLite registry."""
+        if _stub():
+            return {"counts": {}, "failed": [], "stub": True}
+        from fitme.edna.registry import Registry
+
+        try:
+            reg = Registry()
+        except Exception as e:
+            # e.g. registry path unwritable in a locked-down image: report
+            # instead of failing the tool call (Edna's shape keeps counts/failed).
+            return {"counts": {}, "failed": [],
+                    "error": f"registry unavailable: {type(e).__name__}: {e}"}
+        try:
+            failed = []
+            for row in reg.all_failed()[:20]:
+                failed.append({
+                    "filename": row.get("filename"),
+                    "error": row.get("error") or row.get("error_text") or "",
+                    "updated_at": row.get("updated_at"),
+                })
+            return {"counts": reg.stats(), "failed": failed, "db": str(reg.db_path)}
+        finally:
+            reg.close()
+
+    def analyze_image(self, image_base64: str, mime: str = "image/jpeg",
+                      question: str = "") -> dict:
+        raise EdnaBackendUnavailable(
+            "analyze_image is not available in-process: it needs the Edna avatar "
+            "vision pipeline (CLIP/OCR in avatar-ui/server, kept with the Edna UI "
+            "deployment). Use FITME_EDNA_MODE=remote to call the Edna MCP service.")
+
+    def ingest_drive_pending(self, dry_run: bool = False, limit: int = 0) -> dict:
+        raise EdnaBackendUnavailable(
+            "corpus ingestion runs in the Edna repo (ingestion/ingest.py over the "
+            "local CORPUS folders) and is not vendored into fitme. Use "
+            "FITME_EDNA_MODE=remote, or run the ingestion CLI in ~/ai-space/Edna.")
+
+    # -- dispatch used by the connector and the MCP server --------------------
+
+    def call_tool(self, tool: str, args: dict | None = None) -> dict:
+        args = args or {}
+        if tool == "ask_edna":
+            return self.ask(args.get("question", ""), lang=args.get("lang"))
+        if tool == "search_corpus":
+            return self.search(args.get("query", ""), top_k=args.get("top_k", 6),
+                               lang=args.get("lang"))
+        if tool == "analyze_image":
+            return self.analyze_image(args.get("image_base64", ""),
+                                      mime=args.get("mime", "image/jpeg"),
+                                      question=args.get("question", ""))
+        if tool == "ingest_drive_pending":
+            return self.ingest_drive_pending(
+                dry_run=bool(args.get("dry_run", False)),
+                limit=int(args.get("limit", 0) or 0))
+        if tool == "ingestion_status":
+            return self.ingestion_status()
+        if tool == "edna_health":
+            return self.health()
+        raise ValueError(f"unknown Edna tool {tool!r} (have: {', '.join(TOOL_NAMES)})")
+
+    def close(self) -> None:
+        pass  # per-call connections; nothing held open

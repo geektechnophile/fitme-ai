@@ -9,9 +9,12 @@ on port 8766, token in Edna's `.env`):
     async for text in edna.chat_stream(question, history): ...
     hits = await edna.call("search_corpus", {"query": "hoodie GSM", "top_k": 5})
 
-One persistent MCP session (streamable HTTP, `Authorization: Bearer <token>`)
-is reused for everything, on its own event-loop thread so the synchronous
-agent can use it without ceremony. A heartbeat task pings Edna every
+Remote mode keeps one persistent MCP session (streamable HTTP,
+`Authorization: Bearer <token>`) reused for everything on its own
+event-loop thread so the synchronous agent can use it without ceremony;
+in-process mode calls `fitme.edna.EdnaService` on the same loop thread.
+Both modes expose the identical interface and failure contract, so
+callers never branch on which one ran. A heartbeat task pings Edna every
 `interval` seconds (default 60): it keeps the session warm, tracks health for
 `available()`, and reconnects with backoff when Edna restarts — the next call
 after a restart recovers on its own; the calling agent never restarts.
@@ -27,14 +30,21 @@ How fitme uses it (availability is always optional — see fallback chain):
   the faults; the answer is attached to `fashion_check.json` as `edna_advice`.
   It never changes the publish verdict.
 
-Configuration (`.env`, see `.env.example`): `EDNA_MCP_URL`
+Configuration (`.env`, see `.env.example`): `FITME_EDNA_MODE`
+(`auto`|`inprocess`|`remote`, default `auto`), `EDNA_MCP_URL`
 (default `http://localhost:8766/mcp`; in Docker use
 `http://host.docker.internal:8766/mcp`), `EDNA_MCP_TOKEN`,
-`FITME_EDNA_ENABLED=1`. Dependencies are the optional `edna` extra
-(`mcp` is what this module needs; `langchain-mcp-adapters`/`langchain-ollama`
-are included per the Edna integration instructions). Without the extra or
-without a reachable Edna, everything degrades to the existing Ollama/Rules
-advisor and nothing in generation blocks or fails because of it.
+`FITME_EDNA_ENABLED=1`, `SUPABASE_DB_URL`.
+
+Unified backend (2026-12-31, docs/edna-consolidation.md): Edna's brain is
+vendored into fitme (`fitme.edna`), so `auto` picks in-process when
+`SUPABASE_DB_URL` is set (or a service is injected) and remote MCP
+otherwise. Dependencies are the optional `edna` extra (`mcp` for remote
+mode / MCP serving, `psycopg2-binary` for the corpus DB); BGE-M3
+embeddings are the opt-in `edna-embed` extra and degrade to keyword
+retrieval when absent. Without either, everything degrades to the
+existing Ollama/Rules advisor and nothing in generation blocks or fails
+because of it.
 
 CLI (the Phase 4 verification): `python -m fitme.agent.edna [--check]`
 prints health + tools; `--agent` opens interactive streamed chat;
@@ -66,6 +76,23 @@ def edna_url() -> str:
 
 def edna_token() -> str:
     return (os.environ.get("EDNA_MCP_TOKEN") or os.environ.get("FITME_EDNA_TOKEN") or "").strip()
+
+
+def _resolve_mode(service=None) -> str:
+    """FITME_EDNA_MODE: inprocess | remote | auto (default).
+
+    `auto` picks in-process when a service is injected or the corpus DB
+    is configured (SUPABASE_DB_URL), else remote MCP — so an existing
+    deployment keeps working untouched until the corpus env appears.
+    """
+    mode = os.environ.get("FITME_EDNA_MODE", "auto").strip().lower()
+    if mode in ("inprocess", "in-process", "local"):
+        return "inprocess"
+    if mode == "remote":
+        return "remote"
+    if service is not None or os.environ.get("SUPABASE_DB_URL"):
+        return "inprocess"
+    return "remote"
 
 
 class EdnaUnavailable(RuntimeError):
@@ -111,9 +138,12 @@ class EdnaConnector:
     """
 
     def __init__(self, url: str | None = None, token: str | None = None,
-                 session_factory: Callable | None = None, backoff_base: float = 1.0):
+                 session_factory: Callable | None = None, backoff_base: float = 1.0,
+                 service=None):
         self.url = (url or edna_url()).rstrip("/")
         self.token = token if token is not None else edna_token()
+        self.mode = _resolve_mode(service)
+        self._service = service
         self._session_factory = session_factory  # () -> async CM yielding a session
         self._backoff_base = float(backoff_base)
         self._thread: threading.Thread | None = None
@@ -136,6 +166,26 @@ class EdnaConnector:
         self._session_entered_by: asyncio.Task | None = None
         self._ready_event: asyncio.Event | None = None
         self._drop_event: asyncio.Event | None = None
+
+    def _svc(self):
+        """The in-process Edna service (lazy: importing fitme.edna stays
+        cheap and never pulls psycopg2/sentence-transformers into light
+        images)."""
+        if self._service is None:
+            from fitme.edna.service import EdnaService
+
+            self._service = EdnaService()
+        return self._service
+
+    def subsystem_health(self) -> dict:
+        """Cheap, non-blocking Edna status for /readyz: mode +
+        configuration + cached heartbeat state. Never performs I/O."""
+        info = {"mode": self.mode, "available": bool(self.available())}
+        if self.mode == "inprocess":
+            info["configured"] = self._svc().configured()
+        else:
+            info["url"] = self.url
+        return info
 
     # -- session lifecycle (runs on the connector loop) ------------------------
 
@@ -341,22 +391,46 @@ class EdnaConnector:
     # -- async primary interface ------------------------------------------------
 
     async def call(self, tool: str, args: dict | None = None, timeout: float = 60.0):
-        """One tool call on the persistent session (auto-reconnects once).
+        """One tool call (auto-reconnects once in remote mode).
 
         `timeout` bounds each attempt; a hung call on a stale session fails
         fast into the reconnect/retry path instead of hanging indefinitely.
+        In-process mode runs the same tool contract on a worker thread with
+        the same bound; backend failures surface as EdnaUnavailable.
         """
+        if self.mode == "inprocess":
+            from fitme.edna.rag_agent import EdnaBackendUnavailable
+
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(self._svc().call_tool, tool, args or {}),
+                    timeout)
+            except EdnaBackendUnavailable as e:
+                raise EdnaUnavailable(str(e)) from e
+            except ValueError as e:
+                raise EdnaUnavailable(str(e)) from e
         result = await self._with_reconnect(lambda s: s.call_tool(tool, args or {}),
                                              call_timeout=timeout)
         return _parse_result(result)
 
     async def tools(self, connect_timeout: float = 10.0) -> list[dict]:
+        if self.mode == "inprocess":
+            return await asyncio.to_thread(self._svc().tools)
         if self._tools_cache is not None:
             return self._tools_cache
         return await self._with_reconnect(self._fetch_tools, connect_timeout)
 
     async def health(self) -> dict:
         started = time.time()
+        if self.mode == "inprocess":
+            try:
+                info = await asyncio.to_thread(self._svc().health)
+                return {"ok": True, "mode": "inprocess", "url": self.url,
+                        "tools": info["tools"], "tool_count": len(info["tools"]),
+                        "ms": round((time.time() - started) * 1000)}
+            except Exception as e:
+                return {"ok": False, "mode": "inprocess", "url": self.url,
+                        "error": f"{type(e).__name__}: {e}"}
         try:
             tools = await self.tools(connect_timeout=4.0)
             return {"ok": True, "url": self.url, "tools": [t["name"] for t in tools],
@@ -365,6 +439,9 @@ class EdnaConnector:
             return {"ok": False, "url": self.url, "error": f"{type(e).__name__}: {e}"}
 
     async def ping(self) -> None:
+        if self.mode == "inprocess":
+            await asyncio.to_thread(self._svc().ping)
+            return
         session = await self._ensure_session(10.0)
         ping = getattr(session, "send_ping", None)
         if ping is not None:
@@ -374,6 +451,15 @@ class EdnaConnector:
 
     async def heartbeat_loop(self, interval: float = 60.0) -> None:
         """Ping every `interval`s: keeps the session warm, tracks health, reconnects."""
+        if self.mode == "inprocess":
+            while not self._closed:
+                try:
+                    await asyncio.to_thread(self._svc().ping)
+                    self._healthy.set()
+                except Exception:
+                    self._healthy.clear()
+                await asyncio.sleep(interval)
+            return
         failures = 0
         while not self._closed:
             try:
@@ -402,8 +488,11 @@ class EdnaConnector:
         tool), so this yields the answer once it arrives — the agent advisor
         consumes complete answers anyway.
         """
-        result = await self.call("ask_edna", {"question": question, "history": history or []},
-                                 timeout=45.0)
+        if self.mode == "inprocess":
+            result = await self.call("ask_edna", {"question": question}, timeout=45.0)
+        else:
+            result = await self.call("ask_edna", {"question": question, "history": history or []},
+                                     timeout=45.0)
         yield _as_text(result)
 
     # -- background loop + synchronous bridges ----------------------------------
@@ -425,6 +514,12 @@ class EdnaConnector:
         asyncio.run_coroutine_threadsafe(self._bootstrap(heartbeat_seconds), self._loop)
 
     async def _bootstrap(self, heartbeat_seconds: float):
+        if self.mode == "inprocess":
+            # No MCP session to own: just run the heartbeat against the
+            # in-process service (SELECT 1 ping + cached availability).
+            self._loop_events()
+            asyncio.create_task(self.heartbeat_loop(heartbeat_seconds))
+            return
         # NOTE: bootstrap must NOT enter the session CM itself — this task
         # ends immediately, and an anyio scope entered here could never be
         # exited by another task. The owner task owns the session lifecycle;

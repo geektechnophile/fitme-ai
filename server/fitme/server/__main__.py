@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -96,6 +97,26 @@ def main(argv: list[str]) -> int:
     if queue:
         queue.start()
     from fitme.server.api import App, make_server
+
+    if os.environ.get("FITME_EDNA_SERVE_MCP", "").strip().lower() in ("1", "true", "yes"):
+        # Unified backend: serve Edna's MCP tools from this process
+        # (docs/edna-consolidation.md) — same paths/token as Edna's
+        # standalone mcp service, so existing clients just repoint.
+        try:
+            from fitme.edna.server import serve_mcp_thread
+        except ImportError as e:
+            # Light images (Dockerfile.api) may lack the MCP stack: serving is
+            # optional, so warn and keep the HTTP server coming up.
+            print(f"fitme: FITME_EDNA_SERVE_MCP=1 but the MCP stack is not "
+                  f"installed ({e}); install the `edna` extra to serve it",
+                  flush=True)
+            serve_mcp_thread = None
+        if serve_mcp_thread is not None:
+            serve_mcp_thread(
+                host="0.0.0.0",
+                port=int(os.environ.get("FITME_EDNA_MCP_PORT", "8766")),
+                token=os.environ.get("EDNA_MCP_TOKEN", "").strip())
+            print("fitme: Edna MCP tools served in-process on :8766", flush=True)
 
     server = make_server(App(db, root, queue), args.host, args.port)
     print(f"fitme server on http://{args.host}:{args.port} — "
