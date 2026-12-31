@@ -12,6 +12,26 @@ services:
       - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
+  # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
+  # WARNING: both share the monolith's SQLite file; run at most one of
+  # {fitme, fitme-api} against a given data volume until the Phase 6 DB split.
+  fitme-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    profiles: ["api"]
+    ports:
+      - "8081:8080"
+    volumes:
+      - fitme-data:/data
+  fitme-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    profiles: ["worker"]
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.worker", "--probe"]
   # Optional orchestrator-LLM runtime (Slot 0, ~2 GB VRAM while loaded, evicted
   # with keep_alive=0 before any GPU stage). Start with:
   #   docker compose --profile llm up -d

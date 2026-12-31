@@ -11,7 +11,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
-| 4 | Split API/worker images; async avatar build | pending |
+| 4 | Split API/worker images; async avatar build | **partial** — images + extras + compose profiles done; default switch blocked (see notes) |
 | 5 | Body (S6) + garment (S7) services | pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
@@ -96,3 +96,26 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   harness, not a production path.
 - Verified: slot-lease + golden + contracts + pipeline-docs + worker suites
   green (34 tests); `test_agent.py` fails exactly its 6 baseline tests.
+
+## Step 4 notes (partial — images done, default topology not yet switched)
+
+- `Dockerfile.worker`: full deps (bpy/torch/anny/warp + GL/ffmpeg), CMD is the
+  `fitme.worker --probe` pre-flight; jobs override the command. Process-per-job
+  stays the contract.
+- `Dockerfile.api`: slim apt (libcairo2 only) + `--no-deps -e .` + the light
+  subset the API chain actually imports (pydantic/numpy/scipy/pillow/CairoSVG/
+  ezdxf/jsonschema/shapely), CMD `fitme.server --no-queue`. Verified light
+  behaviour in `tests/test_api_light.py`: jobs POST without a queue is a clean
+  503, avatar build without torch is the mapped 422 dependency error, and the
+  api import chain loads no bpy/torch/anny/warp/mediapipe/ultralytics/cv2.
+- `pyproject.toml` gains named `worker`/`body` extras (additive; base list
+  unchanged so the default monolith install is untouched). Compose gains
+  opt-in `api`/`worker` profiles sharing the data volume — with an explicit
+  warning: SQLite on a shared volume means run at most one of
+  {fitme, fitme-api} per volume until the step-6 DB split.
+- **Blocker for switching the default**: the `avatar_build` Blender template
+  consumes a *prebuilt* `body.npz`; the Person→body step (torch/anny) lives in
+  `fitme.avatar.build_avatar`, and the outfit-preview builder similarly needs
+  a mannequin body from the torch model. Making avatar creation fully async
+  therefore needs the step-5 body component as a callable step first — not
+  just a job submission. The default compose service stays the monolith.

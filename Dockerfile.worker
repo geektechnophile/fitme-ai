@@ -1,0 +1,17 @@
+# Blender worker image (decomposition Phase 4): everything heavy lives here and
+# ONLY here — bpy (the reason Python is pinned to 3.11), torch/anny/warp for the
+# body model, GL libraries and ffmpeg for headless rendering.
+#
+# The worker is process-per-job by design: one job.json in, telemetry.json +
+# artifacts out, exit code 0/1/2/3 (see fitme.worker). VRAM returns to the pool
+# when the process exits, so never add a long-lived server mode to this image.
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/server
+COPY server ./
+RUN pip install -e .
+# Default command is the pre-flight probe; real jobs override it, e.g.
+#   docker run ... python -m fitme.worker /data/jobs/<id>/job.json
+CMD ["python", "-m", "fitme.worker", "--probe"]
