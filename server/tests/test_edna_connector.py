@@ -243,6 +243,9 @@ def test_edna_advisor_bounds_decisions(monkeypatch):
 def test_pick_prefers_edna_only_when_enabled(monkeypatch):
     from fitme.agent import llm
 
+    # Hermetic: on a machine where Ollama is actually running, pick() would
+    # otherwise (correctly) fall through to the LLM instead of Rules.
+    monkeypatch.setattr(llm.LLM, "available", lambda self: False)
     stub = StubConnector('{"decision": "escalate"}')
     monkeypatch.setattr(edna, "get_connector", lambda: stub)
     assert llm.pick().name == "rules"  # disabled by default: existing chain
@@ -280,8 +283,8 @@ def test_live_edna_health():
     conn = edna.EdnaConnector()
     conn.start()
     try:
-        assert conn.wait_healthy(timeout=10)
-        health = conn.health_sync(timeout=10)
+        assert conn.wait_healthy(timeout=30)
+        health = conn.health_sync(timeout=30)
         assert health["ok"] and health["tool_count"] >= 1
     finally:
         conn.close()

@@ -75,6 +75,7 @@ def test_worker_writes_a_manifest_for_the_job_folder(tmp_path, monkeypatch):
            "outputs_and_telemetry": {"folder": str(tmp_path)}}
     job_path = tmp_path / "job.json"
     job_path.write_text(json.dumps(job))
+    before = set(sys.modules)  # full-suite runs may already have bpy/torch loaded
     assert worker_mod.main([str(job_path)]) == 0
 
     from fitme.contracts.manifests import load_manifest, verify_manifest
@@ -87,4 +88,5 @@ def test_worker_writes_a_manifest_for_the_job_folder(tmp_path, monkeypatch):
     assert {"telemetry.json", "check.json", "frame.png"} <= names
     assert "manifest.json" not in names
     assert verify_manifest(tmp_path)["ok"] is True
-    assert "bpy" not in sys.modules and "torch" not in sys.modules
+    added = set(sys.modules) - before  # the worker path itself must stay light
+    assert "bpy" not in added and "torch" not in added

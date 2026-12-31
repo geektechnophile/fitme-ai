@@ -237,7 +237,7 @@ def test_fit_forwards_live_operation_log_to_worker(tmp_path, monkeypatch):
         assert Path(job['pipeline_events']) == tmp_path / 'pipeline_events.jsonl'
         record(job['pipeline_events'], 'garment_settle', 'running', 'working')
         Path(job['report']).write_text('{}')
-        return SimpleNamespace(returncode=0, stderr='')
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     monkeypatch.setattr(fitting.subprocess, 'run', run)
     monkeypatch.setattr(fitting, 'save_plan', lambda *args: None)

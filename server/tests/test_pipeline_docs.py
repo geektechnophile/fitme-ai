@@ -16,11 +16,22 @@ def test_shims_reexport_the_canonical_objects():
 def test_pipeline_docs_stays_stdlib_light():
     # The whole point of the extraction: this package must be deployable
     # without bpy/torch/mediapipe. Importing it must not pull any of them in.
+    # Checked in a subprocess: in a full-suite process, earlier tests may
+    # legitimately have imported the heavy modules already.
+    import subprocess
     import sys
+    from pathlib import Path
 
-    import fitme.pipeline_docs.stage2_products  # noqa: F401
-    import fitme.pipeline_docs.stage6_products  # noqa: F401
-    import fitme.pipeline_docs.draft_products  # noqa: F401
-
-    for heavy in ("bpy", "torch", "mediapipe", "ultralytics", "cv2"):
-        assert heavy not in sys.modules
+    code = ("import sys\n"
+            "import fitme.pipeline_docs.stage2_products\n"
+            "import fitme.pipeline_docs.stage6_products\n"
+            "import fitme.pipeline_docs.draft_products\n"
+            "heavy = [m for m in ('bpy', 'torch', 'mediapipe', 'ultralytics', 'cv2')"
+            " if m in sys.modules]\n"
+            "assert not heavy, heavy\n"
+            "print('LIGHT-OK')\n")
+    server_root = str(Path(__file__).resolve().parent.parent)
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          env={"PATH": "/usr/bin:/bin", "PYTHONPATH": server_root})
+    assert proc.returncode == 0, proc.stderr
+    assert "LIGHT-OK" in proc.stdout
