@@ -22,8 +22,25 @@ services:
     profiles: ["api"]
     ports:
       - "8081:8080"
+    environment:
+      # Coordinate GPU slots with the jobs runner over the shared volume.
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
     volumes:
       - fitme-data:/data
+  # Split-topology jobs runner (Phase 6): owns execution, polls jobs.db.
+  #   docker compose --profile api --profile jobs up -d
+  fitme-jobs:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    profiles: ["jobs"]
+    environment:
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.server", "--root", "/data", "--jobs-only"]
   fitme-body:
     build:
       context: .

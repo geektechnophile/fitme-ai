@@ -11,9 +11,9 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
-| 4 | Split API/worker images; async avatar build | **partial** — images + extras + compose profiles done; default switch blocked (see notes) |
+| 4 | Split API/worker images; async avatar build | **partial** — images done; async avatar live (step 5.3); default switch awaits agent-runner split |
 | 5 | Body (S6) + garment (S7) services | **steps 1–3 done** — async avatar routing live; HTTP/RPC surface pending |
-| 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
+| 6 | Jobs (S3) + orchestrator (S4); DB ownership split | **done (physical)** — jobs.db split + migration, jobs-only runner, file lease backend, cross-process submit; agent runs still in-process threads |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
 | 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
 | 9 | Pattern-lab quarantine (S13) + reference data | **done as enforced boundary** (no code moved; see notes) |
@@ -219,3 +219,38 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   503/409, collect registration merging, adapter artifact copying with a
   faked builder, refusal); server/client/sprint18 failures unchanged vs
   baseline (10 pre-existing).
+
+## Step 6 notes (jobs DB split, runner, distributed lease)
+
+- `fitme/server/db.py`: catalog (`app.db`: meta/users/avatars/outfits/
+  fit_reports) and jobs (`jobs.db`: jobs/job_events/telemetry) are now
+  separate connections/files via `Database(path, jobs_path=None)` ->
+  `conn`/`jobs_conn`, both WAL + busy_timeout. Job methods (submit/job/jobs/
+  next_queued/mark_*/delete_job/events/add_event/add_telemetry) use
+  `jobs_conn`; `count_jobs`/`active_jobs` added. A legacy single-file app.db
+  is migrated on open (ATTACH copy, union-by-PK if both files already have
+  history, legacy tables dropped; one-shot, verified by reopening).
+  `Database(":memory:")` keeps both connections in-memory (unused today).
+- Cross-process submit: `POST /api/jobs` with no in-process queue now writes
+  the job row itself (201 QUEUED) instead of 503 — the jobs runner polls.
+  `--no-queue` help text updated accordingly.
+- `fitme.server --jobs-only` (new `run_jobs_only`): queue thread, no HTTP,
+  blocks until interrupted. Compose profile `jobs` runs it from the worker
+  image; the `api` profile sets `FITME_SLOT_BACKEND=file`.
+- `FileLeaseBackend` (flock on `<lease_dir>/slots.lock` + lease.json with
+  pid/slots/acquired_at; kernel releases on holder death) selectable via
+  `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR`. Queue and orchestrator
+  now lease through `lease_service()` (SlotLease gained a `hold` alias), so
+  in split topology all GPU paths coordinate cross-process on one host.
+  Honest limit: flock is single-host/shared-volume only — multi-host needs a
+  real lease store (Postgres/Redis), documented in slots.py, not faked.
+  Agent *runs* still execute as threads in the API process (the orchestrator
+  state machine is unchanged); extracting them into the jobs runner is the
+  remaining step-6 item, gated on the agent's direct DB writes moving behind
+  the jobs connection (already physically separate after this split).
+- Verified: `test_db_split` (fresh split, legacy migration + reopen,
+  jobs-only runner with a fake queue), `test_file_lease` (flock contention
+  across backends, lease.json lifecycle, shared-gate identity), updated
+  `test_slot_lease`/`test_api_light`; server/client/sprint18/agent failures
+  identical to baseline (the one new failure was a test querying telemetry
+  via the catalog connection — updated to `jobs_conn`).

@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from fitme.agent.slots import TEMPLATE_SLOT, default_gate
+from fitme.agent.slots import TEMPLATE_SLOT, lease_service
 from fitme.server import EXIT_STATUS
 from fitme.server.db import Database
 from fitme.server.storage import DataRoot
@@ -120,9 +120,7 @@ class JobQueue:
         """Wait until nothing is queued or running — for scripts and tests."""
         end = time.time() + timeout
         while time.time() < end:
-            row = self.db.conn.execute(
-                "SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED', 'RUNNING')").fetchone()
-            if row[0] == 0:
+            if self.db.active_jobs() == 0:
                 return
             time.sleep(0.1)
         raise TimeoutError("the queue did not drain in time")
@@ -146,7 +144,7 @@ class JobQueue:
         folder = Path(job["folder"])
         try:
             # one GPU stage at a time, LLM unloaded first — the same gate the agent holds
-            with default_gate().hold(TEMPLATE_SLOT.get(job["template"], 0)):
+            with lease_service().hold(TEMPLATE_SLOT.get(job["template"], 0)):
                 code, error = self.runner(json.loads(job["payload"]), folder)
         except Exception as e:  # a broken runner must not kill the queue
             code, error = 1, f"{type(e).__name__}: {e}"

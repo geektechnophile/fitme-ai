@@ -27,7 +27,7 @@ from typing import Callable
 
 from fitme.agent import qc as qcpolicy
 from fitme.agent.llm import Rules, pick
-from fitme.agent.slots import default_gate
+from fitme.agent.slots import lease_service
 
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
 LIMIT = 3600
@@ -698,7 +698,7 @@ class Orchestrator:
         if self.llm is None:
             self.llm = pick()
         if self.gate is None:
-            self.gate = default_gate()
+            self.gate = lease_service()
         self.events: list[dict] = []
 
     def _emit(self, **event) -> None:

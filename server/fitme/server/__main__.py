@@ -3,6 +3,7 @@
     python -m fitme.server --root ~/fitme-data --port 8080
     python -m fitme.server --root ~/fitme-data --probe
     python -m fitme.server --root ~/fitme-data --seed-gallery
+    python -m fitme.server --root ~/fitme-data --jobs-only   # queue runner, no HTTP (Phase 6)
 
 The probe confirms the runtime (GPU, Blender, FFmpeg, threads and memory); `--seed-gallery`
 fills the gallery from the catalogue plus anything already built; the server itself is the
@@ -14,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 from pathlib import Path
 
 from fitme.server.db import Database
@@ -21,6 +23,25 @@ from fitme.server.gallery import seed
 from fitme.server.queue import JobQueue
 from fitme.server.runtime import probe, summary
 from fitme.server.storage import DataRoot
+
+
+def run_jobs_only(db: Database, root: DataRoot, wait_seconds: float | None = None) -> int:
+    """The split-topology jobs runner: FIFO queue, no HTTP (Phase 6).
+
+    The queue thread polls the jobs table, so jobs submitted by a separate API
+    process (same data volume) are picked up within one poll interval.
+    Blocks until interrupted (or `wait_seconds` elapses, for tests).
+    """
+    queue = JobQueue(db, root)
+    queue.start()
+    print(f"fitme jobs runner — data in {Path(root.root).resolve()}", flush=True)
+    try:
+        threading.Event().wait(wait_seconds)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        queue.stop()
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -31,7 +52,11 @@ def main(argv: list[str]) -> int:
     a.add_argument("--probe", action="store_true", help="report the runtime and exit")
     a.add_argument("--seed-gallery", action="store_true",
                    help="register catalogue builds and any built garments")
-    a.add_argument("--no-queue", action="store_true", help="serve without running jobs")
+    a.add_argument("--no-queue", action="store_true",
+                   help="serve without running jobs here (jobs are still accepted "
+                        "for an external --jobs-only runner; Phase 6)")
+    a.add_argument("--jobs-only", action="store_true",
+                   help="run only the FIFO job queue (no HTTP server) and block")
     args = a.parse_args(argv[1:])
 
     root = DataRoot(Path(args.root))
@@ -50,6 +75,9 @@ def main(argv: list[str]) -> int:
         print("now run again without --seed-gallery to start the server "
               f"(same --root: {Path(args.root).resolve()})")
         return 0
+
+    if args.jobs_only:
+        return run_jobs_only(db, root)
 
     if not db.gallery():                    # a fresh data folder fills itself
         from fitme.server.gallery import seed_catalogue

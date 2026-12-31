@@ -222,8 +222,8 @@ class App:
         if method == "GET" and path == "/brain":
             return self._client("brain.html")
         if method == "GET" and path == "/api/health":
-            queued = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='QUEUED'").fetchone()[0]
-            running = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status='RUNNING'").fetchone()[0]
+            queued = self.db.count_jobs("QUEUED")
+            running = self.db.count_jobs("RUNNING")
             return ok({"ok": True, "app": "fitme", "schema": APP_SCHEMA,
                        "queued": queued, "running": running})
         if method == "GET" and path == "/api/ready":
@@ -634,11 +634,19 @@ class App:
         job_id = job.identifiers.job_id
         if self.db.job(job_id):
             return bad(409, f"{job_id} already exists")
-        if self.queue is None:
-            return bad(503, "the queue is not running")
-        row = self.queue.submit(job_id, job.identifiers.template, payload,
-                                avatar_id=job.identifiers.avatar_id,
-                                outfit_id=job.identifiers.outfit_id)
+        if self.queue is not None:
+            row = self.queue.submit(job_id, job.identifiers.template, payload,
+                                    avatar_id=job.identifiers.avatar_id,
+                                    outfit_id=job.identifiers.outfit_id)
+        else:
+            # No in-process queue (split topology, Phase 6): the jobs runner owns
+            # execution and polls the jobs table, so accepting the job here is
+            # enough — it will be picked up within one poll interval.
+            folder = self.root.job(job_id)
+            folder.mkdir(parents=True, exist_ok=True)
+            row = self.db.submit_job(job_id, job.identifiers.template, payload,
+                                     str(folder), job.identifiers.avatar_id,
+                                     job.identifiers.outfit_id)
         return Response(201, json.dumps(clean(row, "payload"), indent=1) + "\n")
 
     def outputs(self) -> Response:
@@ -1627,7 +1635,7 @@ class App:
         if method != 'POST':
             return bad(405, 'POST to reset built assets')
         from fitme.library import builds
-        active = self.db.conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED','RUNNING')").fetchone()[0]
+        active = self.db.active_jobs()
         self._asset_threads = [t for t in self._asset_threads if t.is_alive()]
         if active or self._asset_threads or self._outfit_preview_inflight or (self.queue and self.queue._executing.is_set()):
             return bad(409, 'Wait for running or queued jobs and asset previews to finish before resetting assets.')

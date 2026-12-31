@@ -67,8 +67,8 @@ def test_shared_lease_service_backs_onto_the_default_gate():
     assert lease_service() is service
 
 
-def test_distributed_backend_is_honest_until_phase_6(monkeypatch):
+def test_unknown_backend_is_refused_honestly(monkeypatch):
     monkeypatch.setenv("FITME_SLOT_BACKEND", "redis")
     assert slot_backend_name() == "redis"
-    with pytest.raises(ValueError, match="not implemented yet"):
+    with pytest.raises(ValueError, match="not implemented"):
         lease_service()

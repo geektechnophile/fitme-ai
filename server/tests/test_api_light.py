@@ -21,14 +21,17 @@ def app(tmp_path):
     return App(Database(tmp_path / "app.db"), DataRoot(tmp_path / "data"), queue=None)
 
 
-def test_jobs_post_without_queue_is_a_clean_503(app):
+def test_jobs_post_without_queue_is_accepted_for_an_external_runner(app):
+    # Phase 6: with no in-process queue the API writes the job row itself; the
+    # jobs-only runner polls the jobs table and picks it up within one interval.
     payload = {"schema_version": "1.0",
                "identifiers": {"job_id": "light-1", "template": "studio_render"},
                "geometry_inputs": {"body": "body.npz"},
                "outputs_and_telemetry": {"folder": "unused"}}
     resp = app.dispatch("POST", "/api/jobs", {}, json.dumps(payload).encode())
-    assert resp.status == 503
-    assert "queue is not running" in resp.body
+    assert resp.status == 201
+    row = app.db.job("light-1")
+    assert row is not None and row["status"] == "QUEUED"
 
 
 @pytest.mark.skipif(importlib.util.find_spec("torch") is not None,
