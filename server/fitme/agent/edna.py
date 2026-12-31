@@ -63,6 +63,8 @@ import time
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Callable
 
+from fitme.edna.log import log_event
+
 DEFAULT_URL = "http://localhost:8766/mcp"
 
 
@@ -143,6 +145,7 @@ class EdnaConnector:
         self.url = (url or edna_url()).rstrip("/")
         self.token = token if token is not None else edna_token()
         self.mode = _resolve_mode(service)
+        log_event("edna", "connector.mode", mode=self.mode)
         self._service = service
         self._session_factory = session_factory  # () -> async CM yielding a session
         self._backoff_base = float(backoff_base)

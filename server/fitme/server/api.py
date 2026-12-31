@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import html
 import importlib.util
+import uuid
 import json
 import io
 import os
@@ -1962,6 +1963,9 @@ class App:
 
 
 
+from fitme.edna.log import set_request_id
+
+
 def _ui_origins() -> list[str]:
     """Allowed browser origins for the Edna UI (EDNA_UI_ORIGINS, comma list).
 
@@ -1992,6 +1996,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             pass
 
         def _run(self, method: str):
+            request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
+            set_request_id(request_id)
             url = urlsplit(self.path)
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
@@ -2010,6 +2016,7 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 self.send_header("Vary", "Origin")
             elif not _origins:
                 self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Request-ID", request_id)
             for key, value in response.headers.items():
                 self.send_header(key, value)
             if response.ctype != "text/event-stream" and (url.path.startswith('/api/') or url.path in ('/', '/page') or url.path.startswith('/app')):

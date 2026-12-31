@@ -338,3 +338,155 @@ def test_mcp_server_registers_the_six_edna_tools():
     mcp = create_mcp(service=svc, host="127.0.0.1", port=0)
     tools = asyncio.run(mcp.list_tools())
     assert {t.name for t in tools} == set(TOOL_NAMES)
+
+
+# -- ported from Edna's tests/test_mcp_server.py ---------------------------------
+# Same assertions, seams adapted: Edna stubbed sys.modules `agent` /
+# `edna_avatar_server` / `registry`; here the service takes injected fakes.
+# analyze_image's live path is the one deliberate divergence (it stays in the
+# Edna deployment — in-process it is unavailable, stub mode still answers).
+
+def test_ported_edna_empty_questions_rejected():
+    svc, _ = fake_service()
+    with pytest.raises(ValueError):
+        svc.ask("   ")
+    with pytest.raises(ValueError):
+        svc.search("")
+
+
+def test_ported_edna_stub_mode_needs_no_brain(monkeypatch):
+    monkeypatch.setenv("EDNA_MCP_STUB", "1")
+    svc = EdnaService()  # no connect/embed/chat: stub must short-circuit all
+    assert svc.ask("anything")["stub"] is True
+    assert svc.search("anything")["stub"] is True
+    assert svc.analyze_image("AAAA")["stub"] is True
+    assert svc.ingestion_status()["stub"] is True
+    ingest = svc.ingest_drive_pending(dry_run=True, limit=2)
+    assert ingest["stub"] is True and ingest["returncode"] == 0
+
+
+def test_ported_edna_ingestion_status_from_registry(monkeypatch):
+    import fitme.edna.registry as registry_mod
+
+    class FakeRegistry:
+        db_path = "/tmp/fake-registry.sqlite3"
+
+        def stats(self):
+            return {"completed": 3, "failed": 1}
+
+        def all_failed(self):
+            return [{"filename": "bad.pdf", "error": "boom",
+                     "updated_at": "2026-01-01"}]
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(registry_mod, "Registry", FakeRegistry)
+    out = EdnaService().ingestion_status()
+    assert out["counts"] == {"completed": 3, "failed": 1}
+    assert out["failed"][0]["filename"] == "bad.pdf"
+    assert out["failed"][0]["error"] == "boom"
+
+
+# -- structured logging + request-ID correlation ----------------------------------
+
+def test_request_id_correlation_in_edna_logs(capsys):
+    from fitme.edna.log import set_request_id
+
+    svc, _ = fake_service()
+    set_request_id("req-correlation-1")
+    try:
+        svc.call_tool("ask_edna", {"question": "hoodie gsm?"})
+    finally:
+        set_request_id(None)
+    lines = [json.loads(l) for l in capsys.readouterr().err.splitlines()
+             if l.startswith("{")]
+    calls = [r for r in lines if r.get("event") == "tool.call"]
+    assert calls and calls[-1]["component"] == "edna"
+    assert calls[-1]["tool"] == "ask_edna" and calls[-1]["ok"] is True
+    assert calls[-1]["request_id"] == "req-correlation-1"
+    assert "ms" in calls[-1]
+
+
+def test_http_request_id_echoed_and_generated(app):
+    from fitme.server.api import make_server
+
+    server = make_server(app, "127.0.0.1", 0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", "/healthz", headers={"X-Request-ID": "client-supplied-42"})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        assert r.status == 200
+        assert r.getheader("X-Request-ID") == "client-supplied-42"
+
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", "/readyz")
+        r = c.getresponse()
+        r.read()
+        c.close()
+        assert r.status == 200
+        assert r.getheader("X-Request-ID")  # generated when absent
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_subprocess_boot_smoke_unified_backend(tmp_path):
+    """Phase 4 gate: the unified backend boots standalone via __main__ — with
+    MCP serving requested but the SDK absent it warns and still serves
+    /healthz + /readyz (no import crash, no route collisions)."""
+    import importlib.util
+    import socket
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+
+    server_root = str(Path(edna.__file__).resolve().parent.parent.parent)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": server_root,
+           "FITME_EDNA_MODE": "inprocess", "FITME_EDNA_SERVE_MCP": "1",
+           "FITME_STAGE_VALIDATION": "0"}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "fitme.server", "--root", str(tmp_path / "data"),
+         "--host", "127.0.0.1", "--port", str(port)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    try:
+        deadline = time.time() + 30
+        health = None
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                break
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+                c.request("GET", "/healthz")
+                r = c.getresponse()
+                body = r.read()
+                c.close()
+                if r.status == 200:
+                    health = json.loads(body)
+                    break
+            except OSError:
+                time.sleep(0.3)
+        assert health and health["ok"] is True
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        c.request("GET", "/readyz")
+        r = c.getresponse()
+        ready = json.loads(r.read())
+        c.close()
+        assert r.status == 200 and ready["edna"]["mode"] == "inprocess"
+    finally:
+        proc.terminate()
+        out, _ = proc.communicate(timeout=10)
+    if importlib.util.find_spec("mcp") is None:
+        assert "MCP stack is not installed" in out
+    # component-tagged startup lines reached stderr in both cases
+    assert '"component": "fitme-ai"' in out and '"event": "server.start"' in out

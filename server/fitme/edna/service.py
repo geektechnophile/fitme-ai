@@ -14,8 +14,10 @@ remote MCP mode (`FITME_EDNA_MODE=remote`).
 from __future__ import annotations
 
 import os
+import time
 
 from fitme.edna import rag_agent
+from fitme.edna.log import log_event
 from fitme.edna.rag_agent import EdnaBackendUnavailable
 
 TOOL_NAMES = ["ask_edna", "search_corpus", "analyze_image",
@@ -161,12 +163,18 @@ class EdnaService:
 
     def analyze_image(self, image_base64: str, mime: str = "image/jpeg",
                       question: str = "") -> dict:
+        if _stub():
+            return {"answer": "[stub] Edna MCP stub image analysis.",
+                    "lang": "en", "stub": True}
         raise EdnaBackendUnavailable(
             "analyze_image is not available in-process: it needs the Edna avatar "
             "vision pipeline (CLIP/OCR in avatar-ui/server, kept with the Edna UI "
             "deployment). Use FITME_EDNA_MODE=remote to call the Edna MCP service.")
 
     def ingest_drive_pending(self, dry_run: bool = False, limit: int = 0) -> dict:
+        if _stub():
+            return {"returncode": 0, "stub": True,
+                    "stdout": "[stub] no ingestion in stub mode", "stderr": ""}
         raise EdnaBackendUnavailable(
             "corpus ingestion runs in the Edna repo (ingestion/ingest.py over the "
             "local CORPUS folders) and is not vendored into fitme. Use "
@@ -175,6 +183,21 @@ class EdnaService:
     # -- dispatch used by the connector and the MCP server --------------------
 
     def call_tool(self, tool: str, args: dict | None = None) -> dict:
+        """Dispatch one tool contract, logging a component=edna line
+        (tool, ms, ok, request_id from context — fitme.edna.log)."""
+        started = time.perf_counter()
+        try:
+            out = self._dispatch_tool(tool, args)
+        except Exception as e:
+            log_event("edna", "tool.call", tool=tool, ok=False,
+                      ms=round((time.perf_counter() - started) * 1000),
+                      error=f"{type(e).__name__}: {e}")
+            raise
+        log_event("edna", "tool.call", tool=tool, ok=True,
+                  ms=round((time.perf_counter() - started) * 1000))
+        return out
+
+    def _dispatch_tool(self, tool: str, args: dict | None = None) -> dict:
         args = args or {}
         if tool == "ask_edna":
             return self.ask(args.get("question", ""), lang=args.get("lang"))

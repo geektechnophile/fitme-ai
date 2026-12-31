@@ -15,7 +15,11 @@ import threading
 def create_mcp(service=None, host: str = "127.0.0.1", port: int = 8766):
     """Build the FastMCP server with Edna's tools registered (same names and
     signatures as Edna's mcp_server)."""
-    from mcp.server.fastmcp import FastMCP
+    try:
+        from mcp.server.fastmcp import FastMCP
+    except ImportError as e:
+        raise ImportError(
+            "the MCP SDK is not installed (fitme[edna] extra)") from e
 
     from fitme.edna.service import EdnaService
 

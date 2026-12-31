@@ -131,19 +131,64 @@ is the one-line `public/config.json` `url` → `ws://<fitme-host>:8080/avatar`
 - Load/refresh corpus chunks with the existing `rag/` pipeline (unchanged);
   the merged service reads the same Supabase tables.
 
-## 6. Not executed in the sandbox (explicit)
+## 6. Verification close-out (2026-12-31, second pass)
 
-- Docker builds / cold-vs-warm timings / image sizes: no Docker daemon and no
-  registry access in this environment. Dockerfile changes are static
-  (syntax/cache-mount/layering) and must be timed on the host:
-  `time docker compose build fitme` before/after, then touch a source file
-  and rebuild to see the dependency layer stay cached.
-- Edna UI build: UI source lives in the Edna repo, not here.
-- Live Supabase/Ollama: no credentials or services in the sandbox; service
-  tests use injected fakes. Live check on host:
-  `python -m fitme.agent.edna --check` with `FITME_EDNA_MODE=inprocess`.
-- CI workflow run: no GitHub Actions access from the sandbox.
-- Base-image digest pinning: needs registry access; tags pinned to
-  `3.11-slim-bookworm` meanwhile.
-- `uv.lock`: see the build notes in the commit/PR description (resolution of
-  the full fitme pin set needs host-side verification).
+Executed in the sandbox after the initial consolidation:
+
+- **Structured logging + correlation** (Phase 2 remainder): `fitme/edna/log.py`
+  emits one JSON line per event on stderr with `component` (`edna` |
+  `fitme-ai`), `event`, `ts`, `request_id`. The HTTP handler sets the
+  request id (incoming `X-Request-ID` honored, else generated) and echoes
+  it on every response; Edna tool calls log `tool.call` with tool/ms/ok.
+  Proven live: a `/readyz` call's id appears on the `connector.mode` line
+  it triggered. Tests: `test_request_id_correlation_in_edna_logs`,
+  `test_http_request_id_echoed_and_generated`.
+- **Boot gate caught a real bug**: with `FITME_EDNA_SERVE_MCP=1` on an
+  image without the MCP SDK, startup crashed — the lazy import inside
+  `create_mcp()` escaped the guard that only wrapped the import in
+  `__main__`. Fixed (the guard now covers the serve call; `server.py`
+  raises a clear ImportError). `test_subprocess_boot_smoke_unified_backend`
+  boots the real `python -m fitme.server` and asserts /healthz + /readyz
+  + the graceful warning.
+- **Edna's own MCP tests ported**: empty-question rejection, stub-mode
+  shapes for all six tools (analyze/ingest stub parity added to the
+  service), ingestion_status-from-registry — now in
+  `test_edna_inprocess.py` against `EdnaService`. The live
+  analyze/ingest paths remain the documented divergence.
+- **Edna UI isolation build**: in a pristine Edna clone,
+  `npm ci && npm run build` succeeds (vite, 66 modules); source grep
+  confirms zero imports outside `avatar-ui/src`; the backend URL comes
+  from runtime-fetched `public/config.json` (`loadConfig()` in
+  `src/backend/index.ts`) — the documented one-field change, no rebuild.
+- **Lockfile**: `server/uv.lock` generated (`uv lock`, 140 packages,
+  `uv lock --check` OK — includes mcp/psycopg2-binary/
+  sentence-transformers/torch/bpy). Dockerfiles still install via pip
+  cache mounts from pyproject; switching them to `uv sync --locked` is
+  a one-line-per-image follow-up once host builds confirm parity.
+- **Full suite zero-delta**: sandbox `pytest server/tests` = 99 failed —
+  identical count to the pre-consolidation baseline, all in heavy-engine
+  modules (torch/bpy/mediapipe absent here), none in edna/api/health
+  areas. The host baseline remains the accepted 9.
+- **Live Supabase schema check** (meridian-poc, read-only): documents
+  (20 rows) and chunks (0 rows) match the ported SQL exactly
+  (slug/lang/heading/content/embedding; `vector` + `pg_trgm` installed).
+  **Chunks are not loaded yet** — retrieval stays unavailable (honest
+  EdnaUnavailable -> Rules fallback) until Edna's offline
+  chunker -> embedder -> loader pipeline runs. That is an Edna-repo/host
+  step; nothing in fitme can substitute for it.
+
+Still host-only (no Docker daemon, registry or service credentials in
+the sandbox — unchanged from the first pass):
+
+- Docker image builds + cold/warm timings + image sizes. Host:
+  `time docker compose build fitme`, edit one source line,
+  `time docker compose build fitme` again (dependency layer cached),
+  `docker images fitme-ai-fitme`.
+- Compose boot with `/healthz` + `/readyz` (the subprocess boot test
+  covers the same routes/handlers here instead).
+- Live MCP serving test (`FITME_EDNA_SERVE_MCP=1` with the SDK
+  installed) — the registration test skips without the SDK.
+- Corpus chunk load (above) + live `--check` in in-process mode.
+- CI workflow executions (triggered by pushing this branch).
+- Base-image digest pinning (needs registry access; tags pinned to
+  `3.11-slim-bookworm` meanwhile).
