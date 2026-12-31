@@ -21,6 +21,11 @@ __pycache__/
 /client/upgrade/node_modules/
 /client/upgrade/dist/
 
+# Edna avatar UI build artifacts (reproducible with npm ci && npm run build)
+/avatar-ui/node_modules/
+/avatar-ui/dist/
+/avatar-ui/.env
+
 # Reference tools dependencies (reproducible with npm ci)
 /tools/pattern-reference/node_modules/
 

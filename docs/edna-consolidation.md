@@ -383,3 +383,23 @@ machine against a fake service, visuals degradation paths, real
 loopback WebSocket round-trip through `serve_avatar_thread`, static
 /avatar/ + dynamic config + /audio/ routing); full-suite failure set
 still identical to the `6430ea8` baseline (99 = 99 node IDs).
+
+## 10. Avatar UI source moved into fitme (2026-12-31, fourth pass)
+
+`avatar-ui/` now lives in this repository as the single source of
+truth for the Edna avatar frontend (src, public incl. the 18 MB of
+model assets, tools, tests, docs, configs — copied from the Edna repo,
+excluding `node_modules/` and `dist/` build artifacts and the
+superseded `avatar-ui/server/`, whose backend truth is
+`server/fitme/edna/avatar_server.py` since §9). Build from this repo:
+`cd avatar-ui && npm ci && npm run build` (verified: deterministic
+output, same asset hashes as the Edna-repo build; 42 vitest tests
+pass). `avatar-ui/node_modules/` and `avatar-ui/dist/` are gitignored.
+
+Deployment deltas: docker-compose's dist mount default is now
+`./avatar-ui/dist` (in-repo) instead of `../Edna/avatar-ui/dist`
+(`EDNA_AVATAR_DIST` still overrides). The copied `Dockerfile` /
+`nginx.conf` are the legacy standalone alternative only (see the note
+at the top of `avatar-ui/README.md`). The Edna repo keeps owning the
+offline ingestion pipeline and corpus loaders, which remain
+host-side steps against the shared Supabase DB.

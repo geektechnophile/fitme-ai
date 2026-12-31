@@ -1,0 +1,16 @@
+{
+  "comment": "Fill source names from audit-report.json (armatures[].bones[].name / meshes[].shape_keys[].name). canonical -> XP source name. null = not yet mapped / does not exist (exporter reports it; AvatarRig.ts requires every bone + morph below, so nulls must be resolved by mapping or authoring before integration).",
+  "bones": {
+    "root": null, "pelvis": null, "spine": null, "chest": null, "neck": null, "head": null,
+    "upperarm_R": null, "upperarm_L": null, "forearm_R": null, "forearm_L": null,
+    "wrist_R": null, "wrist_L": null, "thigh_R": null, "thigh_L": null,
+    "shin_R": null, "shin_L": null, "ankle_R": null, "ankle_L": null,
+    "eye_R": null, "eye_L": null, "braid_R_01": null, "braid_L_01": null
+  },
+  "shape_keys": {
+    "jawOpen": null, "eyeBlinkL": null, "eyeBlinkR": null, "mouthSmileL": null,
+    "mouthFunnel": null, "mouthPucker": null, "mouthRollLower": null, "browInnerUp": null
+  },
+  "extra_shape_key_candidates_note": "Also list any ARKit-canonical or viseme shapes found by the audit here during mapping work, e.g. mouthSmileR, eyeWideL/R, tongueOut, viseme_AA/PP/FF... — the web engine currently consumes the 8 morphs above plus jaw-driven visemes; extra shapes can be wired later.",
+  "extra_shape_keys": {}
+}

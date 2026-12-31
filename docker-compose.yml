@@ -32,10 +32,10 @@ services:
       - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
-      # Edna avatar UI dist (built in the Edna repo: cd avatar-ui && npm run build);
+      # Edna avatar UI dist (in-repo: cd avatar-ui && npm ci && npm run build);
       # served by fitme at /avatar/ when FITME_AVATAR=1. Override EDNA_AVATAR_DIST
-      # if your Edna clone is not the sibling ../Edna checkout.
-      - ${EDNA_AVATAR_DIST:-../Edna/avatar-ui/dist}:/app/avatar-ui:ro
+      # to point at a dist built elsewhere.
+      - ${EDNA_AVATAR_DIST:-./avatar-ui/dist}:/app/avatar-ui:ro
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
   # The DB split (Phase 6) removed the old one-writer warning: catalog writes
   # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process
