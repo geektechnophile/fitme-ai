@@ -542,6 +542,44 @@ def qc_walk_render(report: dict) -> dict:
     return verdict
 
 
+def run_fashion_check(req: dict) -> dict:
+    """The fashion-designer gate as an agent stage body (Phase: publish gate).
+
+    Validates a 2D pattern-first document — `req["pattern"]` may be a folder
+    (with pattern-first.json), a document dict, or a path — against body
+    measurements and garment geometry (see fitme.agent.fashion_designer).
+    The report rides along so `qc_fashion` can hold the run: an inaccurate
+    pattern is never published on screen or handed to fitting.
+    """
+    from fitme.agent.fashion_designer import publish_gate, validate_document
+
+    pattern = req.get("pattern")
+    folder = req.get("folder")
+    if isinstance(pattern, dict):
+        _allowed, report = publish_gate(pattern, folder)
+    else:
+        path = Path(pattern) if pattern else Path(folder)
+        if path.is_dir():
+            doc = json.loads((path / "pattern-first.json").read_text(encoding="utf-8"))
+            _allowed, report = publish_gate(doc, path)
+        else:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            _allowed, report = publish_gate(doc, folder or str(path.parent))
+    return {"outcome": "fitted" if report["published"] else "rejected",
+            "faults": [f["message"] for f in report["faults"]],
+            "fashion_check": report}
+
+
+def qc_fashion(report: dict) -> dict:
+    """Hold any run whose pattern the fashion-designer gate did not publish."""
+    check = report.get("fashion_check") or {}
+    if check.get("published"):
+        return {"passed": True, "repairable": False, "faults": [], "repair": {}}
+    return {"passed": False, "repairable": False,
+            "faults": [f["message"] for f in check.get("faults") or []] or report.get("faults") or [],
+            "repair": {}}
+
+
 def apply_render_repair(req: dict, repair: dict) -> dict:
     out = dict(req)
     prev = out.get("render_repair") or {}

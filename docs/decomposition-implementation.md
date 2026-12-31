@@ -314,3 +314,47 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   origin redirects, real-socket proxy POST passthrough + streamed GET,
   no-upstream 503), `test_upgrade` green, server/client/sprint18 failures
   identical to baseline (10 pre-existing).
+
+## Fashion-designer publish gate (post-phase feature)
+
+- The Fashion Designer Architect validation already existed in deployed form:
+  the lab validator `fitme.pattern_first.validate.validate` (schema, exact
+  seamline connectivity, sampled intersections, seam-graph ratios with
+  declared ease) plus the acceptance criteria in
+  `docs/pattern_accuracy_gate.md` ("the agent owns the validation work: piece
+  shape, seam orientation, grain, notches, darts, closures and allowances").
+  `fitme/agent/fashion_designer.py` composes with it instead of duplicating
+  it: the pattern-maker section delegates to the lab validator (lazy import,
+  the sanctioned touch-point pattern; documented in `docs/pattern-lab.md`),
+  and the agent adds the layers the lab validator explicitly disclaims —
+  grain direction/placement, notch fractions, seam-allowance minimums,
+  cut-quantity sanity (pattern maker); measurement accuracy (fitter: assembled
+  garment circumferences at chest/waist/hip/bicep/neck vs body measurements +
+  per-category ease ranges, sleeve/garment lengths, points of measure
+  recomputed); the 2D front/back pose (designer: assembled front/back widths,
+  hem balance, front/back chest balance, neckline scoops, shoulder slope,
+  straight center edges); grade-rule sanity (grader). Body measurements
+  resolve from provenance, then folder/avatar `measurements.json`
+  (units-aware). `published` only with zero faults; every fault carries role
+  + computed guidance.
+- Publish wiring: `publish_gate(doc, folder, avatar_folder)` caches the
+  verdict in `fashion_check.json` keyed by document hash. `api.py`
+  `pipeline_stage2` serves blueprint.svg/json/dxf/pdf only when published —
+  otherwise 409 with faults/guidance and a link to the report artifact.
+  `pipeline_docs/stage_documents.py` likewise refuses to embed a held pattern
+  (caption records the hold; no legacy fallback). Agent integration mirrors
+  the house QC contract: `run_fashion_check(req)` + `qc_fashion(report)` in
+  `machine.py` (exported from `fitme.agent`). CLI exits 0 published /
+  3 held / 2 refused / 1 broke; `--probe` prints roles and ease ranges.
+- Finding worth knowing: the lab shirt draft feeds the avatar `upper_arm`
+  *circumference* into its `bicep` input but uses it as a flat sleeve width,
+  so its garment bicep carries ~459 mm ease over a 320 mm arm. The gate
+  correctly holds that draft (`bicep_ease` fault). Ranges were NOT loosened
+  to pass it — fixing the draft's sleeve-width semantics is lab work; the
+  gate now prevents the inaccurate draft from publishing meanwhile.
+- Verified: `test_fashion_designer` (accurate fixture publishes with the full
+  measurement table; lab-validator faults for open seamline/seam mismatch,
+  held hem imbalance, allowance/grain faults; no-measurements held; lab draft
+  held on bicep; gate caching; CLI exits; orchestrator QC pair; API 200 vs
+  409 publish path), `test_pattern_lab_boundary` still green, and the
+  server/client/sprint18/agent regression set identical to baseline.

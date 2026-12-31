@@ -728,6 +728,17 @@ class App:
             source = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
             if not source:
                 return bad(404, 'pattern-first draft unavailable for this job')
+            # Fashion-designer publish gate: a 2D pattern is shown (and later
+            # fitted) only when its geometry is accurate against the body
+            # measurements; the verdict is cached as fashion_check.json.
+            from fitme.agent.fashion_designer import publish_gate
+            allowed, fashion = publish_gate(source[0], Path(row['folder']),
+                                            self._pipeline_avatar_folder(row, pipeline))
+            if not allowed:
+                return Response(409, json.dumps({
+                    "error": "pattern held by the fashion-designer check",
+                    "faults": fashion["faults"], "guidance": fashion["guidance"],
+                    "report": f"/api/jobs/{job_id}/artifacts/fashion_check.json"}) + "\n")
             try:
                 if name.endswith('.svg'):
                     return Response(200, source[1], 'image/svg+xml')
