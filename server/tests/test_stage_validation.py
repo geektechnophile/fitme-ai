@@ -272,6 +272,12 @@ def test_p0_qc_failure_calls_edna_once_advisor_only(tmp_path):
     downgrade a pass) is never invoked, so a failed stage costs one
     RAG+LLM round-trip, not two."""
     from fitme.agent.edna import EdnaAdvisor
+    # Hermetic: earlier tests' real pick() probes may have tripped the
+    # process-wide Ollama breaker (30s cooldown > suite segment);
+    # EdnaAdvisor.available() would then short-circuit to Rules.
+    from fitme.agent.llm_client import get_llm_client
+
+    get_llm_client().breaker.reset()
 
     def run(request):
         folder = Path(request["out"])

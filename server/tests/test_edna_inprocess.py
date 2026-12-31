@@ -783,6 +783,9 @@ def test_db_outage_clears_health_and_advisor_fails_fast_after_first_failure():
         connects["n"] += 1
         raise EdnaBackendUnavailable("database connection failed (OperationalError)")
 
+    from fitme.agent.llm_client import get_llm_client
+
+    get_llm_client().breaker.reset()  # hermetic: closed breaker required
     conn = edna.EdnaConnector(service=EdnaService(connect=dead_connect))
     conn._healthy.set()  # was healthy at startup (stale cache)
     advisor = EdnaAdvisor(connector=conn)
