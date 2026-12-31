@@ -123,6 +123,34 @@ def main(argv: list[str]) -> int:
             log_event("fitme-ai", "edna.mcp.serving",
                       port=int(os.environ.get("FITME_EDNA_MCP_PORT", "8766")))
 
+    if os.environ.get("FITME_AVATAR", "").strip().lower() in ("1", "true", "yes"):
+        # Merged topology (§9): Edna's avatar WebSocket served by this
+        # process against the in-process EdnaService — one backend
+        # deployment for both UIs. The try must cover the serve call
+        # (websockets imports + socket bind happen inside
+        # serve_avatar_thread), so a light image still boots HTTP.
+        # No standalone audio server here: the main handler serves
+        # /audio/ from the same directory (and :8766 stays free for
+        # optional MCP serving).
+        try:
+            from fitme.edna.avatar_server import serve_avatar_thread
+
+            serve_avatar_thread(
+                host=os.environ.get("EDNA_AVATAR_HOST", "0.0.0.0"),
+                port=int(os.environ.get("EDNA_AVATAR_PORT", "8765")))
+        except ImportError as e:
+            print(f"fitme: FITME_AVATAR=1 but the avatar stack is not "
+                  f"installed ({e}); install the `edna` extra to serve it",
+                  flush=True)
+        except OSError as e:
+            print(f"fitme: avatar WebSocket failed to start ({e}); "
+                  "continuing without it", flush=True)
+        else:
+            print("fitme: Edna avatar served in-process on :8765 "
+                  "(UI at /avatar/, audio on this port)", flush=True)
+            log_event("fitme-ai", "edna.avatar.serving",
+                      port=int(os.environ.get("EDNA_AVATAR_PORT", "8765")))
+
     server = make_server(App(db, root, queue), args.host, args.port)
     log_event("fitme-ai", "server.start", host=args.host, port=args.port)
     print(f"fitme server on http://{args.host}:{args.port} — "

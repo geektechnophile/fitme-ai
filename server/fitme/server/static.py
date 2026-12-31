@@ -29,9 +29,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import mimetypes
 import os
 import re
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -151,12 +153,116 @@ def _redirect(path: str) -> Response:
                     {"Location": f"{static_origin()}{path}"})
 
 
-def static_response(method: str, path: str) -> Response | None:
+def _avatar_enabled() -> bool:
+    return os.environ.get("FITME_AVATAR", "").strip().lower() in ("1", "true", "yes")
+
+
+def _avatar_ui_root() -> Path | None:
+    """The Edna avatar UI dist tree (FITME_AVATAR_UI), or None when unset.
+    Read per call so tests/deployments can inject it via env."""
+    raw = (os.environ.get("FITME_AVATAR_UI") or "").strip()
+    return Path(raw) if raw else None
+
+
+def _audio_dir() -> Path:
+    """Avatar reply-audio dir — mirrors fitme.edna.avatar_server.audio_dir
+    (this module is stdlib-only; keep the resolution in sync)."""
+    return Path(os.environ.get("FITME_AUDIO_DIR")
+                or os.environ.get("EDNA_AUDIO_DIR")
+                or str(Path(tempfile.gettempdir()) / "edna-tts"))
+
+
+def _avatar_config(host: str) -> Response:
+    """Dynamic /avatar/config.json: point the UI at this backend's avatar
+    WebSocket (same host the page was served from, avatar port). The dist
+    ships a /avatar-ws relative config for nginx-proxied deployments;
+    served from fitme, the WS lives on its own port instead."""
+    ws_port = (os.environ.get("EDNA_AVATAR_PORT") or "8765").strip()
+    hostname = (host or os.environ.get("FITME_AVATAR_PUBLIC_HOST") or "").strip()
+    if hostname.startswith("["):  # IPv6 literal in Host header
+        hostname = hostname[:hostname.find("]") + 1] if "]" in hostname else hostname
+    else:
+        hostname = hostname.split(":")[0]
+    hostname = hostname or "127.0.0.1"
+    data = {"backend": "websocket",
+            "url": f"ws://{hostname}:{ws_port}/avatar",
+            "token": os.environ.get("EDNA_AVATAR_TOKEN", ""),
+            "assistantName": os.environ.get("FITME_AVATAR_NAME", "Edna")}
+    response = ok(data)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _avatar_response(path: str, host: str) -> Response | None:
+    """Serve the Edna avatar UI dist under /avatar/ (merged topology, §9).
+
+    None when FITME_AVATAR_UI is unset (route not ours). The dist is a
+    Vite build with base './', so relative assets resolve under /avatar/.
+    """
+    root = _avatar_ui_root()
+    if root is None:
+        return None
+    resolved_root = root.resolve()
+    page = resolved_root / "index.html"
+    if path in ("/avatar", "/avatar/"):
+        rel = "index.html"
+    elif path == "/avatar/config.json":
+        return _avatar_config(host)
+    else:
+        rel = path[len("/avatar/"):]
+    if not page.is_file():
+        return Response(503, "<!doctype html><title>Avatar unavailable</title>"
+                        "<h1>Edna avatar UI is not installed</h1>"
+                        "<p>Build the avatar UI in the Edna repo "
+                        "(<code>cd avatar-ui &amp;&amp; npm install &amp;&amp; "
+                        "npm run build</code>) and point FITME_AVATAR_UI at its "
+                        "<code>dist/</code> folder, then reload.</p>",
+                        "text/html; charset=utf-8")
+    if rel == "index.html":
+        return Response(200, page.read_text(encoding="utf-8"),
+                        "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+    target = (resolved_root / rel).resolve()
+    if not target.is_relative_to(resolved_root) or not target.is_file():
+        # SPA fallback for extensionless paths; real missing files 404.
+        if "." not in Path(rel).name:
+            return Response(200, page.read_text(encoding="utf-8"),
+                            "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+        return bad(404, "no such avatar asset")
+    ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+    headers = {"Cache-Control": "no-cache"} if target.name in ("sw.js", "config.json")         else {"Cache-Control": "public, max-age=3600"}
+    return Response(200, target.read_bytes(), ctype, headers)
+
+
+def _audio_response(path: str) -> Response | None:
+    """Avatar reply audio (/audio/<file>.mp3) served by the main handler
+    when the avatar backend is embedded (FITME_AVATAR=1) — same files the
+    standalone :8766 audio server serves, so the UI needs no proxy."""
+    if not _avatar_enabled():
+        return None
+    name = path[len("/audio/"):]
+    if "/" in name or "\\" in name or not name.endswith(".mp3"):
+        return bad(404, "no such audio file")
+    target = (_audio_dir() / name).resolve()
+    if not target.is_relative_to(_audio_dir().resolve()) or not target.is_file():
+        return bad(404, "no such audio file")
+    return Response(200, target.read_bytes(), "audio/mpeg",
+                    {"Cache-Control": "public, max-age=3600"})
+
+
+def static_response(method: str, path: str, host: str = "") -> Response | None:
     """The route table for everything static; None means 'not mine' (API owns it).
 
     With FITME_STATIC_ORIGIN set, every static GET/HEAD 302s to that origin
     (the `/` front door included: straight to `{origin}/app`).
     """
+    if method in ("GET", "HEAD") and path.startswith("/audio/"):
+        audio = _audio_response(path)
+        if audio is not None:
+            return audio
+    if method in ("GET", "HEAD") and (path == "/avatar" or path.startswith("/avatar/")):
+        avatar = _avatar_response(path, host)
+        if avatar is not None:
+            return avatar
     redirect = static_origin() if method in ("GET", "HEAD") else ""
     if method == "GET" and path == "/":
         # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
@@ -272,7 +378,7 @@ def make_web_server(client_root: Path, api_origin: str = "",
                 body = self.rfile.read(length) if length else b""
                 _proxy(self, method, api_origin, body)
                 return
-            response = static_response(method, path)
+            response = static_response(method, path, self.headers.get("Host", ""))
             if response is None:
                 response = bad(404, "no such path")
             payload = response.body.encode() if isinstance(response.body, str) else response.body

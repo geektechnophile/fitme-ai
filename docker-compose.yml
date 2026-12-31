@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile.server
     ports:
       - "${FITME_PORT:-18080}:8080"
+      # Edna avatar WebSocket (merged topology, §9; active with FITME_AVATAR=1)
+      - "${EDNA_AVATAR_HOST_PORT:-8765}:8765"
     environment:
       # Default: an Ollama running on the host. With the `llm` profile below,
       # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
@@ -18,6 +20,11 @@ services:
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
+      # Merged avatar (§9): active with FITME_AVATAR=1; UI dist at /avatar/
+      - FITME_AVATAR=${FITME_AVATAR:-0}
+      - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
+      - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
+      - EDNA_TTS=${EDNA_TTS:-edge}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
       - FITME_EDNA_REGISTRY_DB=${FITME_EDNA_REGISTRY_DB:-/data/edna/registry.sqlite3}
       - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
@@ -25,6 +32,10 @@ services:
       - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
+      # Edna avatar UI dist (built in the Edna repo: cd avatar-ui && npm run build);
+      # served by fitme at /avatar/ when FITME_AVATAR=1. Override EDNA_AVATAR_DIST
+      # if your Edna clone is not the sibling ../Edna checkout.
+      - ${EDNA_AVATAR_DIST:-../Edna/avatar-ui/dist}:/app/avatar-ui:ro
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
   # The DB split (Phase 6) removed the old one-writer warning: catalog writes
   # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process

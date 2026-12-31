@@ -4,11 +4,11 @@ Ported from geektechnophile/Edna `mcp_server/edna_mcp_server.py` tool
 functions (same names, same result shapes) so fitme — and, optionally, the
 MCP server in `fitme.edna.server` — can call Edna without the network hop.
 
-Boundary (see docs/edna-consolidation.md): `analyze_image` (CLIP/OCR/vision
-pipeline in the Edna avatar server) and `ingest_drive_pending` (the offline
-ingestion CLI in the Edna repo) are NOT vendored; in-process they raise
-EdnaBackendUnavailable with routing guidance, and remain available through
-the remote adapter (`fitme.agent.edna_remote`).
+Boundary (see docs/edna-consolidation.md): `ingest_drive_pending` (the offline
+ingestion CLI in the Edna repo) is NOT vendored; in-process it raises
+EdnaBackendUnavailable with routing guidance, and remains available through
+the remote adapter (`fitme.agent.edna_remote`). `analyze_image` IS vendored
+(fitme.edna.visuals, merged with the avatar backend in §9).
 """
 
 from __future__ import annotations
@@ -175,13 +175,27 @@ class EdnaService:
 
     def analyze_image(self, image_base64: str, mime: str = "image/jpeg",
                       question: str = "") -> dict:
+        """Vision description + OCR + CLIP neighbours + corpus, grounded
+        persona answer (fitme.edna.visuals — merged with the avatar
+        backend in §9; individual vision steps degrade honestly when
+        their backends are absent, the corpus answer still runs)."""
         if _stub():
             return {"answer": "[stub] Edna MCP stub image analysis.",
                     "lang": "en", "stub": True}
-        raise EdnaBackendUnavailable(
-            "analyze_image is not available in-process: it needs the Edna avatar "
-            "vision pipeline (CLIP/OCR in avatar-ui/server, kept with the Edna UI "
-            "deployment). Use the remote adapter (fitme.agent.edna_remote) to call an external Edna MCP service.")
+        import base64 as _b64
+
+        from fitme.edna import visuals
+
+        try:
+            data = _b64.b64decode(image_base64 or "")
+        except Exception:
+            raise ValueError("image_base64 is not valid base64") from None
+        if not data:
+            raise ValueError("image_base64 is empty")
+        text, lang = visuals.analyze_image_sync(
+            data, question or "", connect=self._connect, embed=self._embed,
+            chat=self._chat)
+        return {"answer": text, "lang": lang}
 
     def ingest_drive_pending(self, dry_run: bool = False, limit: int = 0) -> dict:
         if _stub():

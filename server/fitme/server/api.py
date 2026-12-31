@@ -154,7 +154,8 @@ class App:
 
     # ---- dispatch
 
-    def dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
+    def dispatch(self, method: str, path: str, query: dict, body: bytes,
+                 host: str = "") -> Response:
         try:
             # Serialize asset creation, job submission and reset, but leave ordinary
             # read-only status/health requests responsive during synchronous builds.
@@ -169,8 +170,8 @@ class App:
                     if (method == 'POST' and path.startswith('/api/gallery/') and path.endswith('/preview')
                             and generation != self._asset_generation):
                         return bad(409, 'Asset cache was reset; select the outfit again to rebuild its preview.')
-                    return self._dispatch(method, path, query, body)
-            return self._dispatch(method, path, query, body)
+                    return self._dispatch(method, path, query, body, host)
+            return self._dispatch(method, path, query, body, host)
         except ValueError as e:
             return bad(400, str(e))
 
@@ -211,12 +212,13 @@ class App:
         shared contract."""
         return self._edna_tool(body, "search_corpus", "query")
 
-    def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
+    def _dispatch(self, method: str, path: str, query: dict, body: bytes,
+                  host: str = "") -> Response:
         if method == "GET" and path == "/page":
             # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
             # DB-backed, so it stays API-side; everything else static is fitme.server.static.
             return Response(200, self.page(query), "text/html; charset=utf-8")
-        static = static_response(method, path)
+        static = static_response(method, path, host)
         if static is not None:
             return static
         if method == "GET" and path == "/api/palette":
@@ -2051,7 +2053,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 response = bad(413, "the body is too large")
             else:
                 body = self.rfile.read(length) if length else b""
-                response = app.dispatch(method, unquote(url.path), query, body)
+                response = app.dispatch(method, unquote(url.path), query, body,
+                                        host=self.headers.get("Host", ""))
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
             _origin = self.headers.get("Origin", "")

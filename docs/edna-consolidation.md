@@ -330,3 +330,56 @@ verified against the four sign-off gaps:
      (`nvidia-smi` during the run).
    - `FITME_EDNA_SERVE_MCP=1` boot + one external MCP `tools/list`
      (SDK-bearing image) if MCP serving will be used.
+
+## 9. Avatar merge: two UIs, one backend deployment (2026-12-31, third pass)
+
+The Edna avatar brain is no longer a separate deployment. The avatar
+WebSocket/TTS server is ported into fitme (`fitme/edna/avatar_server.py`,
+protocol-faithful to Edna's `avatar-ui/server/edna_avatar_server.py`)
+with its brain calls replaced by the in-process `EdnaService`, and the
+image pipeline (vision describe -> OCR -> CLIP neighbours -> corpus ->
+grounded persona answer) is ported to `fitme/edna/visuals.py` (the
+ingestion/extraction half of Edna's `ingestion/visuals.py` stays in the
+Edna repo; only live-upload analysis moved). `analyze_image` is now a
+real in-process tool instead of a stub.
+
+Merged topology (monolith `fitme` service, one process):
+
+- fitme UI at `/` (unchanged) and the Edna avatar UI at `/avatar/`
+  (dist tree from `FITME_AVATAR_UI`, default `/app/avatar-ui` in Docker;
+  Vite `base: './'` makes the subpath work). `GET /avatar/config.json`
+  is generated dynamically — `ws://<request-host>:<EDNA_AVATAR_PORT>/avatar`
+  — so no rebuild is needed per host.
+- Avatar WebSocket on `EDNA_AVATAR_PORT` (default 8765) in-process via
+  env gate `FITME_AVATAR=1` (mirrors `FITME_EDNA_SERVE_MCP` in
+  `__main__`: lazy `websockets` import + pre-bound socket, failures
+  logged, HTTP still boots).
+- Reply audio: segments carry `/audio/<file>.mp3`; the main handler
+  serves the same directory (no proxy, no second port needed). The
+  standalone `:8766` audio server exists only in CLI/dev mode
+  (`python -m fitme.edna.avatar_server`), keeping Vite-dev parity.
+- Deps: `websockets` + `edge-tts` added to the `[edna]` extra;
+  `tesseract-ocr` apt-installed in `Dockerfile.server` (OCR degrades
+  to "" without it, CLIP degrades off without transformers — both
+  logged, corpus answer still runs).
+
+Compose: the `fitme` service publishes the avatar WS port
+(`EDNA_AVATAR_HOST_PORT`, default 8765), passes `FITME_AVATAR` /
+`FITME_AVATAR_UI` / `EDNA_TTS`, and mounts the avatar dist read-only
+(`${EDNA_AVATAR_DIST:-../Edna/avatar-ui/dist}:/app/avatar-ui:ro` —
+sibling-checkout default). Host flow: build the UI in the Edna repo
+(`cd avatar-ui && npm install && npm run build`), then
+`FITME_AVATAR=1 SUPABASE_DB_URL=... docker compose up -d fitme` and
+open `http://<host>:18080/avatar/`.
+
+What stays separate: the Edna repo still owns the avatar UI source,
+the offline ingestion pipeline, and the standalone dev servers
+(Vite :5173 -> this backend's :8765 works unchanged). The fitme agent
+orchestration (`machine.py`) is untouched — the avatar is a second
+frontend on the same backend, not a new agent.
+
+Verified: `test_avatar_merge.py` (protocol helpers, Connection state
+machine against a fake service, visuals degradation paths, real
+loopback WebSocket round-trip through `serve_avatar_thread`, static
+/avatar/ + dynamic config + /audio/ routing); full-suite failure set
+still identical to the `6430ea8` baseline (99 = 99 node IDs).

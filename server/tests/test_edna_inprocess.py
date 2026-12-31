@@ -136,8 +136,9 @@ def test_service_search_keyword_fallback_without_embeddings():
 
 def test_service_unavailable_tools_and_unknown_tool():
     svc, _ = fake_service()
-    with pytest.raises(EdnaBackendUnavailable):
-        svc.analyze_image("AAAA")
+    # analyze_image is vendored now (fitme.edna.visuals, §9) — covered by
+    # test_service_analyze_image_tool in test_avatar_merge.py. Only the
+    # offline ingestion CLI remains external.
     with pytest.raises(EdnaBackendUnavailable):
         svc.ingest_drive_pending()
     with pytest.raises(ValueError):
