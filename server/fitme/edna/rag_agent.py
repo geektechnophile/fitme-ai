@@ -124,14 +124,20 @@ def vector_search(cur, lang: str, qvec: str, k: int):
 
 
 def trgm_fallback(cur, lang: str, question: str, k: int):
-    """Keyword fallback when vector similarity is weak: top sections by trigram match."""
+    """Keyword fallback when vector similarity is weak: top sections by
+    trigram match. Uses word_similarity (short question vs long chunk):
+    classic similarity()/% is a Jaccard over ALL of the chunk's trigrams,
+    so a short question almost never clears the default 0.3 threshold
+    against a long chunk — the keyword path silently returned nothing
+    whenever embeddings were unavailable (found live: 4,356 chunks,
+    empty search). word_similarity scores the best-matching word(s)."""
     cur.execute(
         """SELECT d.slug, c.lang, c.heading, c.content, 0.0 AS similarity
              FROM garment_knowledge_chunks c
              JOIN garment_knowledge_documents d ON d.id = c.document_id
             WHERE c.lang = %s
-              AND c.content %% %s
-            ORDER BY similarity(c.content, %s) DESC
+              AND word_similarity(%s, c.content) > 0.05
+            ORDER BY word_similarity(%s, c.content) DESC
             LIMIT %s""",
         (lang, question, question, k),
     )

@@ -128,7 +128,10 @@ def test_service_search_keyword_fallback_without_embeddings():
     out = svc.search("hoodie gsm")
     assert "320+ GSM" not in out["results"][0]["content"]  # trigram rows, not vector
     assert out["results"][0]["content"] == "Keyword-matched GSM guidance."
-    assert any("similarity(" in sql for sql, _ in conn.queries)
+    assert any("word_similarity(" in sql for sql, _ in conn.queries)
+    # short-vs-long: must NOT use the classic % Jaccard operator
+    assert not any("c.content % %" in sql or "c.content %" in sql
+                   for sql, _ in conn.queries)
 
 
 def test_service_unavailable_tools_and_unknown_tool():
