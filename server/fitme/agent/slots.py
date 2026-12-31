@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 SLOTS = {0: "orchestrator_llm", 1: "pose_qc", 2: "segmentation", 3: "body_fit",
          4: "photo_build", 5: "walk_bake", 6: "walk_render", 7: "video_assemble"}
@@ -134,3 +134,138 @@ def default_gate() -> SlotGate:
                 LLM().unload()
             _default = SlotGate(unload_llm=unload)
         return _default
+
+
+# ---------------------------------------------------------------------------
+# Lease interface (decomposition Phase 3).
+#
+# SlotGate above is the in-process implementation; everything new should talk to
+# SlotLease instead. The interface is deliberately tiny — lease(*slots) as a
+# context manager, or acquire()/release() via a LeaseHandle — because the
+# distributed backend (Phase 6, with the jobs service) must be able to offer
+# exactly the same surface over a TTL/heartbeat lease store. Until then the
+# only backend is in-process, backed by the very same default_gate() singleton
+# the queue and the agent already share, so mixing hold() and lease() callers
+# in one process still serialises on one lock.
+# ---------------------------------------------------------------------------
+
+class LeaseBackend:
+    """Backend contract: hold(*slots) -> context manager yielding the lease entry."""
+
+    def hold(self, *slots: int):  # pragma: no cover - interface
+        raise NotImplementedError
+
+    @property
+    def busy(self) -> bool:  # pragma: no cover - interface
+        return False
+
+    def peak_report(self) -> dict:  # pragma: no cover - interface
+        return {}
+
+
+class InProcessLeaseBackend(LeaseBackend):
+    """The current behaviour: one threading.RLock per process (see SlotGate)."""
+
+    def __init__(self, gate: SlotGate | None = None, unload_llm=None, sampler=None):
+        self.gate = gate if gate is not None else SlotGate(unload_llm=unload_llm, sampler=sampler)
+
+    def hold(self, *slots: int):
+        return self.gate.hold(*slots)
+
+    @property
+    def busy(self) -> bool:
+        return self.gate.busy
+
+    def peak_report(self) -> dict:
+        return self.gate.peak_report()
+
+
+class LeaseHandle:
+    """An acquired lease. release() is idempotent; also usable as a context manager.
+
+    With the in-process backend the release must happen in the acquiring thread
+    (threading.RLock ownership) — the context-manager form guarantees that.
+    """
+
+    def __init__(self, lease: "SlotLease", slots: tuple[int, ...]):
+        self.lease = lease
+        self.slots = slots
+        self.entry: dict | None = None
+        self._stack = ExitStack()
+        self._released = False
+
+    def release(self) -> None:
+        if not self._released:
+            self._released = True
+            self._stack.close()
+
+    @property
+    def released(self) -> bool:
+        return self._released
+
+    def __enter__(self) -> "LeaseHandle":
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        self.release()
+        return False
+
+
+class SlotLease:
+    """Process-wide slot leasing facade over a LeaseBackend (see module notes)."""
+
+    def __init__(self, backend: LeaseBackend | None = None):
+        self.backend = backend if backend is not None else InProcessLeaseBackend()
+
+    @contextmanager
+    def lease(self, *slots: int):
+        with self.backend.hold(*slots) as entry:
+            yield entry
+
+    def acquire(self, *slots: int) -> LeaseHandle:
+        handle = LeaseHandle(self, tuple(slots))
+        handle.entry = handle._stack.enter_context(self.backend.hold(*slots))
+        return handle
+
+    @property
+    def busy(self) -> bool:
+        return self.backend.busy
+
+    def peak_report(self) -> dict:
+        return self.backend.peak_report()
+
+    @property
+    def gate(self) -> SlotGate | None:
+        """The backing gate, when the backend has one (in-process only)."""
+        return getattr(self.backend, "gate", None)
+
+
+def slot_backend_name() -> str:
+    return os.environ.get("FITME_SLOT_BACKEND", "inprocess").strip().lower() or "inprocess"
+
+
+_default_lease: SlotLease | None = None
+
+
+def lease_service() -> SlotLease:
+    """The shared lease service for this process (backed by default_gate())."""
+    global _default_lease
+    name = slot_backend_name()
+    if name != "inprocess":
+        raise ValueError(
+            f"slot backend {name!r} is not implemented yet: the distributed lease "
+            "backend lands with the jobs service (decomposition Phase 6)")
+    # default_gate() takes _default_lock itself, so resolve the gate BEFORE
+    # taking it here — calling it inside would self-deadlock on the plain Lock.
+    gate = default_gate()
+    with _default_lock:
+        if _default_lease is None:
+            _default_lease = SlotLease(InProcessLeaseBackend(gate=gate))
+        return _default_lease
+
+
+def _reset_lease_service() -> None:
+    """Test hook: forget the shared lease service (never touches the gate itself)."""
+    global _default_lease
+    with _default_lock:
+        _default_lease = None

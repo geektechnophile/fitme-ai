@@ -270,9 +270,9 @@ def export(body, m: dict[str, float], avatar_id: str, work: Path) -> dict:
         [str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
     # Same gate the queue holds for the avatar_build template (slot 3): the synchronous
     # API path must not share the GPU with a queued/agent stage (Phase 0 fix).
-    from fitme.agent.slots import default_gate
+    from fitme.agent.slots import lease_service
 
-    with default_gate().hold(3):
+    with lease_service().lease(3):
         run = subprocess.run([sys.executable, "-m", "fitme.blender.avatar", str(work / "job.json")],
                              capture_output=True, text=True, timeout=300, env=env)
     if run.returncode or not (work / "check.json").exists():

@@ -690,9 +690,9 @@ class WalkAssets:
             try:
                 # Preview renders subprocess Blender directly; hold the shared gate
                 # (slot 6) so they cannot collide with a queued/agent GPU stage.
-                from fitme.agent.slots import default_gate
+                from fitme.agent.slots import lease_service
 
-                with default_gate().hold(6):
+                with lease_service().lease(6):
                     subprocess.run([sys.executable, "-m", "fitme.blender.stage",
                                     str(folder / "preview_job.json")],
                                    capture_output=True, timeout=600, env=env)

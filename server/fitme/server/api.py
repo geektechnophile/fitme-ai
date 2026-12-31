@@ -1809,9 +1809,9 @@ class App:
         # The library builder subprocesses Blender directly, bypassing the job queue:
         # hold the shared slot gate (garment_validate = slot 4) so a preview build can
         # never share the GPU with a queued/agent stage (decomposition Phase 0 fix).
-        from fitme.agent.slots import TEMPLATE_SLOT, default_gate
+        from fitme.agent.slots import TEMPLATE_SLOT, lease_service
 
-        with default_gate().hold(TEMPLATE_SLOT.get("garment_validate", 4)):
+        with lease_service().lease(TEMPLATE_SLOT.get("garment_validate", 4)):
             outfits, broken = build_library(wanted, out, workers=1, pixels=640, samples=8,
                                             say=lambda *_: None)
         if broken or not outfits:

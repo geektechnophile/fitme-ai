@@ -10,7 +10,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 0 | Golden contracts, P0 audits/fixes | **done** — see notes below |
 | 1 | Extract pipeline-docs (S11) from `fitme.server` | **done** — 14 modules in `fitme/pipeline_docs/`, shims at old paths |
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
-| 3 | Slot-lease interface (S12), in-process backend first | pending (call sites already gated in step 0) |
+| 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
 | 4 | Split API/worker images; async avatar build | pending |
 | 5 | Body (S6) + garment (S7) services | pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
@@ -75,3 +75,24 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   are swallowed so bookkeeping can never fail a finished job. Verified by
   `tests/test_contracts_package.py` (fake template end-to-end) and green
   worker/golden/pipeline-docs suites.
+
+## Step 3 notes
+
+- `fitme/agent/slots.py` gains the lease interface: `LeaseBackend` contract,
+  `InProcessLeaseBackend` (wraps a `SlotGate`), `SlotLease.lease(*slots)`
+  context manager, `SlotLease.acquire()` returning an idempotent
+  `LeaseHandle`, `lease_service()` process singleton and
+  `FITME_SLOT_BACKEND` selection. `SlotGate`/`default_gate()` are unchanged,
+  and the shared lease service is backed by the same `default_gate()`
+  singleton — so queue/agent `hold()` callers and new `lease()` callers still
+  serialise on one lock in-process. (Caught in testing: `lease_service()` must
+  resolve `default_gate()` *before* taking `_default_lock`, or it
+  self-deadlocks; fixed and covered by `test_slot_lease.py`.)
+- The four Phase-0 gated call sites (stage6 preview, outfit preview, avatar
+  export, rampwalk preview) now use `lease_service().lease(...)`. The
+  distributed (TTL/heartbeat) backend is honestly refused until step 6: it
+  needs the jobs service's durable lease store. `agent/profile.py` still
+  creates its own measurement `SlotGate` — deliberately, it is a benchmark
+  harness, not a production path.
+- Verified: slot-lease + golden + contracts + pipeline-docs + worker suites
+  green (34 tests); `test_agent.py` fails exactly its 6 baseline tests.
