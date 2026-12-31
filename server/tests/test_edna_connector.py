@@ -39,7 +39,7 @@ class FakeSession:
         return SimpleNamespace(content=[SimpleNamespace(text=text)], structuredContent=None)
 
     async def list_tools(self):
-        return SimpleNamespace(tools=[SimpleNamespace(name="chat", description="ask edna"),
+        return SimpleNamespace(tools=[SimpleNamespace(name="ask_edna", description="ask edna"),
                                       SimpleNamespace(name="search_corpus", description="search")])
 
     async def send_ping(self):
@@ -149,14 +149,14 @@ def test_call_parses_json_and_structured_content():
 
 
 def test_chat_stream_passes_history():
-    session = FakeSession({"chat": "use a 12 mm allowance at the side seam"})
+    session = FakeSession({"ask_edna": {"answer": "use a 12 mm allowance at the side seam"}})
     conn = fake_connector(session)
     try:
         history = [{"role": "user", "content": "hi"}]
         answer = conn.chat_sync("how much allowance?", history)
         assert answer == "use a 12 mm allowance at the side seam"
         tool, args = session.calls[-1]
-        assert tool == "chat" and args["history"] == history
+        assert tool == "ask_edna" and args["history"] == history
     finally:
         conn.close()
 

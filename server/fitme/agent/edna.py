@@ -378,11 +378,13 @@ class EdnaConnector:
     async def chat_stream(self, question: str, history: list | None = None) -> AsyncIterator[str]:
         """Ask Edna one question; yields the answer text.
 
-        Edna's chat tool returns complete text (token streaming depends on the
-        server tool), so this yields the answer once it arrives — the agent
-        advisor consumes complete answers anyway.
+        Edna's chat tool is `ask_edna` (verified live: extra `history` arg is
+        tolerated by the server; the answer dict carries it under "answer").
+        It returns complete text (token streaming depends on the server
+        tool), so this yields the answer once it arrives — the agent advisor
+        consumes complete answers anyway.
         """
-        result = await self.call("chat", {"question": question, "history": history or []})
+        result = await self.call("ask_edna", {"question": question, "history": history or []})
         yield _as_text(result)
 
     # -- background loop + synchronous bridges ----------------------------------
