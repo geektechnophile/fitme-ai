@@ -10,6 +10,10 @@ services:
       # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
       # falls back to its deterministic Rules backend (same state machine).
       - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
+      # Edna garment MCP (host-side by default); set FITME_EDNA_ENABLED=1 and
+      # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate.
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.

@@ -48,6 +48,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -559,6 +560,15 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict
         except Exception:
             pass
     report = validate_document(doc, None, folder=folder, avatar_folder=avatar_folder)
+    if os.environ.get("FITME_EDNA_ADVISORY", "").strip().lower() in ("1", "true", "yes"):
+        # Advisory only (stitching/construction opinion from the Edna garment
+        # service): attached to the report, never changes the verdict.
+        try:
+            from fitme.agent.edna import fashion_advice
+
+            report["edna_advice"] = fashion_advice(report)
+        except Exception as e:  # the gate must never fail because Edna is down
+            report["edna_advice"] = f"unavailable: {type(e).__name__}: {e}"
     if cache is not None:
         try:
             tmp = cache.with_suffix(".json.tmp")

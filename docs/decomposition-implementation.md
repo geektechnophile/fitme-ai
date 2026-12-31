@@ -358,3 +358,44 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   held on bicep; gate caching; CLI exits; orchestrator QC pair; API 200 vs
   409 publish path), `test_pattern_lab_boundary` still green, and the
   server/client/sprint18/agent regression set identical to baseline.
+
+## Edna MCP advisor integration (post-phase feature)
+
+Edna (the garment MCP service on the Edna host, port 8766 — Phase 1 already
+deployed there) is now a first-class advisor for fitme, wired with the
+persistent-connector pattern: one session at startup, heartbeat every 60 s,
+auto-reconnect with backoff, token from `.env`.
+
+- `fitme/agent/edna.py`: `EdnaConnector` mirrors the Edna example connector's
+  interface (`EdnaConnector()`, `start()`, `heartbeat_loop(60)`,
+  `chat_stream(question, history)`, `call(tool, args)`) over the `mcp`
+  streamable-HTTP client with a Bearer token, on its own loop thread with
+  sync bridges (`call_sync`, `chat_sync`, `health_sync`, `available()`).
+  Module import never requires `mcp` (lazy), so light images stay light.
+  CLI `python -m fitme.agent.edna` mirrors the Phase 4 verification:
+  `--check` (health + tools), `--agent` (interactive streamed chat with
+  rolling history), `--call TOOL JSON`.
+- Advisor precedence in `llm.pick()`: Edna (when `FITME_EDNA_ENABLED=1` and
+  the heartbeat reports healthy) → Ollama `LLM` → deterministic `Rules`.
+  `EdnaAdvisor.diagnose()` asks Edna for one bounded decision and runs it
+  through the same `decide()`/`clamp_fix()` allowlist, so Edna advises with
+  garment knowledge while the state machine stays bounded; any failure falls
+  back to Rules. `OLLAMA_HOST`/`OLLAMA_MODEL` are now honoured as fallbacks
+  behind `FITME_LLM_URL`/`FITME_LLM_MODEL`.
+- Fashion gate advisory: with `FITME_EDNA_ADVISORY=1`, `publish_gate` asks
+  Edna for stitching/construction advice on a report's faults and attaches it
+  as `edna_advice` in `fashion_check.json`. Advisory only — the deterministic
+  publish verdict never changes, and an unreachable Edna degrades to an
+  `unavailable:` note.
+- Packaging/config: `edna` extra in pyproject (`mcp`, `langchain-mcp-adapters`,
+  `langchain-ollama` per the Edna setup instructions; the connector itself
+  needs only `mcp`); `Dockerfile.server` installs `.[edna]`; compose `fitme`
+  service passes `EDNA_MCP_URL` (default `http://host.docker.internal:8766/mcp`)
+  and `FITME_EDNA_ENABLED` (default off); `.env.example` documents the vars
+  (real `.env` stays gitignored).
+- Verified: `test_edna_connector` (fake-session call/chat/heartbeat/reconnect,
+  advisor bounding + fallback, pick() precedence, fashion advisory isolation,
+  no-mcp import safety; live check opt-in via `EDNA_MCP_URL` +
+  `FITME_EDNA_LIVE=1`, skipped in sandbox) and the regression set identical
+  to baseline. The Phase 4/7 live checks (health/tools printout, Edna restart
+  mid-conversation recovery) run on the Edna host against the real server.

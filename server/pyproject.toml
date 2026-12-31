@@ -33,6 +33,10 @@ test = ["pytest>=8"]
 # services (Phase 6), these groups become the source of truth and the base list
 # shrinks to the API/library set.
 worker = ["bpy==4.5.18"]
+# Edna MCP garment service integration (fitme.agent.edna). `mcp` is what the
+# connector needs; the langchain adapters are included per the Edna setup
+# instructions for projects that drive Edna through a LangChain agent loop.
+edna = ["mcp>=1.0", "langchain-mcp-adapters>=0.1", "langchain-ollama>=0.2"]
 body = ["anny==0.6.2", "torch==2.16.0", "warp-lang==1.20.1"]
 # Sprint 7: video intake. mediapipe==0.10.21 is the last release whose wheel bundles
 # the pose landmarker models (later ones fetch them at runtime); protobuf must stay

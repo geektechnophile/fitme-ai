@@ -108,7 +108,7 @@ Dockerfile.*      Monolith (Dockerfile.server) plus split images: api, worker, b
 docker-compose.yml  Services and profiles
 ```
 
-Selected environment variables: `FITME_LLM_URL`/`FITME_LLM_MODEL` (agent advisor endpoint; Ollama by default, rules fallback), `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` (cross-process GPU slot leases on a shared volume, used by the split profiles), `FITME_STATIC_ORIGIN` (the API 302s static GETs to an external static host), `FITME_API_ORIGIN` (the web server's `/api` proxy upstream), `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` (local video-ML weights).
+Selected environment variables: `FITME_LLM_URL`/`FITME_LLM_MODEL` (agent advisor endpoint; `OLLAMA_HOST`/`OLLAMA_MODEL` honoured as fallbacks; Ollama by default, rules fallback), `EDNA_MCP_URL`/`EDNA_MCP_TOKEN` + `FITME_EDNA_ENABLED=1` (consult the Edna garment MCP service as the agent advisor — persistent session with heartbeat/reconnect; see `.env.example`), `FITME_EDNA_ADVISORY=1` (attach Edna stitching advice to `fashion_check.json`; never changes the publish verdict), `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` (cross-process GPU slot leases on a shared volume, used by the split profiles), `FITME_STATIC_ORIGIN` (the API 302s static GETs to an external static host), `FITME_API_ORIGIN` (the web server's `/api` proxy upstream), `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` (local video-ML weights).
 
 ## Make an avatar
 

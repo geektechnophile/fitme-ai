@@ -5,6 +5,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app/server
 COPY server ./
 COPY client /app/client
-RUN pip install -e .
+RUN pip install -e ".[edna]"
 EXPOSE 8080
 CMD ["python", "-m", "fitme.server", "--root", "/data", "--port", "8080"]

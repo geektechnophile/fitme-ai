@@ -22,8 +22,9 @@ import os
 import urllib.error
 import urllib.request
 
-MODEL = os.environ.get("FITME_LLM_MODEL", "qwen2.5:3b-instruct-q4_K_M")
-ENDPOINT = os.environ.get("FITME_LLM_URL", "http://127.0.0.1:11434")
+MODEL = os.environ.get("FITME_LLM_MODEL") or os.environ.get("OLLAMA_MODEL") or "qwen2.5:3b-instruct-q4_K_M"
+_raw_endpoint = os.environ.get("FITME_LLM_URL") or os.environ.get("OLLAMA_HOST") or "http://127.0.0.1:11434"
+ENDPOINT = _raw_endpoint if "://" in _raw_endpoint else f"http://{_raw_endpoint}"
 
 DECISIONS = ("pass", "retry", "repair", "escalate")
 # what a diagnosis may ever ask for; values are clamped in `clamp_fix`
@@ -169,7 +170,21 @@ class LLM:
             return fallback | {"by": "rules"}
 
 
-def pick() -> "LLM | Rules":
-    """The orchestrator's advisor: the local model when it is up, deterministic rules when not."""
+def pick() -> "LLM | Rules | object":
+    """The orchestrator's advisor, in precedence order: Edna (MCP garment
+    service, when FITME_EDNA_ENABLED=1 and reachable) → local Ollama model →
+    deterministic rules. Edna is started once per process (persistent session
+    + heartbeat); if it is down we fall through exactly as before, and the
+    next run's pick() retries it — a restarted Edna is picked up without
+    restarting fitme."""
+    try:
+        from fitme.agent.edna import EdnaAdvisor, edna_enabled, get_connector
+
+        if edna_enabled():
+            connector = get_connector()
+            if connector.wait_healthy(timeout=3.0):
+                return EdnaAdvisor(connector)
+    except Exception:
+        pass
     llm = LLM()
     return llm if llm.available() else Rules()
