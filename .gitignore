@@ -34,3 +34,6 @@ node_modules/
 
 # scripts/start.sh / stop.sh runtime state (pids, logs)
 /.run/
+
+# Edna ingestion registry (runtime state; point FITME_EDNA_REGISTRY_DB at /data)
+server/fitme/edna/registry.sqlite3
