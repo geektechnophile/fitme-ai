@@ -31,3 +31,6 @@ Thumbs.db
 *.swp
 node_modules/
 .env
+
+# scripts/start.sh / stop.sh runtime state (pids, logs)
+/.run/

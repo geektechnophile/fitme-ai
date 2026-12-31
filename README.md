@@ -43,6 +43,13 @@ docker compose --profile web --profile api --profile jobs up -d
 # jobs                          (FIFO worker runner: avatar builds, fits, renders)
 ```
 
+One-command start/stop for the whole machine setup (ComfyUI if found, the Edna stack in `~/ai-space/Edna`, and fitme — each health-checked in turn):
+
+```bash
+./scripts/start.sh              # monolith; --split for api+jobs+web, --ollama for the llm profile
+./scripts/stop.sh               # reverse order; --down also removes containers/networks (volumes kept)
+```
+
 | Profile | Service | What it runs |
 | --- | --- | --- |
 | `api` | `fitme-api` (8081) | REST API + static fallback, no in-process queue |
