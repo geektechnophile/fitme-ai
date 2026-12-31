@@ -13,8 +13,9 @@ services:
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
-  # WARNING: both share the monolith's SQLite file; run at most one of
-  # {fitme, fitme-api} against a given data volume until the Phase 6 DB split.
+  # The DB split (Phase 6) removed the old one-writer warning: catalog writes
+  # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process
+  # GPU work coordinates via the file lease below.
   fitme-api:
     build:
       context: .
@@ -49,6 +50,21 @@ services:
     volumes:
       - fitme-data:/data
     command: ["python", "-m", "fitme.body.service", "--probe"]
+  # Video intake image (Phase 7): worker stack + [video] ML extras for the
+  # standalone video service. YOLO/SAM weight files are volume-mounted per
+  # infra/weights.lock; without them QC degrades honestly (mediapipe, then
+  # silhouette). Photo intake needs no ML and can reuse this image.
+  fitme-video:
+    build:
+      context: .
+      dockerfile: Dockerfile.video
+    profiles: ["video"]
+    environment:
+      - FITME_SLOT_BACKEND=file
+      - FITME_SLOT_LEASE_DIR=/data/.slots
+    volumes:
+      - fitme-data:/data
+    command: ["python", "-m", "fitme.video.service", "--probe"]
   fitme-worker:
     build:
       context: .

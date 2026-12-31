@@ -14,7 +14,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 4 | Split API/worker images; async avatar build | **partial** — images done; async avatar live (step 5.3); default switch awaits agent-runner split |
 | 5 | Body (S6) + garment (S7) services | **steps 1–3 done** — async avatar routing live; HTTP/RPC surface pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | **done (physical)** — jobs.db split + migration, jobs-only runner, file lease backend, cross-process submit; agent runs still in-process threads |
-| 7 | Photo (S9) + video (S10) with pinned weights | pending |
+| 7 | Photo (S9) + video (S10) with pinned weights | **done (physical)** — `fitme.photo.service`/`fitme.video.service` job-file CLIs under slot leases + `Dockerfile.video` + `fitme-video` profile; weights still MISSING per weights.lock (honest degradation, nothing fabricated) |
 | 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
 | 9 | Pattern-lab quarantine (S13) + reference data | **done as enforced boundary** (no code moved; see notes) |
 
@@ -254,3 +254,30 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   `test_slot_lease`/`test_api_light`; server/client/sprint18/agent failures
   identical to baseline (the one new failure was a test querying telemetry
   via the catalog connection — updated to `jobs_conn`).
+
+## Step 7 notes (photo/video intake services)
+
+- `fitme/photo/service.py`: `PhotoJobRequest` (strict, front/back/folder +
+  sex/group/tier/kind/fabric/name/pixels/samples) + `check_job` (existence +
+  PIL verify) + `run_job` under slot-4 lease -> `photo_report.json` +
+  manifest (`subject_type=photo`). CLI: `--probe` (deps w/o import),
+  `--check`, job mode; exits 0 fitted / 3 rejected / 1 broke (missing dep
+  named) / 2 refused. Existing `python -m fitme.photo` CLI unchanged.
+- `fitme/video/service.py`: `VideoJobRequest` (`capture` = the mobile
+  contract as JSON, `folder`, `expected?`, `pose_weights?`) +
+  `validate_capture` (Capture + check_file) + `run_job` under slots 1+2+3
+  (the same slots workflow A holds) -> `report.json` + manifest
+  (`subject_type=video`, subject = fitted avatar_id) + qc_method surfaced.
+  `--probe` reports `fitme.server.runtime.video_ml_status()` honestly.
+- `Dockerfile.video`: slim + GL/X libs + ffmpeg + worker stack + `[video]`
+  extras (MediaPipe 0.10.21 for bundled pose models, protobuf<5,
+  ultralytics), CMD `--probe`. Compose `fitme-video` profile with the file
+  lease env. Weights are NOT baked in: per `infra/weights.lock` they are
+  still MISSING (the sandbox could not reach the release CDN); deployments
+  provision via `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` on the volume,
+  and the YOLO -> MediaPipe -> silhouette chain stays honest about which ran.
+- Verified: `test_intake_services` (check accept/refuse, slot-4 lease run
+  with faked pipeline, exit codes 3/1/2, video capture validation,
+  report+manifest, both `--probe`s, light-import subprocess); photo+video
+  suites = 14 failures on both this branch and pristine HEAD (missing cv2 in
+  the sandbox — pre-existing baseline, unchanged).
