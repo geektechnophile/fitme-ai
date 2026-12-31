@@ -161,6 +161,11 @@ class EdnaConnector:
                 from mcp.client.streamable_http import create_mcp_http_client
 
                 kwargs["http_client"] = create_mcp_http_client(headers=headers)
+            if "terminate_on_close" in params:
+                # Don't DELETE the session on exit: after an Edna restart the
+                # old session id just 404s ("Session termination failed: 404"
+                # log noise). Server-side sessions expire on their own anyway.
+                kwargs["terminate_on_close"] = False
             async with streamable_http_client(self.url, **kwargs) as streams:
                 async with ClientSession(streams[0], streams[1]) as session:
                     await session.initialize()
