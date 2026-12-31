@@ -12,7 +12,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 2 | Shared contracts + artifact manifests | **done** — `fitme/contracts/` facade + `manifests.py`; worker writes `manifest.json` |
 | 3 | Slot-lease interface (S12), in-process backend first | **done** — `SlotLease`/`LeaseHandle` over the shared gate; distributed backend deferred to step 6 |
 | 4 | Split API/worker images; async avatar build | **partial** — images + extras + compose profiles done; default switch blocked (see notes) |
-| 5 | Body (S6) + garment (S7) services | pending |
+| 5 | Body (S6) + garment (S7) services | **step 1 done** — `fitme.body.service.build_body` callable; RPC/image split pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
 | 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
@@ -149,3 +149,17 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   chosen: it changes absolute `/upgrade/assets-obj/` URLs in `upgrade/src`
   and the Python static routes together, and doing it speculatively would
   just create a second path to maintain.
+
+## Step 5 notes (step 1: body callable)
+
+- New `fitme/body/service.py::build_body(sex, age, targets) -> (Body,
+  measured)` — the exact Person→body step previously open-coded in
+  `fitme.avatar.build_avatar`, now the single callable seam for S6.
+  `build_avatar` uses it; textures/GLB export/report stay with the caller.
+  Importing the service loads neither torch nor bpy (verified in a
+  subprocess); the real build test runs only where torch/anny exist.
+  Remaining for full S6: an RPC/HTTP surface + body-only image (torch-CPU)
+  and routing `POST /api/avatars` through it (unblocks step 4's default
+  switch). S7 garment is already a package (`fitme/garment`); its callable
+  seam (`apply_look`, catalogue, spec) needs no move, only the image/RPC
+  split, which follows the same pattern once S6 proves it.
