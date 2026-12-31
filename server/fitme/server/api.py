@@ -62,26 +62,18 @@ from fitme.server import APP_SCHEMA, TERMINAL
 from fitme.server.db import Database
 from fitme.server.queue import JobQueue
 from fitme.server.runtime import probe, probe_cached
+from fitme.server.static import (CLIENT, CLIENT_FILES, UPGRADE_ASSET_TYPES, UPGRADE_DIST,
+                                   UPGRADE_MODELS, UPGRADE_ROOT, Response, bad, ok, static_response)
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
 MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
-CLIENT = Path(__file__).resolve().parents[3] / "client"
-CLIENT_FILES = {"index.html", "app.js", "style.css", "brain.html", "plm-dashboard.js", "plm-dashboard.css"}
-UPGRADE_ROOT = CLIENT / "upgrade"
-UPGRADE_DIST = UPGRADE_ROOT / "built"
-UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
+# CLIENT/UPGRADE_* live in fitme.server.static (Phase 8) and are re-exported above.
 AVATAR_DEPENDENCIES = {
     "scipy": "scipy==1.17.1", "warp": "warp-lang==1.20.1", "anny": "anny==0.6.2",
     "torch": "torch==2.16.0", "bpy": "bpy==4.5.18", "numpy": "numpy==1.26.4",
     "PIL": "pillow==13.0.0", "pydantic": "pydantic==2.14.4",
-}
-UPGRADE_ASSET_TYPES = {
-    ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-    ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
-    ".woff": "font/woff", ".woff2": "font/woff2", ".wasm": "application/wasm",
 }
 
 # the artifact segment is optional so old links without /artifacts/ keep working
@@ -113,21 +105,6 @@ GALLERY_ROUTE = re.compile(
     r"^/api/gallery/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+)|/preview)?$")
 STAGE_ROUTE = re.compile(r"^/api/stages/([A-Za-z0-9_-]+)(/artifacts/([A-Za-z0-9._-]+))?$")
 WALK_ROUTE = re.compile(r"^/api/walks/([A-Za-z0-9_-]+)(/(build|artifacts/([A-Za-z0-9._-]+)))?$")
-
-
-class Response:
-    def __init__(self, status: int, body, ctype: str = "application/json",
-                 headers: dict[str, str] | None = None):
-        self.status, self.body, self.ctype = status, body, ctype
-        self.headers = headers or {}
-
-
-def ok(data) -> Response:
-    return Response(200, json.dumps(data, indent=1) + "\n")
-
-
-def bad(status: int, message: str) -> Response:
-    return Response(status, json.dumps({"error": message}) + "\n")
 
 
 def clean(row: dict, *fields: str) -> dict:
@@ -197,30 +174,17 @@ class App:
             return bad(400, str(e))
 
     def _dispatch(self, method: str, path: str, query: dict, body: bytes) -> Response:
-        if method == "GET" and path == "/":
-            # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
-            return Response(302, "moved to /app\n", "text/plain; charset=utf-8",
-                            {"Location": "/app"})
         if method == "GET" and path == "/page":
-            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy
+            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
+            # DB-backed, so it stays API-side; everything else static is fitme.server.static.
             return Response(200, self.page(query), "text/html; charset=utf-8")
-        if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
-            return self._upgrade()
-        if method in ("GET", "HEAD") and path == "/upgrade/models.json":
-            return self._upgrade_models()
-        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets-obj/"):
-            return self._upgrade_models(path[len("/upgrade/assets-obj/"):])
-        if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
-            return self._upgrade(path[len("/upgrade/assets/"):])
+        static = static_response(method, path)
+        if static is not None:
+            return static
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
             return ok(catalogue())
-        if method == "GET" and (path == "/app" or path.startswith("/app/")):
-            name = "index.html" if path == "/app" else path[len("/app/"):]
-            return self._client(name)
-        if method == "GET" and path == "/brain":
-            return self._client("brain.html")
         if method == "GET" and path == "/api/health":
             queued = self.db.count_jobs("QUEUED")
             running = self.db.count_jobs("RUNNING")
@@ -1953,63 +1917,6 @@ class App:
                  "svg": "image/svg+xml", "mp4": "video/mp4", "pdf": "application/pdf",
                  "gif": "image/gif", "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
-
-    def _client(self, name: str) -> Response:
-        """The thin mobile client (Sprint 10): a fixed set of static files, nothing else."""
-        if name not in CLIENT_FILES:
-            return bad(404, "no such client file")
-        path = CLIENT / name
-        if not path.is_file():
-            return bad(404, "the thin client is not installed")
-        ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
-                 "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
-        return Response(200, path.read_text(), ctype)
-
-    def _upgrade(self, asset: str | None = None) -> Response:
-        """Serve only the built upgrade page and its generated, flat asset files."""
-        dist_root = UPGRADE_DIST.resolve()
-        if asset is None:
-            page = UPGRADE_DIST / "index.html"
-            if (not dist_root.is_relative_to(UPGRADE_ROOT.resolve()) or
-                    not page.resolve().is_relative_to(dist_root) or not page.is_file()):
-                return Response(503, "<!doctype html><title>Upgrade unavailable</title>"
-                                "<h1>Upgrade page files are missing</h1>"
-                                "<p>Restore the supplied <code>client/upgrade/built</code> "
-                                "files and reload.</p>",
-                                "text/html; charset=utf-8")
-            return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
-            return bad(404, "no such upgrade asset")
-        ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
-        if ctype is None:
-            return bad(404, "no such upgrade asset")
-        if not dist_root.is_relative_to(UPGRADE_ROOT.resolve()):
-            return bad(404, "no such upgrade asset")
-        asset_root = (dist_root / "assets").resolve()
-        path = (asset_root / asset).resolve()
-        if (not asset_root.is_relative_to(dist_root) or
-                not path.is_relative_to(asset_root) or not path.is_file()):
-            return bad(404, "no such upgrade asset")
-        return Response(200, path.read_bytes(), ctype)
-
-    def _upgrade_models(self, name: str | None = None) -> Response:
-        """List and serve only OBJ models inside the upgrade asset directory."""
-        root = UPGRADE_ROOT.resolve()
-        models = UPGRADE_MODELS.resolve()
-        if not models.is_relative_to(root) or not models.is_dir():
-            return bad(404, "upgrade models are unavailable")
-        if name is None:
-            files = sorted(path.name for path in models.iterdir()
-                           if path.suffix.lower() == ".obj" and path.is_file()
-                           and path.resolve().is_relative_to(models))
-            return ok({"models": files})
-        if (not name or "/" in name or "\\" in name or "\0" in name or
-                Path(name).suffix.lower() != ".obj"):
-            return bad(404, "no such upgrade model")
-        path = (models / name).resolve()
-        if not path.is_relative_to(models) or not path.is_file():
-            return bad(404, "no such upgrade model")
-        return Response(200, path.read_bytes(), "text/plain; charset=utf-8")
 
     def page(self, query: dict) -> str:
         from fitme.server.gallery import render_page

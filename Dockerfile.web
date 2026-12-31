@@ -1,0 +1,13 @@
+# Static web image (decomposition Phase 8, S1): the stdlib-only static server.
+# It needs no dependencies at all — just the two package inits, static.py and
+# the client tree — so the image stays tiny and starts instantly. /api/* and
+# /page are proxied to FITME_API_ORIGIN (the API service in docker-compose).
+FROM python:3.11-slim
+WORKDIR /srv
+COPY server/fitme/__init__.py ./fitme/__init__.py
+COPY server/fitme/server/__init__.py ./fitme/server/__init__.py
+COPY server/fitme/server/static.py ./fitme/server/static.py
+COPY client ./client
+ENV PYTHONPATH=/srv
+EXPOSE 8080
+CMD ["python", "-m", "fitme.server.static", "--root", "/srv/client", "--port", "8080"]

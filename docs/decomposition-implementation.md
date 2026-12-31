@@ -15,7 +15,7 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 5 | Body (S6) + garment (S7) services | **steps 1–3 done** — async avatar routing live; HTTP/RPC surface pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | **done (physical)** — jobs.db split + migration, jobs-only runner, file lease backend, cross-process submit; agent runs still in-process threads |
 | 7 | Photo (S9) + video (S10) with pinned weights | **done (physical)** — `fitme.photo.service`/`fitme.video.service` job-file CLIs under slot leases + `Dockerfile.video` + `fitme-video` profile; weights still MISSING per weights.lock (honest degradation, nothing fabricated) |
-| 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
+| 8 | Static web (S1) + asset store | **done (physical)** — static serving extracted to `fitme.server.static` (stdlib-only), standalone web server + `Dockerfile.web` + `web` profile with /api proxy, `FITME_STATIC_ORIGIN` redirects; default monolith serving unchanged |
 | 9 | Pattern-lab quarantine (S13) + reference data | **done as enforced boundary** (no code moved; see notes) |
 
 ## Step 0 notes (grounded findings)
@@ -281,3 +281,36 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   report+manifest, both `--probe`s, light-import subprocess); photo+video
   suites = 14 failures on both this branch and pristine HEAD (missing cv2 in
   the sandbox — pre-existing baseline, unchanged).
+
+## Step 8 notes (static web extraction + standalone server)
+
+- `fitme/server/static.py` (new, stdlib-only): owns `Response`/`ok`/`bad`,
+  the CLIENT/UPGRADE path constants, `_client`/`_upgrade`/`_upgrade_models`
+  logic (as `client_file`/`upgrade_index`/`upgrade_asset`/`models_manifest`/
+  `model_file`) and the whole non-API route table (`static_response`).
+  `api.py` re-exports the names (tests patch `api.UPGRADE_*` — the fixture now
+  patches both modules) and delegates; `/page` stays API-side (DB-backed).
+  Behaviour preserved exactly (same whitelist, traversal/symlink guards):
+  `test_upgrade` + baseline suites identical.
+- Cache policy now explicit in the responses: built upgrade assets
+  (Vite content-hashed names) `max-age=31536000, immutable`; OBJ models
+  `max-age=3600`; `models.json` `no-cache`; client files keep the handler's
+  existing `no-store`.
+- `FITME_STATIC_ORIGIN`: when set, the API 302s every static GET/HEAD to that
+  origin (path preserved; `/` -> `{origin}/app`). This is how an external
+  static host/CDN takes over assets: the shipped upgrade bundle has its
+  `BASE_URL` baked in at build time, so the lever is server-side. The static
+  host must send `Access-Control-Allow-Origin: *` for cross-origin OBJ
+  fetches (the standalone server does).
+- Standalone S1 server: `python -m fitme.server.static --root client
+  --port 8080 [--api-origin URL]` serves the same trees and proxies
+  `/api/*` + `/page` (streaming both ways, no socket timeout for long agent
+  runs; request bodies are Content-Length buffered — chunked uploads are a
+  documented limitation). Without an upstream it answers 503 JSON honestly.
+  `Dockerfile.web` copies only package inits + static.py + client/ (no deps);
+  compose `fitme-web` profile (8082) defaults `FITME_API_ORIGIN` to the
+  `fitme-api` service — run `--profile web --profile api --profile jobs`.
+- Verified: `test_static_web` (whitelist/traversal 404s, cache headers,
+  origin redirects, real-socket proxy POST passthrough + streamed GET,
+  no-upstream 503), `test_upgrade` green, server/client/sprint18 failures
+  identical to baseline (10 pre-existing).

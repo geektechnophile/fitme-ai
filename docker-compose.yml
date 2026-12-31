@@ -54,6 +54,20 @@ services:
   # standalone video service. YOLO/SAM weight files are volume-mounted per
   # infra/weights.lock; without them QC degrades honestly (mediapipe, then
   # silhouette). Photo intake needs no ML and can reuse this image.
+  # Static web server (Phase 8): serves /app, /brain, /upgrade + models and
+  # proxies /api/* + /page to the API service. Pair with the api profile:
+  #   docker compose --profile web --profile api --profile jobs up -d
+  # (the default `fitme` monolith still serves everything itself; the API can
+  # also redirect asset GETs to an external origin via FITME_STATIC_ORIGIN).
+  fitme-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    profiles: ["web"]
+    ports:
+      - "8082:8080"
+    environment:
+      - FITME_API_ORIGIN=http://fitme-api:8080
   fitme-video:
     build:
       context: .
