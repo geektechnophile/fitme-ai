@@ -28,18 +28,18 @@ That installs the full stack (Blender via `bpy`, the CPU body builder, SciPy/War
 The default service is the monolith — API, job queue, agent and static files in one container, data in the `fitme-data` volume:
 
 ```bash
-docker compose up -d            # http://localhost:8080/app
+docker compose up -d            # http://localhost:18080/app
 docker compose logs -f fitme    # follow the server
 ```
 
-If port 8080 is taken on your machine, remap the left side of the `fitme` service's `ports:` entry in `docker-compose.yml` (for example `"8001:8080"`).
+Host ports are a unique block (18080/18081/18082) so fitme never collides with other apps on the same machine; override per service with `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT` in the root `.env` (see `.env.example`).
 
 Split services are opt-in profiles over the same data volume:
 
 ```bash
 docker compose --profile web --profile api --profile jobs up -d
-# web  http://localhost:8082/app  (static files, proxies /api to the API service)
-# api  http://localhost:8081      (light API: no bpy/torch; jobs are queued for the runner)
+# web  http://localhost:18082/app  (static files, proxies /api to the API service)
+# api  http://localhost:18081      (light API: no bpy/torch; jobs are queued for the runner)
 # jobs                          (FIFO worker runner: avatar builds, fits, renders)
 ```
 
@@ -52,12 +52,12 @@ One-command start/stop for the whole machine setup (ComfyUI if found, the Edna s
 
 | Profile | Service | What it runs |
 | --- | --- | --- |
-| `api` | `fitme-api` (8081) | REST API + static fallback, no in-process queue |
+| `api` | `fitme-api` (18081) | REST API + static fallback, no in-process queue |
 | `jobs` | `fitme-jobs` | `fitme.server --jobs-only`: executes queued jobs from `jobs.db` |
 | `worker` | `fitme-worker` | Blender worker image (`fitme.worker --probe`) |
 | `body` | `fitme-body` | CPU body builder image (`fitme.body.service --probe`, no Blender) |
 | `video` | `fitme-video` | Video-intake image with the ML extras (`fitme.video.service --probe`) |
-| `web` | `fitme-web` (8082) | Static web server; proxies `/api/*` to `FITME_API_ORIGIN` |
+| `web` | `fitme-web` (18082) | Static web server; proxies `/api/*` to `FITME_API_ORIGIN` |
 | `llm` | `ollama` (127.0.0.1:11434) | Local LLM for the agent's advisor role; without it the deterministic rules backend runs the same state machine |
 
 Honest limits of the split: the agent's workflow stages (video fit, photo settle, walk render) still run as subprocesses inside the API process, so full agent runs need the monolith (or a full-stack API image). The light API serves the catalogue, avatars, jobs and pages, and queues work for the jobs runner; an agent run submitted there ends with a clean "broke" report naming the missing stage rather than hanging.

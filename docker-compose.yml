@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile.server
     ports:
-      - "8080:8080"
+      - "${FITME_PORT:-18080}:8080"
     environment:
       # Default: an Ollama running on the host. With the `llm` profile below,
       # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
@@ -29,7 +29,7 @@ services:
       dockerfile: Dockerfile.api
     profiles: ["api"]
     ports:
-      - "8081:8080"
+      - "${FITME_API_PORT:-18081}:8080"
     environment:
       # Coordinate GPU slots with the jobs runner over the shared volume.
       - FITME_SLOT_BACKEND=file
@@ -78,7 +78,7 @@ services:
       dockerfile: Dockerfile.web
     profiles: ["web"]
     ports:
-      - "8082:8080"
+      - "${FITME_WEB_PORT:-18082}:8080"
     environment:
       - FITME_API_ORIGIN=http://fitme-api:8080
   fitme-video:
