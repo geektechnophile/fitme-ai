@@ -15,8 +15,8 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
 | 5 | Body (S6) + garment (S7) services | pending |
 | 6 | Jobs (S3) + orchestrator (S4); DB ownership split | pending |
 | 7 | Photo (S9) + video (S10) with pinned weights | pending |
-| 8 | Static web (S1) + asset store | pending |
-| 9 | Pattern-lab quarantine (S13) + reference data | pending |
+| 8 | Static web (S1) + asset store | **audit done, move pending** deployment target (see notes) |
+| 9 | Pattern-lab quarantine (S13) + reference data | **done as enforced boundary** (no code moved; see notes) |
 
 ## Step 0 notes (grounded findings)
 
@@ -119,3 +119,33 @@ extraction steps 0–9). Each phase lands as its own commit with tests green.
   a mannequin body from the torch model. Making avatar creation fully async
   therefore needs the step-5 body component as a callable step first — not
   just a job submission. The default compose service stays the monolith.
+
+## Step 9 notes (pattern lab)
+
+- Verified by grep: the experimental modules (`pattern_first/*`,
+  `garment/pattern2d|pattern_mesh|stitch_plan|garmentcode_reference`) are
+  consumed only by each other, the pattern-first adapter, tests, and two
+  *lazy draft-document* import sites (`api.py` pattern-first blueprint routes,
+  `pipeline_docs.stage_documents`). No production fitting/worker/agent path
+  touches them. Instead of moving files (pure churn), the boundary is now
+  documented in `docs/pattern-lab.md` and enforced by
+  `tests/test_pattern_lab_boundary.py`, which imports the whole production
+  chain in a subprocess and asserts no lab module loads. Lab test suites pass
+  (except the pre-existing torch-env dress test).
+
+## Step 8 audit notes (clients — no code moved yet)
+
+- `client/android` is a single-Activity WebView shell (`MainActivity.java`,
+  compileSdk 34/minSdk 24): it loads the build-time `fitme.server` URL from
+  `gradle.properties` (currently a hard-coded LAN IP — `192.168.1.100:8080/app`)
+  and contains zero API/ML code. A static-hosting move only changes that
+  property; nothing to port.
+- `client/upgrade/blender/` holds two offline Blender authoring scripts
+  (`create_penguin.py`, `export_garment.py`) that produced the `assets-obj`
+  models; nothing in `upgrade/src` or the Vite config references them. They
+  belong with asset authoring, not the web bundle.
+- The hosting move itself (nginx/CDN for S1, object store for the 51 MB
+  `assets-obj`, CI-owned `built/`) is deferred until a deployment target is
+  chosen: it changes absolute `/upgrade/assets-obj/` URLs in `upgrade/src`
+  and the Python static routes together, and doing it speculatively would
+  just create a second path to maintain.
