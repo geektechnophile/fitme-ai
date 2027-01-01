@@ -59,7 +59,7 @@ def draft(measurements, garment_name='Jacket', sleeve='long', fabric='wool', eas
         raise ValueError('measurements cannot produce the supported basic jacket block')
 
     def armhole(edge_id):
-        return cubic(edge_id, (width, depth), (width, depth - 65), (shoulder + 45, drop), (shoulder, drop))
+        return cubic(edge_id, (width, depth), (width - 30, depth - 45), (shoulder + 30, drop + 40), (shoulder, drop))
 
     front_arm = armhole('front_armhole')
     back_arm = armhole('back_armhole')

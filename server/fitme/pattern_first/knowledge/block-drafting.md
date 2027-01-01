@@ -9,14 +9,25 @@ not external standards.
 - Body width of front/back pieces: quarter of the largest body girth
   (chest, waist or hip) plus 30 mm baseline ease, plus the selected
   extra ease for the fit.
-- Armhole: cubic curve from side seam at armhole depth to the shoulder point.
+- Armholes are trued: they leave the side seam near-horizontally and meet
+  the shoulder tip roughly perpendicular to the shoulder seam (no sharp
+  corner). The front armhole scoops deeper at the underarm; the back
+  armhole stays fuller over the shoulder blade.
 - Sleeve cap height is solved numerically so the total cap length equals
-  twice the armhole length plus 15 mm ease; each cap half then matches its
-  armhole within a ratio of 1.00–1.10.
+  the front plus back armhole lengths plus 30 mm ease; each cap half then
+  matches its armhole within a ratio of 1.00–1.10. The cap is asymmetric:
+  deeper front scoop, fuller back curve.
 - Back is cut on the fold (center fold edge); front and sleeve are mirrored
   and cut twice.
-- Notches sit at the midpoint of each armhole and the shoulder seam.
-- Grainline is vertical (warp) on front, back and sleeve pieces.
+- Notches: single balance notch on the front armhole/sleeve cap, double
+  notches on the back armhole/sleeve cap, an apex notch at the sleeve cap
+  top, shoulder-match notches, and center-back mating notches across
+  yoke, back and collar stand. A placket-stop notch sits at the front neck.
+- Grainline is vertical (warp) on front, back and sleeve pieces, and
+  lengthwise (parallel to the long edge) on collar stand, cuffs, placket
+  and yoke strips for stability.
+- Internal marks: placket button ticks spaced 85 mm and a sleeve
+  cuff-placket slash line. The back is a plain back with a yoke (no pleat).
 
 ## Jacket / outerwear block
 

@@ -331,3 +331,74 @@ def test_sweatshirt_sheet_drafted_not_flattened(tmp_path):
     assert doc['drafted_pieces'] > 0 and doc['flattened_pieces'] == 0
     svg = dp.svg(folder, generated=drafted['layers'])
     assert 'SWEATSHIRT (FLEECE)' in svg and '· drafted' in svg
+
+
+def test_shirt_asymmetric_cap_notches_ticks_and_grain():
+    """Review fixes: trued asymmetric armholes/cap, single-front/double-back
+    balance notches, CB/shoulder/placket mating notches, lengthwise grain
+    on long strips, placket button ticks and the cuff-placket slash."""
+    import math as _math
+    from fitme.pattern_first.shirt import draft as _shirt_draft
+    doc = _shirt_draft({}, 'Shirt')
+    by_name = {p['name']: p for p in doc['pieces']}
+
+    def edges(piece):
+        return {e['id']: e for e in piece['seamline']}
+
+    def notch_fractions(piece, edge_id):
+        return sorted(n['fraction'] for n in piece['notches'] if n['edge'] == edge_id)
+
+    # Single front / double back balance notches (+ sleeve apex at fraction 0).
+    assert len(notch_fractions(by_name['Front'], 'front_armhole')) == 1
+    assert len(notch_fractions(by_name['Back'], 'back_armhole_lower')) == 2
+    assert len(notch_fractions(by_name['Sleeve'], 'sleeve_cap_back')) == 2
+    front_cap = notch_fractions(by_name['Sleeve'], 'sleeve_cap_front')
+    assert 0.0 in front_cap and any(0.3 < f < 0.7 for f in front_cap)
+    # Mating cues: CB + yoke join on back/yoke, placket stop on front,
+    # CB/shoulder balance notches on the collar stand.
+    assert notch_fractions(by_name['Back'], 'center_fold') == [0.0]
+    assert notch_fractions(by_name['Yoke'], 'yoke_join') == [0.5]
+    assert notch_fractions(by_name['Front'], 'center_front') == [0.03]
+    assert len(notch_fractions(by_name['Collar stand'], 'top')) == 3
+
+    # Lengthwise grain on long strips; warp-vertical on body pieces.
+    for strip in ('Collar stand', 'Cuff', 'Front placket', 'Yoke'):
+        (ax, ay), (bx, by) = by_name[strip]['grainline']
+        assert abs(by - ay) < 1e-9 and bx > ax, strip
+    (ax, ay), (bx, by) = by_name['Front']['grainline']
+    assert abs(bx - ax) < 1e-9 and by > ay
+
+    # Trued shoulder corner: armhole end tangent ~perpendicular to shoulder seam.
+    front_edges = edges(by_name['Front'])
+    arm = front_edges['front_armhole']
+    shoulder_edge = front_edges['shoulder_width']
+    tangent = (arm['end'][0] - arm['controls'][1][0], arm['end'][1] - arm['controls'][1][1])
+    sdir = (shoulder_edge['end'][0] - shoulder_edge['start'][0],
+            shoulder_edge['end'][1] - shoulder_edge['start'][1])
+    dot = abs(tangent[0] * sdir[0] + tangent[1] * sdir[1]) / (
+        _math.hypot(*tangent) * _math.hypot(*sdir))
+    assert dot < 0.4, dot
+
+    # Placket button ticks every 85 mm; sleeve cuff-placket slash marked.
+    ticks = by_name['Front placket']['internal_lines']
+    assert len(ticks) >= 3
+    ys = [t['start'][1] for t in ticks]
+    assert all(round(b - a, 6) == 85.0 for a, b in zip(ys, ys[1:]))
+    assert any(e['id'] == 'cuff_placket_slash' for e in by_name['Sleeve']['internal_lines'])
+
+
+def test_sheet_marks_scale_bar_and_readable_annotations(tmp_path):
+    """The 1:1 sheet must carry its legend/title-block text readably, a
+    numeric scale bar, per-piece seam allowances, and the drafted pieces'
+    internal marks (button ticks / cuff slash)."""
+    layers, undrafted = draft_layers([SHIRT], {})
+    assert not undrafted
+    _pattern_svg(tmp_path, [('SHIRT (COTTON)', ['FRONT'])])
+    svg = dp.svg(tmp_path, generated=layers)
+    assert 'class="internal"' in svg
+    assert 'SCALE BAR' in svg and '100 mm' in svg
+    assert 'font-size:6.2px' in svg and 'font-size:6.8px' in svg
+    assert 'NO GRADE RULES' in svg
+    assert 'seam allow.' in svg
+    overview = dp.overview(tmp_path, generated=layers)
+    assert overview.count('#8f1d1d') >= 7  # 6 placket ticks + cuff slash

@@ -84,11 +84,51 @@ def _panels_from_doc(doc, layer_label=None):
     panels = []
     for piece in doc.get('pieces') or []:
         line = []
+        edge_pts = {}
         for edge in piece.get('seamline') or []:
-            line.extend(_sample(edge)[:-1])
+            pts = _sample(edge)
+            if pts:
+                edge_pts[edge.get('id')] = pts
+                line.extend(pts[:-1])
         if len(line) < 3:
             continue
         pts = [(float(x), float(y)) for x, y in line]
+        # Balance/mating notches recorded on the piece (edge + fraction of
+        # edge length) become sheet notch points; internal lines (placket
+        # button ticks, cuff-placket slash) become sheet markings.
+        notch_points = []
+        for notch in piece.get('notches') or []:
+            epts = edge_pts.get(notch.get('edge'))
+            if not epts or len(epts) < 2:
+                continue
+            try:
+                frac = float(notch.get('fraction', 0.5))
+            except (TypeError, ValueError):
+                continue
+            segs = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(epts, epts[1:])]
+            total = sum(segs)
+            if total <= 0:
+                continue
+            dist = min(max(frac, 0.0), 1.0) * total
+            acc = 0.0
+            placed = False
+            for (a, b), seg in zip(zip(epts, epts[1:]), segs):
+                if acc + seg >= dist:
+                    t = 0.0 if seg <= 0 else (dist - acc) / seg
+                    notch_points.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+                    placed = True
+                    break
+                acc += seg
+            if not placed:
+                notch_points.append(tuple(float(v) for v in epts[-1]))
+        internal_paths = []
+        for edge in piece.get('internal_lines') or []:
+            try:
+                ipts = [(float(x), float(y)) for x, y in _sample(edge)]
+            except Exception:
+                continue
+            if len(ipts) >= 2:
+                internal_paths.append(ipts)
         name = str(piece.get('name') or piece.get('id') or 'Piece')
         if layer_label:
             piece_field, panel_field, layer_field = layer_label, name, layer_label
@@ -108,7 +148,8 @@ def _panels_from_doc(doc, layer_label=None):
                                   max(q[0] for q in pts), max(q[1] for q in pts)),
                        'cut_quantity': piece.get('cut_qty') or 1,
                        'seam_allowance_mm': piece.get('seam_allowance_mm'),
-                       'grainline_pts': grain if isinstance(grain, list) and len(grain) == 2 else None})
+                       'grainline_pts': grain if isinstance(grain, list) and len(grain) == 2 else None,
+                       'notch_points': notch_points, 'internal_paths': internal_paths})
     return panels or None
 
 
@@ -354,10 +395,10 @@ def svg(folder, generated=None):
     packed_h = y + row_h
 
     margin = 20.0
-    header_h = 46.0
+    header_h = 66.0
     ruler_h = 16.0
     layout_y = header_h + ruler_h
-    footer_h = 100.0
+    footer_h = 150.0
     page_width = max(used_w + 2 * margin, 800.0)
     height = layout_y + packed_h + footer_h + 12
     layout_x1 = page_width - margin
@@ -404,16 +445,28 @@ def svg(folder, generated=None):
             if off:
                 allow.append('M' + ' L'.join(
                     f'{ox + px - lo_x:.2f} {oy + py - lo_y:.2f}' for px, py in off) + ' Z')
-            cx0 = sum(q[0] for q in loop) / len(loop)
-            cy0 = sum(q[1] for q in loop) / len(loop)
-            for vx, vy in _notch_points(loop):
-                dx, dy = vx - cx0, vy - cy0
-                dl = math.hypot(dx, dy) or 1.0
-                dx, dy = dx / dl, dy / dl
-                ax, ay = ox + vx - lo_x + dx * 6, oy + vy - lo_y + dy * 6
-                bx, by = ox + vx - lo_x - dx * 1.5 - dy * 4, oy + vy - lo_y - dy * 1.5 + dx * 4
-                gx2, gy2 = ox + vx - lo_x - dx * 1.5 + dy * 4, oy + vy - lo_y - dy * 1.5 - dx * 4
-                notches.append(f'M {ax:.2f} {ay:.2f} L {bx:.2f} {by:.2f} L {gx2:.2f} {gy2:.2f} Z')
+        # Notches: the drafted piece's recorded balance/mating notches when
+        # present (single front / double back distinction survives), else
+        # the loop-extreme triangles used for flattened panels.
+        _loop0 = p['loops'][0] if p['loops'] else [(lo_x, lo_y)]
+        _ccx = ox + sum(q[0] for q in _loop0) / len(_loop0) - lo_x
+        _ccy = oy + sum(q[1] for q in _loop0) / len(_loop0) - lo_y
+        notch_src = [(float(x), float(y)) for x, y in (p.get('notch_points') or [])]
+        if not notch_src:
+            notch_src = [pt for loop in p['loops'] for pt in _notch_points(loop)]
+        for vx, vy in notch_src:
+            sx, sy = ox + vx - lo_x, oy + vy - lo_y
+            dx, dy = sx - _ccx, sy - _ccy
+            dl = math.hypot(dx, dy) or 1.0
+            dx, dy = dx / dl, dy / dl
+            ax, ay = sx + dx * 6, sy + dy * 6
+            bx, by = sx - dx * 1.5 - dy * 4, sy - dy * 1.5 + dx * 4
+            gx2, gy2 = sx - dx * 1.5 + dy * 4, sy - dy * 1.5 - dx * 4
+            notches.append(f'M {ax:.2f} {ay:.2f} L {bx:.2f} {by:.2f} L {gx2:.2f} {gy2:.2f} Z')
+        internal_svg = ''.join(
+            '<path class="internal" d="M' + ' L'.join(
+                f'{ox + ix - lo_x:.2f} {oy + iy - lo_y:.2f}' for ix, iy in path) + '"/>'
+            for path in (p.get('internal_paths') or []))
         panel = str(info['panel'] or '').strip()
         piece = str(info['component'] or '').strip()
         name = panel if panel and panel != 'Unlabelled' else piece
@@ -421,7 +474,7 @@ def svg(folder, generated=None):
             name = 'Piece'
         sub = piece if piece and piece != 'Unlabelled' and piece.lower() != name.lower() else ''
         name_txt = f"{info['index']}. {name}".upper()
-        fs = min(23.0, max(7.0, (w - 26) / max(0.62 * len(name_txt), 1)))
+        fs = min(28.0, max(7.0, (w - 26) / max(0.62 * len(name_txt), 1)))
         fs = min(fs, max(7.0, h * 0.18))
         dim_txt = f"Width {w:.2f} mm \u00d7 Height {h:.2f} mm"
         dim_fs = min(max(6.0, min(9.0, fs * 0.45)), max(5.5, (w - 18) / max(0.55 * len(dim_txt), 1)))
@@ -431,6 +484,8 @@ def svg(folder, generated=None):
         if sub:
             lines.append((sub.upper()[:40], dim_fs + 1.5, 'piece-sub'))
         lines.append((f"(cut {int(info.get('cut_quantity') or 1)}x \u00b7 {info.get('source') or 'flattened'})", dim_fs + 0.5, 'piece-sub'))
+        if h >= 140:
+            lines.append((f"seam allow. {float(info.get('seam_allowance_mm') or SEAM_ALLOWANCE_MM):.0f} mm", dim_fs + 0.5, 'piece-sub'))
         lines.append((dim_txt, dim_fs, 'piece-sub'))
         yy = cy - sum(s for _, s, _ in lines) * 0.72
         label_svg = []
@@ -471,6 +526,7 @@ def svg(folder, generated=None):
             + f'<path class="stitch" d="{" ".join(stitch)}"/>'
             + (f'<path class="notch" d="{" ".join(notches)}"/>' if notches else '')
             + f'<path class="grain" d="{grain}"/>'
+            + internal_svg
             + ''.join(label_svg)
             + '</g>')
 
@@ -483,9 +539,9 @@ def svg(folder, generated=None):
         _hdr_from = 'Enterprise 2D pattern from the recorded garment panels, regularized.'
     header = (
         f'<rect x="0" y="0" width="{page_width:.0f}" height="{header_h + 2:.0f}" class="hdr-bg"/>'
-        f'<text x="{margin:.0f}" y="19" class="hdr-title">2D PATTERN \u2014 {esc(style_name[:56])}</text>'
-        f'<text x="{margin:.0f}" y="31" class="hdr-sub">{esc(_hdr_from)} Drawn true size (1:1) on a 1 cm grid, pieces laid out side by side as on the fabric. Magenta border = seam-allowance / cut line; dashed black = stitch line; triangles = notches; double arrow = grainline.</text>'
-        f'<text x="{margin:.0f}" y="41" class="hdr-sub">Print at 100% and verify the grid (each square = 1 cm). Grading lines, button/zipper positions and pocket/pleat/dart details are not recorded in the panel outlines \u2014 mark them from the garment spec before cutting.</text>')
+        f'<text x="{margin:.0f}" y="26" class="hdr-title">2D PATTERN \u2014 {esc(style_name[:56])}</text>'
+        f'<text x="{margin:.0f}" y="45" class="hdr-sub">{esc(_hdr_from)} Drawn true size (1:1) on a 1 cm grid, pieces laid out side by side as on the fabric. Magenta border = seam-allowance / cut line; dashed black = stitch line; triangles = notches; double arrow = grainline; red dashed = internal marks (button ticks, placket slash).</text>'
+        f'<text x="{margin:.0f}" y="59" class="hdr-sub">Print at 100% and verify the grid and scale bar (each square = 1 cm). Per-piece seam allowances are printed on the pieces and listed in measurements.json; hems, cuffs and yokes may use different allowances. Grading lines and details not in the drafted block are not drawn \u2014 mark them from the garment spec before cutting.</text>')
 
     # --- footer: legend (left) + title block (right) ---
     fy = layout_y1 + 10
@@ -500,8 +556,8 @@ def svg(folder, generated=None):
         ('grid', 'GRID \u2014 1 cm squares; the sheet is 1:1 true size, verify with a ruler'),
     ]
     leg = [f'<rect x="{margin:.0f}" y="{fy:.0f}" width="{leg_w:.0f}" height="{footer_h - 8:.0f}" class="box"/>',
-           f'<text x="{margin + 6:.0f}" y="{fy + 9:.0f}" class="leg-b">LEGEND</text>']
-    ry = fy + 20
+           f'<text x="{margin + 6:.0f}" y="{fy + 13:.0f}" class="leg-b">LEGEND</text>']
+    ry = fy + 26
     for kind, txt in legend_rows:
         if kind == 'allow':
             sample = f'<path d="M {margin + 6:.0f} {ry - 2:.0f} H {margin + 38:.0f}" class="allow"/>'
@@ -520,8 +576,14 @@ def svg(folder, generated=None):
                       f'M {margin + 30:.0f} {ry - 6:.0f} V {ry + 3:.0f}" class="grid-major"/>')
         leg.append(sample)
         leg.append(f'<text x="{margin + 44:.0f}" y="{ry + 1:.0f}" class="leg">{esc(txt)}</text>')
-        ry += 12
-    leg.append(f'<text x="{margin + 6:.0f}" y="{ry + 2:.0f}" class="leg">NOT drawn (not recorded in panel outlines): grading lines (base size only), button/zipper positions, pockets, pleats, darts \u2014 mark them from the garment spec.</text>')
+        ry += 17
+    leg.append(f'<text x="{margin + 6:.0f}" y="{ry + 2:.0f}" class="leg">NOT drawn unless drafted above: grading lines (base size only), pockets, pleats, darts \u2014 mark them from the garment spec.</text>')
+    _sy = ry + 14
+    leg.append(f'<path d="M {margin + 6:.0f} {_sy:.0f} H {margin + 106:.0f}" class="scale-bar"/>')
+    for _sx, _sl in ((0, '0'), (50, '50'), (100, '100 mm')):
+        leg.append(f'<path d="M {margin + 6 + _sx:.0f} {_sy - 3:.0f} V {_sy + 3:.0f}" class="scale-bar"/>')
+        leg.append(f'<text x="{margin + 6 + _sx:.0f}" y="{_sy + 13:.0f}" class="leg" text-anchor="middle">{_sl}</text>')
+    leg.append(f'<text x="{margin + 118:.0f}" y="{_sy + 3:.0f}" class="leg">SCALE BAR \u2014 100 mm at 1:1 (verify after printing)</text>')
     legend_svg = ''.join(leg)
 
     sha = str(doc.get('source_sha256') or '')
@@ -531,17 +593,17 @@ def svg(folder, generated=None):
         ('UNIT', 'MM \u00b7 GRID 1 CM'),
         ('SHEET', '1 OF 1'),
         ('SEAM ALLOWANCE', '0.8 CM (8 MM)'),
-        ('SIZES', 'BASE SIZE ONLY \u2014 NOT GRADED'),
+        ('SIZES', 'BASE SIZE (AS MEASURED) \u2014 NO GRADE RULES, NOT GRADED'),
         ('SOURCE', f"{source_file} \u00b7 {sha[:10]}" + ('\u2026' if len(sha) > 10 else '')),
     ]
     tb = [f'<rect x="{tb_x:.0f}" y="{fy:.0f}" width="{tb_w:.0f}" height="{footer_h - 8:.0f}" class="box"/>']
-    ty = fy + 10
+    ty = fy + 15
     for lab, val in tb_rows:
         tb.append(f'<text x="{tb_x + 6:.0f}" y="{ty:.0f}" class="tb-label">{esc(lab)}</text>')
         tb.append(f'<text x="{tb_x + 62:.0f}" y="{ty:.0f}" class="tb-val">{esc(val)}</text>')
         tb.append(f'<path d="M {tb_x + 58:.0f} {ty - 8:.0f} V {ty + 3:.0f}" class="box-line"/>')
-        ty += 12.5
-    tb.append(f'<path d="M {tb_x:.0f} {fy + 13.5:.0f} H {tb_x + tb_w:.0f}" class="box-line"/>')
+        ty += 17
+    tb.append(f'<path d="M {tb_x:.0f} {fy + 18:.0f} H {tb_x + tb_w:.0f}" class="box-line"/>')
     titleblock_svg = ''.join(tb)
 
     style = ('<style>'
@@ -555,16 +617,18 @@ def svg(folder, generated=None):
              '.piece-name{font-family:Arial,sans-serif;font-weight:bold;fill:#141414;paint-order:stroke;stroke:#ffffff;stroke-width:3.5px;stroke-linejoin:round}'
              '.piece-sub{font-family:Arial,sans-serif;fill:#2b2b2b;paint-order:stroke;stroke:#ffffff;stroke-width:2.5px;stroke-linejoin:round}'
              '.hdr-bg{fill:#ffffff}'
-             '.hdr-title{font-family:Arial,sans-serif;font-size:11px;font-weight:bold;fill:#8f1d1d}'
-             '.hdr-sub{font-family:Arial,sans-serif;font-size:4.8px;fill:#333333}'
-             '.ruler-text{font-family:Arial,sans-serif;font-size:4px;fill:#6b5b3e}'
+             '.hdr-title{font-family:Arial,sans-serif;font-size:15px;font-weight:bold;fill:#8f1d1d}'
+             '.hdr-sub{font-family:Arial,sans-serif;font-size:6.8px;fill:#333333}'
+             '.ruler-text{font-family:Arial,sans-serif;font-size:5px;fill:#6b5b3e}'
+             '.internal{fill:none;stroke:#8f1d1d;stroke-width:.55;stroke-dasharray:2.4 1.5}'
+             '.scale-bar{stroke:#161616;stroke-width:.7;fill:none}'
              '.layout-edge{fill:none;stroke:#b09a63;stroke-width:.6}'
              '.box{fill:#ffffff;stroke:#8a8a8a;stroke-width:.5}'
              '.box-line{stroke:#9a9a9a;stroke-width:.35;fill:none}'
-             '.leg{font-family:Arial,sans-serif;font-size:4.6px;fill:#222222}'
-             '.leg-b{font-family:Arial,sans-serif;font-size:5.2px;font-weight:bold;fill:#222222}'
-             '.tb-label{font-family:Arial,sans-serif;font-size:4.8px;font-weight:bold;fill:#222222}'
-             '.tb-val{font-family:Arial,sans-serif;font-size:4.8px;fill:#222222}'
+             '.leg{font-family:Arial,sans-serif;font-size:6.2px;fill:#222222}'
+             '.leg-b{font-family:Arial,sans-serif;font-size:7px;font-weight:bold;fill:#222222}'
+             '.tb-label{font-family:Arial,sans-serif;font-size:6.2px;font-weight:bold;fill:#222222}'
+             '.tb-val{font-family:Arial,sans-serif;font-size:6.2px;fill:#222222}'
              '</style>')
     _aria = esc(str(source_label or 'recorded panels'))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width:.2f}mm" height="{height:.2f}mm" '
@@ -637,9 +701,14 @@ def overview(folder, generated=None):
             off = _offset_loop(loop)
             if off:
                 allow_paths.append('M' + ' L'.join(f'{px+(a-lo_x)*scale:.3f} {py+(b-lo_y)*scale:.3f}' for a,b in off) + ' Z')
-            ccx = px + (sum(q[0] for q in loop) / len(loop) - lo_x) * scale
-            ccy = py + (sum(q[1] for q in loop) / len(loop) - lo_y) * scale
-            for vx, vy in _notch_points(loop):
+        _notch_src = [(float(x), float(y)) for x, y in (panel.get('notch_points') or [])]
+        if not _notch_src:
+            _notch_src = [pt for loop in panel['loops'] for pt in _notch_points(loop)]
+        if _notch_src and panel['loops']:
+            _loop0 = panel['loops'][0]
+            ccx = px + (sum(q[0] for q in _loop0) / len(_loop0) - lo_x) * scale
+            ccy = py + (sum(q[1] for q in _loop0) / len(_loop0) - lo_y) * scale
+            for vx, vy in _notch_src:
                 sx, sy = px + (vx - lo_x) * scale, py + (vy - lo_y) * scale
                 dx, dy = sx - ccx, sy - ccy
                 dl = math.hypot(dx, dy) or 1.0
@@ -649,10 +718,21 @@ def overview(folder, generated=None):
                 notch_paths.append(
                     f'M {tipx:.2f} {tipy:.2f} L {bx - dy * 5.5:.2f} {by + dx * 5.5:.2f} '
                     f'L {bx + dy * 5.5:.2f} {by - dx * 5.5:.2f} Z')
-        # Grainline: vertical double arrow through the piece (warp as laid),
-        # matching the grainline drawn on the 1:1 sheet.
-        grain_x = px + pw * 0.5
-        grain = (f'<path d="M {grain_x:.2f} {py + ph * 0.10:.2f} V {py + ph * 0.90:.2f}" '
+        internal_paths_svg = ''.join(
+            '<path d="M' + ' L'.join(f'{px + (ix - lo_x) * scale:.2f} {py + (iy - lo_y) * scale:.2f}'
+                                     for ix, iy in path)
+            + '" stroke="#8f1d1d" stroke-width="1.6" stroke-dasharray="5 3" fill="none"/>'
+            for path in (panel.get('internal_paths') or []))
+        # Grainline: the piece's recorded direction (lengthwise on long
+        # strips, warp-vertical on body pieces), matching the 1:1 sheet.
+        if panel.get('grainline_pts'):
+            (gax, gay), (gbx, gby) = panel['grainline_pts']
+            gx1, gy1 = px + (float(gax) - lo_x) * scale, py + (float(gay) - lo_y) * scale
+            gx2, gy2 = px + (float(gbx) - lo_x) * scale, py + (float(gby) - lo_y) * scale
+        else:
+            gx1 = gx2 = px + pw * 0.5
+            gy1, gy2 = py + ph * 0.10, py + ph * 0.90
+        grain = (f'<path d="M {gx1:.2f} {gy1:.2f} L {gx2:.2f} {gy2:.2f}" '
                  f'stroke="#161616" stroke-width="2.2" fill="none" marker-start="url(#arrow)" marker-end="url(#arrow)"/>')
         title = f"{i+1:02d}  {info['panel']}"
         component = info['component']
@@ -663,7 +743,7 @@ def overview(folder, generated=None):
           f'<path d="{" ".join(paths)}" fill="#f8fafb" fill-rule="evenodd" stroke="#172b3a" stroke-width="2.4" stroke-linejoin="round"/>',
           (f'<path d="{" ".join(allow_paths)}" fill="none" stroke="#c2187a" stroke-width="2" stroke-dasharray="7 4"/>' if allow_paths else ''),
           (f'<path d="{" ".join(notch_paths)}" fill="#161616"/>' if notch_paths else ''),
-          grain,
+          grain, internal_paths_svg,
           f'<path d="M {px:.3f} {py-14:.3f} V {py-42:.3f} M {px+pw:.3f} {py-14:.3f} V {py-42:.3f}" stroke="#286d9d" stroke-width="1" fill="none"/>',
           f'<path d="M {px:.3f} {py-30:.3f} H {px+pw:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
           f'<text x="{px+pw/2:.3f}" y="{py-37:.3f}" text-anchor="middle" font-size="16" font-weight="bold" fill="#195a86">{w:.2f} mm</text>',
