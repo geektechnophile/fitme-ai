@@ -40,6 +40,8 @@ recorded subfolder), never elsewhere.
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import hmac
 import html
 import importlib.util
@@ -49,6 +51,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import sys
 import threading
 import tempfile
@@ -1269,19 +1272,53 @@ class App:
         spec + avatar measurements (None when an authored pattern-first.json
         owns the sheet or nothing drafts). A complete spec-driven draft is
         also backfilled to pattern-first.json so folder-based consumers
-        (workbook, sheet presentation check) see the same drafted pattern."""
+        (workbook, sheet presentation check) see the same drafted pattern.
+
+        Results are memoized per job on a fingerprint of every input the
+        draft reads (job payload, pattern-first.json, pattern.svg panel
+        labels, folder spec.json, job/avatar measurements.json): the
+        Stitch view polls /pipeline every 2 s and re-drafting (RAG
+        retrieval + agent consult per layer) on every poll made stage
+        loading crawl or hang until a hard refresh."""
         try:
             if pipeline is None:
                 from fitme.pipeline_docs.pipeline import build_pipeline
 
                 pipeline = build_pipeline(row, Path(row['folder']), self.db.events(job_id))
             avatar_folder = self._pipeline_avatar_folder(row, pipeline)
+            folder = Path(row['folder'])
+
+            def _stamp(path):
+                try:
+                    st = Path(path).stat()
+                    return (st.st_size, st.st_mtime_ns)
+                except OSError:
+                    return None
+
+            payload = row.get('payload')
+            payload_key = payload if isinstance(payload, str) else json.dumps(
+                payload, sort_keys=True, default=str)
+            key = (job_id, str(folder),
+                   hashlib.sha256(payload_key.encode('utf-8', 'replace')).hexdigest()[:16],
+                   _stamp(folder / 'pattern-first.json'), _stamp(folder / 'pattern.svg'),
+                   _stamp(folder / 'spec.json'), _stamp(folder / 'measurements.json'),
+                   str(avatar_folder),
+                   _stamp(Path(avatar_folder) / 'measurements.json') if avatar_folder else None)
+            cache = getattr(self, '_gen_layers_cache', None)
+            if cache is None:
+                cache = self._gen_layers_cache = {}
+            if key in cache:
+                return copy.deepcopy(cache[key])
             from fitme.pattern_first.job import backfill_pattern_first, job_draft
 
             drafted = job_draft(row, avatar_folder, db=self.db)
             if drafted.get('complete') and drafted.get('spec_driven'):
                 backfill_pattern_first(row, avatar_folder, db=self.db)
-            return drafted.get('layers') or None
+            layers = drafted.get('layers') or None
+            if len(cache) > 64:
+                cache.clear()
+            cache[key] = copy.deepcopy(layers)
+            return layers
         except Exception:
             return None
 
@@ -1737,8 +1774,24 @@ class App:
                 return ok({"deleted": name})
             if name in ('stage6/front.png', 'stage6/back.png', 'stage6/turntable.gif', 'stage6/drape.glb'):
                 from .stage6_render import state as stage6_state
-                if stage6_state(Path(row['folder']), start=False)['status'] != 'READY':
-                    return bad(404, 'current fitted preview is unavailable')
+                _render = stage6_state(Path(row['folder']), start=False)
+                # GLB-ready fallback: if the Blender 2D preview pipeline failed
+                # or never ran, still serve the fitted mesh for the interactive
+                # 3D viewer (3D image must load). Only this job's own fitted GLB
+                # is used, never a placeholder or another job's model.
+                if name == 'stage6/drape.glb' and not (Path(row['folder']) / 'stage6' / 'drape.glb').is_file():
+                    fitted = Path(row['folder']) / 'output2.glb'
+                    if fitted.is_file() and fitted.stat().st_size > 0:
+                        try:
+                            with fitted.open('rb') as stream:
+                                _head = stream.read(12)
+                            _valid = len(_head) == 12 and struct.unpack('<4sII', _head) == (b'glTF', 2, fitted.stat().st_size)
+                        except OSError:
+                            _valid = False
+                        if _valid:
+                            return self._file(Path(row['folder']), 'output2.glb', 'job')
+                if _render['status'] != 'READY':
+                    return bad(404, f"fitted preview not ready ({_render['status']}: {_render.get('detail', '')})")
             return self._file(Path(row["folder"]), name, "job")
         if method == "DELETE":
             try:
@@ -2460,7 +2513,11 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.send_header("X-Request-ID", request_id)
             for key, value in response.headers.items():
                 self.send_header(key, value)
-            if response.ctype != "text/event-stream" and (url.path.startswith(('/api/', '/v1/')) or url.path in ('/', '/page')):
+            if response.ctype != "text/event-stream" and (url.path.startswith(('/api/', '/v1/')) or url.path in ('/', '/page')
+                                                         or response.ctype == 'text/html' or url.path.endswith('/sw.js')):
+                # API JSON and the app shell/worker must never be heuristically
+                # cached: a stale shell after a deploy pinned the old bundle
+                # until a hard reset (Ctrl+Shift+R).
                 self.send_header("Cache-Control", "no-store")
             if response.ctype == "text/event-stream":
                 self.send_header("Cache-Control", "no-cache")

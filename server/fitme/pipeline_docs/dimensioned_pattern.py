@@ -616,7 +616,7 @@ def overview(folder, generated=None):
            f'<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">{_ov_title}</text>',
            f'<text x="30" y="67" font-size="16" fill="#273a49">{_ov_from}</text>',
            '<text x="30" y="92" font-size="15" fill="#273a49">Dimensions are bounding extents in millimetres. Each panel is scaled separately here for readability; the 1:1 export is print-scale.</text>',
-           '<text x="30" y="116" font-size="15" fill="#273a49">Validate seam allowances, grain direction and cut quantities before cutting. Download the 1:1 pattern for print scale.</text>',
+           '<text x="30" y="116" font-size="15" fill="#273a49">Screen view (enlarged for reading): dashed magenta = seam allowance, triangles = notches, double arrow = grainline. Download the original-size 1:1 pattern for print.</text>',
            f'<text x="30" y="142" font-size="12" fill="#526576">Source SHA-256: {esc(doc["source_sha256"])}</text>']
     for i, (panel, info) in enumerate(zip(panels, doc['panels'], strict=True)):
         x = margin + (i % columns) * (card_width + gap)
@@ -627,21 +627,49 @@ def overview(folder, generated=None):
         pw, ph = w*scale, h*scale
         px, py = x+76+(465-pw)/2, y+115+(275-ph)/2
         paths = []
+        allow_paths = []
+        notch_paths = []
         for loop in panel['loops']:
             paths.append('M' + ' L'.join(f'{px+(a-lo_x)*scale:.3f} {py+(b-lo_y)*scale:.3f}' for a,b in loop) + ' Z')
+            # View markings (scaled with the piece): the seam-allowance guide
+            # offset outside the outline, same magenta dashed treatment as
+            # the 1:1 sheet's cut border, but drawn bold for screen reading.
+            off = _offset_loop(loop)
+            if off:
+                allow_paths.append('M' + ' L'.join(f'{px+(a-lo_x)*scale:.3f} {py+(b-lo_y)*scale:.3f}' for a,b in off) + ' Z')
+            ccx = px + (sum(q[0] for q in loop) / len(loop) - lo_x) * scale
+            ccy = py + (sum(q[1] for q in loop) / len(loop) - lo_y) * scale
+            for vx, vy in _notch_points(loop):
+                sx, sy = px + (vx - lo_x) * scale, py + (vy - lo_y) * scale
+                dx, dy = sx - ccx, sy - ccy
+                dl = math.hypot(dx, dy) or 1.0
+                dx, dy = dx / dl, dy / dl
+                tipx, tipy = sx + dx * 11, sy + dy * 11
+                bx, by = sx - dx * 2, sy - dy * 2
+                notch_paths.append(
+                    f'M {tipx:.2f} {tipy:.2f} L {bx - dy * 5.5:.2f} {by + dx * 5.5:.2f} '
+                    f'L {bx + dy * 5.5:.2f} {by - dx * 5.5:.2f} Z')
+        # Grainline: vertical double arrow through the piece (warp as laid),
+        # matching the grainline drawn on the 1:1 sheet.
+        grain_x = px + pw * 0.5
+        grain = (f'<path d="M {grain_x:.2f} {py + ph * 0.10:.2f} V {py + ph * 0.90:.2f}" '
+                 f'stroke="#161616" stroke-width="2.2" fill="none" marker-start="url(#arrow)" marker-end="url(#arrow)"/>')
         title = f"{i+1:02d}  {info['panel']}"
         component = info['component']
         out.extend([f'<g><title>{esc(title)} — {esc(component)}</title>',
           f'<rect x="{x}" y="{y}" width="{card_width}" height="{card_height}" rx="6" fill="#fff" stroke="#bbc8d2" stroke-width="1.5"/>',
-          f'<text x="{x+20}" y="{y+30}" font-size="19" font-weight="bold" fill="#162c3d">{esc(title[:52])}</text>',
-          f'<text x="{x+20}" y="{y+54}" font-size="14" fill="#4d6172">{esc(component[:65])}</text>',
-          f'<path d="{" ".join(paths)}" fill="#f8fafb" fill-rule="evenodd" stroke="#172b3a" stroke-width="2" stroke-linejoin="round"/>',
+          f'<text x="{x+20}" y="{y+32}" font-size="21" font-weight="bold" fill="#162c3d">{esc(title[:52])}</text>',
+          f'<text x="{x+20}" y="{y+56}" font-size="15" fill="#4d6172">{esc(component[:65])}</text>',
+          f'<path d="{" ".join(paths)}" fill="#f8fafb" fill-rule="evenodd" stroke="#172b3a" stroke-width="2.4" stroke-linejoin="round"/>',
+          (f'<path d="{" ".join(allow_paths)}" fill="none" stroke="#c2187a" stroke-width="2" stroke-dasharray="7 4"/>' if allow_paths else ''),
+          (f'<path d="{" ".join(notch_paths)}" fill="#161616"/>' if notch_paths else ''),
+          grain,
           f'<path d="M {px:.3f} {py-14:.3f} V {py-42:.3f} M {px+pw:.3f} {py-14:.3f} V {py-42:.3f}" stroke="#286d9d" stroke-width="1" fill="none"/>',
           f'<path d="M {px:.3f} {py-30:.3f} H {px+pw:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
-          f'<text x="{px+pw/2:.3f}" y="{py-37:.3f}" text-anchor="middle" font-size="14" font-weight="bold" fill="#195a86">{w:.2f} mm</text>',
+          f'<text x="{px+pw/2:.3f}" y="{py-37:.3f}" text-anchor="middle" font-size="16" font-weight="bold" fill="#195a86">{w:.2f} mm</text>',
           f'<path d="M {px-14:.3f} {py:.3f} H {px-44:.3f} M {px-14:.3f} {py+ph:.3f} H {px-44:.3f}" stroke="#286d9d" stroke-width="1" fill="none"/>',
           f'<path d="M {px-30:.3f} {py:.3f} V {py+ph:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
-          f'<text transform="translate({px-37:.3f} {py+ph/2:.3f}) rotate(-90)" text-anchor="middle" font-size="14" font-weight="bold" fill="#195a86">{h:.2f} mm</text>',
-          f'<text x="{x+20}" y="{y+443}" font-size="13" fill="#263e50">Width × height: {w:.2f} × {h:.2f} mm · outline: {info["total_outline_length_mm"]:.2f} mm</text>',
-          f'<text x="{x+20}" y="{y+466}" font-size="13" fill="#88402f">Cut: {info.get("cut_quantity", "?")}x \u00b7 {esc(str(info.get("source", "?")))} \u00b7 grain: {esc(str(info.get("grainline", "?")))} \u00b7 notches: {info.get("notches", "?")} \u00b7 seam allowance guide: {info.get("seam_allowance_mm", "?")} mm</text></g>'])
+          f'<text transform="translate({px-37:.3f} {py+ph/2:.3f}) rotate(-90)" text-anchor="middle" font-size="16" font-weight="bold" fill="#195a86">{h:.2f} mm</text>',
+          f'<text x="{x+20}" y="{y+443}" font-size="14" fill="#263e50">Width × height: {w:.2f} × {h:.2f} mm · outline: {info["total_outline_length_mm"]:.2f} mm</text>',
+          f'<text x="{x+20}" y="{y+466}" font-size="14" fill="#88402f">Cut: {info.get("cut_quantity", "?")}x \u00b7 {esc(str(info.get("source", "?")))} \u00b7 grain: {esc(str(info.get("grainline", "?")))} \u00b7 notches: {info.get("notches", "?")} \u00b7 seam allowance guide: {info.get("seam_allowance_mm", "?")} mm</text></g>'])
     return ''.join(out)+'</g></svg>'

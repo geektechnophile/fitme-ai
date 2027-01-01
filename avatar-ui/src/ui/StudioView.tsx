@@ -466,11 +466,16 @@ function StagePopup({ jobId, kind, stage, onClose }: {
 }) {
   const enc = encodeURIComponent(jobId);
   if (kind === 'pattern') {
+    // View vs download are different files: the popup shows the enlarged
+    // screen overview (bigger labels + markings, fitted cleanly), while the
+    // download/print link is the untouched original-size 1:1 pattern sheet.
     const url = `/api/jobs/${enc}/pipeline/stage2/dimensioned.svg`;
+    const viewUrl = `/api/jobs/${enc}/pipeline/stage2/overview.svg`;
     return <ModalDialog title={`2D pattern — ${stage.name}`} wide onClose={onClose}>
-      <PatternArt url={url} alt="Generated 2D pattern of the garment" />
+      <p className="ws-dim">Screen view — each piece enlarged with larger labels and markings so it reads cleanly. For download or printing use the original-size 1:1 pattern below (print at 100% and verify the 1 cm grid).</p>
+      <PatternArt url={viewUrl} alt="Generated 2D pattern of the garment (enlarged screen view)" />
       <PatternDetails jobId={jobId} />
-      <p><a className="out-link" href={url} target="_blank" rel="noreferrer">Open full-size pattern</a></p>
+      <p><a className="out-link" href={url} target="_blank" rel="noreferrer">Open original-size (1:1) pattern — download / print at 100%</a></p>
     </ModalDialog>;
   }
   if (kind === 'fabric') {
@@ -512,7 +517,7 @@ function PatternDetails({ jobId }: { jobId: string }) {
   const enc = encodeURIComponent(jobId);
   useEffect(() => {
     let off = false;
-    fetch(`/api/jobs/${enc}/pipeline/stage2/measurements.json`, { headers: { Accept: 'application/json' } })
+    fetch(`/api/jobs/${enc}/pipeline/stage2/measurements.json`, { cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((v: { panels?: PatternPanelRow[]; source?: string; regularized?: boolean; geometry_validation?: PatternGeometryValidation }) => { if (!off) setDoc(v); })
       .catch(() => { if (!off) setFailed(true); });
@@ -544,7 +549,7 @@ function PatternDetails({ jobId }: { jobId: string }) {
         <p key={`adj-${i}`} className="ws-dim">Pair {adj.pair?.join(' / ')}: {adj.action} (area differed {adj.area_diff_before_pct}% before).</p>)}
     </div>}
     <ul className="pattern-checklist">
-      <li>✓ Layout &amp; scale — pieces laid out side by side on a 1 cm grid at 1:1 true size (cm ruler along the top); verify the grid squares when printing.</li>
+      <li>✓ Layout &amp; scale — the screen view enlarges each piece for reading; the download/print file lays the pieces out side by side on a 1 cm grid at 1:1 true size (cm ruler along the top) — verify the grid squares when printing.</li>
       <li>✓ Seam allowances — magenta border is the 0.8 cm cut/allowance line; dashed black is the stitch (seam) line (approximate offset; verify per fabric).</li>
       <li>✓ Notches &amp; balance — red triangles mark join points at piece extremes; arrows show the grain/balance line.</li>
       <li>✓ Fitting lines — perimeter edges between notches are the joining lines (armholes, side seams); match pieces by label.</li>
@@ -566,7 +571,7 @@ function FabricArt({ jobId }: { jobId: string }) {
   const enc = encodeURIComponent(jobId);
   useEffect(() => {
     let off = false;
-    fetch(`/api/jobs/${enc}/pipeline/materials/care.json`, { headers: { Accept: 'application/json' } })
+    fetch(`/api/jobs/${enc}/pipeline/materials/care.json`, { cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((v: { pieces?: FabricPiece[] }) => { if (!off) setDoc(v); })
       .catch(() => { if (!off) setFailed(true); });
@@ -601,39 +606,46 @@ function DrapeArt({ jobId }: { jobId: string }) {
   const enc = encodeURIComponent(jobId);
   // Front/back stills are rendered from the fitted GLB on demand; the
   // Stitch poll starts that render, and this popup retries until READY.
-  const [ready, setReady] = useState(false);
+  // The 2D stills and the 3D viewer are independent: the 3D model mounts
+  // immediately (the server serves the fitted GLB itself when no rendered
+  // preview exists yet) instead of waiting on the front still — a failed
+  // or slow 2D render must never blank the 3D view, and vice versa.
+  const [frontOk, setFrontOk] = useState(false);
+  const [backOk, setBackOk] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (ready || attempt >= 24) return;
+    if (frontOk || attempt >= 24) return;
     const iv = window.setInterval(() => setAttempt(a => a + 1), 5000);
     return () => window.clearInterval(iv);
-  }, [ready, attempt]);
+  }, [frontOk, attempt]);
   const bust = attempt > 0 ? `?retry=${attempt}` : '';
   const front = `/api/jobs/${enc}/artifacts/stage6/front.png${bust}`;
   const back = `/api/jobs/${enc}/artifacts/stage6/back.png${bust}`;
   return <>
-    {!ready && <p className="ws-dim">
-      {attempt >= 24 ? 'The front/back previews could not be rendered for this job (no fitted model recorded).'
-        : 'Preparing the stitched garment views — front and back render from the fitted model…'}
+    {!frontOk && <p className="ws-dim">
+      {attempt >= 24
+        ? 'The 2D front/back previews could not be rendered for this job yet — the 3D garment below still shows the fitted model. Reopen this view later, or check the stage 6 preview status on the stage card.'
+        : 'Preparing the 2D front/back views from the fitted model — the 3D garment below loads independently…'}
     </p>}
     <div className="drape-grid">
       <figure>
         <img src={front} alt="Stitched garment — front pose (2D)"
-          onLoad={() => setReady(true)} onError={() => setReady(false)} />
+          style={{ display: frontOk ? 'block' : 'none' }}
+          onLoad={() => setFrontOk(true)} onError={() => setFrontOk(false)} />
         <figcaption>2D · Front pose</figcaption>
       </figure>
       <figure>
         <img src={back} alt="Stitched garment — back pose (2D)"
-          onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+          style={{ display: backOk ? 'block' : 'none' }}
+          onLoad={() => setBackOk(true)} onError={() => setBackOk(false)} />
         <figcaption>2D · Back pose</figcaption>
       </figure>
     </div>
     <h3 className="out-h">3D stitched garment</h3>
-    {ready
-      ? <Suspense fallback={<div className="block-loading"><span>Loading 3D…</span></div>}>
-          <ModelViewer url={`/api/jobs/${enc}/artifacts/stage6/drape.glb`} title="Stitched garment (3D)" />
-        </Suspense>
-      : <p className="ws-dim">The 3D garment appears here once the front/back views are ready.</p>}
+    <Suspense fallback={<div className="block-loading"><span>Loading 3D…</span></div>}>
+      <ModelViewer url={`/api/jobs/${enc}/artifacts/stage6/drape.glb${bust}`} title="Stitched garment (3D)" />
+    </Suspense>
+    <p className="ws-dim">3D fitted garment — drag to spin, scroll to zoom. It loads from the fitted model even while the 2D previews are still rendering.</p>
   </>;
 }
 

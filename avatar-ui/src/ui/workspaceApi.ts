@@ -61,7 +61,10 @@ export const UPGRADE_FRAME_URL = '/upgrade/';
 export const PAGE_EMBED_URL = '/page?embed=1';
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: authHeaders({ Accept: 'application/json' }) });
+  // no-store: pipeline/job JSON changes constantly while a job runs; a
+  // heuristically cached response made Stitch show stale/empty stages
+  // for a clicked job until a hard refresh (Ctrl+Shift+R).
+  const res = await fetch(url, { cache: 'no-store', headers: authHeaders({ Accept: 'application/json' }) });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return (await res.json()) as T;
 }
