@@ -15,6 +15,9 @@ _guard = threading.Lock()
 _slot = threading.BoundedSemaphore(1)
 _jobs = {}
 OUTPUTS = ('front.png','back.png','turntable.gif','drape.glb')
+# Bump when the renderer's look changes (v2: garment-only black & white
+# 2D stills) so previously generated previews are regenerated, not served stale.
+RENDER_VERSION = 'garment-bw-v2'
 
 
 def state(folder, start=True):
@@ -28,7 +31,7 @@ def state(folder, start=True):
             header=stream.read(12)
         if len(header)!=12 or struct.unpack('<4sII',header)!=(b'glTF',2,stat.st_size):
             return {'status':'NOT AVAILABLE','detail':'Fitted GLB is not a valid GLB 2 container.'}
-        signature=[stat.st_size,stat.st_mtime_ns]
+        signature=[stat.st_size,stat.st_mtime_ns,RENDER_VERSION]
         if target.is_symlink(): return {'status':'NOT AVAILABLE','detail':'Invalid preview folder.'}
         try: manifest=json.loads((target/'manifest.json').read_text())
         except (OSError,ValueError): manifest={}

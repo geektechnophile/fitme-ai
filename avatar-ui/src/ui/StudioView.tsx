@@ -32,7 +32,7 @@ import { Watch } from './Watch';
 const STAGE_VIEW_META: Record<StageViewKind, { icon: string; label: string }> = {
   pattern: { icon: 'pattern2d', label: 'View 2D pattern' },
   fabric: { icon: 'fabric', label: 'View fabric & colour' },
-  drape: { icon: 'view360', label: 'View front / back / 3D' },
+  drape: { icon: 'view360', label: '2D / 3D' },
 };
 
 function StageViewButton({ stage, onView }: {
@@ -418,7 +418,6 @@ function PipelinePanel() {
             </li>;
           })}
         </ol>}
-        {(pipe.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
         {stagePopup && <StagePopup jobId={pipe.job_id} kind={stagePopup.kind}
           stage={stagePopup.stage} onClose={() => setStagePopup(null)} />}
       </>}
@@ -470,6 +469,7 @@ function StagePopup({ jobId, kind, stage, onClose }: {
     const url = `/api/jobs/${enc}/pipeline/stage2/dimensioned.svg`;
     return <ModalDialog title={`2D pattern — ${stage.name}`} wide onClose={onClose}>
       <PatternArt url={url} alt="Generated 2D pattern of the garment" />
+      <PatternDetails jobId={jobId} />
       <p><a className="out-link" href={url} target="_blank" rel="noreferrer">Open full-size pattern</a></p>
     </ModalDialog>;
   }
@@ -487,6 +487,53 @@ function PatternArt({ url, alt }: { url: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <p className="ws-dim">No 2D pattern was recorded for this job yet — it is generated when a garment is fitted.</p>;
   return <img className="stage-art-img" src={url} alt={alt} onError={() => setFailed(true)} />;
+}
+
+interface PatternPanelRow {
+  index?: number; component?: string; panel?: string;
+  width_mm?: number; height_mm?: number; total_outline_length_mm?: number;
+  cut_quantity?: number | null; grainline?: string | null;
+  notches?: number | null; seam_allowance_mm?: number | null;
+}
+
+function PatternDetails({ jobId }: { jobId: string }) {
+  const [doc, setDoc] = useState<{ panels?: PatternPanelRow[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const enc = encodeURIComponent(jobId);
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/jobs/${enc}/pipeline/stage2/measurements.json`, { headers: { Accept: 'application/json' } })
+      .then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((v: { panels?: PatternPanelRow[] }) => { if (!off) setDoc(v); })
+      .catch(() => { if (!off) setFailed(true); });
+    return () => { off = true; };
+  }, [enc]);
+  const pieces = doc?.panels ?? [];
+  return <div className="pattern-details">
+    <h3 className="out-h">Pattern details — pieces, scale, allowances</h3>
+    {failed && <p className="ws-dim">Piece measurements were not recorded for this job; the drawing above still carries each piece’s labels and dimensions.</p>}
+    {!failed && !doc && <p className="ws-dim">Loading piece measurements…</p>}
+    {pieces.length > 0 && <table className="pattern-table">
+      <thead><tr><th>Piece</th><th>Size (mm)</th><th>Outline</th><th>Seam allow.</th><th>Grain</th><th>Notches</th><th>Cut</th></tr></thead>
+      <tbody>{pieces.map((row, i) => <tr key={row.index ?? i}>
+        <td>{row.index}. {row.component} / {row.panel}</td>
+        <td>{row.width_mm} × {row.height_mm}</td>
+        <td>{row.total_outline_length_mm} mm</td>
+        <td>{row.seam_allowance_mm != null ? `${row.seam_allowance_mm} mm` : '—'}</td>
+        <td>{row.grainline ?? '—'}</td>
+        <td>{row.notches ?? '—'}</td>
+        <td>{row.cut_quantity ?? '—'}×</td>
+      </tr>)}</tbody>
+    </table>}
+    <ul className="pattern-checklist">
+      <li>✓ Layout &amp; scale — pieces drawn 1:1 on the ruled fabric band (cm ruler from the selvedge); check the 100 mm square when printing.</li>
+      <li>✓ Seam allowances — dashed 0.8 cm guide around every piece (approximate offset; verify per fabric).</li>
+      <li>✓ Notches &amp; balance — red triangles mark join points at piece extremes; arrows show the grain/balance line.</li>
+      <li>✓ Fitting lines — perimeter edges between notches are the joining lines (armholes, side seams); match pieces by label.</li>
+      <li>— Grading lines — not in this single-size recording; grade from the base size for other sizes.</li>
+      <li>— Buttons, zippers, pockets, pleats, darts — not drawn in the panel outlines; place them from the garment spec and mark the paper pattern.</li>
+    </ul>
+  </div>;
 }
 
 interface FabricPiece {
@@ -555,12 +602,12 @@ function DrapeArt({ jobId }: { jobId: string }) {
       <figure>
         <img src={front} alt="Stitched garment — front pose (2D)"
           onLoad={() => setReady(true)} onError={() => setReady(false)} />
-        <figcaption>Front pose (2D)</figcaption>
+        <figcaption>2D · Front pose</figcaption>
       </figure>
       <figure>
         <img src={back} alt="Stitched garment — back pose (2D)"
           onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-        <figcaption>Back pose (2D)</figcaption>
+        <figcaption>2D · Back pose</figcaption>
       </figure>
     </div>
     <h3 className="out-h">3D stitched garment</h3>

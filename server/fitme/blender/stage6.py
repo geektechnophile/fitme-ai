@@ -28,7 +28,12 @@ def run(source: Path, out: Path):
                               use_selection=True, export_yup=True, export_animations=False)
     if not meshes:
         raise ValueError('Fitted GLB has no meshes')
-    corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
+    # 2D stills show the garment only, in black & white: hide every
+    # non-garment mesh (the wearer's body) and frame on the garment.
+    for obj in meshes:
+        if obj not in garments:
+            obj.hide_render = True
+    corners = [obj.matrix_world @ Vector(corner) for obj in garments for corner in obj.bound_box]
     low = Vector(tuple(min(v[i] for v in corners) for i in range(3)))
     high = Vector(tuple(max(v[i] for v in corners) for i in range(3)))
     centre = (low + high) * .5
@@ -58,9 +63,9 @@ def run(source: Path, out: Path):
         cam.rotation_euler=(centre-cam.location).to_track_quat('-Z','Y').to_euler()
         path=out/f'frame_{i:02d}.png'; scene.render.filepath=str(path.resolve())
         bpy.ops.render.render(write_still=True)
-        with Image.open(path) as image: frames.append(image.convert('RGB').copy())
-    (out/'front.png').write_bytes((out/'frame_00.png').read_bytes())
-    (out/'back.png').write_bytes((out/'frame_08.png').read_bytes())
+        with Image.open(path) as image: frames.append(image.convert('L').convert('RGB').copy())  # black & white 2D views
+    frames[0].save(out/'front.png')
+    frames[8].save(out/'back.png')
     frames[0].save(out/'turntable.gif',save_all=True,append_images=frames[1:],duration=120,loop=0,optimize=True)
     for i in range(16): (out/f'frame_{i:02d}.png').unlink()
 
