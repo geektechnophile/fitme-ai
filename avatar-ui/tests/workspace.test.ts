@@ -433,8 +433,11 @@ describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
     // internal routes only — tapping a nav item never loads a separate page
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'core')?.route).toEqual({ area: 'core', tab: 'avatarfit' });
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.route).toEqual({ area: 'studio', tab: 'pipeline' });
-    // the Pipeline tab is presented as Jobs; Outputs sits right after it
-    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.label).toBe('Jobs');
+    // the Pipeline tab is presented as Stitch; Outputs sits right after it
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.label).toBe('Stitch');
+    expect(resolveShell(new URLSearchParams('view=stitch'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
+    expect(resolveShell(new URLSearchParams('tab=stitch'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
+    // legacy 'jobs' aliases keep working
     expect(resolveShell(new URLSearchParams('view=jobs'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(new URLSearchParams('tab=jobs'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'outputs')?.route).toEqual({ area: 'studio', tab: 'outputs' });

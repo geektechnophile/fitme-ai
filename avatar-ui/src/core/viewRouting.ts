@@ -45,7 +45,7 @@ export function resolveShell(q: SearchParamsLike, smallScreen: boolean): ShellRo
   if (v === 'dock') return { area: 'studio', tab: 'dock' };
   if (v === 'edna') return { area: 'studio', tab: t === 'watch' ? 'watch' : 'dock' };
   if (v === 'studio') return { area: 'studio', tab: isStudioTab(t) ? t : 'pipeline' };
-  if (v === 'jobs') return { area: 'studio', tab: 'pipeline' }; // Jobs tab (renamed Stitch)
+  if (v === 'stitch' || v === 'jobs') return { area: 'studio', tab: 'pipeline' }; // Stitch tab ('jobs' alias kept)
   if (v === 'core') return { area: 'core', tab: isCoreTab(t) ? t : 'avatarfit' };
   if (v === 'brain') return { area: 'studio', tab: 'pipeline' }; // removed surface
   if (v === 'upgrade') return { area: 'studio', tab: 'upgrade' };
@@ -55,7 +55,7 @@ export function resolveShell(q: SearchParamsLike, smallScreen: boolean): ShellRo
   if (v === 'avatarfit' || v === 'library' || v === 'builder' || v === 'fitting' || v === 'workspace') {
     return { area: 'core', tab: 'avatarfit' };
   }
-  if (v === null && t === 'jobs') return { area: 'studio', tab: 'pipeline' };
+  if (v === null && (t === 'stitch' || t === 'jobs')) return { area: 'studio', tab: 'pipeline' };
   if (v === null && isStudioTab(t)) return { area: 'studio', tab: t };
   if (v === null && isCoreTab(t)) return { area: 'core', tab: t };
   return smallScreen ? { area: 'studio', tab: 'watch' } : { area: 'studio', tab: 'dock' };
@@ -92,7 +92,7 @@ export interface BottomNavItem {
 
 export const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { id: 'core', label: 'Avatar & Fit', icon: 'user', route: { area: 'core', tab: 'avatarfit' } },
-  { id: 'pipeline', label: 'Jobs', icon: 'pipeline', route: { area: 'studio', tab: 'pipeline' } },
+  { id: 'pipeline', label: 'Stitch', icon: 'pipeline', route: { area: 'studio', tab: 'pipeline' } },
   { id: 'outputs', label: 'Outputs', icon: 'outputs', route: { area: 'studio', tab: 'outputs' } },
   { id: 'upgrade', label: 'Upgrade', icon: 'upgrade', route: { area: 'studio', tab: 'upgrade' } },
   { id: 'page', label: 'Page', icon: 'page', route: { area: 'studio', tab: 'page' } },

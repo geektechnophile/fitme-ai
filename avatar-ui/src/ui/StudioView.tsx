@@ -471,17 +471,17 @@ function PipelinePanel() {
       </span>
     </li>
   );
-  return <section aria-label="Studio jobs">
+  return <section aria-label="Studio stitch">
   <div className="jobs-proto">
-    <h1 className="page-title">Jobs</h1>
+    <h1 className="page-title">Stitch</h1>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
     {jobs && <>
       <div className="jobs-toolbar">
-        <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 600 }}>View</span>
-        <span className="segmented blue" role="group" aria-label="Jobs list view type">
+        <span style={{ fontSize: '13px', color: '#a9b6ca', fontWeight: 600 }}>View</span>
+        <span className="segmented blue" role="group" aria-label="Stitch list view type">
           {([['compact', 'Compact'], ['grid', 'Cards'], ['list', 'List']] as const).map(([mode, label]) => <button key={mode} type="button"
             className={jobsView === mode ? 'active' : undefined}
             aria-pressed={jobsView === mode} aria-label={`${label} view`} title={`${label} view`}
@@ -489,7 +489,7 @@ function PipelinePanel() {
         </span>
         {deleteAllBtn}
       </div>
-      <p className="helper-caption" style={{ marginBottom: '14px' }}>Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
+      <p className="helper-caption" style={{ marginBottom: '14px', color: '#a9b6ca' }}>Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
       {jobs.length === 0 && <div className="subcard" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No jobs in queue. Create an avatar or run a virtual fit to populate jobs.</div>}
       {jobs.length > 0 && <ol className={`jobs-list view-${jobsView === 'grid' ? 'cards' : jobsView === 'list' ? 'list' : 'compact'}`} role="group" aria-label="Jobs">
         {jobs.map(jobRow)}
