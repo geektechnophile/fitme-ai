@@ -528,9 +528,10 @@ def test_a_finished_agent_job_registers_its_outfit_in_the_gallery(db, root):
     folder = root.job("agent-run1")
     folder.mkdir(parents=True, exist_ok=True)
 
-    def fake_run_agent(request, job_id, out_folder):
-        sub = Path(out_folder) / "tee"
-        sub.mkdir(exist_ok=True)
+    def fake_run_photo(request):
+        # graph-default serve(): workflow B's stage runner is the seam now
+        sub = Path(request["out"]) / "tee"
+        sub.mkdir(parents=True, exist_ok=True)
         (sub / "outfit.json").write_text(json.dumps(
             {"outfit_id": "tee", "name": "Tee", "status": "passed",
              "spec": {"name": "tee", "pieces": []}}))
@@ -539,12 +540,12 @@ def test_a_finished_agent_job_registers_its_outfit_in_the_gallery(db, root):
 
     db.submit_job("agent-run1", "agent_workflow", {"front": "x.jpg"}, str(folder))
     db.mark_running("agent-run1")
-    orig_run = machine.Orchestrator.run
-    machine.Orchestrator.run = lambda self, wf, req: fake_run_agent(req, "agent-run1", folder)
+    orig_run = machine.run_photo
+    machine.run_photo = fake_run_photo
     try:
         machine.serve(db, {"workflow": "B", "front": "x.jpg"}, "agent-run1", str(folder))
     finally:
-        machine.Orchestrator.run = orig_run
+        machine.run_photo = orig_run
     assert db.job("agent-run1")["status"] == "DONE"
     rows = [r for r in db.gallery() if r["outfit_id"].startswith("tee-")]
     assert len(rows) == 1 and rows[0]["built"] == 1
@@ -829,8 +830,9 @@ def test_a_torn_bake_ends_needs_review_never_broke(db, root, monkeypatch):
     db.submit_job("tornjob001", "agent_workflow", {"workflow": "C", "avatar": "a",
                                                    "outfit": "jacket"}, str(folder))
     db.mark_running("tornjob001")
-    orig_run = machine.Orchestrator.run
-    machine.Orchestrator.run = lambda self, wf, req: {
+    # graph-default serve(): patch the fit runner (garment.fit's tool seam)
+    orig_run = machine.run_fit
+    machine.run_fit = lambda req: {
         "outcome": "broke", "faults": [torn], "seconds": 1.0,
         "check": {"cloth": [{"piece": "01 Jacket", "stretch_p95": 1.71,
                             "stretch_median": 1.15, "measured": True}]}}
@@ -838,7 +840,7 @@ def test_a_torn_bake_ends_needs_review_never_broke(db, root, monkeypatch):
         machine.serve(db, {"workflow": "C", "avatar": "a", "outfit": "jacket"},
                       "tornjob001", str(folder))
     finally:
-        machine.Orchestrator.run = orig_run
+        machine.run_fit = orig_run
     assert db.job("tornjob001")["status"] == "NEEDS_REVIEW"
 
 

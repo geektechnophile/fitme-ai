@@ -17,6 +17,7 @@ into `agent_log.json` and the run ends gracefully — never a crash, never an OO
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -717,11 +718,19 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
         except Exception:
             pass
 
-    agent = Orchestrator(sink=_sink,
-                         cancelled=lambda: (db.job(job_id) or {}).get("status") == "CANCELLED")
+    cancelled = lambda: (db.job(job_id) or {}).get("status") == "CANCELLED"
     _LOCAL.job_id = job_id
     try:
-        report = agent.run(route(request), request)
+        # Default engine: the unified graph orchestrator (fitme.agent.graph)
+        # driving these same stage runners as typed tools. The legacy
+        # Orchestrator remains available verbatim via FITME_AGENT_ENGINE=machine
+        # (rollback path); both produce the same report shape and share the
+        # post-processing below (gallery registration, tear remap, mark_done).
+        if os.environ.get("FITME_AGENT_ENGINE", "graph").strip().lower() == "machine":
+            agent = Orchestrator(sink=_sink, cancelled=cancelled)
+            report = agent.run(route(request), request)
+        else:
+            report = _serve_graph(db, request, job_id, folder_path, _sink, cancelled)
     except Exception as e:  # the run must end gracefully whatever happens
         report = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"],
                   "seconds": 0}
@@ -758,6 +767,146 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     code = {"fitted": 0, "needs_review": 3, "rejected": 3}.get(report.get("outcome"), 1)
     db.mark_done(job_id, code, "; ".join(report.get("faults") or [])[:200])
     return report
+
+# ------------------------------------------------------------------ graph engine (default)
+# The unified graph (fitme.agent.graph) drives the stage runners above as
+# typed tools. Stage names stay legacy ("fit_outfit", ...) in reports and
+# job-event lines so the phone log, diagnostics and agent_log.json readers
+# see no change; tool names are the graph's vocabulary.
+
+TOOL_STAGE = {"body.capture": "video_to_avatar", "photo.ingest": "photo_to_asset",
+              "pattern.draft": "pattern_draft", "garment.fit": "fit_outfit",
+              "video.bake": "walk_bake", "video.render": "walk_render",
+              "blender.render": "walk_render"}
+STAGE_TOOL = {stage: tool for tool, stage in TOOL_STAGE.items() if tool != "blender.render"}
+
+
+def _workflow_tools(name: str, request: dict) -> list[str]:
+    """Tool chain for a workflow letter — mirrors build_workflow's inclusion
+    rules exactly (fit always; bake unless fit-only; render only with video)."""
+    if name == "A":
+        return ["body.capture"]
+    if name == "B":
+        return ["photo.ingest"]
+    tools = ["garment.fit"]
+    if not request.get("fit_only") or request.get("video"):
+        tools.append("video.bake")
+    if request.get("video"):
+        tools.append("video.render")
+    return tools
+
+
+def _graph_report(runs, workflow_name: str, started: float) -> dict:
+    """Aggregate graph runs into the legacy Orchestrator report shape."""
+    from fitme.agent.graph import RunStatus
+
+    report = {"workflow": workflow_name, "stages": [], "escalations": [], "events": [],
+              "agent": {"model": "graph", "engine": "graph", "max_retries": 2},
+              "faults": []}
+    outcome = "fitted"
+    check: dict = {}
+    for run in runs:
+        stage_name = TOOL_STAGE.get(run.tool_name, run.tool_name)
+        output = (run.result or {}).get("report") or {}
+        if isinstance(output.get("check"), dict) and output["check"]:
+            check = output["check"]
+        entry = {"stage": stage_name, "attempts": run.attempt_records,
+                 "seconds": round(sum(a.get("seconds") or 0
+                                      for a in run.attempt_records), 1),
+                 "outcome": output.get("outcome",
+                                       "fitted" if run.status is RunStatus.COMPLETED else "broke"),
+                 "faults": list((run.result or {}).get("faults") or []),
+                 "passed": run.status is RunStatus.COMPLETED}
+        report["stages"].append(entry)
+        report["faults"].extend(entry["faults"])
+        if run.status is RunStatus.CANCELLED:
+            outcome = "cancelled"
+            break
+        if SEVERITY.get(entry["outcome"], 3) > SEVERITY.get(outcome, 0):
+            outcome = entry["outcome"]
+        if not entry["passed"] and run.status.value == "escalated":
+            note = ("fit did not pass QC; walk withheld for review"
+                    if stage_name == "fit_outfit"
+                    else "exceeded the retry cap; a person should look")
+            report["escalations"].append({"stage": stage_name, "attempts": run.attempts,
+                                          "faults": entry["faults"], "note": note})
+        if stage_name == "fit_outfit" and not entry["passed"]:
+            if outcome == "fitted":
+                outcome = "needs_review"
+            break
+    report["outcome"] = outcome
+    report["seconds"] = round(time.time() - started, 1)
+    if check:
+        report["check"] = check
+    if report["escalations"] and outcome == "fitted":
+        report["outcome"] = "needs_review"
+    return report
+
+
+def _serve_graph(db, request: dict, job_id: str, folder_path: Path, sink, cancelled) -> dict:
+    """Run one workflow on the graph orchestrator (serve()'s default engine).
+
+    The request that reaches this function is already prepared by serve()
+    (look applied, avatar folder resolved, out/job_id stamped) — exactly the
+    dict the legacy stage runners consumed. A legacy Orchestrator instance
+    is reused purely as the Edna outcome-validator helper (its
+    _validate_outcome/_emit_attempt_event paths are the production parity
+    implementation); stage *execution* is the graph's, over the same
+    runners/QC/repairs bound as typed tools.
+    """
+    from types import SimpleNamespace
+
+    from fitme.agent.graph import CheckpointStore, GraphOrchestrator
+    from fitme.agent.memory import SqliteEpisodicMemory
+    from fitme.contracts.tools import ToolRegistry, ToolSpec, default_registry
+
+    started = time.time()
+    routed = route(request)
+    stage_for_tool = dict(TOOL_STAGE)
+    if isinstance(routed, Workflow):
+        # A caller-supplied workflow (tests/hosts embedding fake stages):
+        # bind its stage callables as tools so patching seams keep working.
+        registry = ToolRegistry()
+        chain = []
+        for st in routed.stages:
+            tool = STAGE_TOOL.get(st.name, st.name)
+            registry.register(ToolSpec(tool, st.name, run=st.run, validate=st.qc,
+                                       repair=st.apply, slots=tuple(st.slots)))
+            stage_for_tool[tool] = st.name
+            chain.append(tool)
+        workflow_name = routed.name
+    else:
+        registry = default_registry()
+        workflow_name = str(routed).upper()
+        chain = _workflow_tools(workflow_name, request)
+
+    def _graph_sink(e: dict) -> None:
+        e = dict(e)
+        e["stage"] = stage_for_tool.get(str(e.get("stage")), e.get("stage"))
+        sink(e)
+
+    helper = Orchestrator(sink=_graph_sink, cancelled=cancelled)
+
+    def _validator(tool_name, attempt, report, verdict, context, t0):
+        stage = SimpleNamespace(name=stage_for_tool.get(tool_name, tool_name))
+        qc_passed = bool((verdict or {}).get("passed"))
+        if qc_passed:
+            record = helper._validate_outcome(stage, attempt, report, context)
+        else:
+            record = helper._skipped_validation_record(stage, attempt, report, context)
+        helper._emit_attempt_event(stage, attempt, report, verdict or {},
+                                   record, context, t0, qc_passed)
+        return record
+
+    graph = GraphOrchestrator(
+        checkpoints=CheckpointStore(db.jobs_conn), tools=registry,
+        memory=SqliteEpisodicMemory(db.jobs_conn), bus=_get_bus(),
+        lease=lease_service(), cancelled=cancelled, sink=_graph_sink,
+        outcome_validator=_validator, max_repairs=2)
+    # The POST /api/agent/run submission IS the human approval for this job;
+    # HITL gates apply to direct /v1/agent/runs instead.
+    runs = graph.run_chain(chain, dict(request), job_id=job_id, pre_approved=True)
+    return _graph_report(runs, workflow_name, started)
 
 
 @dataclass

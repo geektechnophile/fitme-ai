@@ -33,6 +33,7 @@ control plane never holds GPU work on its own event loop.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -60,6 +61,7 @@ class RunStatus(str, Enum):
     COMPLETED = "passed"
     ESCALATED = "escalated"
     REJECTED = "rejected"
+    CANCELLED = "cancelled"
 
 
 @dataclass
@@ -74,6 +76,7 @@ class GraphRun:
     attempts: int = 0
     repairs: int = 0
     memory_hints: list[int] = field(default_factory=list)   # episode ids consulted
+    attempt_records: list[dict[str, Any]] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
     result: dict[str, Any] | None = None
     created_at: float = field(default_factory=time.time)
@@ -92,6 +95,7 @@ class GraphRun:
             "status": self.status.value, "node": self.node,
             "attempts": self.attempts, "repairs": self.repairs,
             "memory_hints": list(self.memory_hints),
+            "attempt_records": list(self.attempt_records),
             "result": self.result, "history": list(self.history),
             "created_at": self.created_at, "updated_at": self.updated_at,
         }
@@ -111,6 +115,7 @@ class GraphRun:
             attempts=int(data.get("attempts") or 0),
             repairs=int(data.get("repairs") or 0),
             memory_hints=list(data.get("memory_hints") or []),
+            attempt_records=list(data.get("attempt_records") or []),
             history=list(data.get("history") or []),
             result=data.get("result"),
             created_at=float(data.get("created_at") or time.time()),
@@ -183,12 +188,18 @@ class GraphOrchestrator:
 
     def __init__(self, *, checkpoints: CheckpointStore, tools: ToolRegistry,
                  memory: EpisodicMemory | None = None, bus: Any = None,
-                 max_repairs: int = 2) -> None:
+                 max_repairs: int = 2, lease: Any = None,
+                 cancelled: Any = None, sink: Any = None,
+                 outcome_validator: Any = None) -> None:
         self.checkpoints = checkpoints
         self.tools = tools
         self.memory = memory
         self.bus = bus
         self.max_repairs = max(0, int(max_repairs))
+        self.lease = lease                    # slot gate: .hold(*slots) ctx manager
+        self.cancelled = cancelled            # callable -> bool (user stop)
+        self.sink = sink                      # machine-style event dicts (legacy parity)
+        self.outcome_validator = outcome_validator  # (tool, attempt, report, verdict, ctx, t0) -> record|None
 
     # ---- event plumbing (observability only; never breaks a run)
     def _publish(self, type_: EventType, run: GraphRun, payload: dict[str, Any]) -> None:
@@ -201,6 +212,20 @@ class GraphOrchestrator:
                 payload={"run_id": run.run_id, **payload}))
         except Exception:
             pass
+
+    def _sink(self, spec: ToolSpec, status: str, detail: str) -> None:
+        if self.sink is None:
+            return
+        try:
+            self.sink({"stage": spec.name, "status": status, "detail": str(detail)[:300]})
+        except Exception:
+            pass  # observability plumbing must never break a run
+
+    def _is_cancelled(self) -> bool:
+        try:
+            return bool(self.cancelled and self.cancelled())
+        except Exception:
+            return False
 
     # ---- entry points
     def prepare(self, tool_name: str, context: dict[str, Any] | None = None, *,
@@ -287,17 +312,118 @@ class GraphOrchestrator:
         except Exception:
             run.memory_hints = []  # memory is advisory; a broken store must not block work
 
+    def _finish_cancelled(self, spec: ToolSpec, run: GraphRun) -> GraphRun:
+        run.status = RunStatus.CANCELLED
+        run.result = {"outcome": "cancelled", "faults": [], "attempts": run.attempts,
+                      "repairs": run.repairs}
+        run.transition("memory_commit", "cancelled by user; committing episode")
+        self._commit_memory(run, spec, outcome="cancelled", faults=[])
+        self._sink(spec, "CANCELLED", "stopped on request")
+        self.checkpoints.save(run)
+        self._publish(EventType.AGENT_RUN, run, {"transition": "cancelled"})
+        return run
+
+    def _execute_tool(self, spec: ToolSpec, run: GraphRun) -> ToolResult:
+        """One attempt with legacy-parity plumbing: GPU slot lease, machine
+        progress streaming (subprocess EVENT lines reach the sink), and a
+        heartbeat so long stages still look alive. Plumbing failures degrade
+        to a plain execute — they never change the tool outcome."""
+        lease_cm = (self.lease.hold(*spec.slots)
+                    if (self.lease is not None and spec.slots) else contextlib.nullcontext())
+        with lease_cm:
+            t0 = time.time()
+            machine_mod = None
+            jid = run.job_id
+            try:
+                from fitme.agent import machine as machine_mod
+
+                def _emit_hook(detail, _spec=spec):
+                    self._sink(_spec, "PROGRESS", str(detail)[:200])
+
+                machine_mod._LOCAL.emit = _emit_hook
+                if jid is not None:
+                    with machine_mod._EMIT_LOCK:
+                        machine_mod._EMIT[jid] = _emit_hook
+                        machine_mod._LAST_NOTE.pop(jid, None)
+            except Exception:
+                machine_mod = None
+            beat_stop = threading.Event()
+
+            def _beat():
+                while not beat_stop.wait(30):
+                    self._sink(spec, "PROGRESS",
+                               f"attempt {run.attempts} still working — "
+                               f"{round(time.time() - t0)}s")
+
+            threading.Thread(target=_beat, daemon=True).start()
+            try:
+                return self.tools.execute(spec, run.context)
+            finally:
+                beat_stop.set()
+                if machine_mod is not None:
+                    machine_mod._LOCAL.emit = None
+                    if jid is not None:
+                        with machine_mod._EMIT_LOCK:
+                            machine_mod._EMIT.pop(jid, None)
+
     def _execute(self, spec: ToolSpec, run: GraphRun) -> GraphRun:
+        from fitme.agent import stage_validation
+
         while True:
+            if self._is_cancelled():
+                return self._finish_cancelled(spec, run)
             run.transition("tool_router", f"attempt {run.attempts + 1} via {spec.name}")
             run.attempts += 1
-            result: ToolResult = self.tools.execute(spec, run.context)
+            self._sink(spec, "RUNNING", f"attempt {run.attempts}")
+            t0 = time.time()
+            result: ToolResult = self._execute_tool(spec, run)
+            seconds = round(time.time() - t0, 1)
+            # Enterprise outcome validation (parity with the legacy machine):
+            # deterministic passes may be held by the Edna fashion gate; the
+            # hook also writes the skipped-validation record on QC failure.
+            record = None
+            if self.outcome_validator is not None:
+                try:
+                    record = self.outcome_validator(
+                        spec.name, run.attempts, result.output,
+                        result.verdict, run.context, t0)
+                except Exception:
+                    record = None  # a broken validator never breaks the run
+            held = bool(record is not None and result.passed
+                        and stage_validation.blocks_pass(record))
+            if held:
+                faults = list(result.diagnostics)
+                faults += [f for f in (result.output.get("faults") or [])
+                           if f not in faults]
+                faults += list(record.get("faults") or [])
+                verdict = {**(result.verdict or {}), "passed": False, "repairable": False}
+                result = ToolResult(ToolStatus.FAILED, output=result.output,
+                                    diagnostics=faults, metrics=result.metrics,
+                                    artifacts=result.artifacts, verdict=verdict)
+                if spec.name == "video.bake":
+                    result.output.setdefault("inputs", {})["edna_stage_blocked"] = True
+            run.attempt_records.append({
+                "attempt": run.attempts,
+                "outcome": result.output.get("outcome"),
+                "seconds": seconds,
+                "faults": list(result.diagnostics),
+                "repair": {},
+                "proposed_repair": dict((result.verdict or {}).get("repair") or {}),
+                "edna_verdict": (record or {}).get("verdict") if isinstance(record, dict) else None,
+                "held": held,
+            })
             run.transition("validator",
                            "passed" if result.passed else f"failed: {'; '.join(result.diagnostics)}")
+            self._sink(spec, "RESULT",
+                       f"attempt {run.attempts} {result.output.get('outcome', '?')} "
+                       f"in {seconds}s — {'; '.join(result.diagnostics) or 'clean'}")
             self._publish(EventType.PIPELINE_ATTEMPT, run, {
                 "attempt": run.attempts, "verdict": "pass" if result.passed else "fail",
                 "outcome": result.status.value, "faults": result.diagnostics,
-                "metrics": result.metrics})
+                "metrics": result.metrics,
+                "edna_verdict": (record or {}).get("verdict") if isinstance(record, dict) else None})
+            if self._is_cancelled():
+                return self._finish_cancelled(spec, run)
             if result.passed:
                 run.status = RunStatus.COMPLETED
                 run.result = {"outcome": "passed", "report": result.output,
@@ -319,8 +445,12 @@ class GraphOrchestrator:
                     if isinstance(repaired, dict):
                         run.context = repaired
                         run.repairs += 1
+                        run.attempt_records[-1]["repair"] = dict(
+                            (verdict or {}).get("repair") or {})
                         run.transition("self_repair",
                                        f"repair {run.repairs}/{self.max_repairs} applied")
+                        self._sink(spec, "REPAIR", json.dumps(
+                            (verdict or {}).get("repair") or {}, default=str)[:300])
                         self._publish(EventType.AGENT_RUN, run, {
                             "transition": "repair_applied", "repair": run.repairs,
                             "faults": result.diagnostics})
@@ -332,10 +462,29 @@ class GraphOrchestrator:
                           "error": result.status.value}
             run.transition("memory_commit", "repair budget exhausted; escalating")
             self._commit_memory(run, spec, outcome="escalated", result=result)
+            self._sink(spec, "ESCALATED", "; ".join(result.diagnostics))
             self.checkpoints.save(run)
             self._publish(EventType.AGENT_RUN, run, {"transition": "escalated",
                                                      "faults": result.diagnostics})
             return run
+
+    def run_chain(self, tool_names: list[str], context: dict[str, Any] | None = None, *,
+                  session_id: str | None = None, job_id: str | None = None,
+                  pre_approved: bool = True) -> list[GraphRun]:
+        """Run tools sequentially, threading each output's `inputs` into the
+        next context (legacy machine parity). Stops at the first non-passed
+        run (including awaiting_hitl when not pre-approved)."""
+        runs: list[GraphRun] = []
+        ctx = dict(context or {})
+        for name in tool_names:
+            run = self.start(name, ctx, session_id=session_id, job_id=job_id,
+                             pre_approved=pre_approved)
+            runs.append(run)
+            if run.status is not RunStatus.COMPLETED:
+                break
+            inputs = ((run.result or {}).get("report") or {}).get("inputs") or {}
+            ctx = {**ctx, **{k: v for k, v in inputs.items() if v is not None}}
+        return runs
 
     def _commit_memory(self, run: GraphRun, spec: ToolSpec, *, outcome: str,
                        result: ToolResult | None = None,

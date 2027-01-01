@@ -61,6 +61,7 @@ class ToolSpec:
     repair: Callable[[dict, dict], dict] | None = None
     requires_approval: bool = False             # HITL gate before first attempt
     cost_class: str = "gpu"                     # cpu | gpu | external
+    slots: tuple[int, ...] = ()                 # GPU lease slots (machine stage parity)
 
 
 class ToolRegistry:
@@ -150,27 +151,29 @@ def default_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(ToolSpec(
         "body.capture", "360° video in → avatar body out (workflow A stages)",
-        run=machine.run_video, validate=machine.qc_video))
+        run=machine.run_video, validate=machine.qc_video, slots=(1, 2, 3)))
     registry.register(ToolSpec(
         "photo.ingest", "Outfit photo in → gallery asset (workflow B)",
-        run=machine.run_photo, validate=machine.qc_photo, repair=machine.apply_sim))
+        run=machine.run_photo, validate=machine.qc_photo, repair=machine.apply_sim,
+        slots=(4,)))
     registry.register(ToolSpec(
         "pattern.draft", "Draft a pattern document from a registered block",
         run=_pattern_draft, validate=_validate_pattern, cost_class="cpu"))
     registry.register(ToolSpec(
         "garment.fit", "Fit an outfit on an avatar (workflow C stage 1)",
-        run=machine.run_fit, validate=machine.qc_fit, repair=machine.apply_sim))
+        run=machine.run_fit, validate=machine.qc_fit, repair=machine.apply_sim,
+        slots=(3,)))
     registry.register(ToolSpec(
         "video.bake", "Walk cloth bake (expensive simulation)",
         run=machine.run_walk_bake_guarded, validate=machine.qc_walk_bake,
-        repair=machine.apply_sim, requires_approval=True))
+        repair=machine.apply_sim, requires_approval=True, slots=(5,)))
     registry.register(ToolSpec(
         "video.render", "Ramp-walk video render (Blender, expensive)",
         run=machine.run_walk_render_guarded, validate=machine.qc_walk_render,
-        repair=machine.apply_render_repair, requires_approval=True))
+        repair=machine.apply_render_repair, requires_approval=True, slots=(6, 7)))
     registry.register(ToolSpec(
         "blender.render", "Direct Blender walk render without fit/bake guards",
         run=lambda ctx: machine.run_walk(ctx, "walk_render"),
         validate=machine.qc_walk_render, repair=machine.apply_render_repair,
-        requires_approval=True))
+        requires_approval=True, slots=(6, 7)))
     return registry
