@@ -2,7 +2,7 @@
 
 A virtual fitting agent for one local server. A phone video or typed-in sizes become a 3D avatar, the avatar tries on an outfit, and the result is a ramp-walk video.
 
-**What works today:** all of it, end to end — typed-size and video avatars, the garment library and fitting, ramp walks, garment-photo intake, and the agent's three workflows (video→avatar, photo→gallery asset, fit+walk), with the mobile client, the PLM dashboard, the upgrade prototype and the Edna avatar UI (`/avatar/`, source in `avatar-ui/`) on top — one backend process serving both UIs. The agent runs on the graph orchestrator by default (typed tools, bounded self-repair, persisted HITL checkpoints; `/api/agent/run` is the compatibility surface and `FITME_AGENT_ENGINE=machine` rolls back to the legacy engine — see [docs/unified-architecture.md](docs/unified-architecture.md)). The codebase is partway through a service decomposition: split images for the API, jobs runner, body builder, video intake and static web exist as opt-in Docker profiles, while the monolith remains the default (see [docs/complete-reference.md](docs/complete-reference.md)). Pattern experiments live in the quarantined pattern lab ([docs/pattern-lab.md](docs/pattern-lab.md)).
+**What works today:** all of it, end to end — typed-size and video avatars, the garment library and fitting, ramp walks, garment-photo intake, and the agent's three workflows (video→avatar, photo→gallery asset, fit+walk), with the mobile client, the PLM dashboard, the upgrade prototype and the Edna avatar UI (`/avatar/`, source in `avatar-ui/`) on top — one backend process serving both UIs. The agent runs on the graph orchestrator by default (typed tools, bounded self-repair, persisted HITL checkpoints; `/api/agent/run` is the compatibility surface and `FITME_AGENT_ENGINE=machine` rolls back to the legacy engine — see [docs/architecture/unified-architecture.md](docs/architecture/unified-architecture.md)). The codebase is partway through a service decomposition: split images for the API, jobs runner, body builder, video intake and static web exist as opt-in Docker profiles, while the monolith remains the default (see [docs/operations/complete-reference.md](docs/operations/complete-reference.md)). Pattern experiments live in the quarantined pattern lab ([docs/quality/pattern-lab.md](docs/quality/pattern-lab.md)).
 
 ![A woman of 160 cm and a man of 172 cm, seen from the front, the side and the back, and in mid-step](docs/images/sample-avatars.jpg)
 
@@ -114,17 +114,28 @@ avatar-ui/        React app: Edna avatar (3D Dock/Watch) + PLM workspace routes;
 server/tests/     pytest suite
 server/tools/     Previews and shop/dev utilities (run from server/)
 tools/pattern-reference/  Offline FreeSewing reference generator (pattern lab)
-docs/             Complete reference, unified architecture, install + runbook, measurements guide, pattern-lab boundary, quality gates and reference notes
+docs/             Categorized documentation (BRD/HLD/LLD spine + architecture, operations, guides, quality, specs, references) — index: docs/README.md
 infra/            weights.lock — pinned ML weight files and their provisioning status
 Dockerfile.*      Monolith (Dockerfile.server) plus split images: api, worker, body, video, web
 docker-compose.yml  Services and profiles
 ```
 
-Selected environment variables: `FITME_LLM_URL`/`FITME_LLM_MODEL` (agent advisor endpoint; `OLLAMA_HOST`/`OLLAMA_MODEL` honoured as fallbacks; Ollama by default, rules fallback), `EDNA_MCP_URL`/`EDNA_MCP_TOKEN` + `FITME_EDNA_ENABLED=1` (consult the Edna garment MCP service as the agent advisor — persistent session with heartbeat/reconnect; see `.env.example`), `FITME_EDNA_ADVISORY=1` (attach Edna stitching advice to `fashion_check.json`; never changes the publish verdict), `SUPABASE_DB_URL` (Edna's corpus brain runs in-process inside fitme when set — `FITME_EDNA_MODE` is no longer consulted; the remote MCP adapter remains for external interop; see `docs/unified-architecture.md`), `FITME_AGENT_ENGINE` (`graph` default, `machine` = legacy rollback), `FITME_V1_AGENT=1` (enables `/v1/agent/runs`; `/v1/events` is always on), `FITME_GATEWAY_TOKEN` (when set, `/v1/*` requires Bearer/`X-FitMe-Token`/`?token=`; empty = trusted-network posture), `FITME_EVENT_BRIDGE` (split-topology `jobs.db` → `/v1` bus bridge; empty = auto), `FITME_MEMORY_STORE` (`sqlite` default | `pgvector` episodic memory), `FITME_EDNA_SERVE_MCP=1` (serve Edna's MCP tools from fitme on :8766, replacing Edna's standalone `mcp` container), `EDNA_UI_ORIGINS` (comma-separated browser origin allowlist for the Edna UI; empty = allow all), `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` (cross-process GPU slot leases on a shared volume, used by the split profiles), `FITME_STATIC_ORIGIN` (the API 302s static GETs to an external static host), `FITME_API_ORIGIN` (the web server's `/api` proxy upstream), `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` (local video-ML weights).
+Selected environment variables: `FITME_LLM_URL`/`FITME_LLM_MODEL` (agent advisor endpoint; `OLLAMA_HOST`/`OLLAMA_MODEL` honoured as fallbacks; Ollama by default, rules fallback), `EDNA_MCP_URL`/`EDNA_MCP_TOKEN` + `FITME_EDNA_ENABLED=1` (consult the Edna garment MCP service as the agent advisor — persistent session with heartbeat/reconnect; see `.env.example`), `FITME_EDNA_ADVISORY=1` (attach Edna stitching advice to `fashion_check.json`; never changes the publish verdict), `SUPABASE_DB_URL` (Edna's corpus brain runs in-process inside fitme when set — `FITME_EDNA_MODE` is no longer consulted; the remote MCP adapter remains for external interop; see `docs/architecture/unified-architecture.md`), `FITME_AGENT_ENGINE` (`graph` default, `machine` = legacy rollback), `FITME_V1_AGENT=1` (enables `/v1/agent/runs`; `/v1/events` is always on), `FITME_GATEWAY_TOKEN` (when set, `/v1/*` requires Bearer/`X-FitMe-Token`/`?token=`; empty = trusted-network posture), `FITME_EVENT_BRIDGE` (split-topology `jobs.db` → `/v1` bus bridge; empty = auto), `FITME_MEMORY_STORE` (`sqlite` default | `pgvector` episodic memory), `FITME_EDNA_SERVE_MCP=1` (serve Edna's MCP tools from fitme on :8766, replacing Edna's standalone `mcp` container), `EDNA_UI_ORIGINS` (comma-separated browser origin allowlist for the Edna UI; empty = allow all), `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` (cross-process GPU slot leases on a shared volume, used by the split profiles), `FITME_STATIC_ORIGIN` (the API 302s static GETs to an external static host), `FITME_API_ORIGIN` (the web server's `/api` proxy upstream), `FITME_YOLO_POSE_WEIGHTS`/`FITME_SAM_WEIGHTS` (local video-ML weights).
+
+## Documentation
+
+| Need | Doc |
+|---|---|
+| Business requirements (as built) | [docs/brd/BRD.md](docs/brd/BRD.md) |
+| System design (HLD) | [docs/hld/HLD.md](docs/hld/HLD.md) |
+| Module design + complete operation flows (LLD) | [docs/lld/LLD.md](docs/lld/LLD.md) |
+| Every route/process/config (inventory) | [docs/operations/complete-reference.md](docs/operations/complete-reference.md) |
+| Install and day-to-day operations | [docs/guides/INSTALL.md](docs/guides/INSTALL.md) · [docs/operations/runbook.md](docs/operations/runbook.md) |
+| All docs, categorized | [docs/README.md](docs/README.md) |
 
 ## Make an avatar
 
-Lengths are in centimetres and weight is in kilograms. Sex, age and height are required, and every other size you add makes the body closer to the person. [How to measure](docs/measurements.md) lists all of them.
+Lengths are in centimetres and weight is in kilograms. Sex, age and height are required, and every other size you add makes the body closer to the person. [How to measure](docs/guides/measurements.md) lists all of them.
 
 ```bash
 fitme-avatar --sex female --age 28 --height 160 --weight 56 --chest 88 --waist 72 --hip 96 --id sample

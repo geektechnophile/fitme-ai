@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 # Age in years; for boys and girls the median height (cm), weight (kg) and head girth (cm); and for
-# both the chest, waist and hip as a share of height. docs/measurements.md names the sources. Head
+# both the chest, waist and hip as a share of height. docs/guides/measurements.md names the sources. Head
 # girths between 5 and 18 are a straight line to the adult average.
 MEDIANS = np.array([
     (0, 49.9, 49.1, 3.35, 3.23, 34.5, 33.9, 0.700, 0.700, 0.700),

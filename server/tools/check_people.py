@@ -1,4 +1,4 @@
-"""Compares avatars with real people. The results are quoted in docs/measurements.md.
+"""Compares avatars with real people. The results are quoted in docs/guides/measurements.md.
 
     python tools/check_people.py FOLDER --people 40
 

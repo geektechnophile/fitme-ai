@@ -162,7 +162,7 @@ it does not upload files or claim pattern/fit verification. It is not a runtime
 dependency or part of the fitting pipeline.
 
 The ten additional user-supplied CLO3D project containers were inventoried in
-[`clo3d_project_inventory.md`](clo3d_project_inventory.md). Their names suggest a
+[`clo3d_project_inventory.md`](../references/clo3d_project_inventory.md). Their names suggest a
 range of garment examples, including one knitted midi dress, but the actual 2D
 construction has not been decoded or compared and none supplies a separate DXF
 pattern in its outer or nested garment/avatar archive.

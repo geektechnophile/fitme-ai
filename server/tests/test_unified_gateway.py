@@ -1,4 +1,4 @@
-"""Unified /v1 gateway + graph orchestrator (docs/unified-architecture.md).
+"""Unified /v1 gateway + graph orchestrator (docs/architecture/unified-architecture.md).
 
 Covers the canonical event envelope and its adapters, bus fan-out/backpressure,
 typed tool execution, the Planner->Validator->SelfRepair->MemoryCommit graph

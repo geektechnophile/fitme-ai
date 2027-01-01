@@ -1,4 +1,4 @@
-"""Unified Edna backend (docs/unified-architecture.md): the vendored corpus
+"""Unified Edna backend (docs/architecture/unified-architecture.md): the vendored corpus
 service, the connector's in-process mode, /healthz + /readyz, and the
 EDNA_UI_ORIGINS CORS allowlist.
 

@@ -1,4 +1,4 @@
-"""The pattern-lab quarantine (docs/pattern-lab.md), enforced.
+"""The pattern-lab quarantine (docs/quality/pattern-lab.md), enforced.
 
 The production import chain — API, agent, worker, fitting, library, garment
 build — must never load the experimental pattern modules. Draft-document

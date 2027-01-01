@@ -2,7 +2,7 @@
 
 A tape bridges hollows, so every girth is the perimeter of the convex hull of a slice. Landmark
 heights follow skin landmarks: nipple (chest), narrow of the back (waist), fullest seat (hip).
-`docs/measurements.md` describes every measurement in words.
+`docs/guides/measurements.md` describes every measurement in words.
 """
 
 from __future__ import annotations

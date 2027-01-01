@@ -145,7 +145,7 @@ class App:
         self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
         # (outfit_id) — builds one catalogue garment's gallery preview; injectable for tests
         self.preview_builder = preview_builder or self._build_outfit_preview
-        # Unified /v1 gateway (docs/unified-architecture.md): canonical event
+        # Unified /v1 gateway (docs/architecture/unified-architecture.md): canonical event
         # bus + graph orchestrator, injectable for tests. The graph itself is
         # built lazily on first /v1/agent use so light images pay nothing.
         from fitme.server.eventbus import get_bus
@@ -1696,7 +1696,7 @@ class App:
                 time.sleep(0.5)
         return Response(200, stream(), "text/event-stream")
 
-    # ---- unified /v1 gateway (docs/unified-architecture.md)
+    # ---- unified /v1 gateway (docs/architecture/unified-architecture.md)
 
     def _v1_authorized(self, query: dict, headers: dict | None) -> bool:
         """Gateway token auth for the /v1 surface (events + agent runs).

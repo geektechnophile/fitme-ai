@@ -32,7 +32,7 @@ sampled intersections, seam-graph ratios with declared ease), called lazily
 exactly like the API's existing draft touchpoints. This module adds the
 agent-owned checks that validator explicitly disclaims (grain direction,
 notch placement, allowances) plus the measurement-accuracy and front/back
-pose layers, per docs/pattern_accuracy_gate.md point 5 ("the agent owns the
+pose layers, per docs/quality/pattern_accuracy_gate.md point 5 ("the agent owns the
 validation work"). Nothing is taken on trust from a stored report: seam
 lengths and garment circumferences are recomputed from the document.
 

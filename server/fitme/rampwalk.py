@@ -53,7 +53,7 @@ BACKGROUND_STYLES = ("plain", "cyclorama", "industrial", "outdoor")
 LIGHTING_STYLES = ("studio_soft", "spot_rim", "natural_sky")
 CAMERA_STYLES = ("eye_level", "telephoto", "low_angle")
 
-# The owner's three runway stage types (24 Dec spec, verbatim in docs/ramp_walk_spec.md).
+# The owner's three runway stage types (24 Dec spec, verbatim in docs/specs/ramp_walk_spec.md).
 # Each is created once and cached like the default ramp, and carries its full structured
 # breakdown as its description for the Assets tab.
 BUILTIN_STAGES: tuple[dict, ...] = (

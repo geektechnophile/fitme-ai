@@ -93,7 +93,7 @@ start_comfy() {
 start_edna() {
   log "Edna"
   [ "$SKIP_EDNA" = 1 ] && { echo "skipped (--skip-edna)"; return 0; }
-  # Unified backend (docs/unified-architecture.md): Edna's brain runs inside
+  # Unified backend (docs/architecture/unified-architecture.md): Edna's brain runs inside
   # fitme when FITME_EDNA_MODE=inprocess, or auto with SUPABASE_DB_URL set —
   # no remote MCP service to start. (The avatar voice UI still lives in the
   # Edna deployment; start it separately if you want the talking avatar.)

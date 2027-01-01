@@ -3,7 +3,7 @@
 Faithful port of geektechnophile/Edna `mcp_server/edna_mcp_server.py`'s
 `create_mcp()` + bearer-auth HTTP serving, delegating to the in-process
 `EdnaService`. Enabled with `FITME_EDNA_SERVE_MCP=1` (see
-docs/unified-architecture.md); the `mcp` SDK is imported lazily so light
+docs/architecture/unified-architecture.md); the `mcp` SDK is imported lazily so light
 images neither need nor pay for it.
 """
 

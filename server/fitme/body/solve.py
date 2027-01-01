@@ -48,7 +48,7 @@ PRIOR = {
 }
 NAMES = PHENOTYPE + LOCAL
 # Average (woman, man), where Anny's own average is off: forearms and legs are short, men's calves
-# thick, women's heads small. From the ANSUR II survey, see docs/measurements.md. Adults only.
+# thick, women's heads small. From the ANSUR II survey, see docs/guides/measurements.md. Adults only.
 AVERAGE = {
     "measure-neck-circ-incr": (0.14, 0.30),
     "measure-thigh-circ-incr": (0.60, 0.22),

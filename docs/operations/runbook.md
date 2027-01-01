@@ -18,7 +18,7 @@ python -m fitme.server --port 8080  # serve; the thin client is at http://<host>
 `/` redirects to `/app`. Thin mobile client: `/app`. Edna avatar UI: `/avatar/`
 (built `avatar-ui/dist` + `FITME_AVATAR=1`; PLM workspace at
 `/avatar/?view=library|builder|fitting|pipeline`). REST contract: the docstring
-at the top of `fitme/server/api.py`; system inventory: `docs/complete-reference.md`.
+at the top of `fitme/server/api.py`; system inventory: `docs/operations/complete-reference.md`.
 
 ## 2. Model weights and the local LLM
 

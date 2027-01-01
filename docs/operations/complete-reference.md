@@ -6,8 +6,8 @@ operation, both UIs, and the full backend** as built at HEAD
 (`dfd5225` and later). Code is the source of truth; file paths are given
 for each subsystem so anything here can be traced.
 
-Companion docs: `docs/unified-architecture.md` (event gateway, graph
-engine, memory, auth), `README.md` (quick start), `docs/runbook.md`
+Companion docs: `docs/architecture/unified-architecture.md` (event gateway, graph
+engine, memory, auth), `README.md` (quick start), `docs/operations/runbook.md`
 (operations).
 
 ---

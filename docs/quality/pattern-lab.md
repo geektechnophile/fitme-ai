@@ -34,7 +34,7 @@ never load these modules).
   section — the deployed lab validator is the pattern-maker core of the gate
   (schema, seamline connectivity, seam ratios with declared ease) — and adds the
   agent-owned checks the lab validator disclaims (per
-  `docs/pattern_accuracy_gate.md` point 5: "the agent owns the validation work").
+  `docs/quality/pattern_accuracy_gate.md` point 5: "the agent owns the validation work").
   Nothing runs the lab at import time; the boundary test still passes.
 
 Everything the lab exports is labelled experimental/unverified in its own

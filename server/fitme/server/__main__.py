@@ -122,7 +122,7 @@ def main(argv: list[str]) -> int:
 
     if os.environ.get("FITME_EDNA_SERVE_MCP", "").strip().lower() in ("1", "true", "yes"):
         # Unified backend: serve Edna's MCP tools from this process
-        # (docs/unified-architecture.md) — same paths/token as Edna's
+        # (docs/architecture/unified-architecture.md) — same paths/token as Edna's
         # standalone mcp service, so existing clients just repoint.
         # NOTE: the mcp SDK imports lazily inside fitme.edna.server, so the
         # try must cover the serve call itself, not just the import — light

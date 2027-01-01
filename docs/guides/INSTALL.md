@@ -144,7 +144,7 @@ the entry point. The graph orchestrator is the default agent engine —
 `FITME_AGENT_ENGINE=machine` restores the legacy engine verbatim. When
 `FITME_GATEWAY_TOKEN` is set, every `/v1/*` call needs that token
 (`Authorization: Bearer`, `X-FitMe-Token`, or `?token=` for SSE); unset keeps
-the trusted-network posture. See `docs/unified-architecture.md`.
+the trusted-network posture. See `docs/architecture/unified-architecture.md`.
 
 ---
 
@@ -280,6 +280,6 @@ On first setup, tick these in order — each one exercises a whole pipeline:
 | A job sits `RUNNING` for minutes | one GPU job at a time is by design (NFR-01) — the Jobs tab shows which; heavy walk renders queue behind each other |
 | Video upload rejected | follow the on-screen guidance (blurry/exposure/framing) and recapture — bad clips never auto-retry |
 
-Support files: `docs/runbook.md` (operations, backup/retention, sign-off checklist),
-`docs/complete-reference.md` (every route, process and config knob) and
-`docs/unified-architecture.md` (event gateway, graph engine, memory, auth).
+Support files: `docs/operations/runbook.md` (operations, backup/retention, sign-off checklist),
+`docs/operations/complete-reference.md` (every route, process and config knob) and
+`docs/architecture/unified-architecture.md` (event gateway, graph engine, memory, auth).

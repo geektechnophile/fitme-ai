@@ -8,7 +8,7 @@ through `FITME_LAB` (default `~/lab`).
 
 * `preview.py` — front and back picture of one outfit on a typed-in person.
 * `check_people.py` — build the mannequins of every size chart and report the
-  measurements back (as run for `docs/measurements.md`).
+  measurements back (as run for `docs/guides/measurements.md`).
 * `make_size_charts.py` — write `fitme/data/size_charts.json` (48 sizes).
 * `make_body_regions.py` — recompute `fitme/data/skin_regions.json` from
   `skin.py` annotations.
