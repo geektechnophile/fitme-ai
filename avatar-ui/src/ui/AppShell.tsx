@@ -1,15 +1,48 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
-import { STUDIO_TABS, isWatchViewport } from '../core/viewRouting';
+import { STUDIO_TABS, bottomNavActiveId, bottomNavItems, isWatchViewport } from '../core/viewRouting';
+import { FitIcon } from './icons';
 
 // Core (Avatar & Fit) and Studio (migrated client/ surfaces) are lazy
 // routes — neither chunk imports the 3D stage (Three.js stays lazy inside
-// the Dock's Stage3D). There is no navigation chrome: the area/tab come
-// from the URL (?view=…) and in-app jumps (Fit generate lands on the
-// Pipeline tab); popstate keeps the store in sync with the address bar.
+// the Dock's Stage3D). Navigation is the fixed bottom bar below; blocks
+// render INTERNALLY in this single page: once a block has loaded it stays
+// mounted (hidden, state preserved), so switching blocks never reloads a
+// page or flashes blank. The URL (?view=…) mirrors the route via
+// replaceState, deep links keep working, and popstate keeps the store in
+// sync with the address bar.
 const Workspace = lazy(() => import('./Workspace'));
 const StudioView = lazy(() => import('./StudioView'));
+
+/** First-load placeholder for a block/chunk — the Baymax eyes, not a blank. */
+function BlockLoading() {
+  return <div className="block-loading" role="status">
+    <span className="baymax-eyes" aria-hidden="true" />
+    <span>Loading…</span>
+  </div>;
+}
+
+/** Fixed bottom navigation: every block of the app one tap away, switched
+ * internally (store.navigate + replaceState — no page reload, no separate
+ * page loads). The Dock/Watch pair swaps by viewport size, mirroring the
+ * shell's watch rules below. */
+function BottomNav({ watchSize }: { watchSize: boolean }) {
+  const area = useAppStore(state => state.area);
+  const tab = useAppStore(state => state.tab);
+  const navigate = useAppStore(state => state.navigate);
+  const active = bottomNavActiveId(area, tab);
+  return <nav className="bottom-nav" aria-label="Primary">
+    {bottomNavItems(watchSize).map(item => (
+      <button key={item.id} type="button"
+        className={`bottom-nav-btn${active === item.id ? ' is-active' : ''}`}
+        aria-current={active === item.id ? 'page' : undefined}
+        title={item.label} onClick={() => navigate(item.route)}>
+        <FitIcon name={item.icon} /><span>{item.label}</span>
+      </button>
+    ))}
+  </nav>;
+}
 
 /** The single React shell (consolidation): Core / Studio routes over one
  * store, one stream. The future android/ app is a PWA/Capacitor wrapper
@@ -49,19 +82,29 @@ export function AppShell({ s }: { s: Session }) {
     return () => { globalThis.removeEventListener?.('resize', onResize); };
   }, []);
 
-  let body: ReactNode;
-  if (area === 'core') {
-    body = <Suspense fallback={null}>
-      <Workspace s={s} />
-    </Suspense>;
-  } else {
-    body = <Suspense fallback={null}>
-      <StudioView s={s} tab={STUDIO_TABS.includes(tab as never) ? (tab as never) : 'pipeline'} />
-    </Suspense>;
-  }
+  // Internal block rendering: each area mounts on first visit and then
+  // stays mounted (hidden) — switching areas swaps visibility instantly,
+  // preserving scroll/state instead of unmounting and reloading the block.
+  const [seenCore, setSeenCore] = useState(area === 'core');
+  const [seenStudio, setSeenStudio] = useState(area === 'studio');
+  useEffect(() => {
+    if (area === 'core') setSeenCore(true); else setSeenStudio(true);
+  }, [area]);
 
   return <div className={`shell${watchSize ? ' watch-size' : ''}`}>
-    <div className={`shell-main area-${area}`}>{body}</div>
+    <div className={`shell-main area-${area}`}>
+      {seenCore && <div className="route-block" hidden={area !== 'core'}>
+        <Suspense fallback={<BlockLoading />}>
+          <Workspace s={s} />
+        </Suspense>
+      </div>}
+      {seenStudio && <div className="route-block" hidden={area === 'core'}>
+        <Suspense fallback={<BlockLoading />}>
+          <StudioView s={s} tab={STUDIO_TABS.includes(tab as never) ? (tab as never) : 'pipeline'} />
+        </Suspense>
+      </div>}
+    </div>
+    <BottomNav watchSize={watchSize} />
   </div>;
 }
 

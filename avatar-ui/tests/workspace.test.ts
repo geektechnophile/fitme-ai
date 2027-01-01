@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
+import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
 import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines } from '../src/ui/workspaceApi';
@@ -419,5 +419,31 @@ describe('jobLogLines backend log (UI steps + backend record in one terminal)', 
   it('no backend section when the backend sent none', () => {
     const lines = jobLogLines({ job_id: 'j1', status: 'DONE', steps: [] });
     expect(lines.some(l => l.text === 'backend log:')).toBe(false);
+  });
+});
+
+describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
+  it('covers Core + every Studio tab exactly once, in order', () => {
+    expect(BOTTOM_NAV_ITEMS.map(i => i.id)).toEqual(['core', 'pipeline', 'upgrade', 'page', 'dock', 'watch']);
+    for (const item of BOTTOM_NAV_ITEMS) {
+      expect(['core', 'studio']).toContain(item.route.area);
+      expect(item.label.length).toBeGreaterThan(0);
+      expect(item.icon.length).toBeGreaterThan(0);
+    }
+    // internal routes only — tapping a nav item never loads a separate page
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'core')?.route).toEqual({ area: 'core', tab: 'avatarfit' });
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.route).toEqual({ area: 'studio', tab: 'pipeline' });
+  });
+  it('swaps Dock/Watch by viewport size, like the shell watch rules', () => {
+    expect(bottomNavItems(false).map(i => i.id)).toContain('dock');
+    expect(bottomNavItems(false).map(i => i.id)).not.toContain('watch');
+    expect(bottomNavItems(true).map(i => i.id)).toContain('watch');
+    expect(bottomNavItems(true).map(i => i.id)).not.toContain('dock');
+  });
+  it('marks the active block: Core by area, Studio by tab, fallback Pipeline', () => {
+    expect(bottomNavActiveId('core', 'avatarfit')).toBe('core');
+    expect(bottomNavActiveId('studio', 'upgrade')).toBe('upgrade');
+    expect(bottomNavActiveId('studio', 'dock')).toBe('dock');
+    expect(bottomNavActiveId('studio', 'bogus')).toBe('pipeline');
   });
 });

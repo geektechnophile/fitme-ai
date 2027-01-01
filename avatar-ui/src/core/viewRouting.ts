@@ -72,3 +72,39 @@ export function shellUrl(route: ShellRoute): string {
     ? `?view=core&tab=${route.tab}`
     : `?view=studio&tab=${route.tab}`;
 }
+
+/** Bottom-navigation items in display order: Core first, then the Studio
+ * tabs. The Dock/Watch pair swaps by viewport size (watchSize shows Watch
+ * instead of Dock), mirroring the shell's watch rules. Icons are keys into
+ * the UI icon set (ui/icons.tsx). Switching is internal: the shell renders
+ * every visited block in-place, so nav taps never load a separate page. */
+export interface BottomNavItem {
+  id: string;
+  label: string;
+  icon: string;
+  route: ShellRoute;
+  watchOnly?: boolean;
+  dockOnly?: boolean;
+}
+
+export const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
+  { id: 'core', label: 'Avatar & Fit', icon: 'user', route: { area: 'core', tab: 'avatarfit' } },
+  { id: 'pipeline', label: 'Pipeline', icon: 'pipeline', route: { area: 'studio', tab: 'pipeline' } },
+  { id: 'upgrade', label: 'Upgrade', icon: 'upgrade', route: { area: 'studio', tab: 'upgrade' } },
+  { id: 'page', label: 'Page', icon: 'page', route: { area: 'studio', tab: 'page' } },
+  { id: 'dock', label: 'Edna', icon: 'dock', route: { area: 'studio', tab: 'dock' }, dockOnly: true },
+  { id: 'watch', label: 'Watch', icon: 'watch', route: { area: 'studio', tab: 'watch' }, watchOnly: true },
+];
+
+/** The nav items visible at this viewport size. */
+export function bottomNavItems(watchSize: boolean): BottomNavItem[] {
+  return BOTTOM_NAV_ITEMS.filter(item =>
+    watchSize ? !item.dockOnly : !item.watchOnly);
+}
+
+/** Which bottom-nav item is active for a route (Core wins by area; unknown
+ * Studio tabs fall back to Pipeline, matching the shell's tab fallback). */
+export function bottomNavActiveId(area: ShellArea, tab: string): string {
+  if (area === 'core') return 'core';
+  return isStudioTab(tab) ? tab : 'pipeline';
+}

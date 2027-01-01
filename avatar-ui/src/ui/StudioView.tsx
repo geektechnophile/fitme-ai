@@ -394,17 +394,28 @@ function PipelinePanel() {
 }
 
 export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
-  // Edna lives under Studio now: its Dock (and, on watch-sized screens
-  // only, the Watch face) render full-bleed without the studio padding.
-  if (tab === 'dock') return <Dock s={s} />;
-  if (tab === 'watch') return <Watch s={s} />;
-  return <main className="studio">
-    {tab === 'pipeline' && <PipelinePanel />}
-    {tab === 'upgrade' && <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
-      title="FitMe Upgrade studio" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />}
-    {tab === 'page' && <iframe className="studio-frame" src={PAGE_EMBED_URL}
-      title="FitMe gallery page" sandbox="allow-scripts allow-same-origin" />}
-  </main>;
+  // Internal block rendering: every Studio tab stays mounted once visited
+  // (hidden when inactive), so switching blocks never reloads a page or
+  // loses state — the iframe surfaces keep their page, the Pipeline keeps
+  // its live polls. Edna lives under Studio: its Dock (and, on watch-sized
+  // screens only, the Watch face) render full-bleed without studio padding.
+  const [visited, setVisited] = useState<ReadonlySet<StudioTab>>(() => new Set([tab]));
+  useEffect(() => {
+    setVisited(prev => (prev.has(tab) ? prev : new Set(prev).add(tab)));
+  }, [tab]);
+  return <>
+    {visited.has('pipeline') && <main className="studio" hidden={tab !== 'pipeline'}><PipelinePanel /></main>}
+    {visited.has('upgrade') && <div className="studio" hidden={tab !== 'upgrade'}>
+      <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
+        title="FitMe Upgrade studio" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
+    </div>}
+    {visited.has('page') && <div className="studio" hidden={tab !== 'page'}>
+      <iframe className="studio-frame" src={PAGE_EMBED_URL}
+        title="FitMe gallery page" sandbox="allow-scripts allow-same-origin" />
+    </div>}
+    {visited.has('dock') && <div className="route-block" hidden={tab !== 'dock'}><Dock s={s} /></div>}
+    {visited.has('watch') && <div className="route-block" hidden={tab !== 'watch'}><Watch s={s} /></div>}
+  </>;
 }
 
 export default StudioView;
