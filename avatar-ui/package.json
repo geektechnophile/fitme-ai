@@ -14,7 +14,9 @@
     "check:chunks": "node tools/check-chunks.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/baloo-2": "^6.0.2",
     "@fontsource-variable/familjen-grotesk": "^5.3.1",
+    "@fontsource-variable/nunito": "^6.0.2",
     "@fontsource/orbitron": "^6.0.0",
     "@react-three/fiber": "^9.8.2",
     "react": "^19.3.1",

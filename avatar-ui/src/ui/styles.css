@@ -1,4 +1,4 @@
-:root{--ink:#141a26;--panel:#1c2434;--raise:#273246;--line:#36435a;--text:#eef2f8;--soft:#a9b6ca;--blue:#55b7e8;--plum:#643550;--rose:#f0708f;--brass:#d9ab63;--r:14px;color-scheme:dark;font:400 1rem/1.5 'Familjen Grotesk Variable',system-ui,sans-serif;color:var(--text);background:var(--ink)}
+:root{--ink:#141a26;--panel:#1c2434;--raise:#273246;--line:#36435a;--text:#eef2f8;--soft:#a9b6ca;--blue:#55b7e8;--plum:#643550;--rose:#f0708f;--brass:#d9ab63;--r:14px;color-scheme:dark;font:400 1rem/1.5 'Nunito Variable',system-ui,sans-serif;color:var(--text);background:var(--ink)}
 *{box-sizing:border-box}html,body,#root{height:100%;margin:0}body{overflow:hidden;background:var(--ink)}
 h1,h2,h3,h4,p{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:var(--raise);border-radius:10px;padding:.5rem .9rem;min-height:44px}button:hover{background:#31405a}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--brass);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -66,8 +66,8 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
    Orbitron display type, mono micro-labels, neon teal/brass accents over a
    deep-space gradient with a whisper of CRT scanlines. Later rules win
    over the base stylesheet above by cascade order. */
-:root{--ink:#070b16;--panel:rgba(20,28,48,.66);--raise:rgba(130,170,255,.13);--line:rgba(140,210,255,.22);--text:#f2f6ff;--soft:#9db4d4;--blue:#4dd8ff;--neon:#2affd5;--plum:#7a3b63;--rose:#ff7aa2;--brass:#f0bc6a;--r:22px;--font-display:'Orbitron',ui-rounded,system-ui,sans-serif;--font-mono:ui-monospace,'SFMono-Regular','Space Mono',Menlo,Consolas,monospace;--glass-shadow:0 18px 40px rgba(2,6,18,.45),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.04)}
-body{background:radial-gradient(1100px 700px at 85% -10%,rgba(122,59,99,.38),transparent 60%),radial-gradient(1000px 800px at -10% 110%,rgba(20,120,160,.34),transparent 60%),radial-gradient(700px 500px at 50% 55%,rgba(42,255,213,.07),transparent 65%),linear-gradient(160deg,#0a1020,#070b16 55%,#0b0a18)}
+:root{--ink:#171019;--panel:rgba(40,27,38,.72);--raise:rgba(255,209,178,.10);--line:rgba(255,183,165,.24);--text:#fff3e4;--soft:#d8b7ab;--blue:#7fd4ff;--neon:#ff6b5e;--plum:#93304a;--rose:#ff7d6b;--brass:#ffb454;--r:22px;--font-display:'Baloo 2 Variable','Nunito Variable',ui-rounded,system-ui,sans-serif;--font-mono:ui-monospace,'SFMono-Regular','Space Mono',Menlo,Consolas,monospace;--glass-shadow:0 18px 40px rgba(10,4,10,.5),inset 0 1px 0 rgba(255,243,228,.14),inset 0 -1px 0 rgba(255,243,228,.03)}
+body{background:radial-gradient(900px 620px at 85% -10%,rgba(255,107,94,.20),transparent 60%),radial-gradient(900px 700px at -10% 110%,rgba(127,212,255,.12),transparent 60%),radial-gradient(650px 480px at 50% 55%,rgba(255,180,84,.06),transparent 65%),linear-gradient(160deg,#21131f,#171019 55%,#1d1119)}
 body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
 #root{position:relative;z-index:1}
 h1,h2,.who h1,.ws-head h1,.studio-title{font-family:var(--font-display);font-weight:700;letter-spacing:.05em}
@@ -363,3 +363,28 @@ dialog.confirm-dialog{width:min(440px,calc(100vw - 1.5rem))}
 .pipeline-jobs-foot{margin:.4rem 0}
 .ws-dim .job-timer{float:right;margin:.05rem 0 .35rem .6rem}
 .pipeline-delete-all:disabled{opacity:.45;cursor:not-allowed}
+
+/* Retro Baymax (Disney) finish: warm cream + coral, chunky rounded toy forms,
+   dotted-eye motif under page titles, rounder/chunkier icons. Visual only —
+   no options, layout behaviour or functionality change. */
+::selection{background:#ff6b5e;color:#2b0d08}
+*{scrollbar-width:thin;scrollbar-color:#6b4258 transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#6b4258;border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#ff6b5e;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+h1,h2,.who h1,.ws-head h1,.studio-title{letter-spacing:.01em}
+.ws-head h1::after,.studio-title::after,.who h1::after{content:'';display:block;width:60px;height:12px;margin-top:4px;background-image:radial-gradient(circle at 6px 6px,#fff3e4 4px,transparent 4.8px),radial-gradient(circle at 36px 6px,#fff3e4 4px,transparent 4.8px);background-repeat:no-repeat;opacity:.9}
+button{border:2px solid rgba(255,243,228,.22)}
+button:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 2px rgba(255,107,94,.35),0 10px 24px rgba(2,6,18,.4)}
+.send,.ws-form button,.wback{box-shadow:0 8px 24px rgba(255,107,94,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+.icon,.link{border:0;box-shadow:none}
+dialog{border:2px solid rgba(255,179,165,.35);border-radius:26px}
+.ws-card,.ws-result,.talk,.job-progress{border-width:2px}
+input,select{border-radius:14px}
+input[role=switch]:checked{background:#ff6b5e}
+.job-timer{border-color:rgba(255,107,94,.5)}
+:focus-visible{outline-color:#ff7d6b}
+.fit-ic-svg,.nav-ic-svg{stroke-width:2.15}
+.icon svg{stroke-width:2.15}
+.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:20px}
