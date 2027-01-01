@@ -40,4 +40,5 @@ jobs:
         run: >-
           pytest tests/test_edna_inprocess.py tests/test_edna_connector.py
           tests/test_api_light.py tests/test_avatar_paths.py
-          tests/test_stage_validation.py -q
+          tests/test_stage_validation.py tests/test_evals.py
+          tests/test_governance.py -q

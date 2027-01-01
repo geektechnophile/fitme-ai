@@ -22,9 +22,11 @@ Rows returned by `search()` match the rag_agent row shape:
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 import threading
+import time
 from pathlib import Path
 
 from fitme.agent.memory import EMBED_MODEL, _cosine, _pack, _tokens, _unpack, embed_features
@@ -82,7 +84,9 @@ class LocalCorpusStore:
                 CREATE TABLE IF NOT EXISTS documents (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '',
-                    lang TEXT NOT NULL DEFAULT 'en', source TEXT NOT NULL DEFAULT '');
+                    lang TEXT NOT NULL DEFAULT 'en', source TEXT NOT NULL DEFAULT '',
+                    content_hash TEXT NOT NULL DEFAULT '',
+                    ingested_at REAL NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS chunks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -92,7 +96,19 @@ class LocalCorpusStore:
                     embedding BLOB, embedding_model TEXT NOT NULL DEFAULT '');
                 CREATE INDEX IF NOT EXISTS idx_chunks_lang ON chunks(lang);
                 """)
+            self._migrate_document_columns()
             self._conn.commit()
+
+    def _migrate_document_columns(self) -> None:
+        """Versioning columns (source version + ingest time) for evidence
+        records and the rollback bundle's corpus fingerprint."""
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(documents)")}
+        if "content_hash" not in cols:
+            self._conn.execute(
+                "ALTER TABLE documents ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''")
+        if "ingested_at" not in cols:
+            self._conn.execute(
+                "ALTER TABLE documents ADD COLUMN ingested_at REAL NOT NULL DEFAULT 0")
 
     # -- ingestion ---------------------------------------------------------
 
@@ -107,8 +123,10 @@ class LocalCorpusStore:
                 "(SELECT id FROM documents WHERE slug = ?)", (slug,))
             self._conn.execute("DELETE FROM documents WHERE slug = ?", (slug,))
             cur = self._conn.execute(
-                "INSERT INTO documents (slug, title, lang, source) VALUES (?, ?, ?, ?)",
-                (slug, title or slug, lang, source))
+                "INSERT INTO documents (slug, title, lang, source, content_hash, ingested_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (slug, title or slug, lang, source,
+                 hashlib.sha256(text.encode("utf-8")).hexdigest(), time.time()))
             doc_id = cur.lastrowid
             for chunk in chunks:
                 tokens = _tokens(chunk)
@@ -160,6 +178,64 @@ class LocalCorpusStore:
         scored.sort(key=lambda item: item[0], reverse=True)
         return [row for _sim, row in scored[:max(1, int(k))]]
 
+    def search_evidence(self, query: str, k: int = 6, lang: str | None = None) -> list[dict]:
+        """Retrieval as evidence records (Pillar 1 state separation):
+        each hit carries (source, version, retrieved_at) so a case can
+        cite exactly which corpus snapshot informed it."""
+        rows = self.search(query, k=k, lang=lang)
+        now = time.time()
+        metas: dict[str, dict] = {}
+        with self._lock:
+            for slug, _lang, _heading, _content, _sim in rows:
+                if slug in metas:
+                    continue
+                hit = self._conn.execute(
+                    "SELECT source, content_hash, ingested_at FROM documents WHERE slug = ?",
+                    (slug,)).fetchone()
+                if hit is not None:
+                    metas[slug] = {"source": hit["source"], "hash": hit["content_hash"],
+                                   "ingested_at": hit["ingested_at"]}
+        out: list[dict] = []
+        for slug, row_lang, heading, content, sim in rows:
+            meta = metas.get(slug, {})
+            version = (meta.get("hash")
+                       or hashlib.sha256(content.encode("utf-8")).hexdigest())[:16]
+            out.append({
+                "source": meta.get("source") or slug,
+                "slug": slug, "heading": heading, "lang": row_lang,
+                "version": version, "similarity": sim,
+                "ingested_at": meta.get("ingested_at") or None,
+                "retrieved_at": now,
+            })
+        return out
+
+    def corpus_version(self) -> str | None:
+        """Content fingerprint of the whole corpus (rollback bundle input):
+        stable across reads, changes iff any document's content changes."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT slug, content_hash FROM documents ORDER BY slug").fetchall()
+        if not rows:
+            return None
+        joined = ";".join(f"{r['slug']}:{r['content_hash'] or '?'}" for r in rows)
+        return hashlib.sha256(joined.encode()).hexdigest()[:16]
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+
+def corpus_stats() -> dict:
+    """Bundle/rollout fingerprint for the embedded local store.
+
+    Never creates the DB file: a missing store reports zeros so merely
+    building a manifest cannot provision state as a side effect."""
+    path = local_corpus_path()
+    if not path.is_file():
+        return {"store": "local", "documents": 0, "chunks": 0, "corpus_version": None}
+    store = LocalCorpus(path)
+    try:
+        return {"store": "local", "documents": store.documents(),
+                "chunks": store.count(), "corpus_version": store.corpus_version()}
+    finally:
+        store.close()

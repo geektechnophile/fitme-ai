@@ -899,11 +899,30 @@ def _serve_graph(db, request: dict, job_id: str, folder_path: Path, sink, cancel
                                    record, context, t0, qc_passed)
         return record
 
+    from fitme.contracts.audit import AuditLog as _AuditLog
+    from fitme.contracts.governance import Policy as _Policy
+
+    def _rag_stats() -> dict | None:
+        try:
+            from fitme.edna.local_corpus import corpus_stats
+
+            return corpus_stats()
+        except Exception:
+            return None
+
+    _audit_default = None
+    try:
+        _audit_default = Path(db.jobs_path).parent / "agent-audit.jsonl"
+    except Exception:
+        pass
+
     graph = GraphOrchestrator(
         checkpoints=CheckpointStore(db.jobs_conn), tools=registry,
         memory=episodic_memory_for_env(db.jobs_conn), bus=_get_bus(),
         lease=lease_service(), cancelled=cancelled, sink=_graph_sink,
-        outcome_validator=_validator, max_repairs=2)
+        outcome_validator=_validator, max_repairs=2,
+        policy=_Policy.from_env(), audit=_AuditLog.from_env(_audit_default),
+        rag_stats=_rag_stats)
     # The POST /api/agent/run submission IS the human approval for this job;
     # HITL gates apply to direct /v1/agent/runs instead.
     runs = graph.run_chain(chain, dict(request), job_id=job_id, pre_approved=True)

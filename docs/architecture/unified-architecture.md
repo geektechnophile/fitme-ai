@@ -208,6 +208,21 @@ first three rows' foundations.)
 | Compose: healthchecks, pinning, multi-stage | Digest-pinned bases; node ui-builder stages bake the SPA; no prod bind mounts for UI; `depends_on: service_healthy` web→api |
 | Scale-to-zero readiness | All durable state on `/data`; GPU work is bounded subprocesses/jobs, control plane is CPU-light |
 
+## Four-pillar governance (2026-12-30)
+
+The orchestrator is governed by four pillars; each maps to concrete,
+testable mechanisms (primitives in `fitme/contracts/`, wired in the graph):
+
+| Pillar | Mechanism | Where |
+|---|---|---|
+| 1. Architecture & complexity | Simplest pattern that works: deterministic stage tools (`ToolSpec`) run by the fixed graph; Edna advises, deterministic QC decides. State separation: workflow state in transactional SQLite checkpoints; retrieved evidence attached per answer with source/version/`retrieved_at`; long-term memory is opt-in (`FITME_MEMORY_ENABLED=0` disables it) and planner recall only surfaces **validated** episodes. Retrieved text is data: chunks are PII-redacted and fenced as `<evidence>` blocks, and budgets refuse work rather than improvising around missing evidence. | `agent/graph.py`, `agent/memory.py`, `edna/rag_agent.py`, `edna/local_corpus.py`, `contracts/ingress.py` |
+| 2. Defense in depth (4 gates) | **Gate 1** ingress screening (`screen_text`: injection patterns + PII redaction) on questions and corpus evidence. **Gate 2** per-agent identity `fitme:<tool>` + `ToolSpec.access` tiers (`read`/`write`/`destructive`) + named sponsor `FITME_AGENT_OWNER`; `FITME_AGENT_READONLY=1` denies non-read tools before execution. **Gate 3** policy-as-code (`Policy`) enforced by the graph on every run — never by the model: mode (`live`/`shadow`, unknown values fail safe to shadow), per-run budgets (`FITME_AGENT_MAX_TOOL_CALLS`, `FITME_AGENT_MAX_RUN_SECONDS`, `FITME_AGENT_MAX_REPAIRS`). **Gate 4** hash-chained append-only audit JSONL (`FITME_AUDIT_LOG`, default `<jobs-dir>/agent-audit.jsonl`) with `run_id/agent_id/tool/owner/status/duration_ms/cost`; `AuditLog.verify()` detects tampering. Kill switch: `FITME_AGENT_KILL=1` or the `FITME_AGENT_KILL_FILE` sentinel, re-read live on every attempt. | `contracts/governance.py`, `contracts/audit.py`, `contracts/ingress.py` |
+| 3. HITL & reversibility | Durable approval gates for `requires_approval` tools (unchanged); expensive GPU renders (`video.bake`) stay gated. **System rollback**: every run records a versioned bundle manifest — tool schemas + policy + RAG corpus fingerprint + model (`contracts/bundle.py`) — so the exact system that produced a result can be identified and restored. **Business rollback**: `POST /v1/agent/runs/<id>/cancel` checkpoints an unfinished run as cancelled (terminal runs are facts; reverse the underlying job instead). Fail-closed with the exact failure vector on kill/budget/denial. No `eval`/`exec` on agent-controlled code anywhere in `fitme/`. | `agent/graph.py`, `contracts/bundle.py`, `server/api.py` |
+| 4. Evaluation & deployment | Versioned golden eval set (`server/tests/evals/golden_cases.json`) run in CI on every change (`test_evals.py`), with pass thresholds fixed in the test before results. Progressive rollout: offline evals → **shadow mode** (`FITME_AGENT_MODE=shadow` logs proposals, executes nothing) → supervised live slice → expand one dimension at a time. Continuous monitoring: `/api/runtime` gains an `agent_metrics` block aggregated from `quality.jsonl` (pass rate, refusal/tool-failure rates, latency, cost per completed task, drift) via the pure `summarize_quality`. | `tests/test_evals.py`, `server/monitoring.py`, `contracts/quality.py` |
+
+Quality records now carry `agent_id` and a `cost` proxy
+(`{seconds, peak_vram_mb}`) alongside `run_id`/`duration_ms`.
+
 ## Remaining (explicit)
 
 1. **Workspace depth**: the Brain canvas and panel parity landed; the
@@ -230,6 +245,7 @@ first three rows' foundations.)
   happy-path / bounded-repair / escalation / HITL / checkpoint-reopen /
   planner-hints, HTTP lifecycle + disabled-by-default gate, gateway-token
   auth matrix, jobs.db bridge tailing.
+- `server/tests/test_evals.py` + `test_governance.py`: golden evals (retrieval/screening/advisor), policy fail-safes, kill switch, audit tamper-evidence, fencing, budgets, shadow mode, validated memory, bundle determinism, cancel rollback, metrics aggregation.
 - `server/tests/test_memory_dense.py` (7 tests): embedding determinism,
   morphological/numeric similarity beyond keywords, schema migration,
   pgvector SQL contract (fake DB-API), factory behaviour.

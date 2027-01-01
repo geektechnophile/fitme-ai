@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS episodes (
     run_id TEXT, session_id TEXT, stage TEXT, tool TEXT NOT NULL,
     outcome TEXT NOT NULL, garment_type TEXT, body_key TEXT,
     faults TEXT NOT NULL DEFAULT '[]', metrics TEXT NOT NULL DEFAULT '{}',
-    context TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL);
+    context TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL,
+    validated INTEGER NOT NULL DEFAULT 1);
 CREATE INDEX IF NOT EXISTS episodes_tool ON episodes (tool, created_at);
 CREATE INDEX IF NOT EXISTS episodes_garment ON episodes (garment_type, outcome);
 """
@@ -140,11 +141,12 @@ class EpisodicMemory(Protocol):
                session_id: str | None = None, stage: str | None = None,
                garment_type: str | None = None, body_key: str | None = None,
                faults: list[str] | None = None, metrics: dict[str, Any] | None = None,
-               context: dict[str, Any] | None = None) -> int: ...
+               context: dict[str, Any] | None = None,
+               validated: bool = True) -> int: ...
 
     def retrieve(self, *, query: str = "", garment_type: str | None = None,
                  body_key: str | None = None, outcome: str | None = None,
-                 limit: int = 5) -> list[dict[str, Any]]: ...
+                 limit: int = 5, validated_only: bool = False) -> list[dict[str, Any]]: ...
 
     def count(self) -> int: ...
 
@@ -168,6 +170,9 @@ class SqliteEpisodicMemory:
             self._conn.execute("ALTER TABLE episodes ADD COLUMN embedding BLOB")
         if "embedding_model" not in cols:
             self._conn.execute("ALTER TABLE episodes ADD COLUMN embedding_model TEXT")
+        if "validated" not in cols:
+            self._conn.execute(
+                "ALTER TABLE episodes ADD COLUMN validated INTEGER NOT NULL DEFAULT 1")
 
     @classmethod
     def from_path(cls, path: Path | str) -> "SqliteEpisodicMemory":
@@ -185,7 +190,8 @@ class SqliteEpisodicMemory:
                session_id: str | None = None, stage: str | None = None,
                garment_type: str | None = None, body_key: str | None = None,
                faults: list[str] | None = None, metrics: dict[str, Any] | None = None,
-               context: dict[str, Any] | None = None) -> int:
+               context: dict[str, Any] | None = None,
+               validated: bool = True) -> int:
         numerics = _numeric_features(metrics, context)
         embedding = embed_features(
             [tool, stage, outcome, garment_type, body_key, list(faults or [])], numerics)
@@ -193,19 +199,21 @@ class SqliteEpisodicMemory:
             cur = self._conn.execute(
                 "INSERT INTO episodes (run_id, session_id, stage, tool, outcome,"
                 " garment_type, body_key, faults, metrics, context, created_at,"
-                " embedding, embedding_model)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " embedding, embedding_model, validated)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (run_id, session_id, stage, tool, outcome, garment_type, body_key,
                  json.dumps([str(f)[:300] for f in (faults or [])]),
                  json.dumps(metrics or {}, default=str), json.dumps(context or {}, default=str),
-                 time.time(), _pack(embedding), EMBED_MODEL))
+                 time.time(), _pack(embedding), EMBED_MODEL, 1 if validated else 0))
             self._conn.commit()
             return int(cur.lastrowid)
 
     def retrieve(self, *, query: str = "", garment_type: str | None = None,
                  body_key: str | None = None, outcome: str | None = None,
-                 limit: int = 5) -> list[dict[str, Any]]:
+                 limit: int = 5, validated_only: bool = False) -> list[dict[str, Any]]:
         clauses, params = [], []
+        if validated_only:
+            clauses.append("validated = 1")
         if garment_type is not None:
             clauses.append("garment_type = ?"); params.append(garment_type)
         if body_key is not None:
@@ -225,6 +233,7 @@ class SqliteEpisodicMemory:
             row["faults"] = json.loads(row["faults"] or "[]")
             row["metrics"] = json.loads(row["metrics"] or "{}")
             row["context"] = json.loads(row["context"] or "{}")
+            row["validated"] = bool(row.get("validated", 1))
             doc = _tokens(row.get("tool"), row.get("stage"), row.get("outcome"),
                           row.get("garment_type"), row.get("body_key"), *(row["faults"]))
             token_score = (sum(1 for t in wanted if t in doc) / len(wanted)) if wanted else 0.0
@@ -273,7 +282,10 @@ class PgVectorEpisodicMemory:
                     " garment_type TEXT, body_key TEXT, faults TEXT NOT NULL DEFAULT '[]',"
                     " metrics TEXT NOT NULL DEFAULT '{}', context TEXT NOT NULL DEFAULT '{}',"
                     f" embedding vector({EMBED_DIM}), embedding_model TEXT,"
+                    " validated BOOLEAN NOT NULL DEFAULT TRUE,"
                     " created_at DOUBLE PRECISION NOT NULL)")
+                cur.execute("ALTER TABLE episodes_vec ADD COLUMN IF NOT EXISTS "
+                            "validated BOOLEAN NOT NULL DEFAULT TRUE")
             self._conn.commit()
         except Exception as e:
             raise RuntimeError(
@@ -288,7 +300,8 @@ class PgVectorEpisodicMemory:
                session_id: str | None = None, stage: str | None = None,
                garment_type: str | None = None, body_key: str | None = None,
                faults: list[str] | None = None, metrics: dict[str, Any] | None = None,
-               context: dict[str, Any] | None = None) -> int:
+               context: dict[str, Any] | None = None,
+               validated: bool = True) -> int:
         embedding = embed_features(
             [tool, stage, outcome, garment_type, body_key, list(faults or [])],
             _numeric_features(metrics, context))
@@ -296,20 +309,22 @@ class PgVectorEpisodicMemory:
             cur.execute(
                 "INSERT INTO episodes_vec (run_id, session_id, stage, tool, outcome,"
                 " garment_type, body_key, faults, metrics, context, created_at,"
-                " embedding, embedding_model) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vector,%s)"
+                " embedding, embedding_model, validated) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::vector,%s,%s)"
                 " RETURNING id",
                 (run_id, session_id, stage, tool, outcome, garment_type, body_key,
                  json.dumps([str(f)[:300] for f in (faults or [])]),
                  json.dumps(metrics or {}, default=str), json.dumps(context or {}, default=str),
-                 time.time(), self._vec_literal(embedding), EMBED_MODEL))
+                 time.time(), self._vec_literal(embedding), EMBED_MODEL, bool(validated)))
             row = cur.fetchone()
         self._conn.commit()
         return int(row[0])
 
     def retrieve(self, *, query: str = "", garment_type: str | None = None,
                  body_key: str | None = None, outcome: str | None = None,
-                 limit: int = 5) -> list[dict[str, Any]]:
+                 limit: int = 5, validated_only: bool = False) -> list[dict[str, Any]]:
         clauses, params = [], []
+        if validated_only:
+            clauses.append("validated IS TRUE")
         if garment_type is not None:
             clauses.append("garment_type = %s"); params.append(garment_type)
         if body_key is not None:
@@ -322,19 +337,19 @@ class PgVectorEpisodicMemory:
         if wanted:
             qvec = self._vec_literal(embed_features([query]))
             sql = ("SELECT id, tool, outcome, garment_type, body_key, faults, metrics,"
-                   " context, created_at, embedding <=> %s::vector AS dist FROM episodes_vec"
+                   " context, created_at, validated, embedding <=> %s::vector AS dist FROM episodes_vec"
                    f"{where} ORDER BY dist ASC, created_at DESC LIMIT %s")
             params += [qvec, fetch]
         else:
             sql = ("SELECT id, tool, outcome, garment_type, body_key, faults, metrics,"
-                   " context, created_at, NULL AS dist FROM episodes_vec"
+                   " context, created_at, validated, NULL AS dist FROM episodes_vec"
                    f"{where} ORDER BY created_at DESC, id DESC LIMIT %s")
             params += [fetch]
         with self._conn.cursor() as cur:
             cur.execute(sql, params)
             rows = cur.fetchall()
         out = []
-        for rid, tool, oc, garment, body, faults, metrics, context, created, dist in rows:
+        for rid, tool, oc, garment, body, faults, metrics, context, created, validated, dist in rows:
             try:
                 faults_list = json.loads(faults or "[]")
             except (ValueError, TypeError):
@@ -347,7 +362,7 @@ class PgVectorEpisodicMemory:
                 "body_key": body, "faults": faults_list,
                 "metrics": json.loads(metrics or "{}") if isinstance(metrics, str) else (metrics or {}),
                 "context": json.loads(context or "{}") if isinstance(context, str) else (context or {}),
-                "created_at": created,
+                "created_at": created, "validated": bool(validated),
                 "score_token": round(token_score, 4), "score_dense": round(dense_score, 4),
                 "score": round(_TOKEN_WEIGHT * token_score + _DENSE_WEIGHT * dense_score, 4) if wanted else 0.0,
             })
@@ -372,9 +387,13 @@ def make_episodic_memory(*, sqlite_conn: sqlite3.Connection | None = None,
     return SqliteEpisodicMemory(sqlite_conn)
 
 
-def episodic_memory_for_env(sqlite_conn: sqlite3.Connection) -> EpisodicMemory:
+def episodic_memory_for_env(sqlite_conn: sqlite3.Connection) -> EpisodicMemory | None:
     """Deployment wiring: pgvector when FITME_MEMORY_STORE=pgvector and a
-    SUPABASE_DB_URL is configured; loud fallback to the sqlite store else."""
+    SUPABASE_DB_URL is configured; loud fallback to the sqlite store else.
+    Long-term memory is opt-in (Pillar 1): FITME_MEMORY_ENABLED=0 disables
+    both writeback and recall entirely."""
+    if str(os.environ.get("FITME_MEMORY_ENABLED", "1")).strip().lower() in ("0", "false", "no", "off"):
+        return None
     if os.environ.get("FITME_MEMORY_STORE", "").strip().lower() == "pgvector":
         dsn = os.environ.get("SUPABASE_DB_URL", "").strip()
         if dsn:

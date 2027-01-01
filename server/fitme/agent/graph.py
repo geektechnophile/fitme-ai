@@ -47,6 +47,8 @@ from fitme.agent.memory import EpisodicMemory
 from fitme.contracts.events import CanonicalEvent, EventType
 from fitme.contracts.tools import ToolRegistry, ToolResult, ToolSpec
 from fitme.contracts.quality import build_quality, downshift_fix, suggest_profile
+from fitme.contracts.governance import Policy, kill_switch_active
+from fitme.contracts.bundle import build_bundle_manifest
 
 CHECKPOINTS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS orchestrator_checkpoints (
@@ -77,6 +79,8 @@ class GraphRun:
     attempts: int = 0
     repairs: int = 0
     memory_hints: list[int] = field(default_factory=list)   # episode ids consulted
+    agent_id: str | None = None       # scoped identity (policy.agent_id(tool))
+    bundle: dict[str, Any] | None = None  # system rollback bundle manifest
     attempt_records: list[dict[str, Any]] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
     result: dict[str, Any] | None = None
@@ -95,6 +99,7 @@ class GraphRun:
             "session_id": self.session_id, "job_id": self.job_id,
             "status": self.status.value, "node": self.node,
             "attempts": self.attempts, "repairs": self.repairs,
+            "agent_id": self.agent_id, "bundle": self.bundle,
             "memory_hints": list(self.memory_hints),
             "attempt_records": list(self.attempt_records),
             "result": self.result, "history": list(self.history),
@@ -116,6 +121,7 @@ class GraphRun:
             attempts=int(data.get("attempts") or 0),
             repairs=int(data.get("repairs") or 0),
             memory_hints=list(data.get("memory_hints") or []),
+            agent_id=data.get("agent_id"), bundle=data.get("bundle"),
             attempt_records=list(data.get("attempt_records") or []),
             history=list(data.get("history") or []),
             result=data.get("result"),
@@ -189,14 +195,20 @@ class GraphOrchestrator:
 
     def __init__(self, *, checkpoints: CheckpointStore, tools: ToolRegistry,
                  memory: EpisodicMemory | None = None, bus: Any = None,
-                 max_repairs: int = 2, lease: Any = None,
+                 max_repairs: int | None = None, lease: Any = None,
                  cancelled: Any = None, sink: Any = None,
-                 outcome_validator: Any = None) -> None:
+                 outcome_validator: Any = None,
+                 policy: Policy | None = None, audit: Any = None,
+                 rag_stats: Any = None) -> None:
         self.checkpoints = checkpoints
         self.tools = tools
         self.memory = memory
         self.bus = bus
-        self.max_repairs = max(0, int(max_repairs))
+        self.policy = policy or Policy.from_env()
+        self.audit = audit
+        self.rag_stats = rag_stats
+        self.max_repairs = (self.policy.max_repairs if max_repairs is None
+                            else max(0, int(max_repairs)))
         self.lease = lease                    # slot gate: .hold(*slots) ctx manager
         self.cancelled = cancelled            # callable -> bool (user stop)
         self.sink = sink                      # machine-style event dicts (legacy parity)
@@ -228,6 +240,54 @@ class GraphOrchestrator:
         except Exception:
             return False
 
+    def _audit(self, event: str, run: GraphRun, *, spec: ToolSpec | None = None,
+               status: str = "", duration_ms: float | None = None,
+               cost: dict[str, Any] | None = None, detail: str = "") -> None:
+        """Governance audit sink: hash-chained, fail-open (never breaks a run)."""
+        if self.audit is None:
+            return
+        try:
+            self.audit.emit(
+                event, run_id=run.run_id,
+                agent_id=run.agent_id or self.policy.agent_id(run.tool_name),
+                tool=(spec.name if spec else run.tool_name),
+                owner=self.policy.owner, status=status,
+                duration_ms=duration_ms, cost=cost, detail=detail)
+        except Exception:
+            pass
+
+    def _finish_escalated(self, spec: ToolSpec, run: GraphRun, outcome: str,
+                          faults: list[str], *, emit_event: str) -> GraphRun:
+        """Fail-closed terminal stop (kill switch / policy budget): escalate
+        with the exact failure vector instead of improvising around it."""
+        run.status = RunStatus.ESCALATED
+        run.result = {"outcome": outcome, "faults": list(faults),
+                      "attempts": run.attempts, "repairs": run.repairs,
+                      "error": outcome}
+        run.transition("memory_commit", f"{outcome}; committing episode")
+        self._commit_memory(run, spec, outcome="escalated", faults=list(faults))
+        self._sink(spec, "ESCALATED", "; ".join(faults))
+        self._audit(emit_event, run, spec=spec, status=outcome,
+                    detail="; ".join(faults))
+        self.checkpoints.save(run)
+        self._publish(EventType.AGENT_RUN, run, {"transition": emit_event,
+                                                 "faults": list(faults)})
+        return run
+
+    def cancel_run(self, run_id: str) -> GraphRun:
+        """Business rollback for a not-yet-finished run: cancel + checkpoint.
+
+        Completed runs are terminal facts — cancelling them is a no-op
+        that returns the run unchanged (reverse the underlying job via
+        the jobs API instead). Running-in-thread cancellation still flows
+        through the job-cancel callback (`_is_cancelled`)."""
+        run = self.checkpoints.load(run_id)
+        if run is None:
+            raise KeyError(f"unknown run {run_id!r}")
+        if run.status in (RunStatus.RUNNING, RunStatus.AWAITING_HITL):
+            return self._finish_cancelled(self.tools.get(run.tool_name), run)
+        return run
+
     # ---- entry points
     def prepare(self, tool_name: str, context: dict[str, Any] | None = None, *,
                 session_id: str | None = None, job_id: str | None = None,
@@ -238,11 +298,36 @@ class GraphOrchestrator:
         spec = self.tools.get(tool_name)  # KeyError -> caller maps to 400/404
         run = GraphRun(run_id=run_id or uuid.uuid4().hex[:16], tool_name=spec.name,
                        session_id=session_id, job_id=job_id,
-                       context=dict(context or {}))
+                       context=dict(context or {}),
+                       agent_id=self.policy.agent_id(spec.name))
+        try:
+            _rag = self.rag_stats() if callable(self.rag_stats) else None
+        except Exception:
+            _rag = None
+        try:
+            from fitme.agent.llm_client import resolve_model
+
+            _model = resolve_model()
+        except Exception:
+            _model = None
+        run.bundle = build_bundle_manifest(specs=self.tools.specs(),
+                                           policy=self.policy, rag_index=_rag,
+                                           model=_model)
         run.transition("planner", f"planning {spec.name}")
         self._plan(run, spec)
         self._publish(EventType.AGENT_RUN, run,
                       {"transition": "started", "node": run.node})
+        self._audit("run_prepared", run, spec=spec, status="prepared",
+                    detail=f"bundle={(run.bundle or {}).get('bundle_hash', '')[:16]} "
+                           f"mode={self.policy.mode}")
+        if kill_switch_active():
+            return self._finish_escalated(
+                spec, run, "killed",
+                ["kill switch active (FITME_AGENT_KILL)"], emit_event="kill_switch")
+        denial = self.policy.denial(spec)
+        if denial:
+            return self._finish_escalated(
+                spec, run, "policy_denied", [denial], emit_event="policy_denied")
         if spec.requires_approval and not pre_approved:
             run.status = RunStatus.AWAITING_HITL
             run.transition("hitl", f"{spec.name} requires human approval")
@@ -251,6 +336,8 @@ class GraphOrchestrator:
                 "tool": spec.name,
                 "prompt": f"Approve running {spec.name} ({spec.cost_class} work)?",
                 "context_keys": sorted(str(k) for k in run.context)[:20]})
+            self._audit("hitl_requested", run, spec=spec, status="awaiting_hitl",
+                        detail=f"{spec.name} requires human approval")
             return run
         self.checkpoints.save(run)
         return run
@@ -262,12 +349,14 @@ class GraphOrchestrator:
             raise KeyError(f"unknown run {run_id!r}")
         if run.status is RunStatus.AWAITING_HITL:
             raise ValueError(f"run {run_id} is awaiting_hitl; resume() it first")
+        if run.status is not RunStatus.RUNNING:
+            return run  # terminal (killed / policy_denied / completed): never re-execute
         return self._execute(self.tools.get(run.tool_name), run)
 
     def start(self, tool_name: str, context: dict[str, Any] | None = None, **kwargs: Any) -> GraphRun:
         run = self.prepare(tool_name, context, **kwargs)
-        if run.status is RunStatus.AWAITING_HITL:
-            return run
+        if run.status is not RunStatus.RUNNING:
+            return run  # awaiting HITL, or terminal via kill/readonly gate
         return self.execute(run.run_id)
 
     def resume(self, run_id: str, approved: bool, *, note: str = "") -> GraphRun:
@@ -279,6 +368,9 @@ class GraphOrchestrator:
         spec = self.tools.get(run.tool_name)
         self._publish(EventType.HITL_DECIDED, run,
                       {"approved": bool(approved), "note": note[:300]})
+        self._audit("hitl_decided", run, spec=spec,
+                    status="approved" if approved else "rejected",
+                    detail=str(note)[:300])
         if not approved:
             run.status = RunStatus.REJECTED
             run.result = {"outcome": "rejected",
@@ -308,10 +400,37 @@ class GraphOrchestrator:
                               str(run.context.get("block") or "")]).strip()
             episodes = self.memory.retrieve(
                 query=query, garment_type=run.context.get("garment_type"),
-                limit=5)
+                limit=5, validated_only=True)
             run.memory_hints = [int(e["id"]) for e in episodes if e.get("id") is not None]
         except Exception:
             run.memory_hints = []  # memory is advisory; a broken store must not block work
+
+    def _finish_shadow(self, spec: ToolSpec, run: GraphRun) -> GraphRun:
+        """Shadow mode (rollout stage 2): log the proposal, execute nothing.
+        No memory writeback — there is no real outcome to learn from."""
+        proposal = {"tool": spec.name, "access": getattr(spec, "access", "write"),
+                    "cost_class": spec.cost_class,
+                    "context_keys": sorted(str(k) for k in run.context)[:20]}
+        run.attempt_records.append({
+            "attempt": run.attempts + 1, "outcome": "shadow", "seconds": 0.0,
+            "faults": [], "repair": {}, "proposed_repair": {},
+            "edna_verdict": None, "held": False, "proposal": proposal,
+            "quality": build_quality(
+                spec.name, verdict={"passed": True}, outcome="shadow", faults=[],
+                wall_s=0.0, retries=run.repairs, run_id=run.run_id,
+                agent_id=run.agent_id,
+                cost={"seconds": 0.0, "peak_vram_mb": None}).to_dict()})
+        run.status = RunStatus.COMPLETED
+        run.result = {"outcome": "shadow", "proposal": proposal,
+                      "attempts": run.attempts, "repairs": run.repairs}
+        run.transition("shadow_proposal",
+                       "shadow mode: proposal logged, nothing executed")
+        self._audit("shadow_proposal", run, spec=spec, status="shadow",
+                    detail=json.dumps(proposal, default=str)[:300])
+        self.checkpoints.save(run)
+        self._publish(EventType.AGENT_RUN, run,
+                      {"transition": "shadow_proposal", "proposal": proposal})
+        return run
 
     def _finish_cancelled(self, spec: ToolSpec, run: GraphRun) -> GraphRun:
         run.status = RunStatus.CANCELLED
@@ -320,6 +439,8 @@ class GraphOrchestrator:
         run.transition("memory_commit", "cancelled by user; committing episode")
         self._commit_memory(run, spec, outcome="cancelled", faults=[])
         self._sink(spec, "CANCELLED", "stopped on request")
+        self._audit("run_cancelled", run, spec=spec, status="cancelled",
+                    detail="stopped on request")
         self.checkpoints.save(run)
         self._publish(EventType.AGENT_RUN, run, {"transition": "cancelled"})
         return run
@@ -377,6 +498,25 @@ class GraphOrchestrator:
         while True:
             if self._is_cancelled():
                 return self._finish_cancelled(spec, run)
+            if kill_switch_active():
+                return self._finish_escalated(
+                    spec, run, "killed",
+                    ["kill switch active (FITME_AGENT_KILL)"], emit_event="kill_switch")
+            if run.attempts >= self.policy.max_tool_calls:
+                return self._finish_escalated(
+                    spec, run, "budget_exceeded",
+                    [f"policy budget exceeded: tool calls {run.attempts} >= "
+                     f"{self.policy.max_tool_calls} (FITME_AGENT_MAX_TOOL_CALLS)"],
+                    emit_event="budget_exceeded")
+            if (self.policy.max_run_seconds
+                    and (time.time() - run.created_at) > self.policy.max_run_seconds):
+                return self._finish_escalated(
+                    spec, run, "budget_exceeded",
+                    [f"policy budget exceeded: wall clock > "
+                     f"{self.policy.max_run_seconds}s (FITME_AGENT_MAX_RUN_SECONDS)"],
+                    emit_event="budget_exceeded")
+            if self.policy.shadow:
+                return self._finish_shadow(spec, run)
             run.transition("tool_router", f"attempt {run.attempts + 1} via {spec.name}")
             run.attempts += 1
             self._sink(spec, "RUNNING", f"attempt {run.attempts}")
@@ -423,7 +563,9 @@ class GraphOrchestrator:
                 spec.name, verdict=result.verdict, outcome=result.output.get("outcome"),
                 faults=list(result.diagnostics), peak_vram_mb=_peak, wall_s=seconds,
                 retries=run.repairs, run_id=run.run_id,
-                has_evidence=bool(result.artifacts or result.output)).to_dict()
+                has_evidence=bool(result.artifacts or result.output),
+                agent_id=run.agent_id or self.policy.agent_id(spec.name),
+                cost={"seconds": seconds, "peak_vram_mb": _peak}).to_dict()
             run.transition("validator",
                            "passed" if result.passed else f"failed: {'; '.join(result.diagnostics)}")
             self._sink(spec, "RESULT",
@@ -434,6 +576,11 @@ class GraphOrchestrator:
                 "outcome": result.status.value, "faults": result.diagnostics,
                 "metrics": result.metrics,
                 "edna_verdict": (record or {}).get("verdict") if isinstance(record, dict) else None})
+            self._audit("tool_attempt", run, spec=spec, status=result.status.value,
+                        duration_ms=seconds * 1000,
+                        cost={"seconds": seconds, "peak_vram_mb": _peak},
+                        detail=f"attempt {run.attempts}: "
+                               f"{'; '.join(result.diagnostics)[:200]}")
             if self._is_cancelled():
                 return self._finish_cancelled(spec, run)
             if result.passed:
@@ -442,6 +589,8 @@ class GraphOrchestrator:
                               "attempts": run.attempts, "repairs": run.repairs}
                 run.transition("memory_commit", "validation passed; committing episode")
                 self._commit_memory(run, spec, outcome="passed", result=result)
+                self._audit("run_completed", run, spec=spec, status="passed",
+                            cost={"attempts": run.attempts, "repairs": run.repairs})
                 self.checkpoints.save(run)
                 self._publish(EventType.AGENT_RUN, run, {"transition": "completed"})
                 return run
@@ -478,6 +627,8 @@ class GraphOrchestrator:
                           "error": result.status.value}
             run.transition("memory_commit", "repair budget exhausted; escalating")
             self._commit_memory(run, spec, outcome="escalated", result=result)
+            self._audit("run_escalated", run, spec=spec, status="escalated",
+                        detail="; ".join(result.diagnostics)[:300])
             self._sink(spec, "ESCALATED", "; ".join(result.diagnostics))
             self.checkpoints.save(run)
             self._publish(EventType.AGENT_RUN, run, {"transition": "escalated",
@@ -518,6 +669,7 @@ class GraphOrchestrator:
                 body_key=str(run.context.get("avatar") or run.context.get("body") or "") or None,
                 faults=faults if faults is not None else (result.diagnostics if result else []),
                 metrics=result.metrics if result else {},
+                validated=(outcome == "passed"),
                 context={"attempts": run.attempts, "repairs": run.repairs,
                          "memory_hints": run.memory_hints})
         except Exception as e:

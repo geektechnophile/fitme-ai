@@ -261,11 +261,13 @@ class App:
             return self._v1_events(query)
         if path == "/v1/agent/runs" and method == "POST":
             return self._v1_agent_create(body)
-        _v1_run = re.match(r"^/v1/agent/runs/([A-Za-z0-9_-]+)(/decision)?$", path or "")
+        _v1_run = re.match(r"^/v1/agent/runs/([A-Za-z0-9_-]+)(/decision|/cancel)?$", path or "")
         if _v1_run and method == "GET" and not _v1_run.group(2):
             return self._v1_agent_get(_v1_run.group(1))
-        if _v1_run and method == "POST" and _v1_run.group(2):
+        if _v1_run and method == "POST" and _v1_run.group(2) == "/decision":
             return self._v1_agent_decision(_v1_run.group(1), body)
+        if _v1_run and method == "POST" and _v1_run.group(2) == "/cancel":
+            return self._v1_agent_cancel(_v1_run.group(1))
         # /v1 aliases of the legacy /api surface (single-gateway migration):
         # the unified SPA calls /v1/*; /api/* keeps working as a compat alias.
         for _src, _dst in _V1_ALIASES:
@@ -295,7 +297,15 @@ class App:
                        "database": "ok", "data_root": str(self.root.root),
                        "edna": _edna_ready()})
         if method == "GET" and path == "/api/runtime":
-            return ok(probe_cached(self.root.root))
+            data = probe_cached(self.root.root)
+            try:
+                from fitme.server.monitoring import agent_metrics
+
+                if isinstance(data, dict):
+                    data = {**data, "agent_metrics": agent_metrics(self.root.root)}
+            except Exception:
+                pass  # monitoring is observability; never break the probe
+            return ok(data)
         if path == "/api/outputs":
             if method == "DELETE":
                 return self.delete_outputs()
@@ -1770,11 +1780,29 @@ class App:
             from fitme.agent.memory import episodic_memory_for_env
             from fitme.contracts.tools import default_registry
 
+            from fitme.contracts.audit import AuditLog
+            from fitme.contracts.governance import Policy
+
+            def _rag_stats() -> dict | None:
+                try:
+                    from fitme.edna.local_corpus import corpus_stats
+
+                    return corpus_stats()
+                except Exception:
+                    return None
+
+            _audit_default = None
+            try:
+                _audit_default = self.db.jobs_path.parent / "agent-audit.jsonl"
+            except Exception:
+                pass
+
             self._graph_instance = GraphOrchestrator(
                 checkpoints=CheckpointStore(self.db.jobs_conn),
                 tools=default_registry(),
                 memory=episodic_memory_for_env(self.db.jobs_conn),
-                bus=self.bus)
+                bus=self.bus, policy=Policy.from_env(),
+                audit=AuditLog.from_env(_audit_default), rag_stats=_rag_stats)
         return self._graph_instance
 
     def _v1_events(self, query: dict):
@@ -1901,6 +1929,23 @@ class App:
         self._asset_threads.append(thread)
         return Response(202, json.dumps(
             {"run_id": run_id, "status": "running"}) + "\n")
+
+    def _v1_agent_cancel(self, run_id: str):
+        """POST /v1/agent/runs/<id>/cancel — business rollback for a run
+        that has not finished: checkpoint it CANCELLED and commit the
+        episode. Terminal runs return unchanged (reverse the underlying
+        job via the jobs API instead)."""
+        if not self._v1_enabled():
+            return bad(503, "unified agent gateway disabled; set FITME_V1_AGENT=1")
+        graph = self._graph()
+        run = graph.get(run_id)
+        if run is None:
+            return bad(404, f"unknown run {run_id}")
+        try:
+            done = graph.cancel_run(run_id)
+        except KeyError:
+            return bad(404, f"unknown run {run_id}")
+        return ok(done.to_dict())
 
     # ---- gallery
 

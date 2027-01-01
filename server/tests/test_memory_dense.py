@@ -130,11 +130,12 @@ def test_pgvector_adapter_sql_contract():
     assert episode_id == 7
     insert_sql, params = fake.queries[-1]
     assert "episodes_vec" in insert_sql and "::vector" in insert_sql
-    assert params[-2].startswith("[") and params[-2].endswith("]")  # vector literal
-    assert params[-1] == "hash128-v1"
+    assert params[-3].startswith("[") and params[-3].endswith("]")  # vector literal
+    assert params[-2] == "hash128-v1"
+    assert params[-1] is True  # validated tier (passed outcome recorded by default)
 
     fake.next_rows = [(3, "garment.fit", "passed", "dress", "av-1",
-                       '["seam tear"]', "{}", "{}", 100.0, 0.25)]
+                       '["seam tear"]', "{}", "{}", 100.0, True, 0.25)]
     hits = store.retrieve(query="seams tearing", garment_type="dress")
     select_sql, select_params = fake.queries[-1]
     assert "<=>" in select_sql and "garment_type = %s" in select_sql

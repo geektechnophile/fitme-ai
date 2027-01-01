@@ -61,6 +61,7 @@ class ToolSpec:
     repair: Callable[[dict, dict], dict] | None = None
     requires_approval: bool = False             # HITL gate before first attempt
     cost_class: str = "gpu"                     # cpu | gpu | external
+    access: str = "write"                       # read | write | destructive (least-privilege tier)
     slots: tuple[int, ...] = ()                 # GPU lease slots (machine stage parity)
 
 

@@ -135,6 +135,8 @@ class EdnaService:
                 {"slug": slug, "heading": heading, "similarity": round(float(sim), 4)}
                 for slug, heading, sim in res["retrieved"]
             ],
+            "evidence": res.get("evidence", []),
+            "screening": res.get("screening", {}),
         }
 
     def search(self, query: str, top_k: int = 6, lang: str | None = None) -> dict:
@@ -148,13 +150,32 @@ class EdnaService:
         rows, used_lang = rag_agent.retrieve_rows(
             query, lang=lang or None, k=k,
             connect=self._connect, embed=self._embed)
+        import hashlib
+        import time
+
+        from fitme.contracts import ingress
+
+        _now = time.time()
+        findings: set[str] = set()
+        pii_redacted = 0
+        results = []
+        for slug, row_lang, heading, content, sim in rows:
+            screened = ingress.screen_text(content)
+            findings.update(screened.findings)
+            pii_redacted += screened.pii_redacted
+            results.append({
+                "slug": slug, "lang": row_lang, "heading": heading,
+                "similarity": round(float(sim), 4), "content": screened.text,
+                "evidence": {"source": slug, "heading": heading,
+                             "version": hashlib.sha256(
+                                 (content or "").encode()).hexdigest()[:12],
+                             "similarity": round(float(sim), 4),
+                             "retrieved_at": _now}})
         return {
             "lang": used_lang,
-            "results": [
-                {"slug": slug, "lang": row_lang, "heading": heading,
-                 "similarity": round(float(sim), 4), "content": content}
-                for slug, row_lang, heading, content, sim in rows
-            ],
+            "screening": {"findings": sorted(findings),
+                          "pii_redacted": pii_redacted},
+            "results": results,
         }
 
     def ingestion_status(self) -> dict:

@@ -211,6 +211,7 @@ Cycles/OptiX, else Cycles/CPU) and lands in the telemetry.
 | `FITME_EDNA_ENABLED` · `FITME_EDNA_ADVISORY` | In-process Edna advisor / fashion-gate advice |
 | `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` | Cross-process GPU leases (split profiles) |
 | `FITME_ACCESS_LOG=1` | Redacted access log (`?token=` stripped) |
+| `FITME_AGENT_MODE` · `FITME_AGENT_READONLY` · `FITME_AGENT_KILL` | Governance: `live`/`shadow` (unknown fails safe to shadow) · read-only least privilege · kill switch (+ budgets & hash-chained audit — see [four-pillar governance](docs/architecture/unified-architecture.md#four-pillar-governance-2026-12-30)) |
 
 Full inventory: [docs/operations/complete-reference.md](docs/operations/complete-reference.md) ·
 copy-paste starter: [.env.example](.env.example).
