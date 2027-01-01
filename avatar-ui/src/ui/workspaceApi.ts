@@ -157,57 +157,97 @@ export function jobProgress(log: JobLog | null): JobProgressView {
   return { percent, current: current ?? steps[steps.length - 1] ?? null, included: steps.length, done, terminal };
 }
 
-/** Downscale gate (bandwidth discipline): uploads never exceed
- * MAX_UPLOAD_DIM_PX on the long edge. Pure geometry helper (unit-tested
- * without a DOM); the canvas pass below is best-effort — browsers/APIs
- * without createImageBitmap upload the original file unchanged. */
-export const MAX_UPLOAD_DIM_PX = 2048;
-
-export function fitWithin(width: number, height: number, maxDim = MAX_UPLOAD_DIM_PX): { width: number; height: number } {
-  const longest = Math.max(width, height);
-  if (!(longest > 0) || longest <= maxDim) return { width, height };
-  const scale = maxDim / longest;
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+/** The enterprise colour palette (GET /v1/palette): the server's standard
+ * colourways, fetched so the Fit colour popup always shows the colours the
+ * fitting pipeline itself accepts (look.palette_id). */
+export interface PaletteColor {
+  id: string;
+  name: string;
+  hex: string;
+  family?: string;
+  [key: string]: unknown;
 }
 
-export async function prepareUpload(file: File): Promise<File> {
-  if (!file.type.startsWith('image/')) return file;
-  const g = globalThis as unknown as {
-    createImageBitmap?: (f: File) => Promise<{ width: number; height: number; close?: () => void }>;
-    document?: Document;
-  };
-  if (!g.createImageBitmap || !g.document) return file;
-  let bmp: { width: number; height: number; close?: () => void } | null = null;
-  try {
-    bmp = await g.createImageBitmap(file);
-    const { width, height } = fitWithin(bmp.width, bmp.height);
-    if (width === bmp.width && height === bmp.height) return file;
-    const canvas = g.document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const cx = canvas.getContext('2d');
-    if (!cx) return file;
-    cx.drawImage(bmp as unknown as CanvasImageSource, 0, 0, width, height);
-    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise<Blob | null>(resolve => { canvas.toBlob(resolve, type, 0.85); });
-    return blob ? new File([blob], file.name, { type }) : file;
-  } catch {
-    return file; // downscale is an optimisation, never a hard failure
-  } finally {
-    bmp?.close?.();
-  }
-}
-
-export const uploadFile = async (file: File): Promise<Record<string, unknown>> => {
-  const prepared = await prepareUpload(file);
-  const res = await fetch(`/v1/uploads?name=${encodeURIComponent(prepared.name)}`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: prepared,
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} uploading ${file.name}`);
-  return (await res.json()) as Record<string, unknown>;
+export const listPalette = async (): Promise<PaletteColor[]> => {
+  const data = await getJson<unknown>('/v1/palette');
+  const rows: unknown[] = Array.isArray(data) ? data
+    : (data && typeof data === 'object' && Array.isArray((data as Record<string, unknown>).palette)
+      ? (data as Record<string, unknown>).palette as unknown[]
+      : normalizeList(data));
+  return rows.filter((r): r is PaletteColor =>
+    !!r && typeof r === 'object'
+    && typeof (r as PaletteColor).id === 'string'
+    && typeof (r as PaletteColor).hex === 'string');
 };
+
+/** Garment palettes: the fashion-enterprise category taxonomy the catalogue
+ * itself uses (top / bottom / dress / ethnic / outerwear / activewear /
+ * lounge / accessory). Picking one filters the wardrobe picker; the run
+ * request carries the palette id + categories as fit metadata. */
+export interface GarmentPalette {
+  id: string;
+  name: string;
+  description: string;
+  categories: string[];
+  terms: string[];
+}
+
+export const GARMENT_PALETTES: GarmentPalette[] = [
+  { id: 'tops', name: 'Tops & Shirts', description: 'Shirts, tees, blouses, kurtis', categories: ['top'], terms: ['shirt', 'tee', 'top', 'blouse', 'kurti', 'kurta'] },
+  { id: 'bottoms', name: 'Bottoms & Skirts', description: 'Trousers, denim, skirts, shorts', categories: ['bottom'], terms: ['trouser', 'pants', 'skirt', 'shorts', 'jeans', 'denim', 'palazzo', 'leggings'] },
+  { id: 'dresses', name: 'Dresses & Gowns', description: 'Dresses, frocks, jumpsuits, gowns', categories: ['dress', 'full_body'], terms: ['dress', 'gown', 'frock', 'jumpsuit', 'romper'] },
+  { id: 'ethnic', name: 'Ethnic & Fusion', description: 'Saree, salwar, lehenga, sherwani', categories: ['ethnic'], terms: ['saree', 'salwar', 'lehenga', 'sherwani', 'dhoti', 'veshti', 'pavadai', 'anarkali'] },
+  { id: 'outerwear', name: 'Outerwear & Layering', description: 'Coats, jackets, blazers, trenches', categories: ['outerwear'], terms: ['coat', 'jacket', 'blazer', 'trench', 'overcoat', 'raincoat', 'windbreaker'] },
+  { id: 'activewear', name: 'Active & Athleisure', description: 'Gym sets, tracksuits, joggers', categories: ['activewear'], terms: ['active', 'gym', 'yoga', 'track', 'jogger', 'athleisure'] },
+  { id: 'loungewear', name: 'Lounge & Sleepwear', description: 'Pyjamas, nightwear, robes', categories: ['lounge'], terms: ['lounge', 'pyjama', 'night', 'robe', 'sleepsuit'] },
+  { id: 'accessories', name: 'Accessories & Drapes', description: 'Scarves, shawls, dupattas, belts', categories: ['accessory'], terms: ['accessory', 'scarf', 'shawl', 'dupatta', 'stole', 'belt'] },
+];
+
+export function garmentPaletteById(id: string): GarmentPalette | undefined {
+  return GARMENT_PALETTES.find(p => p.id === id);
+}
+
+const KNOWN_GARMENT_CATEGORIES = new Set(GARMENT_PALETTES.flatMap(p => p.categories));
+
+export function garmentMatchesPalette(item: GalleryItem, palette: GarmentPalette): boolean {
+  const category = String(item.category ?? '');
+  // The catalogue's enterprise category is authoritative when present (so a
+  // "Dress Shirt" never lands in Dresses); name terms are only a fallback
+  // for uncategorised (e.g. photo-built) wardrobe rows.
+  if (KNOWN_GARMENT_CATEGORIES.has(category)) return palette.categories.includes(category);
+  const haystack = `${item.name ?? ''} ${category} ${item.outfit_id ?? ''}`.toLowerCase();
+  return palette.terms.some(t => haystack.includes(t));
+}
+
+/** Wardrobe items visible under a garment palette ('' = no filter). */
+export function filterGalleryByPalette(items: GalleryItem[], paletteId: string): GalleryItem[] {
+  if (!paletteId) return items;
+  const palette = garmentPaletteById(paletteId);
+  return palette ? items.filter(item => garmentMatchesPalette(item, palette)) : items;
+}
+
+export type FitMode = 'wear' | 'walk';
+
+/** The agent-run request for the Fit icon actions. No workflow field: the
+ * server routes avatar+outfit to the fit workflow itself. Wear = fit only
+ * (the 3D dressed avatar, Output 2); Walk = fit + a 15-second ramp-walk
+ * video (Output 3), via `video` + `seconds` which the walk bake consumes. */
+export function buildFitPayload(args: {
+  avatar: string;
+  outfit?: string;
+  colorPaletteId?: string;
+  garmentPaletteId?: string;
+  mode: FitMode;
+}): Record<string, unknown> {
+  const palette = args.garmentPaletteId ? garmentPaletteById(args.garmentPaletteId) : undefined;
+  return {
+    avatar: args.avatar,
+    ...(args.outfit ? { outfit: args.outfit } : {}),
+    ...(args.colorPaletteId ? { look: { palette_id: args.colorPaletteId } } : {}),
+    ...(palette ? { garment_palette: palette.id, garment_categories: [...palette.categories] } : {}),
+    ...(args.mode === 'walk' ? { video: true, seconds: 15 } : { fit_only: true }),
+  };
+}
 
 export const galleryThumbUrl = (item: GalleryItem): string | null =>
   item.thumbnail ? `/v1/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/${item.thumbnail}` : null;

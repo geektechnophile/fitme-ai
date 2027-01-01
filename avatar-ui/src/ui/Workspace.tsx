@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
-import { NavIcon } from './icons';
+import { FitIcon, NavIcon } from './icons';
 import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
 import {
-  avatarThumbUrl, createAvatar, galleryThumbUrl, getJobLog, jobProgress, listAvatars,
-  listGallery, submitAgentRun, uploadFile,
-  type AvatarRow, type GalleryItem, type JobLog,
+  avatarThumbUrl, buildFitPayload, createAvatar, filterGalleryByPalette, galleryThumbUrl,
+  getJobLog, jobProgress, listAvatars, listGallery, listPalette, submitAgentRun,
+  type AvatarRow, type FitMode, type GalleryItem, type JobLog, type PaletteColor,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
+import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
  * (Library/Builder/Fitting merged). This chunk never imports the 3D
@@ -60,7 +61,7 @@ function LiveTicker({ s }: { s: Session }) {
  * this job, so the panel moves continuously instead of sitting static
  * until the result lands. Stops polling itself at a terminal status. */
 function JobProgress({ jobId, label, onDone }: {
-  jobId: string; label: string; onDone?: () => void;
+  jobId: string; label: string; onDone?: (status: string) => void;
 }) {
   const [log, setLog] = useState<JobLog | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -82,7 +83,7 @@ function JobProgress({ jobId, label, onDone }: {
         if (!finished && jobProgress(v).terminal) {
           finished = true;
           window.clearInterval(iv);
-          doneRef.current?.();
+          doneRef.current?.(String(v.status ?? ''));
         }
       }).catch((e: unknown) => {
         if (!off) setErr(e instanceof Error ? e.message : String(e));
@@ -130,17 +131,42 @@ function JobProgress({ jobId, label, onDone }: {
   </div>;
 }
 
+/** Progress-style numeric selector: a slider with a live readout (the
+ * feedback is the number itself), replacing free-typed number inputs. */
+function SliderField({ label, value, min, max, unit, onChange }: {
+  label: string; value: number; min: number; max: number; unit: string;
+  onChange: (value: number) => void;
+}) {
+  return <label className="slider-field">
+    <span className="slider-head"><span>{label}</span><output aria-live="polite">{value}{unit}</output></span>
+    <input type="range" min={min} max={max} step="1" value={value} aria-label={label}
+      aria-valuetext={`${value}${unit}`} onChange={e => onChange(Number(e.target.value))} />
+  </label>;
+}
+
 function AvatarFitPanel() {
   // --- build an avatar
-  const [form, setForm] = useState({ sex: 'female', age: '25', height: '165', avatar_id: '' });
+  const [form, setForm] = useState({ sex: 'female', age: 25, height: 165, weight: 65, avatar_id: '' });
   const [buildResult, setBuildResult] = useState<string | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
-  const [uploadState, setUploadState] = useState<string | null>(null);
   const [buildJob, setBuildJob] = useState<string | null>(null);
   const [busyBuild, setBusyBuild] = useState(false);
   const [builtId, setBuiltId] = useState('');
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm(f => ({ ...f, [k]: e.target.value }));
+  const setText = (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm(f => ({ ...f, avatar_id: e.target.value }));
+  // Weight follows height inside the body's believable BMI band (the same
+  // 9–75 range the server validates), so the slider can never pick a
+  // combination the builder would refuse.
+  const bmiKg = (heightCm: number, bmi: number) => bmi * ((heightCm / 100) ** 2);
+  const weightMin = Math.max(2, Math.ceil(bmiKg(form.height, 9)));
+  const weightMax = Math.min(300, Math.floor(bmiKg(form.height, 75)));
+  const setNumber = (k: 'age' | 'height' | 'weight') => (value: number) =>
+    setForm(f => {
+      const next = { ...f, [k]: value };
+      const lo = Math.max(2, Math.ceil(bmiKg(next.height, 9)));
+      const hi = Math.min(300, Math.floor(bmiKg(next.height, 75)));
+      return { ...next, weight: Math.min(hi, Math.max(lo, next.weight)) };
+    });
 
   // --- pickers: created avatars + wardrobe (Upgrade-style popup pickers)
   const [avatarRows, setAvatarRows] = useState<AvatarRow[]>([]);
@@ -148,6 +174,10 @@ function AvatarFitPanel() {
   const [selAvatar, setSelAvatar] = useState('');
   const [selOutfit, setSelOutfit] = useState('');
   const gallery = useRemote<GalleryItem[]>(() => listGallery(''), []);
+  const palette = useRemote<PaletteColor[]>(() => listPalette(), []);
+  const [selColor, setSelColor] = useState('');
+  const [selGarmentPalette, setSelGarmentPalette] = useState('');
+  const [fitMode, setFitMode] = useState<FitMode>('wear');
   const loadAvatars = () => listAvatars()
     .then(rows => { setAvatarRows(rows); setAvatarsError(null); })
     .catch((e: unknown) => setAvatarsError(e instanceof Error ? e.message : String(e)));
@@ -155,26 +185,29 @@ function AvatarFitPanel() {
   useEffect(() => {
     if (!selAvatar && avatarRows.length) setSelAvatar(avatarRows[0]!.avatar_id);
   }, [avatarRows, selAvatar]);
+  const visibleOutfits = filterGalleryByPalette(gallery.data ?? [], selGarmentPalette);
   useEffect(() => {
-    const items = gallery.data ?? [];
-    if (!selOutfit && items.length) {
-      setSelOutfit(items.find(i => i.built)?.outfit_id ?? items[0]!.outfit_id);
+    if (!visibleOutfits.length) {
+      if (selGarmentPalette && selOutfit) setSelOutfit('');
+    } else if (!visibleOutfits.some(i => i.outfit_id === selOutfit)) {
+      setSelOutfit(visibleOutfits.find(i => i.built)?.outfit_id ?? visibleOutfits[0]!.outfit_id);
     }
-  }, [gallery.data, selOutfit]);
+  }, [visibleOutfits, selGarmentPalette, selOutfit]);
 
   // --- fit
-  const [fitForm, setFitForm] = useState({ workflow: 'C', video: false });
   const [fitResult, setFitResult] = useState<string | null>(null);
   const [fitError, setFitError] = useState<string | null>(null);
   const [fitJob, setFitJob] = useState<string | null>(null);
   const [busyFit, setBusyFit] = useState(false);
+  const [fitOutcome, setFitOutcome] = useState('');
+  const [lastFitMode, setLastFitMode] = useState<FitMode>('wear');
 
   const buildSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBuildError(null); setBuildResult(null); setBuildJob(null); setBusyBuild(true); setBuiltId('');
     try {
       const out = await createAvatar({
-        sex: form.sex, age: Number(form.age), height: Number(form.height),
+        sex: form.sex, age: form.age, height: form.height, weight: form.weight,
         ...(form.avatar_id.trim() ? { avatar_id: form.avatar_id.trim() } : {}),
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
@@ -183,28 +216,20 @@ function AvatarFitPanel() {
       setBuildResult(JSON.stringify(out, null, 1).slice(0, 600));
     } catch (err) { setBusyBuild(false); setBuildError(err instanceof Error ? err.message : String(err)); }
   };
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadState('uploading…');
-    try {
-      const out = await uploadFile(file);
-      setUploadState(`uploaded: ${JSON.stringify(out).slice(0, 200)}`);
-    } catch (err) { setUploadState(`upload failed: ${err instanceof Error ? err.message : String(err)}`); }
-    e.target.value = '';
-  };
   const fitSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setFitError(null); setFitResult(null); setFitJob(null); setBusyFit(true);
+    setFitError(null); setFitResult(null); setFitJob(null); setBusyFit(true); setFitOutcome('');
+    setLastFitMode(fitMode);
     try {
-      const out = await submitAgentRun({
-        workflow: fitForm.workflow, avatar: selAvatar,
-        ...(selOutfit ? { outfit: selOutfit } : {}),
-        ...(fitForm.video ? { video: true } : {}),
-      });
+      const out = await submitAgentRun(buildFitPayload({
+        avatar: selAvatar, outfit: selOutfit,
+        colorPaletteId: selColor, garmentPaletteId: selGarmentPalette, mode: fitMode,
+      }));
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
       if (jobId) setFitJob(jobId); else setBusyFit(false);
-      setFitResult(`job ${jobId} queued — live progress below.`);
+      setFitResult(fitMode === 'walk'
+        ? `job ${jobId} queued — generating the 15-second ramp walk below.`
+        : `job ${jobId} queued — generating the dressed avatar (3D) below.`);
     } catch (err) { setBusyFit(false); setFitError(err instanceof Error ? err.message : String(err)); }
   };
 
@@ -212,10 +237,11 @@ function AvatarFitPanel() {
     const m = (row.measurements ?? {}) as Record<string, unknown>;
     const bits = [row.avatar_id,
       row.sex ?? (typeof m.sex === 'string' ? m.sex : ''),
-      m.height ? `${m.height}cm` : '', m.age ? `${m.age}y` : ''].filter(Boolean);
+      m.height ? `${m.height}cm` : '', m.weight ? `${m.weight}kg` : '',
+      m.age ? `${m.age}y` : ''].filter(Boolean);
     return { value: row.avatar_id, label: bits.join(' · '), imageUrl: avatarThumbUrl(row) };
   });
-  const outfitItems = (gallery.data ?? []).map(item => ({
+  const outfitItems = visibleOutfits.map(item => ({
     value: item.outfit_id,
     label: `${item.name || item.outfit_id}${item.category ? ` · ${item.category}` : ''}${item.built ? '' : ' · not built'}`,
     imageUrl: galleryThumbUrl(item),
@@ -224,15 +250,26 @@ function AvatarFitPanel() {
   return <div className="avatarfit">
     <section className="avatarfit-sec" aria-label="Build avatar">
       <h2>Build avatar</h2>
-      <form className="ws-form" onSubmit={buildSubmit}>
-        <label>Sex <select value={form.sex} onChange={set('sex')}><option value="female">female</option><option value="male">male</option></select></label>
-        <label>Age <input type="number" min="1" max="120" value={form.age} onChange={set('age')} required /></label>
-        <label>Height (cm) <input type="number" min="50" max="250" value={form.height} onChange={set('height')} required /></label>
-        <label>Avatar ID (optional) <input value={form.avatar_id} onChange={set('avatar_id')} placeholder="auto-generated when empty" /></label>
+      <form className="ws-form avatar-form" onSubmit={buildSubmit}>
+        <div className="sex-field">
+          <span>Sex</span>
+          <div className="sex-select" role="group" aria-label="Sex">
+            <button type="button" className="sex-btn" aria-pressed={form.sex === 'female'}
+              aria-label="Female" title="Female" onClick={() => setForm(f => ({ ...f, sex: 'female' }))}>
+              <FitIcon name="female" /><span className="sr">Female</span>
+            </button>
+            <button type="button" className="sex-btn" aria-pressed={form.sex === 'male'}
+              aria-label="Male" title="Male" onClick={() => setForm(f => ({ ...f, sex: 'male' }))}>
+              <FitIcon name="male" /><span className="sr">Male</span>
+            </button>
+          </div>
+        </div>
+        <SliderField label="Age" value={form.age} min={0} max={80} unit="y" onChange={setNumber('age')} />
+        <SliderField label="Height" value={form.height} min={45} max={230} unit="cm" onChange={setNumber('height')} />
+        <SliderField label="Weight" value={form.weight} min={weightMin} max={weightMax} unit="kg" onChange={setNumber('weight')} />
+        <label>Avatar ID (optional) <input value={form.avatar_id} onChange={setText} placeholder="auto-generated when empty" /></label>
         <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
       </form>
-      <label className="ws-upload">Capture/photo upload <input type="file" accept="image/*,video/*" onChange={onFile} /></label>
-      {uploadState && <p className="ws-dim">{uploadState}</p>}
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
       {buildJob && <JobProgress jobId={buildJob} label="Building avatar" onDone={() => {
         setBusyBuild(false);
@@ -253,21 +290,54 @@ function AvatarFitPanel() {
       <div className="picker-field">
         <span>Wardrobe</span>
         <ImagePicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
-          onChange={setSelOutfit} emptyText="No garments in the wardrobe yet." />
+          onChange={setSelOutfit}
+          emptyText={selGarmentPalette ? 'No garments in this palette yet — choose another garment palette.' : 'No garments in the wardrobe yet.'} />
         {gallery.loading && <p className="ws-dim">Loading wardrobe…</p>}
         {gallery.error && <p className="ws-error">Wardrobe unavailable: {gallery.error}</p>}
       </div>
-      <form className="ws-form" onSubmit={fitSubmit}>
-        <label>Workflow <select value={fitForm.workflow} onChange={e => setFitForm(f => ({ ...f, workflow: e.target.value }))}>
-          <option value="A">A — video → avatar</option><option value="B">B — photo → asset</option><option value="C">C — fit (+walk)</option>
-        </select></label>
-        <label><input type="checkbox" checked={fitForm.video} onChange={e => setFitForm(f => ({ ...f, video: e.target.checked }))} /> Render walk video</label>
-        <button type="submit" disabled={busyFit || !selAvatar}>{busyFit ? 'Fitting…' : 'Run fitting'}</button>
+      <form className="fit-controls" onSubmit={fitSubmit}>
+        <ColorPalettePicker colors={palette.data ?? []} value={selColor}
+          onChange={setSelColor} loading={palette.loading} />
+        <GarmentPalettePicker items={gallery.data ?? []} value={selGarmentPalette}
+          onChange={setSelGarmentPalette} />
+        <span className="fit-controls-sep" aria-hidden="true" />
+        <button type="button" className="fit-icon-btn mode-btn" aria-pressed={fitMode === 'wear'}
+          aria-label="Generate avatar wearing garment in 3D view"
+          title="Avatar wearing garment — 3D view"
+          disabled={busyFit} onClick={() => setFitMode('wear')}>
+          <FitIcon name="wear3d" />
+        </button>
+        <button type="button" className="fit-icon-btn mode-btn" aria-pressed={fitMode === 'walk'}
+          aria-label="Generate 15-second avatar ramp walk wearing the garment"
+          title="Avatar walking — 15-second ramp walk"
+          disabled={busyFit} onClick={() => setFitMode('walk')}>
+          <FitIcon name="walk" />
+        </button>
+        <button type="submit" className="fit-icon-btn fit-generate"
+          aria-label={fitMode === 'walk' ? 'Generate 15-second ramp walk' : 'Generate dressed avatar in 3D view'}
+          title={fitMode === 'walk' ? 'Generate 15-second ramp walk' : 'Generate dressed avatar (3D view)'}
+          disabled={busyFit || !selAvatar || !selOutfit}>
+          <FitIcon name="generate" />
+        </button>
       </form>
+      {palette.error && <p className="ws-dim">Colour palette unavailable: {palette.error}</p>}
       {!selAvatar && <p className="ws-dim">Build or pick an avatar first — fitting needs a body to dress.</p>}
       {fitError && <p className="ws-error" role="alert">{fitError}</p>}
       {fitResult && <p className="ws-result-text" role="status">{fitResult}</p>}
-      {fitJob && <JobProgress jobId={fitJob} label="Fitting garment" onDone={() => setBusyFit(false)} />}
+      {fitJob && <JobProgress jobId={fitJob} label="Fitting garment" onDone={status => {
+        setBusyFit(false);
+        setFitOutcome(status.toUpperCase());
+      }} />}
+      {fitJob && (fitOutcome === 'DONE' || fitOutcome === 'NEEDS_REVIEW') && (lastFitMode === 'walk'
+        ? <video className="fit-walk-video" controls preload="metadata"
+            src={`/api/jobs/${encodeURIComponent(fitJob)}/artifacts/output3.mp4`}
+            aria-label="Generated 15-second ramp walk" />
+        : <a className="fit-artifact-link"
+            href={`/api/jobs/${encodeURIComponent(fitJob)}/artifacts/output2.glb`}
+            aria-label="Open the dressed avatar 3D model (Output 2)"
+            title="Dressed avatar — 3D model (Output 2)">
+            <FitIcon name="wear3d" />
+          </a>)}
     </section>
   </div>;
 }

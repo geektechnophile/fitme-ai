@@ -99,7 +99,6 @@ unset = open).
 **Jobs, avatars, walks, outputs**
 | Route | Purpose |
 |---|---|
-| `POST /api/uploads` | Upload a photo/video (larger body limit); returns saved reference used by runs |
 | `POST /api/jobs` | Submit a queue job (avatar build / fit / walk / agent kinds) |
 | `GET /api/jobs/{id}` | Job record + status |
 | `GET /api/jobs/{id}/events` | SSE live event stream for the job |
@@ -262,7 +261,7 @@ main-handler `/audio/` when embedded. Brain = in-process EdnaService.
 
 | Surface | Operation |
 |---|---|
-| AppShell nav rail: FitMe Core (`Workspace`, lazy) | Library / Avatar Builder / Fitting over `/v1/*` (gallery, avatars, uploads, agent runs) with the shared live ticker |
+| AppShell nav rail: FitMe Core (`Workspace`, lazy) | Library / Avatar Builder / Fitting over `/v1/*` (gallery, avatars, agent runs) with the shared live ticker |
 | FitMe Studio (`StudioView`, lazy) | Pipeline (health/jobs/live tail), Brain (canvas port of the retired `brain.html`), Upgrade (prebuilt bundle embedded from `/upgrade/`), Page (`/page?embed=1` gallery document) |
 | Legacy deep links | `/app` → Core, `/brain` → Studio/Brain, `/upgrade` → Studio/Upgrade, `/page` → Studio/Page (302s in `static.py`/`api.py`) |
 | Edna Dock/Watch | 3D avatar stage + conversation (see §9); Three.js only in the lazy `Stage3D` chunk |

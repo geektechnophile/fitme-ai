@@ -136,7 +136,7 @@ routes (`?view=core&tab=…`; legacy `?view=library|builder|fitting|pipeline`
 still resolves, `resolveShell` in `core/viewRouting.ts`). The Workspace
 chunk carries **zero Three.js** (verified in the build output; `Stage3D`
 stays its own lazy chunk behind the Dock). Panels use `workspaceApi.ts`
-(same-origin `/v1`: gallery + thumbnails, avatars, uploads, agent run,
+(same-origin `/v1`: gallery + thumbnails, avatars, agent run,
 jobs, health; one gateway-token header) with honest error states.
 
 ## Consolidation update (2026-12-30): three seams closed
@@ -192,7 +192,7 @@ first three rows' foundations.)
 | Route/bundle isolation (zero three.js in PLM chunks) | Lazy `Workspace`/`StudioView`; `tools/check-chunks.mjs` build guard (markers + 100 KB ceiling) |
 | One store, one SSE + one WS, single origin | Zustand `core/store.ts`; `unifiedStream` singleton; `/v1/ws/avatar` gateway relay |
 | GLB tiers + FPS degradation | `jinx-{low,medium,full}.glb`; `Stage3D` drops a tier after >5 s sustained <30 fps; DPR/shadow tiers follow |
-| Upload bandwidth | Client downscale ≤2048 px (`prepareUpload`); server SHA-256 content-addressed idempotent uploads |
+| Avatar inputs | Typed measurements only (sex icons + age/height/weight sliders); no capture/photo upload endpoint |
 | Aggressive static caching | Hashed `/avatar/assets/*` immutable 1y; SW precache (`make-sw.mjs`) covers GLB tiers |
 | Graceful degradation | Panel loading/empty/error states; captions survive TTS/WebGL failure (session fallbacks, Stage guard) |
 | 7,400 MB VRAM ceiling, one heavy resident | `GpuLeaseManager` + slot serialization; LLM eviction (`keep_alive=0`) before GPU slots; CPU embedder/TTS/SQLite-WAL |

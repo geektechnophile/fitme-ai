@@ -1472,7 +1472,8 @@ def test_reset_built_assets_deletes_libraries_but_keeps_uploads_and_job_outputs(
     (photo / 'outfit.glb').write_text('garment')
     db.upsert_outfit(dict(outfit_id='photo-garment', name='Photo', variant='', category='dress', sex='female', age_group='adult', min_age=18, max_age=80, simulation_wave=1, default_fabric='', view_coverage='front', built=1, status='passed', faults=[], folder=str(photo), thumbnail=None, preview='outfit.glb', pattern=None, spec={}))
     job_output = root.job('finished') / 'output3.mp4'; job_output.write_text('keep')
-    upload = root.upload('source.png'); upload.write_text('keep')
+    upload = root.root / 'uploads' / 'source.png'
+    upload.parent.mkdir(parents=True, exist_ok=True); upload.write_text('keep')
     for kind in ('walks', 'stages'):
         folder = root.root / kind / 'custom'; folder.mkdir(parents=True); (folder / 'record.json').write_text('{}')
     app = App(db, root, preview_builder=lambda _: None)

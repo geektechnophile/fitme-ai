@@ -47,7 +47,7 @@ compare, 401 otherwise) in front of every `/v1/*` route.
 | Group | Routes |
 |---|---|
 | Meta | `GET /api/health` (alias `/healthz`), `/api/ready` (+`edna{mode,available,configured}` booleans), `/api/runtime`, `/api/palette` |
-| Jobs/avatars/gallery | `POST /api/uploads`, `POST|GET /api/jobs`, `GET /api/jobs/{id}`, `GET …/events` (per-job SSE), `GET …/artifacts/{file}`, `DELETE …`; avatars CRUD+artifacts; `/api/walks|stages|outputs`; `/api/gallery`, cache reset |
+| Jobs/avatars/gallery | `POST|GET /api/jobs`, `GET /api/jobs/{id}`, `GET …/events` (per-job SSE), `GET …/artifacts/{file}`, `DELETE …`; avatars CRUD+artifacts; `/api/walks|stages|outputs`; `/api/gallery`, cache reset |
 | Agent (compat) | `POST /api/agent/run` → 202 `{job_id}` (graph-backed, see §5) |
 | Upgrade | `POST /api/upgrade/avatar-job|fit-job`, `GET /api/upgrade/walk-styles|diagnostics` |
 | Edna HTTP | `POST /api/edna/ask` (400 bad input / 503 unavailable), `POST /api/edna/search` |
@@ -350,10 +350,9 @@ identical on pristine code; host GPU verification is a runbook checklist item.
   runs last in `npm run build` and fails if a `Workspace-*`/`StudioView-*`
   chunk contains Three.js markers or exceeds 100 KB (the real three
   payload is ~600 KB+). `Stage3D` remains the only WebGL chunk.
-- **Upload discipline**: the SPA downscales picked images to ≤2048 px on
-  the long edge before upload (`prepareUpload`, best-effort canvas pass);
-  the server stores uploads content-addressed by SHA-256
-  (`<sha[:16]>-name`, `deduped:true` on identical re-upload).
+- **Avatar creation is typed-measurement only**: the capture/photo upload
+  option and its `POST /api/uploads` endpoint were removed; server-side
+  intake workflows still accept file paths staged by operator scripts.
 - **Static caching**: Vite-hashed `/avatar/assets/*` serve
   `immutable, max-age=31536000`; `index.html`/`sw.js`/`config.json`
   `no-cache`; stable GLB tiers rely on the service-worker precache.

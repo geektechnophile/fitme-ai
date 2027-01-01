@@ -147,22 +147,32 @@ progress{accent-color:var(--neon)}
    avatar-ui/upgrade/src/style.css so the picker looks pixel-identical).
    ======================================================================== */
 
-/* --- nav: web shows the FIT ME tabs as a bottom bar --- */
-.app-shell { flex-direction: column; }
-.nav-rail { order: 2; flex-direction: row; align-items: center; width: auto; height: 62px; padding: 6px 14px; overflow-x: auto; }
-.nav-rail .nav-tab { flex: 1 1 auto; }
-.nav-rail .nav-label { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; }
-.app-body { order: 1; flex: 1 1 auto; min-width: 0; min-height: 0; }
-
-/* --- smartphone: icon-then-label sidebar --- */
+/* --- nav: horizontal bottom bar on web, vertical left sidebar on
+   smartphone (icon above label), compact top bar on watch-size screens.
+   AppShell renders .shell > .navrail + .shell-main (watch-size class). --- */
+.shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.shell-main { grid-row: 1; grid-column: 1; }
+.shell-main .dock, .shell-main .watch { height: 100%; }
+.navrail { grid-row: 2; grid-column: 1; flex-direction: row; align-items: center; height: 64px; padding: 6px 14px; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid rgba(255,255,255,.12); }
+.navrail .nav-brand { flex: none; padding-bottom: .2rem; }
+.navrail .nav-sec { margin: 0 .35rem; flex: none; }
+.navrail button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+.navrail .nav-live { margin: 0 0 0 auto; border-top: 0; padding: 0 0 0 .5rem; flex: none; }
 @media (max-width: 820px) {
-  .app-shell { flex-direction: row; }
-  .nav-rail { order: 0; flex-direction: column; align-items: stretch; width: 86px; height: auto; padding: 14px 8px; overflow-x: visible; overflow-y: auto; }
-  .nav-rail .nav-tab { flex-direction: column; gap: 3px; flex: 0 0 auto; }
-  .nav-rail .nav-icon { width: 20px; height: 20px; }
-  .nav-rail .nav-label { font-size: 9px; letter-spacing: .06em; }
-  .app-body { order: 1; }
+  .shell { grid-template-columns: 86px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .shell-main { grid-row: 1; grid-column: 2; }
+  .navrail { grid-row: 1; grid-column: 1; flex-direction: column; align-items: stretch; height: auto; padding: 14px 8px; overflow-x: visible; overflow-y: auto; border-top: 0; border-right: 1px solid rgba(255,255,255,.12); }
+  .navrail .nav-brand { text-align: center; }
+  .navrail button { flex-direction: column; gap: 3px; flex: 0 0 auto; }
+  .navrail .nav-ic svg { width: 20px; height: 20px; }
+  .navrail .nav-live { margin: auto 0 0; padding: .5rem 0 0; border-top: 1px solid rgba(255,255,255,.12); }
 }
+.shell.watch-size { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.shell.watch-size .shell-main { grid-row: 2; grid-column: 1; }
+.shell.watch-size .navrail { grid-row: 1; grid-column: 1; flex-direction: row; height: auto; padding: .35rem .5rem; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+.shell.watch-size .nav-sec { display: none; }
+.shell.watch-size .navrail button { flex-direction: row; flex: none; min-height: 34px; }
+.shell.watch-size .nav-live { margin: 0 0 0 auto; border-top: 0; padding: 0 0 0 .5rem; }
 
 /* --- merged Avatar & Fit tab --- */
 .avatarfit { padding: 22px; display: grid; gap: 18px; max-width: 980px; }
@@ -194,3 +204,40 @@ dialog.picker-dialog::backdrop { background: #0b111bc4; backdrop-filter: blur(4p
 @media (max-width: 820px) {
   .picker-trigger { padding: 18px 0; }
 }
+
+/* ========================================================================
+   Avatar & Fit controls: sex icons, progress sliders, Fit palettes and
+   icon actions (colour/garment palette popups, wear/walk/generate).
+   ======================================================================== */
+.sex-field { display: grid; gap: .3rem; }
+.sex-field > span { font-family: var(--font-mono); font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.sex-select { display: flex; gap: .5rem; }
+.sex-btn { width: 52px; height: 52px; padding: 0; border-radius: 999px; display: grid; place-items: center; }
+.sex-btn svg, .fit-ic-svg { width: 26px; height: 26px; }
+.sex-btn[aria-pressed="true"] { background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border-color: rgba(255,255,255,.4); }
+.slider-field { flex: 1 1 180px; min-width: 170px; }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.slider-head output { color: var(--neon); font-family: var(--font-mono); font-size: .85rem; letter-spacing: .04em; }
+.slider-field input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--neon); padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+
+.fit-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: 16px; }
+.fit-icon-btn { width: 52px; height: 52px; padding: 0; border-radius: 999px; display: grid; place-items: center; flex: none; }
+.fit-icon-btn[aria-pressed="true"] { background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border-color: rgba(255,255,255,.4); }
+.fit-generate { background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border-color: rgba(255,255,255,.4); box-shadow: 0 8px 24px rgba(42,255,213,.35); }
+.fit-controls-sep { width: 1px; height: 34px; background: rgba(255,255,255,.18); margin: 0 .2rem; }
+.palette-current-swatch { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); }
+.palette-dialog { width: min(560px, calc(100vw - 32px)); }
+.palette-grid, .garment-grid { display: grid; gap: 10px; }
+.palette-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.garment-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+.palette-choice, .garment-choice { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 104px; padding: 12px 8px; border: 1px solid rgba(255,255,255,.25); border-radius: 16px; background: rgba(255,255,255,.07); color: #f5f3ed; text-align: center; }
+.palette-choice.selected, .garment-choice.selected { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 0 18px rgba(42,255,213,.35); }
+.palette-choice small, .garment-choice small { color: rgba(255,255,255,.7); font-size: .72rem; line-height: 1.35; }
+.palette-choice output, .garment-choice output { color: var(--neon); font-family: var(--font-mono); font-size: .72rem; }
+.palette-choice-name { font-weight: 650; font-size: .9rem; }
+.palette-swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); }
+.palette-swatch-clear { background: conic-gradient(#303844, #f5f3ed, #303844); }
+.garment-choice svg { width: 30px; height: 30px; }
+.fit-walk-video { display: block; width: min(100%, 720px); max-height: 420px; margin-top: 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,.18); background: #000; }
+.fit-artifact-link { display: inline-grid; place-items: center; width: 56px; height: 56px; margin-top: 12px; border-radius: 999px; background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border: 1px solid rgba(255,255,255,.4); box-shadow: 0 8px 24px rgba(42,255,213,.35); }
+.fit-artifact-link svg { width: 28px; height: 28px; }

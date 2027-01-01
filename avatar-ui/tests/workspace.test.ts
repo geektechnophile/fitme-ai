@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, normalizeList, createAvatar, fitWithin, jobProgress, prepareUpload, avatarThumbUrl } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByPalette } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -38,14 +38,18 @@ describe('workspaceApi', () => {
   it('createAvatar posts typed JSON', async () => {
     let seenBody = '';
     stubFetch((_url, init) => { seenBody = String(init?.body ?? ''); return jsonRes({ avatar_id: 'a1' }); });
-    await expect(createAvatar({ sex: 'female', age: 25, height: 165 })).resolves.toEqual({ avatar_id: 'a1' });
-    expect(JSON.parse(seenBody)).toMatchObject({ sex: 'female', age: 25, height: 165 });
+    await expect(createAvatar({ sex: 'female', age: 25, height: 165, weight: 65 })).resolves.toEqual({ avatar_id: 'a1' });
+    expect(JSON.parse(seenBody)).toMatchObject({ sex: 'female', age: 25, height: 165, weight: 65 });
   });
   it('listAvatars unwraps /v1/avatars rows for the picker', async () => {
     stubFetch(url => { expect(url).toContain('/v1/avatars'); return jsonRes([{ avatar_id: 'av-1', sex: 'female', artifacts: [] }]); });
     await expect(listAvatars()).resolves.toEqual([{ avatar_id: 'av-1', sex: 'female', artifacts: [] }]);
     stubFetch(() => jsonRes({ items: [{ avatar_id: 'av-2' }] }));
     await expect(listAvatars()).resolves.toEqual([{ avatar_id: 'av-2' }]);
+  });
+  it('listPalette unwraps the enterprise colourways from /v1/palette', async () => {
+    stubFetch(url => { expect(url).toContain('/v1/palette'); return jsonRes({ palette: [{ id: 'sage', name: 'Sage', hex: '#9caf88', family: 'green' }, { nope: 1 }], fabrics: [] }); });
+    await expect(listPalette()).resolves.toEqual([{ id: 'sage', name: 'Sage', hex: '#9caf88', family: 'green' }]);
   });
   it('avatarThumbUrl prefers real preview artifacts, else None', () => {
     expect(avatarThumbUrl({ avatar_id: 'av 1', artifacts: ['avatar.glb', 'face.png'] }))
@@ -109,19 +113,30 @@ describe('app store (one Zustand store)', () => {
   });
 });
 
-describe('upload downscale (bandwidth discipline)', () => {
-  it('fitWithin caps the long edge and preserves aspect', () => {
-    expect(fitWithin(4000, 2000)).toEqual({ width: 2048, height: 1024 });
-    expect(fitWithin(2000, 4000)).toEqual({ width: 1024, height: 2048 });
-    expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
-    expect(fitWithin(0, 0)).toEqual({ width: 0, height: 0 });
-    expect(fitWithin(3000, 1000, 1500)).toEqual({ width: 1500, height: 500 });
+describe('fit payload + garment palette (icon actions)', () => {
+  it('wear mode fits only (3D dressed avatar) and carries both palettes', () => {
+    expect(buildFitPayload({ avatar: 'av-1', outfit: 'dress-1', colorPaletteId: 'sage', garmentPaletteId: 'dresses', mode: 'wear' })).toEqual({
+      avatar: 'av-1', outfit: 'dress-1',
+      look: { palette_id: 'sage' },
+      garment_palette: 'dresses', garment_categories: ['dress', 'full_body'],
+      fit_only: true,
+    });
   });
-  it('prepareUpload passes non-images (and everything without DOM APIs) through', async () => {
-    const f = new File(['x'], 'capture.mp4', { type: 'video/mp4' });
-    await expect(prepareUpload(f)).resolves.toBe(f);
-    const img = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
-    await expect(prepareUpload(img)).resolves.toBe(img); // no createImageBitmap in node env
+  it('walk mode requests the 15-second ramp walk and never a workflow', () => {
+    const payload = buildFitPayload({ avatar: 'av-1', outfit: 'suit-1', mode: 'walk' });
+    expect(payload).toMatchObject({ avatar: 'av-1', outfit: 'suit-1', video: true, seconds: 15 });
+    expect(payload).not.toHaveProperty('workflow');
+    expect(payload).not.toHaveProperty('look');
+  });
+  it('garment palette filters the wardrobe by enterprise category', () => {
+    const items = [
+      { outfit_id: 'dress-1', name: 'Maxi Dress', category: 'dress' },
+      { outfit_id: 'shirt-1', name: 'Dress Shirt', category: 'top' },
+      { outfit_id: 'saree-1', name: 'Silk Saree', category: 'ethnic' },
+    ];
+    expect(filterGalleryByPalette(items, '')).toHaveLength(3);
+    expect(filterGalleryByPalette(items, 'dresses').map(i => i.outfit_id)).toEqual(['dress-1']);
+    expect(filterGalleryByPalette(items, 'ethnic').map(i => i.outfit_id)).toEqual(['saree-1']);
   });
 });
 

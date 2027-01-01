@@ -75,27 +75,23 @@ def test_the_client_screens_are_served(world):
     assert embed.status == 200 and "outfit gallery" in embed.body
 
 
-def test_upload_is_content_addressed_and_idempotent(world):
-    # Standards: content-hashed upload IDs — identical bytes dedupe instead
-    # of duplicating storage on retry; different bytes never collide.
+def test_the_capture_photo_upload_route_is_removed(world):
+    # The capture/photo upload option (and its backend endpoint) was deleted:
+    # avatar creation is typed-measurement only, so neither spelling exists.
     app, *_ = world
-    body = b"\xff\xd8fake-jpeg-bytes"
-    first = json.loads(post(app, "/api/uploads", body, {"name": ["front photo.jpg"]}).body)
-    second = json.loads(post(app, "/api/uploads", body, {"name": ["front photo.jpg"]}).body)
-    assert first["sha256"] == second["sha256"] and len(first["sha256"]) == 64
-    assert first["upload"] == second["upload"] and second["deduped"] is True
-    assert first["deduped"] is False
-    other = json.loads(post(app, "/api/uploads", body + b"x", {"name": ["front photo.jpg"]}).body)
-    assert other["upload"] != first["upload"] and other["deduped"] is False
+    assert post(app, "/api/uploads", b"\xff\xd8fake-jpeg-bytes", {"name": ["front photo.jpg"]}).status == 404
+    assert post(app, "/v1/uploads", b"\xff\xd8fake-jpeg-bytes", {"name": ["front photo.jpg"]}).status == 404
 
 
-def test_the_upload_and_agent_run_journey(world):
+def test_the_agent_run_journey(world):
     app, db, root, agent = world
-    up = post(app, "/api/uploads", b"\xff\xd8fake-jpeg-bytes", {"name": ["front photo.jpg"]})
-    assert up.status == 201
-    saved = json.loads(up.body)["upload"]
+    # A front photo already staged on the server (e.g. by an operator script)
+    # still drives a workflow-B run; there is just no upload endpoint feeding it.
+    staged = root.root / "uploads" / "front-photo.jpg"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_bytes(b"\xff\xd8fake-jpeg-bytes")
+    saved = str(staged)
     assert Path(saved).read_bytes() == b"\xff\xd8fake-jpeg-bytes"
-    assert " " not in Path(saved).name  # the name is sanitised
 
     run = post(app, "/api/agent/run",
                json.dumps({"workflow": "B", "front": saved, "sex": "female",
@@ -112,7 +108,7 @@ def test_the_upload_and_agent_run_journey(world):
     assert record["events"][-1]["status"] == "DONE"
     artifact = get(app, f"/api/jobs/{job_id}/artifacts/agent_log.json")
     assert artifact.status == 200 and json.loads(artifact.body)["outcome"] == "fitted"
-    assert agent.requests[0]["front"] == saved  # the upload path reached the machine
+    assert agent.requests[0]["front"] == saved  # the staged path reached the machine
 
     health = json.loads(get(app, "/api/health").body)
     assert health["ok"] and health["queued"] == 0
@@ -139,8 +135,7 @@ def test_bad_agent_requests_are_refused(world):
     app, *_ = world
     assert post(app, "/api/agent/run", b"not json").status == 400
     assert post(app, "/api/agent/run", b"{}").status == 400  # nothing to work on
-    assert post(app, "/api/uploads", b"").status == 400
-    assert post(app, "/api/uploads", b"x", {"name": ["../escape"]}).status == 201
+    assert post(app, "/api/uploads", b"x", {"name": ["../escape"]}).status == 404
 
 
 def test_the_worker_queue_never_steals_an_agent_run(tmp_path):

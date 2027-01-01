@@ -133,18 +133,18 @@ docker compose --profile web --profile api --profile jobs up -d --build
 | Path | What |
 | --- | --- |
 | `/` | Front door → redirects to `/avatar/` |
-| `/avatar/` | **The single UI module:** AppShell nav rail over FitMe Core, FitMe Studio and the Edna Dock/Watch — one Zustand store, one `/v1/events` stream, one gateway token |
+| `/avatar/` | **The single UI module:** AppShell bottom/side nav over FitMe Core, FitMe Studio and the Edna Dock/Watch — one Zustand store, one `/v1/events` stream, one gateway token |
 | `/app` · `/brain` · `/upgrade` · `/page` | Legacy surfaces → redirect into the SPA (`/upgrade/` still serves the particle bundle itself; `/page?embed=1` renders the gallery document the SPA iframes) |
 | `/v1/events` | Canonical SSE stream (pipeline, conversation, HITL) |
 | `/v1/agent/runs` | Graph runs + HITL decision API (`FITME_V1_AGENT=1`) |
 | `/v1/ws/avatar` | Avatar WS relayed on the gateway port (upstream stays loopback `:8765`) |
-| `/api/*` | REST API (`/api/avatars`, `/api/gallery`, `/api/jobs`, `/api/agent/run`, `/api/uploads`, …) — `/v1/*` aliases mirror it |
+| `/api/*` | REST API (`/api/avatars`, `/api/gallery`, `/api/jobs`, `/api/agent/run`, …) — `/v1/*` aliases mirror it |
 
 ```
  phone / browser ──►  http://<pc>:18080  ONE ORIGIN
                         ├─ /avatar/        the SPA (Core · Studio · Edna Dock)
                         ├─ /v1/events      SSE · /v1/agent/runs · /v1/ws/avatar
-                        ├─ /api/*          REST + uploads (SHA-256 dedupe)
+                        ├─ /api/*          REST
                         └─ workers         Blender (bpy) · body · video · photo · agent
                                            VRAM broker: one heavyweight at a time (7400 MB)
 ```

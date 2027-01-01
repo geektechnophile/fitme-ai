@@ -26,7 +26,6 @@ The contract (all JSON unless said otherwise):
     GET  /app                                 the thin mobile client (the app itself)
     GET  /brain                               the brain-cells neural cylinder page
     GET  /upgrade                             particle-based upgrade prototype
-    POST /api/uploads?name=                   raw bytes (capture video / photo) → uploads/
     POST /api/agent/run                       one agent workflow run (A/B/C) → 202 + job_id
 
 The thin mobile client lives at `/app` (Sprint 10, extended 24 Dec): screens for capture
@@ -41,7 +40,6 @@ recorded subfolder), never elsewhere.
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import html
 import importlib.util
@@ -69,7 +67,6 @@ from fitme.server.static import (Response, bad, ok, static_response)
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
-MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
 # Static serving lives in fitme.server.static (Phase 8; single UI module).
 AVATAR_DEPENDENCIES = {
@@ -127,7 +124,6 @@ _V1_ALIASES = (
     ("/v1/gallery", "/api/gallery"),
     ("/v1/jobs", "/api/jobs"),
     ("/v1/avatars", "/api/avatars"),
-    ("/v1/uploads", "/api/uploads"),
     ("/v1/agent/run", "/api/agent/run"),
     ("/v1/edna", "/api/edna"),
     ("/v1/upgrade", "/api/upgrade"),
@@ -312,8 +308,6 @@ class App:
             if method == "GET":
                 return self.outputs()
             return bad(405, "GET or DELETE outputs here")
-        if method == "POST" and path == "/api/uploads":
-            return self.upload(query, body)
         if method == "POST" and path == "/api/agent/run":
             return self.agent_run(body)
         if path == "/api/edna/ask":
@@ -1655,27 +1649,7 @@ class App:
             self.queue.kill(job_id)
         return ok({"job_id": job_id, "status": "CANCELLED"})
 
-    # ---- uploads and the agent (Sprint 10: what the thin client calls)
-
-    def upload(self, query: dict, body: bytes) -> Response:
-        """Raw bytes (a capture video or garment photo) stored under `uploads/`.
-
-        Content-addressed (SHA-256 prefix): re-uploading identical bytes is
-        idempotent — the existing file is reused (`deduped: true`) instead
-        of duplicating gigabytes across retries on flaky shop Wi-Fi."""
-        if not body:
-            return bad(400, "send the file as the request body")
-        name = Path(((query.get("name") or ["upload.bin"])[0])).name
-        name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:80] or "upload.bin"
-        digest = hashlib.sha256(body).hexdigest()
-        path = self.root.upload(f"{digest[:16]}-{name}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        deduped = path.is_file() and path.stat().st_size == len(body)
-        if not deduped:
-            path.write_bytes(body)
-        return Response(201, json.dumps(
-            {"upload": str(path), "bytes": len(body), "sha256": digest,
-             "deduped": deduped}) + "\n")
+    # ---- the agent (Sprint 10: what the thin client calls)
 
     def agent_run(self, body: bytes) -> Response:
         """Start one agent workflow run (A, B or C) as a tracked job."""
@@ -2345,7 +2319,7 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 return
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
-            limit = MAX_UPLOAD if url.path in ("/api/uploads", "/v1/uploads") else MAX_BODY
+            limit = MAX_BODY
             if length > limit:
                 response = bad(413, "the body is too large")
             else:

@@ -121,7 +121,7 @@ Edna registry, meta), `jobs.db` (jobs, `job_events` append-only seq,
 
 | Surface | Contract |
 |---|---|
-| REST `/api/*` | Legacy-stable JSON (avatars, gallery, jobs+SSE, uploads, agent run, walks/stages/outputs, upgrade jobs, Edna ask/search, health/ready/runtime) |
+| REST `/api/*` | Legacy-stable JSON (avatars, gallery, jobs+SSE, agent run, walks/stages/outputs, upgrade jobs, Edna ask/search, health/ready/runtime) |
 | `/v1/*` | SSE `/v1/events` (replay+live, type/job/session filters); graph runs API (start/status/decision) behind `FITME_V1_AGENT=1`; optional gateway token |
 | Avatar WS v1 | JSON envelope `{v,sessionId,seq,ts,type,payload}`; `hello/userText/userImage/userSpeech*/cancel/playback/clearData` ↔ `session/conversation/transcript/speech/replyEnd/emotion/gesture/posture/error` |
 | Worker jobs | JSON spec (template + sections) → `telemetry.json` + `manifest.json`; exit 0 pass / 3 review / 2 refused / 1 broke |

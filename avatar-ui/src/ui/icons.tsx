@@ -36,6 +36,56 @@ const PATHS: Record<string, string[]> = {
   ],
 };
 
+const FIT_PATHS: Record<string, string[]> = {
+  female: [
+    '<circle cx="12" cy="7.5" r="4.2" />',
+    '<path d="M12 11.7v8M8.7 16.3h6.6" />',
+  ],
+  male: [
+    '<circle cx="10" cy="14" r="4.2" />',
+    '<path d="M13.1 10.9 17.8 6.2M14.2 6.2h3.6v3.6" />',
+  ],
+  palette: [
+    '<path d="M12 3.8a8.2 8.2 0 1 0 0 16.4c1.1 0 1.9-.8 1.9-1.8 0-.7-.5-1-.5-1.6 0-.9.8-1.5 1.7-1.5h1.7a4.2 4.2 0 0 0 4.2-4.2c0-4-4-7.3-9-7.3z" />',
+    '<circle cx="8" cy="9.5" r="1.05" fill="currentColor" stroke="none" />',
+    '<circle cx="12" cy="7.6" r="1.05" fill="currentColor" stroke="none" />',
+    '<circle cx="15.8" cy="10.2" r="1.05" fill="currentColor" stroke="none" />',
+    '<circle cx="7.7" cy="13.6" r="1.05" fill="currentColor" stroke="none" />',
+  ],
+  shirt: [
+    '<path d="M9 4.5 4 7l1.8 3.4L8 9.8V20h8V9.8l2.2.6L20 7l-5-2.5c-.4 1.4-1.5 2.2-3 2.2S9.4 5.9 9 4.5z" />',
+  ],
+  hanger: [
+    '<path d="M12 3.5a1.8 1.8 0 1 1 1.8 1.8c-.8.5-1.3 1-1.3 1.9" />',
+    '<path d="M12 7.2 3.5 15a1.6 1.6 0 0 0 1.2 2.7h14.6a1.6 1.6 0 0 0 1.2-2.7L12 7.2z" />',
+  ],
+  wear3d: [
+    '<circle cx="9.5" cy="4.8" r="1.9" />',
+    '<path d="M6.8 20.5v-6L4 10.2l2.7-1.4 2.6 2h.4l2.6-2L15 10.2l-2.8 4.3v6" />',
+    '<path d="M18 13.5 20.7 15v4.2L18 20.7 15.3 19.2V15L18 13.5zM15.3 15 18 16.5 20.7 15M18 16.5v4.2" />',
+  ],
+  walk: [
+    '<circle cx="14.8" cy="4" r="1.9" />',
+    '<path d="M13.2 7.2 10.8 11l2.8 1.4 1.7 4.1M10.8 11l-3.4 2.1.9 5M13.6 12.4l3.3 1.4 1 3.6M11.6 8.4l-2.9 1.5-2.9-.6M3.5 12.5h3M2.8 16.5h3" />',
+  ],
+  generate: [
+    '<path d="M11 3.5 12.5 8 17 9.5 12.5 11 11 15.5 9.5 11 5 9.5 9.5 8 11 3.5z" />',
+    '<path d="M17.8 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z" />',
+    '<path d="M5.5 16.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5.5-1.4z" />',
+  ],
+};
+
+/** Stroke icons for the Avatar & Fit controls (sex, palettes, wear/walk,
+ * generate). Same 24x24 currentColor language as NavIcon; sized by CSS. */
+export function FitIcon({ name }: { name: string }) {
+  const parts = FIT_PATHS[name] ?? ['<circle cx="12" cy="12" r="4" />'];
+  return (
+    <svg className="fit-ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: parts.join('') }} />
+  );
+}
+
 export function NavIcon({ name }: { name: string }) {
   const parts = PATHS[name] ?? ['<circle cx="12" cy="12" r="4" />'];
   return (
