@@ -241,3 +241,28 @@ dialog.picker-dialog::backdrop { background: #0b111bc4; backdrop-filter: blur(4p
 .fit-walk-video { display: block; width: min(100%, 720px); max-height: 420px; margin-top: 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,.18); background: #000; }
 .fit-artifact-link { display: inline-grid; place-items: center; width: 56px; height: 56px; margin-top: 12px; border-radius: 999px; background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border: 1px solid rgba(255,255,255,.4); box-shadow: 0 8px 24px rgba(42,255,213,.35); }
 .fit-artifact-link svg { width: 28px; height: 28px; }
+
+/* --- Pipeline tab: selectable jobs + live 1–12 stage list --- */
+.pipeline-jobs { display: flex; flex-wrap: wrap; gap: .45rem; margin: .8rem 0; }
+.pipeline-job-btn { display: inline-flex; align-items: center; gap: .5rem; border-radius: 999px; padding: .4rem .8rem; font-size: .8rem; }
+.pipeline-job-btn[aria-pressed="true"] { background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border-color: rgba(255,255,255,.4); }
+.pipeline-job-btn[aria-pressed="true"] .ws-dim { color: rgba(4,20,28,.75); }
+.pipeline-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; margin-top: .4rem; }
+.pipeline-stages { display: grid; gap: .45rem; list-style: none; margin: .8rem 0; padding: 0; }
+.pipeline-stage { display: flex; align-items: flex-start; gap: .7rem; padding: .6rem .8rem; border-radius: 16px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+.pipeline-stage p { margin: .15rem 0 0; font-size: .82rem; }
+.pipeline-num { width: 32px; height: 32px; flex: none; border-radius: 999px; display: grid; place-items: center; font-family: var(--font-mono); font-size: .8rem; background: var(--raise); border: 1px solid rgba(255,255,255,.18); }
+.pipeline-stage.tone-done .pipeline-num { background: linear-gradient(135deg, var(--neon), var(--blue)); color: #04141c; border-color: transparent; font-weight: 700; }
+.pipeline-stage.tone-running { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 0 18px rgba(42,255,213,.3); }
+.pipeline-stage.tone-running .pipeline-num { border-color: var(--neon); color: var(--neon); animation: jobpulse 1.2s ease-in-out infinite; }
+.pipeline-stage.tone-failed { border-color: var(--rose); }
+.pipeline-stage.tone-failed .pipeline-num { background: var(--rose); color: #fff; border-color: transparent; }
+.pipeline-stage.tone-review .pipeline-num { border-color: var(--brass); color: var(--brass); }
+.pipeline-stage-body { min-width: 0; flex: 1 1 auto; }
+.pipeline-stage-body strong { font-size: .9rem; }
+.pipeline-warning { color: var(--brass); }
+.pipeline-status { margin-left: auto; flex: none; font-family: var(--font-mono); font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--soft); padding-top: .2rem; }
+.pipeline-stage.tone-running .pipeline-status { color: var(--neon); }
+.pipeline-stage.tone-done .pipeline-status { color: var(--neon); }
+.pipeline-stage.tone-failed .pipeline-status { color: var(--rose); }
+.pipeline-stage.tone-review .pipeline-status { color: var(--brass); }

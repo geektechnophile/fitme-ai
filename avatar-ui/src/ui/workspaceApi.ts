@@ -133,6 +133,77 @@ export interface JobLog {
 export const getJobLog = (jobId: string): Promise<JobLog> =>
   getJson<JobLog>(`/api/jobs/${encodeURIComponent(jobId)}/log`);
 
+/** One stage of the 12-stage enterprise pipeline projection
+ * (GET /api/jobs/<id>/pipeline): stage 1 is the avatar, 2–11 the outfit
+ * production stages, 12 the avatar wrap walk. `activity_summary` carries
+ * the live operation ("stage fit_outfit attempt 1 — …") while it runs. */
+export interface PipelineStage {
+  stage_number: number;
+  name: string;
+  status: string;
+  activity_summary?: string;
+  input?: string;
+  intended_output?: string;
+  actual_inputs?: string[];
+  warnings?: string[];
+  [key: string]: unknown;
+}
+
+export interface PipelineView {
+  job_id: string;
+  workflow?: string | null;
+  outfit_id?: string | null;
+  outfit_name?: string | null;
+  avatar_id?: string | null;
+  overall_status?: string;
+  source_status?: string;
+  active_stage?: number | null;
+  stages?: PipelineStage[];
+  errors?: string[];
+  [key: string]: unknown;
+}
+
+export const getPipeline = async (jobId: string): Promise<PipelineView> => {
+  const view = await getJson<PipelineView>(`/api/jobs/${encodeURIComponent(jobId)}/pipeline`);
+  return { ...view, stages: Array.isArray(view.stages) ? view.stages : [] };
+};
+
+const PIPELINE_DONE = new Set(['DONE', 'CACHED', 'OBSERVED', 'READY', 'COMPLETED']);
+
+/** Visual tone for a pipeline stage status (chip + row highlight). */
+export function pipelineStageTone(status: string | undefined): string {
+  const s = String(status ?? '').toUpperCase();
+  if (s === 'RUNNING') return 'running';
+  if (PIPELINE_DONE.has(s)) return 'done';
+  if (s === 'FAILED') return 'failed';
+  if (s === 'NEEDS REVIEW') return 'review';
+  return 'pending';
+}
+
+export interface PipelineProgressView {
+  percent: number;
+  done: number;
+  total: number;
+  active: PipelineStage | null;
+  terminal: boolean;
+}
+
+/** Pure derivation for the live 1–12 stage view: done-ish stages count
+ * toward the bar, the active stage adds half a step, and a COMPLETED job
+ * always reads 100%. Stages are returned sorted by stage_number. */
+export function pipelineProgress(view: PipelineView | null): PipelineProgressView {
+  if (!view) return { percent: 0, done: 0, total: 0, active: null, terminal: false };
+  const stages = [...(view.stages ?? [])].sort((a, b) => (a.stage_number ?? 0) - (b.stage_number ?? 0));
+  const done = stages.filter(st => PIPELINE_DONE.has(String(st.status ?? '').toUpperCase())).length;
+  const active = stages.find(st => st.stage_number === view.active_stage)
+    ?? stages.find(st => pipelineStageTone(st.status) === 'running') ?? null;
+  const overall = String(view.overall_status ?? view.source_status ?? '').toUpperCase();
+  const terminal = overall !== '' && !['RUNNING', 'QUEUED', 'PENDING'].includes(overall);
+  const percent = overall === 'COMPLETED' ? 100
+    : stages.length ? Math.min(100, Math.round(((done + (active ? 0.5 : 0)) / stages.length) * 100)) : 0;
+  return { percent, done, total: stages.length, active, terminal };
+}
+
 const JOB_TERMINAL = new Set(['DONE', 'BROKE', 'REFUSED', 'NEEDS_REVIEW', 'CANCELLED', 'FAILED']);
 
 export interface JobProgressView {

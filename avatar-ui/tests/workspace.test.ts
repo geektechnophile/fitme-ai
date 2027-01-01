@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByPalette } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByPalette, getPipeline, pipelineProgress, pipelineStageTone } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -50,6 +50,12 @@ describe('workspaceApi', () => {
   it('listPalette unwraps the enterprise colourways from /v1/palette', async () => {
     stubFetch(url => { expect(url).toContain('/v1/palette'); return jsonRes({ palette: [{ id: 'sage', name: 'Sage', hex: '#9caf88', family: 'green' }, { nope: 1 }], fabrics: [] }); });
     await expect(listPalette()).resolves.toEqual([{ id: 'sage', name: 'Sage', hex: '#9caf88', family: 'green' }]);
+  });
+  it('getPipeline fetches the 12-stage projection for one job', async () => {
+    stubFetch(url => { expect(url).toContain('/api/jobs/job-1/pipeline'); return jsonRes({ job_id: 'job-1', overall_status: 'RUNNING', active_stage: 6, stages: [{ stage_number: 6, name: 'Simulation & Draping', status: 'RUNNING', activity_summary: 'Fitting…' }] }); });
+    const view = await getPipeline('job-1');
+    expect(view.active_stage).toBe(6);
+    expect(view.stages).toHaveLength(1);
   });
   it('avatarThumbUrl prefers real preview artifacts, else None', () => {
     expect(avatarThumbUrl({ avatar_id: 'av 1', artifacts: ['avatar.glb', 'face.png'] }))
@@ -170,5 +176,33 @@ describe('jobProgress (live Builder/Fitting progress)', () => {
     const view = jobProgress({ job_id: 'j1', status: 'DONE', steps: [step(1, 'done'), step(2, 'review')] });
     expect(view.percent).toBe(100);
     expect(view.terminal).toBe(true);
+  });
+});
+
+describe('pipelineProgress (live 1-12 stages)', () => {
+  const stage = (n: number, status: string) => ({ stage_number: n, name: `Stage ${n}`, status });
+  it('is zero before the first poll lands', () => {
+    expect(pipelineProgress(null)).toEqual({ percent: 0, done: 0, total: 0, active: null, terminal: false });
+  });
+  it('counts done-ish stages, names the active one and sorts 1..12', () => {
+    const view = pipelineProgress({
+      job_id: 'j1', overall_status: 'RUNNING', active_stage: 6,
+      stages: [stage(6, 'RUNNING'), stage(1, 'DONE'), stage(2, 'OBSERVED'), stage(3, 'PENDING'), stage(4, 'NOT RECORDED')],
+    });
+    expect(view.done).toBe(2);
+    expect(view.total).toBe(5);
+    expect(view.active?.stage_number).toBe(6);
+    expect(view.terminal).toBe(false);
+    expect(view.percent).toBe(50); // (2 done + 0.5 active) / 5
+  });
+  it('reads 100% and terminal at COMPLETED, tones map to chips', () => {
+    const view = pipelineProgress({ job_id: 'j1', overall_status: 'COMPLETED', stages: [stage(1, 'DONE'), stage(12, 'READY')] });
+    expect(view.percent).toBe(100);
+    expect(view.terminal).toBe(true);
+    expect(pipelineStageTone('RUNNING')).toBe('running');
+    expect(pipelineStageTone('READY')).toBe('done');
+    expect(pipelineStageTone('FAILED')).toBe('failed');
+    expect(pipelineStageTone('NEEDS REVIEW')).toBe('review');
+    expect(pipelineStageTone('NOT RECORDED')).toBe('pending');
   });
 });
