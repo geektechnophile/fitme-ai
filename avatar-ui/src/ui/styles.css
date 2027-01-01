@@ -73,7 +73,70 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
 .studio{min-height:100%;display:flex;flex-direction:column;padding:1.2rem 1.5rem 2rem;color:#e6f2f8}
 .studio-title{font-size:1.2rem;margin-bottom:.8rem}
 .studio-frame{flex:1;width:100%;min-height:65vh;border:1px solid var(--line);border-radius:var(--r);background:#000}
-.brain-wrap{position:relative;flex:1;min-height:65vh;background:#000;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.brain-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.brain-label{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:rgba(150,200,255,.5);font-size:12px;letter-spacing:.12em;text-transform:uppercase;pointer-events:none;user-select:none}
 @media (max-width:560px){.shell{grid-template-columns:60px minmax(0,1fr)}.navrail button{font-size:.68rem;padding:.35rem}.nav-brand{font-size:.85rem}}
+
+/* ---- 2026 futuristic-retro + liquid glass -----------------------------------
+   iPadOS-style translucent materials (blur, saturation, specular top-edge
+   highlights, deep soft shadows, generous radii) fused with a retro layer:
+   Orbitron display type, mono micro-labels, neon teal/brass accents over a
+   deep-space gradient with a whisper of CRT scanlines. Later rules win
+   over the base stylesheet above by cascade order. */
+:root{--ink:#070b16;--panel:rgba(20,28,48,.66);--raise:rgba(130,170,255,.13);--line:rgba(140,210,255,.22);--text:#f2f6ff;--soft:#9db4d4;--blue:#4dd8ff;--neon:#2affd5;--plum:#7a3b63;--rose:#ff7aa2;--brass:#f0bc6a;--r:22px;--font-display:'Orbitron',ui-rounded,system-ui,sans-serif;--font-mono:ui-monospace,'SFMono-Regular','Space Mono',Menlo,Consolas,monospace;--glass-shadow:0 18px 40px rgba(2,6,18,.45),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.04)}
+body{background:radial-gradient(1100px 700px at 85% -10%,rgba(122,59,99,.38),transparent 60%),radial-gradient(1000px 800px at -10% 110%,rgba(20,120,160,.34),transparent 60%),radial-gradient(700px 500px at 50% 55%,rgba(42,255,213,.07),transparent 65%),linear-gradient(160deg,#0a1020,#070b16 55%,#0b0a18)}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+#root{position:relative;z-index:1}
+h1,h2,.who h1,.ws-head h1,.studio-title,.nav-brand{font-family:var(--font-display);font-weight:700;letter-spacing:.05em}
+.nav-sec,.ws-form label,.who p,.job-step,.ws-tick{font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.14em}
+.nav-sec{font-size:.62rem;color:var(--neon)}
+.ws-form label{font-size:.68rem;color:var(--soft)}
+button{border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 18px rgba(2,6,18,.35);backdrop-filter:blur(14px) saturate(160%);-webkit-backdrop-filter:blur(14px) saturate(160%);transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+button:hover{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.09));box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(42,255,213,.28),0 10px 24px rgba(2,6,18,.4)}
+button:active{transform:scale(.97)}
+.send,.ws-form button,.wback,.navrail button[aria-pressed="true"],.ws-head nav button[aria-pressed="true"]{background:linear-gradient(135deg,var(--neon),var(--blue));color:#04141c;border-color:rgba(255,255,255,.4);box-shadow:0 8px 24px rgba(42,255,213,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+.talk,.ws-card,.ws-result,dialog,.notice,.attachchip,.dev,.job-progress{background:var(--panel);border:1px solid rgba(255,255,255,.13);box-shadow:var(--glass-shadow);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%)}
+.talk{border-radius:22px 0 0 22px}
+.caption{background:rgba(10,16,30,.72);border:1px solid rgba(255,255,255,.16);box-shadow:var(--glass-shadow);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+.msg p{border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.msg.you p{background:linear-gradient(150deg,rgba(122,59,99,.85),rgba(90,40,78,.85))}
+.msg.avatar p{background:linear-gradient(150deg,rgba(52,72,110,.9),rgba(34,50,80,.9))}
+input,select,.composer input,.ws-search input,.ws-form input,.ws-form select{background:rgba(6,10,20,.55);border:1px solid rgba(140,210,255,.3);border-radius:14px;box-shadow:inset 0 2px 8px rgba(0,0,0,.35);backdrop-filter:blur(10px)}
+input:focus,select:focus{border-color:var(--neon);box-shadow:0 0 0 3px rgba(42,255,213,.22)}
+.navrail{background:rgba(10,16,30,.72);border-right:1px solid rgba(255,255,255,.12);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
+.nav-brand{font-family:var(--font-display);color:var(--text);text-shadow:0 0 14px rgba(42,255,213,.45)}
+.navrail button{display:flex;align-items:center;gap:.5rem;border-radius:14px;text-align:left}
+.nav-ic{display:grid;place-items:center;flex:none}
+.nav-ic svg{width:18px;height:18px}
+.ws-head nav button{display:inline-flex;align-items:center;gap:.45rem}
+progress{accent-color:var(--neon)}
+/* live job progress (Builder/Fitting) */
+.job-progress{margin:1rem 0;padding:1rem 1.1rem;border-radius:20px}
+.job-progress-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.job-spin{width:18px;height:18px;border-radius:50%;flex:none;border:2px solid rgba(140,210,255,.3);border-top-color:var(--neon);animation:jobspin .8s linear infinite}
+.job-spin.done{animation:none;border-color:var(--neon);box-shadow:0 0 10px rgba(42,255,213,.6)}
+@keyframes jobspin{to{transform:rotate(360deg)}}
+.job-bar{height:12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);overflow:hidden;margin:.65rem 0 .45rem}
+.job-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--neon),var(--blue));background-size:200% 100%;animation:jobshine 1.6s linear infinite;transition:width .6s ease;box-shadow:0 0 12px rgba(42,255,213,.55)}
+@keyframes jobshine{from{background-position:0 0}to{background-position:200% 0}}
+.job-steps{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin:.6rem 0 0;padding:0}
+.job-step{font-size:.7rem;padding:.32rem .65rem;border-radius:999px;border:1px solid rgba(255,255,255,.16);color:var(--soft);background:rgba(255,255,255,.05)}
+.job-step.is-done,.job-step.is-cached{color:#04141c;background:linear-gradient(135deg,var(--neon),var(--blue));border-color:transparent;font-weight:700}
+.job-step.is-running{color:var(--neon);border-color:var(--neon);animation:jobpulse 1.2s ease-in-out infinite}
+.job-step.is-review{color:var(--brass);border-color:var(--brass)}
+.job-step.is-failed{color:#fff;background:var(--rose);border-color:transparent}
+.job-step.is-pending{opacity:.55}
+@keyframes jobpulse{50%{opacity:.45}}
+/* watch-size devices: Edna Watch face takes the full surface; the shell
+   rail compacts to a slim top bar so the wrist UI is never squeezed by the
+   88px desktop rail. The Edna Dock auto-sizes fluidly at every other size
+   via the existing dock grid/media queries. */
+@media (max-width:520px) and (max-height:620px){
+  .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .navrail{flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;padding:.35rem .5rem;border-right:0;border-bottom:1px solid rgba(255,255,255,.12)}
+  .nav-sec{display:none}
+  .nav-brand{font-size:.75rem;margin:0 .15rem 0 .2rem;flex:none}
+  .navrail button{min-height:34px;padding:.3rem .55rem;font-size:.7rem;flex:none;border-radius:999px}
+  .nav-live{margin:0 0 0 auto;border-top:0;padding:0 .2rem 0 .5rem;font-size:.6rem;flex:none}
+  .workspace{padding:.8rem .8rem 2rem}
+  .ws-head h1{font-size:1rem}
+  .dock{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,58fr) minmax(0,42fr)}
+}

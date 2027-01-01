@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
 import {
-  CORE_TABS, STUDIO_TABS, type ShellArea, type ShellRoute,
+  CORE_TABS, STUDIO_TABS, isWatchViewport, type ShellArea, type ShellRoute,
 } from '../core/viewRouting';
+import { NavIcon } from './icons';
 import { Dock } from './Dock';
 import { Watch } from './Watch';
 
@@ -15,7 +16,7 @@ const StudioView = lazy(() => import('./StudioView'));
 
 const NAV_LABELS: Record<string, string> = {
   library: 'Library', builder: 'Builder', fitting: 'Fitting',
-  pipeline: 'Pipeline', brain: 'Brain', upgrade: 'Upgrade', page: 'Page',
+  pipeline: 'Pipeline', upgrade: 'Upgrade', page: 'Page',
   dock: 'Edna', watch: 'Watch',
 };
 
@@ -28,7 +29,8 @@ function NavSection({ area, label, tabs }: { area: ShellArea; label: string; tab
     {tabs.map(tab => (
       <button key={tab} type="button" aria-pressed={currentArea === area && currentTab === tab}
         onClick={() => navigate({ area, tab } as ShellRoute)}>
-        {NAV_LABELS[tab] ?? tab}
+        <span className="nav-ic" aria-hidden="true"><NavIcon name={tab} /></span>
+        <span>{NAV_LABELS[tab] ?? tab}</span>
       </button>
     ))}
   </>;
@@ -60,6 +62,25 @@ export function AppShell({ s }: { s: Session }) {
     return () => { globalThis.removeEventListener?.('popstate', onPop); };
   }, [syncFromLocation]);
 
+  // Watch-size screens (smartwatches): the Edna Dock cannot fit, so the
+  // wrist-sized Watch face takes over automatically whenever the viewport
+  // is watch-sized and the user is in the Edna area. Leaving watch size
+  // never forces a switch back — the user's current tab stands.
+  const [watchSize, setWatchSize] = useState(() => isWatchViewport(
+    globalThis.innerWidth ?? 9999, globalThis.innerHeight ?? 9999));
+  useEffect(() => {
+    const onResize = () => {
+      const w = isWatchViewport(globalThis.innerWidth ?? 9999, globalThis.innerHeight ?? 9999);
+      setWatchSize(w);
+      if (!w) return;
+      const st = useAppStore.getState();
+      if (st.area === 'edna' && st.tab === 'dock') st.navigate({ area: 'edna', tab: 'watch' });
+    };
+    onResize();
+    globalThis.addEventListener?.('resize', onResize);
+    return () => { globalThis.removeEventListener?.('resize', onResize); };
+  }, []);
+
   let body: ReactNode;
   if (area === 'core') {
     body = <Suspense fallback={null}>
@@ -76,7 +97,7 @@ export function AppShell({ s }: { s: Session }) {
     body = <Dock s={s} />;
   }
 
-  return <div className="shell">
+  return <div className={`shell${watchSize ? ' watch-size' : ''}`}>
     <nav className="navrail" aria-label="FitMe">
       <div className="nav-brand">FitMe</div>
       <NavSection area="core" label="Core" tabs={CORE_TABS} />

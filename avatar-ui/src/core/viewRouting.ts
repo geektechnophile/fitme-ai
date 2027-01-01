@@ -34,10 +34,12 @@ export function resolveView(q: SearchParamsLike, smallScreen: boolean): ViewKind
  * build works at /avatar/, in dev, and inside the future PWA/Capacitor
  * wrapper (android/ shells over this exact bundle, never a second codebase).
  * Legacy deep links keep working: `?view=library|builder|fitting` → Core,
- * `?view=pipeline` → Studio/Pipeline, `?view=brain|upgrade|page` → Studio. */
+ * `?view=pipeline` → Studio/Pipeline, `?view=upgrade|page` → Studio.
+ * (The old Brain canvas surface was removed 2027-01-01; `?view=brain`
+ * now lands on Studio/Pipeline instead of a dead tab.) */
 
 export const CORE_TABS = ['library', 'builder', 'fitting'] as const;
-export const STUDIO_TABS = ['pipeline', 'brain', 'upgrade', 'page'] as const;
+export const STUDIO_TABS = ['pipeline', 'upgrade', 'page'] as const;
 export type CoreTab = (typeof CORE_TABS)[number];
 export type StudioTab = (typeof STUDIO_TABS)[number];
 export type ShellArea = 'core' | 'studio' | 'edna';
@@ -63,7 +65,7 @@ export function resolveShell(q: SearchParamsLike, smallScreen: boolean): ShellRo
   if (v === 'edna') return { area: 'edna', tab: t === 'watch' ? 'watch' : 'dock' };
   if (v === 'studio') return { area: 'studio', tab: isStudioTab(t) ? t : 'pipeline' };
   if (v === 'core') return { area: 'core', tab: isCoreTab(t) ? t : 'library' };
-  if (v === 'brain') return { area: 'studio', tab: 'brain' };
+  if (v === 'brain') return { area: 'studio', tab: 'pipeline' }; // removed surface: legacy link lands on Pipeline
   if (v === 'upgrade') return { area: 'studio', tab: 'upgrade' };
   if (v === 'page') return { area: 'studio', tab: 'page' };
   if (isWorkspaceView(v)) {
@@ -74,6 +76,14 @@ export function resolveShell(q: SearchParamsLike, smallScreen: boolean): ShellRo
   if (v === 'workspace') return { area: 'core', tab: 'library' };
   if (isStudioTab(t) && v === null) return { area: 'studio', tab: t };
   return smallScreen ? { area: 'edna', tab: 'watch' } : { area: 'edna', tab: 'dock' };
+}
+
+/** Watch-sized viewport (smartwatch CSS space is roughly 360-480px wide
+ * and under ~620px tall; phones are taller, tablets wider). On watches the
+ * Edna Dock (3D stage + chat) cannot fit, so the wrist-sized Watch face
+ * is the default Edna surface and the shell switches to it automatically. */
+export function isWatchViewport(width: number, height: number): boolean {
+  return width <= 520 && height <= 620;
 }
 
 /** Canonical query string for a shell route (history.replaceState targets). */

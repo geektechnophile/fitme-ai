@@ -5,11 +5,10 @@ import type { StudioTab } from '../core/viewRouting';
 import {
   getHealth, listJobs, PAGE_EMBED_URL, UPGRADE_FRAME_URL, type JobRow,
 } from './workspaceApi';
-import { BrainCanvas } from './BrainCanvas';
 
 /** FitMe Studio (consolidation): the migrated client/ surfaces as lazy
  * routes of the one SPA — Pipeline (health/jobs over /v1 + the shared live
- * stream), Brain (the canvas port), Upgrade (the prebuilt bundle from
+ * stream), Upgrade (the prebuilt bundle from
  * avatar-ui/upgrade, embedded at /upgrade/ — its /v1 calls ride the same
  * gateway), and Page (the server-rendered gallery document at
  * /page?embed=1). This chunk never imports the 3D Dock stage. */
@@ -53,7 +52,6 @@ function PipelinePanel() {
 export function StudioView({ tab }: { s: Session; tab: StudioTab }) {
   return <main className="studio">
     {tab === 'pipeline' && <PipelinePanel />}
-    {tab === 'brain' && <BrainCanvas />}
     {tab === 'upgrade' && <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
       title="FitMe Upgrade studio" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />}
     {tab === 'page' && <iframe className="studio-frame" src={PAGE_EMBED_URL}

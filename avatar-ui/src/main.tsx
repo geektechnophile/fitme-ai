@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/familjen-grotesk';
+import '@fontsource/orbitron/500.css';
+import '@fontsource/orbitron/700.css';
+import '@fontsource/orbitron/900.css';
 import './ui/styles.css';
 import { loadConfig } from './backend';
 import { createSession } from './platform/session';

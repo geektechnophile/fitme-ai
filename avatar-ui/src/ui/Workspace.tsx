@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
+import { NavIcon } from './icons';
 import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
 import {
-  createAvatar, galleryThumbUrl, getHealth, listGallery, listJobs, submitAgentRun, uploadFile,
-  type GalleryItem, type JobRow,
+  createAvatar, galleryThumbUrl, getHealth, getJobLog, jobProgress, listGallery, listJobs,
+  submitAgentRun, uploadFile, type GalleryItem, type JobLog, type JobRow,
 } from './workspaceApi';
 
 /** Phase 4 PLM workspace: Library / Builder / Fitting / Pipeline as routes
@@ -74,23 +75,102 @@ function LibraryPanel() {
   </section>;
 }
 
+/** Live progress for one submitted job (avatar build / fitting): polls the
+ * structured job log every 1.5s and mirrors the shared SSE tail filtered to
+ * this job, so the panel moves continuously instead of sitting static
+ * until the result lands. Stops polling itself at a terminal status. */
+function JobProgress({ jobId, label, onDone }: {
+  jobId: string; label: string; onDone?: () => void;
+}) {
+  const [log, setLog] = useState<JobLog | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const events = useAppStore(state => state.events);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    let off = false;
+    let finished = false;
+    setLog(null); setErr(null); setElapsed(0);
+    const t0 = Date.now();
+    const tick = window.setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
+    const load = () => {
+      getJobLog(jobId).then(v => {
+        if (off) return;
+        setLog(v); setErr(null);
+        if (!finished && jobProgress(v).terminal) {
+          finished = true;
+          window.clearInterval(iv);
+          doneRef.current?.();
+        }
+      }).catch((e: unknown) => {
+        if (!off) setErr(e instanceof Error ? e.message : String(e));
+      });
+    };
+    load();
+    const iv = window.setInterval(load, 1500);
+    return () => { off = true; window.clearInterval(iv); window.clearInterval(tick); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
+
+  const view = jobProgress(log);
+  const mine = [...events].reverse().find(ev => ev.job_id === jobId);
+  const mineDetail = mine && typeof mine.payload?.detail === 'string' ? mine.payload.detail : '';
+  const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+  const terminalText: Record<string, string> = {
+    DONE: 'Completed', BROKE: 'Stopped with errors — see below',
+    REFUSED: 'Refused', NEEDS_REVIEW: 'Finished — needs review', CANCELLED: 'Cancelled',
+  };
+  const steps = (log?.steps ?? []).filter(st => st.status !== 'skipped');
+  return <div className="job-progress" aria-live="polite">
+    <div className="job-progress-head">
+      <span className={`job-spin${view.terminal ? ' done' : ''}`} aria-hidden="true" />
+      <strong>{label}</strong>
+      <span className="ws-dim">job {jobId} · {mmss}{view.terminal ? '' : ' · live'}</span>
+      {mine && !view.terminal && <span className="ws-dim">· {mine.type}{mine.stage ? ` · ${mine.stage}` : ''}{mineDetail ? ` — ${mineDetail}` : ''}</span>}
+    </div>
+    <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={view.percent} aria-label={`${label} progress`}>
+      <div className="job-bar-fill" style={{ width: `${view.percent}%` }} />
+    </div>
+    {view.terminal
+      ? <p className="ws-dim">{terminalText[String(log?.status ?? '').toUpperCase()] ?? log?.status}</p>
+      : <p className="ws-dim">{view.current
+          ? `${view.current.title}${view.current.detail ? ` — ${view.current.detail}` : ''}`
+          : 'Queued…'}{view.included > 0 && !view.terminal ? ` · ${view.percent}%` : ''}</p>}
+    {steps.length > 0 && <ol className="job-steps">
+      {steps.map(st => <li key={st.n} className={`job-step is-${st.status}`}>
+        {st.status === 'done' || st.status === 'cached' ? '✓ ' : st.status === 'running' ? '● ' : '○ '}
+        {st.title}
+      </li>)}
+    </ol>}
+    {err && <p className="ws-dim">progress temporarily unavailable: {err}</p>}
+    {(log?.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
+  </div>;
+}
+
 function BuilderPanel() {
   const [form, setForm] = useState({ sex: 'female', age: '25', height: '165', avatar_id: '' });
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [trackJob, setTrackJob] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [uploadState, setUploadState] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null); setResult(null);
+    setError(null); setResult(null); setTrackJob(null); setBusy(true);
     try {
       const out = await createAvatar({
         sex: form.sex, age: Number(form.age), height: Number(form.height),
         ...(form.avatar_id.trim() ? { avatar_id: form.avatar_id.trim() } : {}),
       });
+      const jobId = String((out as Record<string, unknown>).job_id ?? '');
+      if (jobId) setTrackJob(jobId); else setBusy(false);
       setResult(JSON.stringify(out, null, 1).slice(0, 600));
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    } catch (err) { setBusy(false); setError(err instanceof Error ? err.message : String(err)); }
   };
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -108,8 +188,9 @@ function BuilderPanel() {
       <label>Age <input type="number" min="1" max="120" value={form.age} onChange={set('age')} required /></label>
       <label>Height (cm) <input type="number" min="50" max="250" value={form.height} onChange={set('height')} required /></label>
       <label>Avatar ID (optional) <input value={form.avatar_id} onChange={set('avatar_id')} placeholder="auto-generated when empty" /></label>
-      <button type="submit">Build avatar</button>
+      <button type="submit" disabled={busy}>{busy ? 'Building…' : 'Build avatar'}</button>
     </form>
+    {trackJob && <JobProgress jobId={trackJob} label="Building avatar" onDone={() => setBusy(false)} />}
     <label className="ws-upload">Capture/photo upload <input type="file" accept="image/*,video/*" onChange={onFile} /></label>
     {uploadState && <p className="ws-dim">{uploadState}</p>}
     {error && <p className="ws-error" role="alert">{error}</p>}
@@ -121,17 +202,20 @@ function FittingPanel() {
   const [form, setForm] = useState({ avatar: '', outfit: '', workflow: 'C', video: false });
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [trackJob, setTrackJob] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null); setResult(null);
+    setError(null); setResult(null); setTrackJob(null); setBusy(true);
     try {
       const out = await submitAgentRun({
         workflow: form.workflow, avatar: form.avatar.trim(), outfit: form.outfit.trim(),
         ...(form.video ? { video: true } : {}),
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
-      setResult(`job ${jobId} queued — watch it in Pipeline or on the Live ticker.`);
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+      if (jobId) setTrackJob(jobId); else setBusy(false);
+      setResult(`job ${jobId} queued — live progress below.`);
+    } catch (err) { setBusy(false); setError(err instanceof Error ? err.message : String(err)); }
   };
   return <section aria-label="Fitting">
     <form className="ws-form" onSubmit={submit}>
@@ -141,10 +225,11 @@ function FittingPanel() {
       <label>Avatar ID <input value={form.avatar} onChange={e => setForm(f => ({ ...f, avatar: e.target.value }))} required /></label>
       <label>Outfit ID <input value={form.outfit} onChange={e => setForm(f => ({ ...f, outfit: e.target.value }))} /></label>
       <label><input type="checkbox" checked={form.video} onChange={e => setForm(f => ({ ...f, video: e.target.checked }))} /> Render walk video</label>
-      <button type="submit">Run fitting</button>
+      <button type="submit" disabled={busy}>{busy ? 'Fitting…' : 'Run fitting'}</button>
     </form>
     {error && <p className="ws-error" role="alert">{error}</p>}
     {result && <p className="ws-result-text" role="status">{result}</p>}
+    {trackJob && <JobProgress jobId={trackJob} label="Fitting garment" onDone={() => setBusy(false)} />}
   </section>;
 }
 
@@ -179,7 +264,7 @@ function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
     <header className="ws-head">
       <h1>{TITLES[tab]}</h1>
       <nav aria-label="Workspace">
-        {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{TITLES[v]}</button>)}
+        {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}><span className="nav-ic" aria-hidden="true"><NavIcon name={v} /></span><span>{TITLES[v]}</span></button>)}
         <button type="button" className="ws-edna" onClick={() => navigate({ area: 'edna', tab: 'dock' })}>Edna stage</button>
       </nav>
       <LiveTicker s={s} />

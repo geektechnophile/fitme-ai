@@ -8,7 +8,7 @@
 
 import { create } from 'zustand';
 import { ensureUnifiedStream, type CanonicalEvent } from './unifiedStream';
-import { resolveShell, shellUrl, type SearchParamsLike, type ShellRoute } from './viewRouting';
+import { isWatchViewport, resolveShell, shellUrl, type SearchParamsLike, type ShellRoute } from './viewRouting';
 
 /** Minimal structural DOM surface so this module typechecks under the
  * no-DOM core tsconfig (the browser's real objects satisfy these). */
@@ -40,7 +40,7 @@ function initialRoute(): ShellRoute {
     const g = domGlobal();
     const loc = g.location;
     if (!loc || !g.URLSearchParams) return { area: 'edna', tab: 'dock' };
-    const small = Math.min(loc.innerWidth || 9999, loc.innerHeight || 9999) <= 260;
+    const small = isWatchViewport(loc.innerWidth || 9999, loc.innerHeight || 9999);
     return resolveShell(new g.URLSearchParams(loc.search), small);
   } catch {
     return { area: 'edna', tab: 'dock' };

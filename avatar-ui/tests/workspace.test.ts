@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveView, resolveShell, shellUrl, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
+import { resolveView, resolveShell, shellUrl, isWatchViewport, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listGallery, listJobs, normalizeList, createAvatar, fitWithin, prepareUpload } from '../src/ui/workspaceApi';
+import { listGallery, listJobs, normalizeList, createAvatar, fitWithin, jobProgress, prepareUpload } from '../src/ui/workspaceApi';
 
 describe('resolveView', () => {
   const q = (s: string) => new URLSearchParams(s);
@@ -67,7 +67,8 @@ describe('workspaceApi', () => {
 describe('resolveShell (single-shell consolidation)', () => {
   const q = (s: string) => new URLSearchParams(s);
   it('maps areas and tabs', () => {
-    expect(resolveShell(q('view=studio&tab=brain'), false)).toEqual({ area: 'studio', tab: 'brain' });
+    // the Brain surface was removed: its links fall back to Studio/Pipeline
+    expect(resolveShell(q('view=studio&tab=brain'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(q('view=studio'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(q('view=core&tab=fitting'), false)).toEqual({ area: 'core', tab: 'fitting' });
     expect(resolveShell(q('view=watch'), false)).toEqual({ area: 'edna', tab: 'watch' });
@@ -76,7 +77,7 @@ describe('resolveShell (single-shell consolidation)', () => {
   it('migrates legacy deep links', () => {
     expect(resolveShell(q('view=library'), false)).toEqual({ area: 'core', tab: 'library' });
     expect(resolveShell(q('view=pipeline'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
-    expect(resolveShell(q('view=brain'), false)).toEqual({ area: 'studio', tab: 'brain' });
+    expect(resolveShell(q('view=brain'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(q('view=upgrade'), false)).toEqual({ area: 'studio', tab: 'upgrade' });
     expect(resolveShell(q('view=page'), false)).toEqual({ area: 'studio', tab: 'page' });
   });
@@ -95,9 +96,9 @@ describe('resolveShell (single-shell consolidation)', () => {
 
 describe('app store (one Zustand store)', () => {
   it('navigate updates route state', () => {
-    useAppStore.getState().navigate({ area: 'studio', tab: 'brain' });
+    useAppStore.getState().navigate({ area: 'studio', tab: 'upgrade' });
     expect(useAppStore.getState().area).toBe('studio');
-    expect(useAppStore.getState().tab).toBe('brain');
+    expect(useAppStore.getState().tab).toBe('upgrade');
     useAppStore.getState().navigate({ area: 'edna', tab: 'dock' });
   });
   it('pushEvent keeps a bounded tail', () => {
@@ -123,5 +124,38 @@ describe('upload downscale (bandwidth discipline)', () => {
     await expect(prepareUpload(f)).resolves.toBe(f);
     const img = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
     await expect(prepareUpload(img)).resolves.toBe(img); // no createImageBitmap in node env
+  });
+});
+
+describe('isWatchViewport (smartwatch sizing)', () => {
+  it('matches wrist-sized viewports, not phones or desktops', () => {
+    expect(isWatchViewport(396, 484)).toBe(true);   // typical smartwatch
+    expect(isWatchViewport(520, 620)).toBe(true);   // boundary
+    expect(isWatchViewport(390, 844)).toBe(false);  // phone portrait (tall)
+    expect(isWatchViewport(1920, 1080)).toBe(false);
+    expect(isWatchViewport(768, 1024)).toBe(false); // tablet
+  });
+});
+
+describe('jobProgress (live Builder/Fitting progress)', () => {
+  const step = (n: number, status: string) => ({ n, title: `Step ${n}`, status });
+  it('is zero before the first poll lands', () => {
+    expect(jobProgress(null)).toEqual({ percent: 0, current: null, included: 0, done: 0, terminal: false });
+  });
+  it('counts done+cached over included steps and names the running one', () => {
+    const view = jobProgress({
+      job_id: 'j1', status: 'RUNNING',
+      steps: [step(1, 'done'), step(2, 'cached'), step(3, 'running'), step(4, 'pending'), step(5, 'skipped')],
+    });
+    expect(view.included).toBe(4);
+    expect(view.done).toBe(2);
+    expect(view.percent).toBe(50);
+    expect(view.current?.n).toBe(3);
+    expect(view.terminal).toBe(false);
+  });
+  it('reads 100% and terminal at a finished status', () => {
+    const view = jobProgress({ job_id: 'j1', status: 'DONE', steps: [step(1, 'done'), step(2, 'review')] });
+    expect(view.percent).toBe(100);
+    expect(view.terminal).toBe(true);
   });
 });

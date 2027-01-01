@@ -85,6 +85,53 @@ export const createAvatar = (payload: Record<string, unknown>): Promise<Record<s
 export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
   postJson('/v1/agent/run', payload);
 
+/** One step of the structured job log (GET /api/jobs/<id>/log): the same
+ * five-step story the Jobs tab copies, polled by the live-progress panels. */
+export interface JobLogStep {
+  n: number;
+  key?: string;
+  title: string;
+  status: string;
+  detail?: string;
+  seconds?: number | null;
+  [key: string]: unknown;
+}
+
+export interface JobLog {
+  job_id: string;
+  status: string;
+  steps?: JobLogStep[];
+  errors?: string[];
+  [key: string]: unknown;
+}
+
+export const getJobLog = (jobId: string): Promise<JobLog> =>
+  getJson<JobLog>(`/api/jobs/${encodeURIComponent(jobId)}/log`);
+
+const JOB_TERMINAL = new Set(['DONE', 'BROKE', 'REFUSED', 'NEEDS_REVIEW', 'CANCELLED', 'FAILED']);
+
+export interface JobProgressView {
+  percent: number;
+  current: JobLogStep | null;
+  included: number;
+  done: number;
+  terminal: boolean;
+}
+
+/** Pure progress derivation from a job log (unit-tested without DOM):
+ * skipped steps do not count; done+cached count toward completion; a
+ * terminal job always reads 100%. */
+export function jobProgress(log: JobLog | null): JobProgressView {
+  if (!log) return { percent: 0, current: null, included: 0, done: 0, terminal: false };
+  const steps = (log.steps ?? []).filter(st => st.status !== 'skipped');
+  const done = steps.filter(st => st.status === 'done' || st.status === 'cached').length;
+  const current = steps.find(st =>
+    st.status === 'running' || st.status === 'pending' || st.status === 'review') ?? null;
+  const terminal = JOB_TERMINAL.has(String(log.status ?? '').toUpperCase());
+  const percent = terminal ? 100 : steps.length > 0 ? Math.round((done / steps.length) * 100) : 0;
+  return { percent, current: current ?? steps[steps.length - 1] ?? null, included: steps.length, done, terminal };
+}
+
 /** Downscale gate (bandwidth discipline): uploads never exceed
  * MAX_UPLOAD_DIM_PX on the long edge. Pure geometry helper (unit-tested
  * without a DOM); the canvas pass below is best-effort — browsers/APIs
