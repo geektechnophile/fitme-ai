@@ -572,15 +572,15 @@ def run_fashion_check(req: dict) -> dict:
     pattern = req.get("pattern")
     folder = req.get("folder")
     if isinstance(pattern, dict):
-        _allowed, report = publish_gate(pattern, folder)
+        _allowed, report = publish_gate(pattern, folder, edna_connector=req.get("edna_connector"))
     else:
         path = Path(pattern) if pattern else Path(folder)
         if path.is_dir():
             doc = json.loads((path / "pattern-first.json").read_text(encoding="utf-8"))
-            _allowed, report = publish_gate(doc, path)
+            _allowed, report = publish_gate(doc, path, edna_connector=req.get("edna_connector"))
         else:
             doc = json.loads(path.read_text(encoding="utf-8"))
-            _allowed, report = publish_gate(doc, folder or str(path.parent))
+            _allowed, report = publish_gate(doc, folder or str(path.parent), edna_connector=req.get("edna_connector"))
     return {"outcome": "fitted" if report["published"] else "rejected",
             "faults": [f["message"] for f in report["faults"]],
             "fashion_check": report}

@@ -568,7 +568,8 @@ def test_fashion_gate_verdict_field(tmp_path):
     digest = hashlib.sha256(
         json.dumps(doc, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     (tmp_path / "fashion_check.json").write_text(json.dumps(
-        {"doc_sha256": digest, "published": True, "outcome": "published"}))
+        {"doc_sha256": digest, "published": True, "outcome": "published",
+         "edna_approval": {"verdict": "validated", "called": True}}))
     published, report = publish_gate(doc, folder=tmp_path)
     assert published is True
     assert report["gate_verdict"] == "validated"  # backfilled on cache hit

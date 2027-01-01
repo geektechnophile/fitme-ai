@@ -57,6 +57,25 @@ def valid_doc():
     }
 
 
+class _ApprovingEdna:
+    """Fake Edna connector that approves every 2D pattern it is asked about."""
+
+    def __init__(self, verdict="approved"):
+        self.verdict = verdict
+        self.questions = []
+
+    def available(self):
+        return True
+
+    def wait_healthy(self, timeout=3.0):
+        return True
+
+    def chat_sync(self, question, history, timeout=120):
+        self.questions.append(question)
+        return json.dumps({"verdict": self.verdict,
+                           "summary": "geometry and measurements look right for this garment"})
+
+
 def _fault_checks(report):
     return {f["check"] for f in report["faults"]}
 
@@ -138,18 +157,27 @@ def test_publish_gate_caches_by_document_hash(tmp_path):
     folder = tmp_path / "job"
     folder.mkdir()
     (folder / "pattern-first.json").write_text(json.dumps(valid_doc()))
-    allowed, report = fd.publish_gate(valid_doc(), folder)
+    edna = _ApprovingEdna()
+    allowed, report = fd.publish_gate(valid_doc(), folder, edna_connector=edna)
     assert allowed is True and (folder / "fashion_check.json").is_file()
+    # stage-2 Edna approval is recorded on the published report
+    assert report["edna_approval"]["verdict"] == "validated"
+    assert report["edna_approval"]["called"] is True
     tampered = valid_doc()
     tampered["pieces"][0]["seam_allowance_mm"] = 2
-    allowed2, report2 = fd.publish_gate(tampered, folder)
+    allowed2, report2 = fd.publish_gate(tampered, folder, edna_connector=edna)
     assert allowed2 is False and report2["doc_sha256"] != report["doc_sha256"]
+    # a deterministic hold never reaches Edna (approval recorded as skipped)
+    assert report2["edna_approval"]["verdict"] == "skipped"
     # unchanged document hits the cache (no rewrite needed for equality)
-    allowed3, _ = fd.publish_gate(valid_doc(), folder)
-    assert allowed3 is True
+    allowed3, report3 = fd.publish_gate(valid_doc(), folder, edna_connector=edna)
+    assert allowed3 is True and report3["edna_approval"]["verdict"] == "validated"
 
 
-def test_cli_exit_codes(tmp_path):
+def test_cli_exit_codes(tmp_path, monkeypatch):
+    # exit-code mapping for the deterministic gate; the Edna approval layer
+    # has its own suite (test_pattern_edna_approval.py).
+    monkeypatch.setenv("FITME_PATTERN_EDNA_APPROVAL", "0")
     folder = tmp_path / "job"
     folder.mkdir()
     path = folder / "pattern-first.json"
@@ -164,9 +192,10 @@ def test_cli_exit_codes(tmp_path):
     assert fd.main(["--probe"]) == 0
 
 
-def test_orchestrator_qc_pair():
+def test_orchestrator_qc_pair(monkeypatch):
     from fitme.agent.machine import qc_fashion, run_fashion_check
 
+    monkeypatch.setattr("fitme.agent.edna.get_connector", lambda: _ApprovingEdna())
     good = run_fashion_check({"pattern": valid_doc()})
     assert good["outcome"] == "fitted"
     assert qc_fashion(good)["passed"] is True
@@ -179,7 +208,8 @@ def test_orchestrator_qc_pair():
     assert verdict["passed"] is False and verdict["faults"]
 
 
-def test_api_blueprint_gate_publishes_only_accurate_patterns(tmp_path):
+def test_api_blueprint_gate_publishes_only_accurate_patterns(tmp_path, monkeypatch):
+    monkeypatch.setattr("fitme.agent.edna.get_connector", lambda: _ApprovingEdna())
     from fitme.server.api import App
     from fitme.server.db import Database
     from fitme.server.storage import DataRoot

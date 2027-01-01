@@ -17,7 +17,7 @@ from fitme.agent import edna
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     # Unit tests must not inherit the developer shell's Edna config.
-    for var in ("FITME_EDNA_ENABLED", "FITME_EDNA_ADVISORY"):
+    for var in ("FITME_EDNA_ENABLED", "FITME_EDNA_ADVISORY", "FITME_PATTERN_EDNA_APPROVAL"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -91,6 +91,9 @@ def test_fashion_gate_advisory_never_changes_verdict(tmp_path, monkeypatch):
     folder = tmp_path / "job"
     folder.mkdir()
     monkeypatch.setenv("FITME_EDNA_ADVISORY", "1")
+    # isolate the advisory layer: the (separate) Edna approval requirement
+    # would otherwise hold the pattern on the stub's free-text answer.
+    monkeypatch.setenv("FITME_PATTERN_EDNA_APPROVAL", "0")
     monkeypatch.setattr(edna, "get_connector",
                         lambda: StubConnector("Add 12 mm at the side seam; notch the armhole."))
     allowed, report = fd.publish_gate(valid_doc(), folder)

@@ -6,8 +6,13 @@ published on screen (blueprint SVG/JSON/DXF/PDF, stage documents) or consumed
 by later fit activities once it passes accuracy validation. The validator
 works like the existing QC gates: a deterministic report with an outcome
 (`published` / `held`), faults grouped by professional role, and plain
-guidance for fixing each fault. An LLM may narrate the report upstream, but
-the gate itself is rules-only, exactly like the warp/agent QC chain.
+guidance for fixing each fault. On top of the deterministic floor,
+`publish_gate` also requires Edna approval (owner, 2027-01-01): Edna, the
+fashion designer, must approve THIS garment's 2D pattern — piece geometry,
+metadata, body measurements and points of measure — before the pattern may
+publish or be fitted (recorded as `edna_approval` on the report). Edna can
+only hold a deterministic pass further, never publish a faulty pattern;
+`FITME_PATTERN_EDNA_APPROVAL=0` restores deterministic-only behaviour.
 
 Roles and responsibilities encoded here:
 
@@ -51,6 +56,7 @@ import math
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 ROLES = {
@@ -550,23 +556,238 @@ def validate_folder(folder, body_mm=None, avatar_folder=None) -> dict:
 from fitme.agent.contracts import GateVerdict
 
 
-def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict]:
-    """The publish decision: validate (cached in folder/fashion_check.json by
-    document hash) and report whether the pattern may be shown or fitted."""
+# ---- Edna approval of the 2D pattern (pipeline stage 2) ---------------------
+#
+# Owner rule (2027-01-01): a 2D pattern may only be published or fitted when
+# Edna (the fashion designer) approves it for THIS garment — accurate piece
+# geometry, complete metadata, and body measurements / points of measure
+# that match the drafted shapes. The deterministic rules above remain the
+# floor: Edna is only asked about a pattern they already pass, and can only
+# hold it further. Unlike the stage-validation gate, an unreachable Edna
+# does NOT approve — the pattern is held (edna_approval_unavailable) until
+# Edna can judge it, unless the owner disables the requirement with
+# FITME_PATTERN_EDNA_APPROVAL=0.
+
+EDNA_PATTERN_APPROVAL_TIMEOUT_S = 30.0
+
+
+def pattern_edna_required() -> bool:
+    """Edna approval required to publish a 2D pattern (default on;
+    FITME_PATTERN_EDNA_APPROVAL=0/false/no/off disables it)."""
+    return os.environ.get("FITME_PATTERN_EDNA_APPROVAL", "1").strip().lower() not in (
+        "0", "false", "no", "off")
+
+
+def pattern_summary(doc: dict, report: dict) -> str:
+    """Compact per-garment pattern summary for the Edna approval prompt:
+    metadata, body measurements, the measurement table, and each piece's
+    drafted geometry (size/area/perimeter/seam lengths/allowance/grain)."""
+    meta = doc.get("metadata") or {}
+    garment = meta.get("garment_id") or meta.get("name") or meta.get("title") or "unnamed garment"
+    category = report.get("category") or meta.get("category") or "?"
+    lines = [f"Garment: {garment}; category={category}; base_size={meta.get('base_size') or '?'}; "
+             f"archetype={meta.get('archetype_block') or '?'}; revision={meta.get('revision_id') or '?'}; unit=mm"]
+    fabric = meta.get("fabric_map") or {}
+    if isinstance(fabric, dict) and fabric:
+        lines.append("Fabric map: " + ", ".join(f"{k}={v}" for k, v in list(fabric.items())[:6])[:160])
+    meas = report.get("measurements_mm") or {}
+    if meas:
+        lines.append("Body measurements (mm): "
+                     + ", ".join(f"{k}={v:g}" for k, v in list(meas.items())[:12]))
+    rows = report.get("measurement_table") or []
+    if rows:
+        lines.append("Measurement accuracy (zone: body -> garment, ease vs allowed range):")
+        for row in rows[:10]:
+            lines.append(f"  {row.get('zone')}: body {row.get('body_mm')} -> garment "
+                         f"{row.get('garment_mm')} mm, ease {row.get('ease_mm')} mm "
+                         f"(allowed {row.get('ease_range_mm')}) verdict={row.get('verdict')}")
+    pieces = [pc for pc in doc.get("pieces") or []
+              if isinstance(pc, dict) and isinstance(pc.get("seamline"), list)]
+    lines.append(f"Pieces ({len(pieces)}):")
+    for piece in pieces[:12]:
+        name = piece.get("name") or piece.get("id") or "piece"
+        try:
+            outline = piece_outline(piece)
+            x0, y0, x1, y1 = _bbox(outline)
+            dims = f"{x1 - x0:.0f}x{y1 - y0:.0f} mm, area {_area(outline) / 100:.0f} cm2"
+            perim = sum(edge_length(e) for e in piece["seamline"])
+            seams = ", ".join(f"{e.get('id')}:{edge_length(e):.0f}" for e in piece["seamline"][:8])
+        except Exception:
+            dims, perim, seams = "unmeasurable", 0.0, "?"
+        grain = piece.get("grainline") or []
+        grain_txt = ""
+        if len(grain) == 2:
+            (gx1, gy1), (gx2, gy2) = tuple(grain[0]), tuple(grain[1])
+            ang = abs(math.degrees(math.atan2(abs(gx2 - gx1), abs(gy2 - gy1) or 1e-9)))
+            grain_txt = f", grain {ang:.0f}deg off straight"
+        lines.append(
+            f"  {name}: {dims}, perimeter {perim:.0f} mm; seams [{seams}]; "
+            f"allowance {piece.get('seam_allowance_mm')} mm, cut_qty {piece.get('cut_qty')}"
+            f"{' x2 fold' if piece.get('fold_flag') else ''}, "
+            f"notches {len(piece.get('notches') or [])}{grain_txt}")
+    if len(pieces) > 12:
+        lines.append(f"  ... and {len(pieces) - 12} more pieces")
+    poms = [pm for pm in (doc.get("poms") or []) if isinstance(pm, dict)]
+    if poms:
+        lines.append("Points of measure: " + "; ".join(
+            f"{pm.get('id')}={pm.get('base_mm')}mm±{pm.get('tolerance_mm', 10)}" for pm in poms[:8]))
+    rules = doc.get("grade_rules") or {}
+    if isinstance(rules, dict) and rules:
+        lines.append("Grade rules (mm): " + ", ".join(
+            f"{k}={v:g}" for k, v in list(rules.items())[:8] if isinstance(v, (int, float))))
+    faults = report.get("faults") or []
+    lines.append(f"Deterministic fashion gate: "
+                 f"{'published' if report.get('published') else 'held'}"
+                 + (f"; faults: " + "; ".join(f"{f.get('role')}/{f.get('check')}"
+                                                for f in faults[:8]) if faults else ""))
+    return "\n".join(lines)[:2200]
+
+
+def _parse_pattern_approval(text: str) -> tuple[str, str]:
+    """Edna's approval answer -> validated|concerns|rejected|unavailable
+    (`approved` maps to validated; anything unparseable is unavailable)."""
+    if not text:
+        return "unavailable", ""
+    from fitme.agent.contracts import StageVerdict, extract_json_obj
+
+    word = summary = ""
+    data = extract_json_obj(text)
+    if isinstance(data, dict):
+        try:
+            parsed = StageVerdict.model_validate(data)
+            return parsed.verdict, parsed.summary.strip()[:300]
+        except Exception:
+            pass  # loose replies fall through to the synonym map
+        word = str(data.get("verdict") or data.get("decision") or "").strip().lower()
+        summary = str(data.get("summary") or data.get("reason") or "").strip()[:300]
+    if not word:
+        low = text.lower()[:800]
+        if "reject" in low or "not approv" in low or "invalid" in low:
+            word = "rejected"
+        elif "concern" in low or "warning" in low or "needs review" in low:
+            word = "concerns"
+        elif "approved" in low or "validated" in low or "meets" in low:
+            word = "approved"
+        summary = text.strip()[:300]
+    if word in ("approved", "validated", "valid", "pass", "passed", "ok"):
+        return "validated", summary
+    if word in ("concerns", "concern", "warning", "review", "needs_review"):
+        return "concerns", summary
+    if word in ("rejected", "reject", "fail", "failed", "invalid"):
+        return "rejected", summary
+    return "unavailable", summary or text.strip()[:300]
+
+
+def edna_pattern_approval(doc: dict, report: dict, connector=None,
+                          timeout: float = EDNA_PATTERN_APPROVAL_TIMEOUT_S) -> dict:
+    """Ask Edna to approve this garment's 2D pattern. Never raises; the
+    record rides on the fashion_check report as `edna_approval`."""
+    record = {"pipeline_stage": 2, "called": False, "verdict": "unavailable",
+              "summary": "", "ms": 0}
+    started = time.time()
+    try:
+        conn = connector
+        if conn is None:
+            from fitme.agent.edna import get_connector
+
+            conn = get_connector()
+        reachable = bool(conn.available())
+        if not reachable:
+            try:
+                reachable = bool(conn.wait_healthy(timeout=3.0))
+            except Exception:
+                reachable = False
+    except Exception as e:
+        record["summary"] = f"Edna unavailable: {type(e).__name__}: {e}"
+        record["ms"] = int((time.time() - started) * 1000)
+        return record
+    if not reachable:
+        record["summary"] = "Edna fashion designer unreachable"
+        record["ms"] = int((time.time() - started) * 1000)
+        return record
+    question = (
+        "You are Edna, the fashion designer, approving a 2D garment pattern "
+        "(pipeline stage 2, pattern drafting) before it may be published or "
+        "fitted. Judge ONLY this pattern summary for this garment: piece "
+        "geometry accuracy (dimensions, areas, seam lengths that must match "
+        "their pairs, grainlines, seam allowances), completeness of the "
+        "metadata, and whether the body measurements and points of measure "
+        "match the drafted shapes within professional ease for the category. "
+        "Wrong shapes, missing measurements, or mismatched records must not "
+        "be approved.\n" + pattern_summary(doc, report) +
+        "\nAnswer as JSON with exactly two fields: \"verdict\": one of "
+        "approved, concerns, rejected; \"summary\": one sentence of at most "
+        "40 words saying why.")
+    try:
+        text = conn.chat_sync(question, [], timeout=timeout)
+        verdict, summary = _parse_pattern_approval(
+            text if isinstance(text, str) else str(text or ""))
+    except Exception as e:
+        verdict, summary = "unavailable", f"{type(e).__name__}: {e}"
+    record.update(called=True, verdict=verdict, summary=summary[:300],
+                  ms=int((time.time() - started) * 1000))
+    return record
+
+
+def _hold_for_edna(report: dict, approval: dict) -> None:
+    """Turn a deterministic pass that Edna did not approve into a held
+    report, with the approval fault in the pattern_2d section (role
+    edna_approval) exactly like the deterministic faults."""
+    verdict = approval.get("verdict") or "unavailable"
+    check = {"unavailable": "edna_approval_unavailable",
+             "concerns": "edna_approval_concerns",
+             "rejected": "edna_approval_rejected"}.get(verdict, "edna_approval_unavailable")
+    if verdict == "unavailable":
+        message = ("Edna has not approved this 2D pattern (stage 2 requires Edna "
+                   f"approval): {approval.get('summary') or 'Edna unavailable'}")
+        guidance = ("Start/repair the Edna fashion designer (its LLM backend reachable) "
+                    "and re-run the gate, or set FITME_PATTERN_EDNA_APPROVAL=0 to publish "
+                    "on the deterministic gate alone.")
+    else:
+        message = (f"Edna fashion designer {verdict} this 2D pattern: "
+                   f"{approval.get('summary') or 'standards not met'}")
+        guidance = ("Revise the pattern per Edna's summary and re-run the gate; a "
+                    "pattern only publishes with Edna approval.")
+    fault = {"role": "edna_approval", "check": check,
+             "message": message, "guidance": guidance}
+    report.setdefault("sections", {}).setdefault(
+        "pattern_2d", {"faults": [], "warnings": []})["faults"].append(fault)
+    report.setdefault("faults", []).append(fault)
+    report.setdefault("guidance", []).append(guidance)
+    report["published"] = False
+    report["outcome"] = "held"
+
+
+def publish_gate(doc: dict, folder=None, avatar_folder=None, body_mm=None,
+                 edna_connector=None) -> tuple[bool, dict]:
+    """The publish decision: deterministic validation (cached in
+    folder/fashion_check.json by document hash) AND Edna approval of this
+    garment's 2D pattern (stage 2). The pattern may be shown or fitted only
+    when both pass; the approval record rides on the report as
+    `edna_approval`. `FITME_PATTERN_EDNA_APPROVAL=0` disables the Edna
+    requirement (recorded as skipped)."""
     digest = hashlib.sha256(json.dumps(doc, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     cache = Path(folder) / "fashion_check.json" if folder else None
     if cache is not None and cache.is_file():
         try:
             cached = json.loads(cache.read_text(encoding="utf-8"))
             if cached.get("doc_sha256") == digest:
-                cached.setdefault(
-                    "gate_verdict",
-                    GateVerdict.VALIDATED.value if cached.get("published")
-                    else GateVerdict.CONCERNS.value)
-                return bool(cached.get("published")), cached
+                approval = cached.get("edna_approval") or {}
+                # A terminal approval (or a deterministic hold, where no
+                # approval was requested) may be served from cache; a
+                # missing/unavailable approval never is — ask Edna again.
+                terminal = (approval.get("verdict") in ("validated", "concerns", "rejected")
+                            or (approval.get("verdict") == "skipped"
+                                and not cached.get("published")))
+                if terminal or not pattern_edna_required():
+                    cached.setdefault(
+                        "gate_verdict",
+                        GateVerdict.VALIDATED.value if cached.get("published")
+                        else GateVerdict.CONCERNS.value)
+                    return bool(cached.get("published")), cached
         except Exception:
             pass
-    report = validate_document(doc, None, folder=folder, avatar_folder=avatar_folder)
+    report = validate_document(doc, body_mm, folder=folder, avatar_folder=avatar_folder)
     if os.environ.get("FITME_EDNA_ADVISORY", "").strip().lower() in ("1", "true", "yes"):
         # Advisory only (stitching/construction opinion from the Edna garment
         # service): attached to the report, never changes the verdict.
@@ -576,6 +797,23 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None) -> tuple[bool, dict
             report["edna_advice"] = fashion_advice(report)
         except Exception as e:  # the gate must never fail because Edna is down
             report["edna_advice"] = f"unavailable: {type(e).__name__}: {e}"
+    # Stage 2 Edna approval: only a deterministic pass is worth Edna's time
+    # (she can only hold it further, never publish a faulty pattern).
+    if not pattern_edna_required():
+        report["edna_approval"] = {
+            "pipeline_stage": 2, "called": False, "verdict": "skipped",
+            "summary": "FITME_PATTERN_EDNA_APPROVAL=0 — deterministic fashion gate only",
+            "ms": 0}
+    elif report.get("published"):
+        approval = edna_pattern_approval(doc, report, connector=edna_connector)
+        report["edna_approval"] = approval
+        if approval["verdict"] != "validated":
+            _hold_for_edna(report, approval)
+    else:
+        report["edna_approval"] = {
+            "pipeline_stage": 2, "called": False, "verdict": "skipped",
+            "summary": "deterministic fashion gate held this pattern; Edna approval not requested",
+            "ms": 0}
     # One gate vocabulary across the backend (P2): the fashion gate's
     # published/held maps onto the same GateVerdict as the stage gate.
     report["gate_verdict"] = (
@@ -618,7 +856,10 @@ def main(argv: list[str] | None = None) -> int:
             unit = ((data.get("units") or {}).get("length") or "cm")
             factor = {"mm": 1.0, "cm": 10.0, "m": 1000.0}.get(str(unit).lower(), 10.0)
             body = {k: float(v) * factor for k, v in meas.items() if isinstance(v, (int, float))}
-        report = validate_document(doc, body, folder=folder)
+        # Through the publish gate (no folder -> no cache write; the CLI
+        # writes the report itself below): deterministic checks + Edna
+        # stage-2 approval, exactly like the pipeline callers.
+        report = publish_gate(doc, body_mm=body)[1]
     except (OSError, ValueError, json.JSONDecodeError) as e:
         print(f"the pattern was refused: {e}", file=sys.stderr)
         return 2
@@ -632,6 +873,7 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as e:
             print(f"warning: could not write {out}: {e}", file=sys.stderr)
     print(json.dumps({"outcome": report["outcome"], "published": report["published"],
+                      "edna_approval": report.get("edna_approval"),
                       "faults": report["faults"], "warnings": report["warnings"],
                       "measurement_table": report["measurement_table"]}, indent=1, ensure_ascii=False))
     return 0 if report["published"] else 3
