@@ -21,7 +21,7 @@ function initials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled, triggerIcon, onDeleteItem, onDeleteAll }: {
+export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled, triggerIcon, onDeleteItem, onDeleteAll, openSignal }: {
   ariaLabel: string;
   items: PickerItem[];
   value: string;
@@ -37,6 +37,8 @@ export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disa
   /** Icon-only trigger (Fit single-line toolbar); the popup itself is
    * unchanged. The selected label moves into aria-label/title. */
   triggerIcon?: ReactNode;
+  /** Bump to open the popup programmatically (it lands on `value`). */
+  openSignal?: number;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +59,14 @@ export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disa
     dlg.showModal();
   };
   const move = (i: number) => setIndex(Math.max(0, Math.min(items.length - 1, i)));
+
+  const lastSignal = useRef(0);
+  useEffect(() => {
+    if (openSignal && openSignal !== lastSignal.current) {
+      lastSignal.current = openSignal;
+      open();
+    }
+  }, [openSignal]);
 
   return <>
     <button ref={triggerRef} type="button"

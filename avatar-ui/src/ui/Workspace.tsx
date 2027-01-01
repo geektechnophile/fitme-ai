@@ -84,7 +84,6 @@ function SliderField({ label, value, min, max, unit, onChange, hint }: {
 function AvatarFitPanel() {
   // --- build an avatar
   const [form, setForm] = useState({ sex: 'female', age: 25, height: 165, weight: 65 });
-  const [buildResult, setBuildResult] = useState<string | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [buildJob, setBuildJob] = useState<string | null>(null);
   const [busyBuild, setBusyBuild] = useState(false);
@@ -112,12 +111,22 @@ function AvatarFitPanel() {
   const [selMaterial, setSelMaterial] = useState('');
   const [fitMode, setFitMode] = useState<FitMode>('wear');
   const loadAvatars = () => listAvatars()
-    .then(rows => { setAvatarRows(rows); setAvatarsError(null); })
+    .then(rows => { setAvatarRows(rows); setAvatarsError(null); return rows; })
     .catch((e: unknown) => setAvatarsError(e instanceof Error ? e.message : String(e)));
   useEffect(() => { void loadAvatars(); }, []);
   useEffect(() => {
     if (!selAvatar && avatarRows.length) setSelAvatar(avatarRows[0]!.avatar_id);
   }, [avatarRows, selAvatar]);
+
+  // Once a freshly built avatar lands in the list, select it and open the
+  // Fit garment avatar-options popup on it (replaces the old ws-result dump).
+  const [avatarOpenSignal, setAvatarOpenSignal] = useState(0);
+  const avatarReady = async (id: string) => {
+    const rows = await loadAvatars().catch(() => undefined);
+    if (!id) return;
+    setSelAvatar(id);
+    if (rows?.some(r => r.avatar_id === id)) setAvatarOpenSignal(n => n + 1);
+  };
 
   // --- delete saved avatars: one from the picker popup, or all of them ---
   const [confirmAvatarId, setConfirmAvatarId] = useState<string | null>(null);
@@ -174,15 +183,16 @@ function AvatarFitPanel() {
 
   const buildSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setBuildError(null); setBuildResult(null); setBuildJob(null); setBusyBuild(true); setBuiltId('');
+    setBuildError(null); setBuildJob(null); setBusyBuild(true); setBuiltId('');
     try {
       const out = await createAvatar({
         sex: form.sex, age: form.age, height: form.height, weight: form.weight,
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
-      setBuiltId(String((out as Record<string, unknown>).avatar_id ?? ''));
-      if (jobId) setBuildJob(jobId); else setBusyBuild(false);
-      setBuildResult(JSON.stringify(out, null, 1).slice(0, 600));
+      const avatarId = String((out as Record<string, unknown>).avatar_id ?? '');
+      setBuiltId(avatarId);
+      if (jobId) setBuildJob(jobId);
+      else { setBusyBuild(false); void avatarReady(avatarId); }
     } catch (err) { setBusyBuild(false); setBuildError(err instanceof Error ? err.message : String(err)); }
   };
   const fitSubmit = async (e: FormEvent) => {
@@ -242,16 +252,14 @@ function AvatarFitPanel() {
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
       {buildJob && <JobWatcher jobId={buildJob} onDone={() => {
         setBusyBuild(false);
-        void loadAvatars();
-        if (builtId) setSelAvatar(builtId);
+        void avatarReady(builtId);
       }} />}
-      {buildResult && <pre className="ws-result">{buildResult}</pre>}
     </section>
     <section className="avatarfit-sec" aria-label="Fit garment">
       <h2>Fit garment</h2>
       <form className="fit-line" onSubmit={fitSubmit}>
         <ImagePicker ariaLabel="Choose avatar" items={avatarItems} value={selAvatar}
-          onChange={setSelAvatar} emptyText="No saved avatars — create one first."
+          onChange={setSelAvatar} openSignal={avatarOpenSignal} emptyText="No saved avatars — create one first."
           disabled={busyAvatars}
           onDeleteItem={id => setConfirmAvatarId(id)}
           onDeleteAll={avatarRows.length > 1 ? () => setConfirmAllAvatars(true) : undefined}

@@ -47,7 +47,6 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
 .ws-form label{display:flex;flex-direction:column;gap:.3rem;font-size:.88rem}
 .ws-form button{background:#54e0ff;color:#06202c;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
 .ws-upload{display:block;margin-bottom:1rem}
-.ws-result{background:#0d1622;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:.8rem;overflow:auto}
 .ws-jobs{padding-left:1.2rem}
 .ws-jobs li{margin:.35rem 0}
 
@@ -77,7 +76,7 @@ button{border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.1
 button:hover{background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.09));box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(42,255,213,.28),0 10px 24px rgba(2,6,18,.4)}
 button:active{transform:scale(.97)}
 .send,.ws-form button,.wback{background:linear-gradient(135deg,var(--neon),var(--blue));color:#04141c;border-color:rgba(255,255,255,.4);box-shadow:0 8px 24px rgba(42,255,213,.35),inset 0 1px 0 rgba(255,255,255,.55)}
-.talk,.ws-card,.ws-result,dialog,.notice,.attachchip,.dev,.job-progress{background:var(--panel);border:1px solid rgba(255,255,255,.13);box-shadow:var(--glass-shadow);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%)}
+.talk,.ws-card,dialog,.notice,.attachchip,.dev,.job-progress{background:var(--panel);border:1px solid rgba(255,255,255,.13);box-shadow:var(--glass-shadow);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%)}
 .talk{border-radius:22px 0 0 22px}
 .caption{background:rgba(10,16,30,.72);border:1px solid rgba(255,255,255,.16);box-shadow:var(--glass-shadow);backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
 .msg p{border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
@@ -378,7 +377,7 @@ button:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(201,1
 .send,.ws-form button,.wback,.out-compare-btn{box-shadow:0 8px 24px rgba(201,164,92,.30),inset 0 1px 0 rgba(255,255,255,.4)}
 .icon,.link{border:0;box-shadow:none}
 dialog{border:1px solid rgba(201,164,92,.45);border-radius:10px}
-.ws-card,.ws-result,.talk,.job-progress{border-width:2px}
+.ws-card,.talk,.job-progress{border-width:2px}
 input,select{border-radius:14px}
 input[role=switch]:checked{background:#c9a45c}
 .job-timer{border-color:rgba(201,164,92,.55)}
@@ -447,7 +446,7 @@ h1,h2,.who h1,.ws-head h1,.studio-title{font-family:'Playfair Display',Georgia,s
 button{border-radius:6px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
 .bottom-nav-btn{border-radius:4px;letter-spacing:.14em;text-transform:uppercase}
 .bottom-nav-btn.is-active{background:linear-gradient(135deg,#c9a45c,#a87f3f);border-color:rgba(242,234,217,.55);color:#171208}
-.ws-card,.ws-result,.talk,.out-avatar-card,.out-card,.out-compare-card,.out-row,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:8px}
+.ws-card,.talk,.out-avatar-card,.out-card,.out-compare-card,.out-row,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:8px}
 input,select{border-radius:6px}
 
 /* Transparent surfaces over the retro atelier backdrop + 3D icons:
@@ -462,7 +461,7 @@ input,select{border-radius:6px}
 body{background:radial-gradient(1000px 640px at 85% -10%,rgba(201,164,92,.14),transparent 60%),linear-gradient(180deg,rgba(12,9,7,.80),rgba(12,9,7,.87) 45%,rgba(9,7,6,.93)),url('../assets/retro-fashion-atelier.jpg') center center/cover no-repeat fixed,var(--ink)}
 .shell-main,.talk,.studio,.bottom-nav{text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(8,6,5,.55)}
 button{text-shadow:none}
-.talk,.ws-card,.ws-result,.avatarfit-sec,.out-compare-card,.out-avatar-card,.out-row,.out-card,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row,.pipeline-timeline-detail,.pipeline-compact li,.caption,.notice,.notice.info,.attachchip,.dev,.job-progress,.bottom-nav{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-color:rgba(201,164,92,.38)}
+.talk,.ws-card,.avatarfit-sec,.out-compare-card,.out-avatar-card,.out-row,.out-card,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row,.pipeline-timeline-detail,.pipeline-compact li,.caption,.notice,.notice.info,.attachchip,.dev,.job-progress,.bottom-nav{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-color:rgba(201,164,92,.38)}
 /* Avatar & Fit sections: fully transparent — no fill, no gradient,
    no blur over the atelier backdrop (pinned !important so no earlier
    panel rule can repaint them). */
