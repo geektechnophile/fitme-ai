@@ -480,3 +480,19 @@ input,select,.composer input,.ws-search input,.ws-form input,.ws-form select{bac
 button:hover svg{transform:translateY(-1px);filter:drop-shadow(0 -1px 0 rgba(255,246,220,.55)) drop-shadow(0 1px 0 rgba(0,0,0,.35)) drop-shadow(0 5px 8px rgba(0,0,0,.6))}
 button:active svg{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){button svg{transition:none}}
+
+/* Stitch stage viewer icons + popups (2D pattern / fabric / drape) */
+.pipeline-stage-title{display:inline-flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.stage-view-btn{display:inline-flex;align-items:center;gap:.38rem;min-height:36px;padding:.32rem .7rem;font-size:.72rem;border-radius:999px;border:1px solid rgba(201,164,92,.55);background:rgba(12,10,8,.45);color:var(--text)}
+.stage-view-btn svg{width:18px;height:18px;flex:none}
+.stage-view-btn:hover{border-color:var(--neon);color:#fff}
+.stage-art-img{display:block;width:100%;height:auto;border-radius:8px;background:#f5f1e6;border:1px solid rgba(201,164,92,.4)}
+.fabric-pieces{display:grid;gap:.5rem;margin:.2rem 0 .8rem}
+.fabric-piece{display:flex;gap:.7rem;align-items:flex-start;border:1px solid rgba(201,164,92,.3);border-radius:8px;padding:.55rem .7rem;background:rgba(12,10,8,.35)}
+.fabric-chip{width:34px;height:34px;border-radius:6px;border:1px solid rgba(255,255,255,.35);flex:none;margin-top:.1rem}
+.fabric-fiber{display:block}
+.drape-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.drape-grid figure{margin:0}
+.drape-grid img{width:100%;height:auto;border-radius:8px;border:1px solid rgba(201,164,92,.4);background:#101010}
+.drape-grid figcaption{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin-top:.35rem;text-align:center}
+@media (max-width:640px){.drape-grid{grid-template-columns:1fr}}

@@ -6,7 +6,8 @@ import {
   avatarGlbUrl, avatarMetaLine, avatarThumbUrl, avatarTitle,
   deleteAllJobs, deleteAllOutputs, deleteAvatar, deleteJob, deleteOutputFile,
   formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs,
-  PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone,
+  PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone, stageViewKind,
+  type StageViewKind,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
   type AvatarRow, type JobRow, type OutputRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
@@ -26,11 +27,40 @@ import { Watch } from './Watch';
  * gateway), and Page (the server-rendered gallery document at
  * /page?embed=1). This chunk never imports the 3D Dock stage. */
 
+/** Viewer icon offered on stages 2 / 5 / 6 once they have produced
+ * something: 2D pattern, fabric & colour, front/back + 3D drape. */
+const STAGE_VIEW_META: Record<StageViewKind, { icon: string; label: string }> = {
+  pattern: { icon: 'pattern2d', label: 'View 2D pattern' },
+  fabric: { icon: 'fabric', label: 'View fabric & colour' },
+  drape: { icon: 'view360', label: 'View front / back / 3D' },
+};
+
+function StageViewButton({ stage, onView }: {
+  stage: PipelineStage;
+  onView?: (kind: StageViewKind, stage: PipelineStage) => void;
+}) {
+  const kind = stageViewKind(stage);
+  if (!kind || !onView) return null;
+  const meta = STAGE_VIEW_META[kind];
+  return <button type="button" className="stage-view-btn"
+    aria-label={`${meta.label} — stage ${stage.stage_number}: ${stage.name}`}
+    title={meta.label}
+    onClick={() => onView(kind, stage)}>
+    <FitIcon name={meta.icon} /><span>{meta.label}</span>
+  </button>;
+}
+
 /** The full body of one pipeline stage (used by the list view and the
  * timeline detail box): name, live activity, actual inputs, warnings. */
-function StageDetail({ stage }: { stage: PipelineStage }) {
+function StageDetail({ stage, onView }: {
+  stage: PipelineStage;
+  onView?: (kind: StageViewKind, stage: PipelineStage) => void;
+}) {
   return <>
-    <strong>{stage.name}</strong>
+    <span className="pipeline-stage-title">
+      <strong>{stage.name}</strong>
+      <StageViewButton stage={stage} onView={onView} />
+    </span>
     {stage.activity_summary && <p>{stage.activity_summary}</p>}
     {(stage.actual_inputs ?? []).length > 0 &&
       <p className="ws-dim">{(stage.actual_inputs ?? []).join(' · ')}</p>}
@@ -90,6 +120,7 @@ function PipelinePanel() {
     catch { return 'list'; }
   });
   const [tlStage, setTlStage] = useState<number | null>(null);
+  const [stagePopup, setStagePopup] = useState<{ kind: StageViewKind; stage: PipelineStage } | null>(null);
   const changeView = (mode: PipelineViewMode) => {
     setViewMode(mode);
     try { window.localStorage.setItem('fitme.pipelineView', mode); } catch { /* private mode */ }
@@ -109,6 +140,7 @@ function PipelinePanel() {
     setPipe(null);
     setPipeError(null);
     setTlStage(null);
+    setStagePopup(null);
     if (jobId) {
       getPipeline(jobId)
         .then(v => { if (selectedRef.current === jobId) { setPipe(v); setPipeError(null); } })
@@ -324,7 +356,7 @@ function PipelinePanel() {
               aria-current={isActive ? 'step' : undefined}>
               <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
               <div className="pipeline-stage-body">
-                <StageDetail stage={stage} />
+                <StageDetail stage={stage} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
               </div>
               <span className="pipeline-status">{stage.status}</span>
             </li>;
@@ -340,7 +372,10 @@ function PipelinePanel() {
                 <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
                 <span className="pipeline-status">{stage.status}</span>
               </span>
-              <strong>{stage.name}</strong>
+              <span className="pipeline-stage-title">
+                <strong>{stage.name}</strong>
+                <StageViewButton stage={stage} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
+              </span>
               {stage.activity_summary && <p className="pipeline-card-act">{stage.activity_summary}</p>}
               {(stage.warnings ?? []).length > 0 && <p className="pipeline-warning">{stage.warnings![0]}</p>}
             </li>;
@@ -364,7 +399,7 @@ function PipelinePanel() {
           </div>
           {tlSel && <div className={`pipeline-timeline-detail tone-${pipelineStageTone(tlSel.status)}`}>
             <div className="pipeline-stage-body">
-              <StageDetail stage={tlSel} />
+              <StageDetail stage={tlSel} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
             </div>
             <span className="pipeline-status">{tlSel.status}</span>
           </div>}
@@ -378,11 +413,14 @@ function PipelinePanel() {
               title={stage.activity_summary || stage.name}>
               <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
               <span className="pipeline-compact-name">{stage.name}</span>
+              <StageViewButton stage={stage} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
               <span className="pipeline-status">{stage.status}</span>
             </li>;
           })}
         </ol>}
         {(pipe.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
+        {stagePopup && <StagePopup jobId={pipe.job_id} kind={stagePopup.kind}
+          stage={stagePopup.stage} onClose={() => setStagePopup(null)} />}
       </>}
     </>}
     {confirmJobId && <ConfirmDialog title="Delete job"
@@ -418,6 +456,120 @@ function ModalDialog({ title, wide, onClose, children }: {
     </div>
     <div className="modal-body">{children}</div>
   </dialog>;
+}
+
+/** Stage viewers (Stitch icons on stages 2 / 5 / 6): each opens the
+ * recorded artifact for the selected job in a popup — the generated 2D
+ * pattern, the fabric + colour actually used, and the stitched garment
+ * front/back stills plus its 3D drape mesh. */
+function StagePopup({ jobId, kind, stage, onClose }: {
+  jobId: string; kind: StageViewKind; stage: PipelineStage; onClose: () => void;
+}) {
+  const enc = encodeURIComponent(jobId);
+  if (kind === 'pattern') {
+    const url = `/api/jobs/${enc}/pipeline/stage2/dimensioned.svg`;
+    return <ModalDialog title={`2D pattern — ${stage.name}`} wide onClose={onClose}>
+      <PatternArt url={url} alt="Generated 2D pattern of the garment" />
+      <p><a className="out-link" href={url} target="_blank" rel="noreferrer">Open full-size pattern</a></p>
+    </ModalDialog>;
+  }
+  if (kind === 'fabric') {
+    return <ModalDialog title={`Fabric & colour — ${stage.name}`} wide onClose={onClose}>
+      <FabricArt jobId={jobId} />
+    </ModalDialog>;
+  }
+  return <ModalDialog title={`Stitched garment — ${stage.name}`} wide onClose={onClose}>
+    <DrapeArt jobId={jobId} />
+  </ModalDialog>;
+}
+
+function PatternArt({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p className="ws-dim">No 2D pattern was recorded for this job yet — it is generated when a garment is fitted.</p>;
+  return <img className="stage-art-img" src={url} alt={alt} onError={() => setFailed(true)} />;
+}
+
+interface FabricPiece {
+  piece?: string; fabric_identifier?: string;
+  color?: { hex?: string; pantone?: string };
+  fiber_composition?: string; gsm?: number | null;
+}
+
+function FabricArt({ jobId }: { jobId: string }) {
+  const [doc, setDoc] = useState<{ pieces?: FabricPiece[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const enc = encodeURIComponent(jobId);
+  useEffect(() => {
+    let off = false;
+    fetch(`/api/jobs/${enc}/pipeline/materials/care.json`, { headers: { Accept: 'application/json' } })
+      .then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((v: { pieces?: FabricPiece[] }) => { if (!off) setDoc(v); })
+      .catch(() => { if (!off) setFailed(true); });
+    return () => { off = true; };
+  }, [enc]);
+  const pieces = doc?.pieces ?? [];
+  return <>
+    {failed && <p className="ws-dim">No fabric record was saved for this job yet — it is recorded when a garment is fitted.</p>}
+    {!failed && !doc && <p className="ws-dim">Loading fabric…</p>}
+    {pieces.length > 0 && <div className="fabric-pieces">
+      {pieces.map((p, i) => <div className="fabric-piece" key={i}>
+        <span className="fabric-chip" aria-hidden="true"
+          style={{ background: p.color?.hex ?? 'transparent' }} />
+        <span>
+          <strong>{p.piece ?? 'Garment piece'}</strong>
+          <span className="ws-dim">
+            {` · ${p.fabric_identifier ?? 'fabric'}${p.color?.hex ? ` · ${p.color.hex}` : ''}${p.color?.pantone ? ` · ${p.color.pantone}` : ''}`}
+          </span>
+          <span className="ws-dim fabric-fiber">
+            {[p.fiber_composition, p.gsm != null ? `${p.gsm} GSM` : ''].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+      </div>)}
+    </div>}
+    <img className="stage-art-img" src={`/api/jobs/${enc}/pipeline/materials/swatches.svg`}
+      alt="Actual fabric swatches with the colours used for this garment"
+      onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+  </>;
+}
+
+function DrapeArt({ jobId }: { jobId: string }) {
+  const enc = encodeURIComponent(jobId);
+  // Front/back stills are rendered from the fitted GLB on demand; the
+  // Stitch poll starts that render, and this popup retries until READY.
+  const [ready, setReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (ready || attempt >= 24) return;
+    const iv = window.setInterval(() => setAttempt(a => a + 1), 5000);
+    return () => window.clearInterval(iv);
+  }, [ready, attempt]);
+  const bust = attempt > 0 ? `?retry=${attempt}` : '';
+  const front = `/api/jobs/${enc}/artifacts/stage6/front.png${bust}`;
+  const back = `/api/jobs/${enc}/artifacts/stage6/back.png${bust}`;
+  return <>
+    {!ready && <p className="ws-dim">
+      {attempt >= 24 ? 'The front/back previews could not be rendered for this job (no fitted model recorded).'
+        : 'Preparing the stitched garment views — front and back render from the fitted model…'}
+    </p>}
+    <div className="drape-grid">
+      <figure>
+        <img src={front} alt="Stitched garment — front pose (2D)"
+          onLoad={() => setReady(true)} onError={() => setReady(false)} />
+        <figcaption>Front pose (2D)</figcaption>
+      </figure>
+      <figure>
+        <img src={back} alt="Stitched garment — back pose (2D)"
+          onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        <figcaption>Back pose (2D)</figcaption>
+      </figure>
+    </div>
+    <h3 className="out-h">3D stitched garment</h3>
+    {ready
+      ? <Suspense fallback={<div className="block-loading"><span>Loading 3D…</span></div>}>
+          <ModelViewer url={`/api/jobs/${enc}/artifacts/stage6/drape.glb`} title="Stitched garment (3D)" />
+        </Suspense>
+      : <p className="ws-dim">The 3D garment appears here once the front/back views are ready.</p>}
+  </>;
 }
 
 type CompareItem = { key: string; title: string; meta: string; url: string; kind: string };

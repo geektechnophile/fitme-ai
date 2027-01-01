@@ -432,6 +432,32 @@ class App:
 
     def avatars(self, method: str, body: bytes) -> Response:
         if method == "GET":
+            # Discover canonical avatar folders that have a body on disk but
+            # no row (a lost/stale registry must never hide a built avatar
+            # from the picker after a refresh): register them from their
+            # own measurements.json, which is the build's truth file.
+            try:
+                avatars_dir = self.root.root / "avatars"
+                for folder in sorted(q for q in avatars_dir.iterdir()
+                                     if q.is_dir() and not q.name.startswith(".")):
+                    if self.db.avatar(folder.name) is not None \
+                            or not (folder / "body.npz").is_file():
+                        continue
+                    try:
+                        report = json.loads((folder / "measurements.json").read_text(encoding="utf-8"))
+                    except Exception:
+                        continue
+                    if not isinstance(report, dict) or report.get("avatar_id") != folder.name:
+                        continue
+                    typed = report.get("typed") or {}
+                    taken = report.get("measurements") or {}
+                    self.db.add_avatar(folder.name, None,
+                                       str(report.get("sex") or "female"),
+                                       float(report.get("age") or 0),
+                                       float(typed.get("height") or taken.get("height") or 0),
+                                       dict(taken), str(folder))
+            except Exception:
+                pass  # discovery is a heal; the row listing below still stands
             rows = self.db.conn.execute("SELECT * FROM avatars ORDER BY created_at").fetchall()
             from fitme.server.storage import resolve_avatar_folder
 
@@ -699,6 +725,9 @@ class App:
             except KeyError as e:
                 return bad(404, e.args[0])
             shutil.rmtree(removed["folder"], ignore_errors=True)
+            canonical = self.root.avatar(avatar_id)
+            if str(canonical) != str(removed["folder"]):
+                shutil.rmtree(canonical, ignore_errors=True)  # no resurrection on the next listing
             return ok({"deleted": avatar_id})
         if name:
             return self._file(self.root.avatar(avatar_id), name, "avatar")
@@ -780,7 +809,10 @@ class App:
         for output in collect_outputs(self.db, self.root.root / "jobs"):
             job_id, name = output["job_id"], output["file"]
             row = self.db.job(job_id)
-            if not row or row["status"] in ("QUEUED", "RUNNING"):
+            if row is None:  # on-disk job folder without a registry row
+                row = {"job_id": job_id, "folder": str(self.root.root / "jobs" / job_id),
+                       "status": None}
+            if row["status"] in ("QUEUED", "RUNNING"):
                 skipped.append({"job_id": job_id, "file": name})
                 continue
             try:
@@ -1247,6 +1279,12 @@ class App:
 
     def job_one(self, method: str, job_id: str, marker: str, name: str | None) -> Response:
         row = self.db.job(job_id)
+        if row is None and name:
+            # An on-disk job folder whose registry row is gone (outputs are
+            # files on disk first): its artifacts stay viewable/deletable.
+            folder = self.root.job(job_id)
+            if folder.is_dir():
+                row = {"job_id": job_id, "folder": str(folder), "status": None}
         if row is None:
             return bad(404, f"no job {job_id}")
         if marker == "/cancel":

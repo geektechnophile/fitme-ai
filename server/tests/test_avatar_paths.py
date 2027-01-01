@@ -262,3 +262,78 @@ def test_serve_fails_fast_when_the_avatar_body_exists_nowhere(world):
     assert "no avatar body found" in " ".join(report["faults"])
     assert "stages" not in report  # nothing executed
     assert db.job("agent-fastfail")["status"] == "BROKE"
+
+
+def test_resolve_adopts_a_body_named_only_by_the_jobs_table(world):
+    """A stranded body whose measurements.json is the flat body-service
+    format (no avatar_id) is still adoptable: the build job row in the
+    jobs table names this avatar and its folder. Without this the avatar
+    vanished from the picker after a refresh (owner report, 2027-01-02)."""
+    root, db = world
+    stale = root.job("avatar-oldjob9")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-abc123", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build42")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "avatar.glb").write_bytes(b"glb")
+    (stranded / "measurements.json").write_text(json.dumps({"chest": 88.0}))
+    db.submit_job("avatar-build42", "avatar_build",
+                  {"identifiers": {"avatar_id": "avatar-abc123"},
+                   "geometry_inputs": {"person": PERSON}},
+                  str(stranded), avatar_id="avatar-abc123")
+    db.mark_done("avatar-build42", 0)
+    resolved = resolve_avatar_folder(root.root, db, "avatar-abc123")
+    assert resolved == root.avatar("avatar-abc123")
+    assert (resolved / "body.npz").is_file()
+    assert (resolved / "avatar.glb").is_file()
+
+
+def test_avatars_listing_discovers_a_canonical_folder_without_a_row(world):
+    """A built avatar whose registry row is missing (lost/stale registry)
+    is re-registered from its canonical folder + measurements.json during
+    listing, so it stays pickable in Avatar & Fit after a refresh."""
+    root, db = world
+    folder = root.avatar("avatar-orphan1")
+    folder.mkdir(parents=True)
+    (folder / "body.npz").write_bytes(b"body")
+    (folder / "avatar.glb").write_bytes(b"glb")
+    (folder / "measurements.json").write_text(json.dumps({
+        "avatar_id": "avatar-orphan1", "sex": "male", "age": 31,
+        "typed": {"height": 178}, "measurements": {"height": 178.0}}))
+    app = _app_with_fake_agent(db, root, {})
+    resp = app.avatars("GET", b"")
+    assert resp.status == 200
+    records = json.loads(resp.body)
+    listed = {r["avatar_id"]: r for r in records}
+    assert "avatar-orphan1" in listed
+    assert listed["avatar-orphan1"]["sex"] == "male"
+    assert db.avatar("avatar-orphan1") is not None
+    # a staging dot-folder with a body is never discovered as an avatar
+    staging = root.root / "avatars" / ".avatar-orphan1.tmp"
+    staging.mkdir(parents=True)
+    (staging / "body.npz").write_bytes(b"body")
+    (staging / "measurements.json").write_text(
+        json.dumps({"avatar_id": ".avatar-orphan1.tmp", "sex": "male", "age": 31}))
+    resp = app.avatars("GET", b"")
+    assert ".avatar-orphan1.tmp" not in {r["avatar_id"] for r in json.loads(resp.body)}
+
+
+def test_delete_avatar_removes_stale_and_canonical_folders(world):
+    """Deleting an avatar whose row points at a stale job folder also
+    removes the canonical copy, so folder discovery cannot resurrect it."""
+    root, db = world
+    stale = root.job("avatar-oldjob7")
+    stale.mkdir(parents=True)
+    (stale / "avatar.glb").write_bytes(b"glb")
+    canonical = root.avatar("avatar-del1")
+    canonical.mkdir(parents=True)
+    (canonical / "body.npz").write_bytes(b"body")
+    db.add_avatar("avatar-del1", None, "female", 25, 162, {}, str(stale))
+    app = _app_with_fake_agent(db, root, {})
+    resp = app.avatar_one("DELETE", "avatar-del1", None)
+    assert resp.status == 200
+    assert not stale.exists() and not canonical.exists()
+    listed = {r["avatar_id"] for r in json.loads(app.avatars("GET", b"").body)}
+    assert "avatar-del1" not in listed
+

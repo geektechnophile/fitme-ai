@@ -467,6 +467,24 @@ export interface PipelineView {
   [key: string]: unknown;
 }
 
+/** Which artifact viewer a Stitch stage row offers: stage 2 (2D Pattern
+ * Drafting) shows the generated 2D pattern, stage 5 (Fabric & Physics
+ * Assignment) the fabric + colour actually used, and stage 6 (Simulation
+ * & Draping) the stitched garment front/back + 3D. Only once the stage
+ * has produced something (done-ish status); the popup itself reports
+ * honestly when a specific job has no such artifact. */
+export type StageViewKind = 'pattern' | 'fabric' | 'drape';
+
+export function stageViewKind(stage: { stage_number?: number; status?: string } | null | undefined): StageViewKind | null {
+  if (!stage) return null;
+  const s = String(stage.status ?? '').toUpperCase();
+  if (!['DONE', 'CACHED', 'OBSERVED', 'READY', 'COMPLETED', 'NEEDS REVIEW'].includes(s)) return null;
+  if (stage.stage_number === 2) return 'pattern';
+  if (stage.stage_number === 5) return 'fabric';
+  if (stage.stage_number === 6) return 'drape';
+  return null;
+}
+
 export const getPipeline = async (jobId: string): Promise<PipelineView> => {
   const view = await getJson<PipelineView>(`/api/jobs/${encodeURIComponent(jobId)}/pipeline`);
   return { ...view, stages: Array.isArray(view.stages) ? view.stages : [] };

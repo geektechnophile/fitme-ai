@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -474,5 +474,26 @@ describe('Outputs helpers (dates, sizes, avatar meta)', () => {
     expect(avatarTitle({ avatar_id: 'a3' })).toBe('Avatar');
     expect(avatarMetaLine({ avatar_id: 'a3' })).toBe('');
     expect(avatarGlbUrl({ avatar_id: 'a 1' })).toBe('/api/avatars/a%201/artifacts/avatar.glb');
+  });
+});
+
+describe('stageViewKind (Stitch stage viewer icons)', () => {
+  it('offers the pattern viewer on a produced stage 2 only', () => {
+    expect(stageViewKind({ stage_number: 2, status: 'OBSERVED' })).toBe('pattern');
+    expect(stageViewKind({ stage_number: 2, status: 'READY' })).toBe('pattern');
+    expect(stageViewKind({ stage_number: 2, status: 'RUNNING' })).toBeNull();
+    expect(stageViewKind({ stage_number: 2, status: 'PENDING' })).toBeNull();
+  });
+  it('offers fabric on stage 5 and front/back+3D on stage 6', () => {
+    expect(stageViewKind({ stage_number: 5, status: 'OBSERVED' })).toBe('fabric');
+    expect(stageViewKind({ stage_number: 6, status: 'DONE' })).toBe('drape');
+    expect(stageViewKind({ stage_number: 6, status: 'NEEDS REVIEW' })).toBe('drape');
+  });
+  it('offers nothing on other stages or without status', () => {
+    expect(stageViewKind({ stage_number: 3, status: 'DONE' })).toBeNull();
+    expect(stageViewKind({ stage_number: 12, status: 'DONE' })).toBeNull();
+    expect(stageViewKind({ stage_number: 2 })).toBeNull();
+    expect(stageViewKind(null)).toBeNull();
+    expect(stageViewKind(undefined)).toBeNull();
   });
 });

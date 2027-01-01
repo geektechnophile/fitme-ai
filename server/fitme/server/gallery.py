@@ -134,39 +134,82 @@ OUTPUT_KINDS = (("avatar.glb", "avatar", "Avatar body (Output 1)"),
                 ("output3.mp4", "walk", "Ramp-walk video (Output 3)"))
 
 
+def _resolve_job_folder(job: dict, jobs_root: Path) -> Path:
+    """The job's real folder: its recorded folder when it exists (absolute,
+    or relative to the data root / cwd as older registries stored it),
+    else the canonical `<jobs_root>/<job_id>`."""
+    jobs_root = Path(jobs_root)
+    raw = job.get("folder")
+    candidates: list[Path] = []
+    if raw:
+        path = Path(raw)
+        candidates += [path if path.is_absolute() else jobs_root.parent / path,
+                       jobs_root / path.name, path]
+    candidates.append(jobs_root / str(job["job_id"]))
+    for cand in candidates:
+        if cand.is_dir():
+            return cand
+    return candidates[-1]
+
+
+def _outputs_in(folder: Path, base: dict) -> list[dict]:
+    rows: list[dict] = []
+    thumb = "thumbnail.jpg" if (folder / "thumbnail.jpg").is_file() else None
+    for name, kind, label in OUTPUT_KINDS:
+        f = folder / name
+        if f.is_file():
+            row = base | {"kind": kind, "label": label, "file": name,
+                          "size": f.stat().st_size}
+            if thumb and kind in ("fit", "avatar"):
+                row["thumbnail"] = thumb
+            rows.append(row)
+    # built outfits one folder down (photo builds, Output 4)
+    for sub in sorted(p for p in folder.iterdir() if p.is_dir()):
+        glb = sub / "outfit.glb"
+        if not (glb.is_file() and (sub / "outfit.json").is_file()):
+            continue
+        try:
+            o = json.loads((sub / "outfit.json").read_text())
+        except Exception:
+            o = {}
+        sthumb = next((t.name for t in (sorted(sub.glob("look*.jpg"))
+                                        + sorted(sub.glob("thumbnail.jpg")))), None)
+        rows.append(base | {"kind": "outfit",
+                            "label": f"Built outfit — {o.get('name', sub.name)} (Output 4)",
+                            "file": f"{sub.name}/outfit.glb", "size": glb.stat().st_size,
+                            "outfit_id": o.get("outfit_id"), "thumbnail":
+                                f"{sub.name}/{sthumb}" if sthumb else None})
+    return rows
+
+
 def collect_outputs(db: Database, jobs_root: Path) -> list[dict]:
     """Every output ever produced, newest first — avatars, fitted outfits, ramp-walk
     videos and built outfits (including the ones inside job subfolders), across ALL
-    jobs with no hundred-job cap. An output disappears only when its file is deleted."""
+    jobs with no hundred-job cap. An output disappears only when its file is deleted.
+    Job folders found on disk without a registry row are included too: the files
+    are the history, the registry is only an index to them."""
     jobs_root = Path(jobs_root)
     rows: list[dict] = []
+    seen: set[str] = set()
     for job in db.jobs(limit=None):
-        folder = Path(job["folder"]) if job.get("folder") else jobs_root / str(job["job_id"])
+        seen.add(str(job["job_id"]))
+        folder = _resolve_job_folder(job, jobs_root)
         if not folder.is_dir():
             continue
         base = {"job_id": job["job_id"], "job_status": job.get("status"),
                 "created_at": job.get("created_at")}
-        for name, kind, label in OUTPUT_KINDS:
-            f = folder / name
-            if f.is_file():
-                rows.append(base | {"kind": kind, "label": label, "file": name,
-                                    "size": f.stat().st_size})
-        # built outfits one folder down (photo builds, Output 4)
-        for sub in sorted(p for p in folder.iterdir() if p.is_dir()):
-            glb = sub / "outfit.glb"
-            if not (glb.is_file() and (sub / "outfit.json").is_file()):
+        rows += _outputs_in(folder, base)
+    if jobs_root.is_dir():
+        for folder in sorted(q for q in jobs_root.iterdir()
+                             if q.is_dir() and not q.name.startswith(".")):
+            if folder.name in seen:
                 continue
             try:
-                o = json.loads((sub / "outfit.json").read_text())
-            except Exception:
-                o = {}
-            thumb = next((t.name for t in (sorted(sub.glob("look*.jpg"))
-                                              + sorted(sub.glob("thumbnail.jpg")))), None)
-            rows.append(base | {"kind": "outfit",
-                                "label": f"Built outfit — {o.get('name', sub.name)} (Output 4)",
-                                "file": f"{sub.name}/outfit.glb", "size": glb.stat().st_size,
-                                "outfit_id": o.get("outfit_id"), "thumbnail":
-                                    f"{sub.name}/{thumb}" if thumb else None})
+                created = folder.stat().st_mtime
+            except OSError:
+                created = None
+            base = {"job_id": folder.name, "job_status": None, "created_at": created}
+            rows += _outputs_in(folder, base)
     rows.sort(key=lambda r: (str(r.get("created_at") or "")), reverse=True)
     return rows
 

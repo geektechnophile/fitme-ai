@@ -479,6 +479,38 @@ def test_every_output_stays_listed_beyond_a_hundred_jobs(db, root):
     assert len(db.jobs()) == 100                       # the old default is unchanged
 
 
+def test_outputs_include_a_fit_from_an_ondisk_job_folder_without_a_row(db, root):
+    """The fitted Output 2 is a file in the job folder first: even when the
+    registry row is missing, the fit (with its thumbnail) stays listed in
+    Outputs, viewable and deletable (owner report, 2027-01-02)."""
+    folder = root.job("agent-orphanfit")
+    folder.mkdir(parents=True)
+    (folder / "output2.glb").write_bytes(b"glTF")
+    (folder / "thumbnail.jpg").write_bytes(b"\xff\xd8")
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    fit = next((r for r in rows if r["job_id"] == "agent-orphanfit"), None)
+    assert fit is not None and fit["kind"] == "fit"
+    assert fit["thumbnail_url"] == "/api/jobs/agent-orphanfit/artifacts/thumbnail.jpg"
+    served = app.dispatch("GET", "/api/jobs/agent-orphanfit/artifacts/output2.glb", {}, b"")
+    assert served.status == 200
+    deleted = app.dispatch("DELETE", "/api/jobs/agent-orphanfit/artifacts/output2.glb", {}, b"")
+    assert deleted.status == 200 and not (folder / "output2.glb").exists()
+
+
+def test_outputs_resolve_a_relative_job_folder(db, root):
+    """Older registries stored relative folder paths: collection resolves
+    them against the data root instead of missing the job's outputs."""
+    folder = root.job("agent-relfit")
+    folder.mkdir(parents=True)
+    (folder / "output2.glb").write_bytes(b"glTF")
+    db.submit_job("agent-relfit", "agent_C", {"workflow": "C"}, "jobs/agent-relfit")
+    db.mark_done("agent-relfit", 0)
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    assert ("agent-relfit", "output2.glb") in [(r["job_id"], r["file"]) for r in rows]
+
+
 def test_outputs_include_built_outfits_in_job_subfolders(db, root):
     """Photo-built outfits land one folder down in the job — they must appear as
     outputs with their own picture, and be deletable folder and all."""

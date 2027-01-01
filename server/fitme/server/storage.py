@@ -53,12 +53,35 @@ class DataRoot:
         return shutil.disk_free_space(self.root)
 
 
-def _stranded_body_folder(root: Path, avatar_id: str) -> Path | None:
+def _stranded_body_folder(root: Path, avatar_id: str, db=None) -> Path | None:
     """Where a pre-fix async build left this avatar's body: the build's job
     folder under a job id unrelated to both the avatar id and the row's
-    folder (its measurements.json carries the avatar_id). Bounded scan of
-    `<root>/jobs/*`; dot-prefixed staging dirs are skipped."""
+    folder. Matched three ways, most authoritative first: the jobs table
+    itself (the build job row names this avatar and its folder — covers
+    flat body-service measurements.json files that carry no avatar_id),
+    a folder manifest naming this avatar, and measurements.json carrying
+    the avatar_id. Bounded scan of `<root>/jobs/*`; dot-prefixed staging
+    dirs are skipped."""
     jobs = root / "jobs"
+    if db is not None:
+        try:
+            for row in db.jobs(limit=None):
+                named = row.get("avatar_id")
+                if not named:
+                    try:
+                        payload = json.loads(row.get("payload") or "{}")
+                    except Exception:
+                        payload = {}
+                    named = ((payload.get("identifiers") or {}).get("avatar_id")
+                             or payload.get("avatar_id"))
+                if named != avatar_id:
+                    continue
+                for cand in (Path(row["folder"]) if row.get("folder") else None,
+                             jobs / str(row["job_id"])):
+                    if cand is not None and (cand / "body.npz").is_file():
+                        return cand
+        except Exception:
+            pass
     try:
         folders = sorted(q for q in jobs.iterdir()
                          if q.is_dir() and not q.name.startswith("."))[:2000]
@@ -70,8 +93,15 @@ def _stranded_body_folder(root: Path, avatar_id: str) -> Path | None:
         try:
             data = json.loads((folder / "measurements.json").read_text(encoding="utf-8"))
         except Exception:
-            continue
+            data = {}
         if isinstance(data, dict) and data.get("avatar_id") == avatar_id:
+            return folder
+        try:
+            manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(manifest, dict) and manifest.get("subject_id") == avatar_id \
+                and manifest.get("subject_type") in ("avatar", "body"):
             return folder
     return None
 
@@ -79,7 +109,7 @@ def _stranded_body_folder(root: Path, avatar_id: str) -> Path | None:
 def _adopt_stranded_body(root: Path, db, avatar_id: str) -> Path | None:
     """Copy a stranded body into the canonical avatar home and point the row
     there (falling back to pointing at the found folder). None if not stranded."""
-    stranded = _stranded_body_folder(root, avatar_id)
+    stranded = _stranded_body_folder(root, avatar_id, db)
     if stranded is None:
         return None
     canonical = root / "avatars" / avatar_id
