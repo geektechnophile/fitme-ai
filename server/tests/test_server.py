@@ -889,8 +889,12 @@ def test_job_log_tells_the_tear_story_in_plain_words(db, root):
                 {"attempt": 1, "outcome": "needs_review", "seconds": 66.5,
                  "faults": ["the cloth tore in the walk: 01 Jacket"],
                  "repair": {"ease_boost_cm": 2.0}}]}]}))
+    # walk_type: the fixture simulates a run that baked (and tore) — the bake
+    # is opt-in since 2027-01-01, so the request must say so for the joblog
+    # to include the walk_bake step this test asserts on.
     db.submit_job("logjob00001", "agent_workflow", {"workflow": "C", "avatar": "a",
-                                                    "outfit": "jacket"}, str(folder))
+                                                    "outfit": "jacket",
+                                                    "walk_type": "confident"}, str(folder))
     db.mark_running("logjob00001")
     db.mark_done("logjob00001", 3, "the cloth tore in the walk")
     app = App(db, root, preview_builder=lambda _i: None)

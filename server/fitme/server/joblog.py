@@ -114,7 +114,9 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         included = {2}
         workflow = workflow or "B"
     elif workflow == "C" or request.get("avatar") or request.get("outfit") or request.get("spec"):
-        included = {1, 2, 3} | ({4} if not request.get("fit_only") or request.get("video") else set()) | ({5} if request.get("video") else set())
+        from fitme.agent.machine import wants_walk_bake
+
+        included = {1, 2, 3} | ({4} if wants_walk_bake(request) else set()) | ({5} if request.get("video") else set())
         workflow = workflow or "C"
     else:
         included = {TEMPLATE_STEP.get(template, 0)} - {0}

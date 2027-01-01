@@ -621,7 +621,9 @@ def test_routing_picks_a_b_and_c():
     assert machine.route({"avatar": "a1", "outfit": "polo"}) == "C"
     assert machine.route({"workflow": "B", "video": "v.mp4"}) == "B"
     c = machine.build_workflow("C", {})
-    assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake"]      # Output 2 only
+    assert [s.name for s in c.stages] == ["fit_outfit"]      # Output 2 only: bake is opt-in (2027-01-01)
+    c = machine.build_workflow("C", {"walk_type": "confident"})
+    assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake"]
     c = machine.build_workflow("C", {"video": "yes"})
     assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake", "walk_render"]
     assert machine.build_workflow("B", {}).stages[0].slots == (4,)

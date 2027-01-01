@@ -295,3 +295,34 @@ def test_agent_metrics_empty_root_is_safe(tmp_path):
 
     m = agent_metrics(tmp_path / "missing")
     assert m["tasks"] == 0 and m["pass_rate"] == 0.0
+
+
+def test_walk_bake_is_opt_in_never_default():
+    """2027-01-01 incident: a garment+avatar-only run (no walk opted in)
+    auto-started the walk-cloth bake — 1502 frames on a 20-minute budget —
+    and the owner had to cancel it. Bake is now strictly opt-in: video,
+    an explicit walk style/type, or bake=True. fit_only still suppresses
+    the non-video opt-ins, and video still implies bake+render."""
+    from fitme.agent.machine import _workflow_tools, build_workflow, wants_walk_bake
+
+    base = {"avatar": "/data/avatars/a1", "outfit": "salwar-kameez"}
+    def stages(req):
+        return [st.name for st in build_workflow("C", req).stages]
+
+    # the incident shape: avatar + garment only, nothing about walking
+    assert stages(base) == ["fit_outfit"]
+    assert stages({**base, "video": False}) == ["fit_outfit"]
+    assert _workflow_tools("C", base) == ["garment.fit"]
+    assert wants_walk_bake(base) is False
+    # video opt-in: bake + render, even alongside fit_only (legacy rule)
+    assert stages({**base, "video": True}) == ["fit_outfit", "walk_bake", "walk_render"]
+    assert stages({**base, "video": True, "fit_only": True}) == \
+        ["fit_outfit", "walk_bake", "walk_render"]
+    assert _workflow_tools("C", {**base, "video": True}) == \
+        ["garment.fit", "video.bake", "video.render"]
+    # explicit walk opt-ins bake without rendering
+    assert stages({**base, "walk_type": "confident"}) == ["fit_outfit", "walk_bake"]
+    assert stages({**base, "bake": True}) == ["fit_outfit", "walk_bake"]
+    # fit_only wins over the non-video opt-ins
+    assert stages({**base, "fit_only": True, "walk_type": "confident"}) == ["fit_outfit"]
+    assert _workflow_tools("C", {**base, "fit_only": True}) == ["garment.fit"]

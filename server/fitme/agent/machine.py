@@ -659,6 +659,24 @@ def run_walk_render_guarded(req: dict) -> dict:
     return run_walk(req, "walk_render")
 
 
+def wants_walk_bake(request: dict) -> bool:
+    """The walk-cloth bake is opt-in (2027-01-01): it costs minutes of cloth
+    simulation (20-minute budget, 1502 frames), so it must never run merely
+    because a fit was requested — a garment+avatar selection with no walk
+    opted in used to bake anyway and the owner had to cancel it. It runs
+    for a video request, an explicit walk style/type, or bake=True.
+    fit_only suppresses the non-video opt-ins; a video request still
+    needs the bake for its render even when fit_only was also sent
+    (legacy rule, preserved). Single source of truth for build_workflow,
+    _workflow_tools and the joblog's included-steps mirror."""
+    if request.get("video"):
+        return True
+    if request.get("fit_only"):
+        return False
+    return bool(request.get("walk_type") or request.get("walk_style")
+                or request.get("bake"))
+
+
 def build_workflow(name: str, request: dict) -> Workflow:
     name = name.upper()
     if name == "A":
@@ -667,7 +685,7 @@ def build_workflow(name: str, request: dict) -> Workflow:
         return Workflow("B", [Stage("photo_to_asset", (4,), run_photo, qc_photo, apply_sim)])
     if name == "C":
         stages = [Stage("fit_outfit", (3,), run_fit, qc_fit, apply_sim)]
-        if not request.get("fit_only") or request.get("video"):
+        if wants_walk_bake(request):
             stages.append(Stage("walk_bake", (5,), run_walk_bake_guarded, qc_walk_bake,
                                 apply_sim))
         if request.get("video"):
@@ -793,13 +811,14 @@ STAGE_TOOL = {stage: tool for tool, stage in TOOL_STAGE.items() if tool != "blen
 
 def _workflow_tools(name: str, request: dict) -> list[str]:
     """Tool chain for a workflow letter — mirrors build_workflow's inclusion
-    rules exactly (fit always; bake unless fit-only; render only with video)."""
+    rules exactly (fit always; bake only when wants_walk_bake; render only
+    with video)."""
     if name == "A":
         return ["body.capture"]
     if name == "B":
         return ["photo.ingest"]
     tools = ["garment.fit"]
-    if not request.get("fit_only") or request.get("video"):
+    if wants_walk_bake(request):
         tools.append("video.bake")
     if request.get("video"):
         tools.append("video.render")
