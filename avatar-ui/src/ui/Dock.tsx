@@ -6,12 +6,26 @@ import { Caption, Icon } from './bits';
 import { statusText, useKeys, useMic, useView } from './hooks';
 import { SettingsDialog } from './SettingsDialog';
 import { Stage } from './Stage';
+import { UnifiedStreamStore, connectUnifiedStream, pipelineNotice, renderReadyNotice } from '../core/unifiedStream';
 const DEV_TOOLS = import.meta.env.DEV || import.meta.env.VITE_DEV_PANEL === '1';
 const DevPanel = DEV_TOOLS ? lazy(() => import('./DevPanel')) : null;
 export function Dock({ s }: { s: Session }) {
   const v = useView(s.ctl), mic = useMic(s), [text, setText] = useState(''), [open, setOpen] = useState(false), [stats, setStats] = useState<StageStats | null>(null), log = useRef<HTMLDivElement>(null), fileRef = useRef<HTMLInputElement>(null), [img, setImg] = useState<{ mime: string; base64: string; thumb: string } | null>(null), dev = DEV_TOOLS && new URLSearchParams(location.search).has('dev'), demo = s.config.backend === 'hardcoded', name = s.config.assistantName;
   useKeys(s, mic); const status = statusText(v, mic.state), busy = v.conversation === 'speaking' || v.conversation === 'thinking';
   useEffect(() => { const e = log.current; if (e && v.messages.length) e.scrollTo({ top: e.scrollHeight, behavior: v.settings.motion === 'full' ? 'smooth' : 'auto' }); }, [v.messages, v.conversation, v.settings.motion]);
+  // Unified /v1 stream: pipeline/agent events share the avatar's origin.
+  // Terminal transitions surface as notices; everything else lands in the
+  // store for workspace views. Silent when the backend is absent (demo/dev).
+  useEffect(() => {
+    if (!s.config.unifiedStream) return;
+    const store = new UnifiedStreamStore();
+    const conn = connectUnifiedStream(store);
+    const off = store.subscribe(ev => {
+      const notice = pipelineNotice(ev) ?? renderReadyNotice(ev);
+      if (notice) s.ctl.notify(notice.text, notice.kind);
+    });
+    return () => { off(); conn.close(); };
+  }, [s]);
   /** Load an image file, downscale it (1280px JPEG for the wire, 160px thumb for the log). */
   const pickImage = async (f: File | undefined) => {
     if (!f) return;

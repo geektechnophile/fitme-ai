@@ -2,5 +2,6 @@
   "backend": "websocket",
   "url": "/avatar-ws",
   "token": "",
-  "assistantName": "Edna"
+  "assistantName": "Edna",
+  "unifiedStream": true
 }

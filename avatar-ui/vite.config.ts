@@ -10,6 +10,7 @@ import react from '@vitejs/plugin-react';
 const avatarProxy = {
   '/avatar-ws': { target: 'ws://127.0.0.1:8765', ws: true, rewrite: (p: string) => p.replace('/avatar-ws', '/avatar') },
   '/audio': { target: 'http://127.0.0.1:8766' },
+  '/v1': { target: 'http://127.0.0.1:8080' },
 };
 export default defineConfig({
   plugins: [react()], base: './',
