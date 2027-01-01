@@ -9,7 +9,6 @@ import {
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
-import { LogButtons } from './JobLogPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
 
@@ -38,75 +37,34 @@ function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading };
 }
 
-/** Live progress for one submitted job (avatar build / fitting): polls the
- * structured job log every 1.5s, so the panel moves continuously instead of sitting static
- * until the result lands. Stops polling itself at a terminal status. */
-function JobProgress({ jobId, label, onDone }: {
-  jobId: string; label: string; onDone?: (status: string) => void;
+/** Headless job watcher (avatar build / fitting): polls the structured job
+ * log every 1.5s and fires onDone at a terminal status, so builds/fits still
+ * complete and refresh the lists — but renders nothing (the job-progress
+ * panel was deleted from Avatar & Fit; live detail lives in the Stitch tab). */
+function JobWatcher({ jobId, onDone }: {
+  jobId: string; onDone?: (status: string) => void;
 }) {
-  const [log, setLog] = useState<JobLog | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [elapsed, setElapsed] = useState(0);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-
   useEffect(() => {
     let off = false;
     let finished = false;
-    setLog(null); setErr(null); setElapsed(0);
-    const t0 = Date.now();
-    const tick = window.setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
     const load = () => {
       getJobLog(jobId).then(v => {
-        if (off) return;
-        setLog(v); setErr(null);
-        if (!finished && jobProgress(v).terminal) {
+        if (off || finished) return;
+        if (jobProgress(v).terminal) {
           finished = true;
           window.clearInterval(iv);
           doneRef.current?.(String(v.status ?? ''));
         }
-      }).catch((e: unknown) => {
-        if (!off) setErr(e instanceof Error ? e.message : String(e));
-      });
+      }).catch(() => { /* keep polling; the Stitch tab shows the detail */ });
     };
     load();
     const iv = window.setInterval(load, 1500);
-    return () => { off = true; window.clearInterval(iv); window.clearInterval(tick); };
+    return () => { off = true; window.clearInterval(iv); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
-
-  const view = jobProgress(log);
-  const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-  const terminalText: Record<string, string> = {
-    DONE: 'Completed', BROKE: 'Stopped with errors — see below',
-    REFUSED: 'Refused', NEEDS_REVIEW: 'Finished — needs review', CANCELLED: 'Cancelled',
-  };
-  const steps = (log?.steps ?? []).filter(st => st.status !== 'skipped');
-  return <div className="job-progress" aria-live="polite">
-    <div className="job-progress-head">
-      <span className={`job-spin${view.terminal ? ' done' : ''}`} aria-hidden="true" />
-      <strong>{label}</strong>
-      <span className="ws-dim">job {jobId} · {mmss}{view.terminal ? '' : ' · live'}</span>
-      <LogButtons jobId={jobId} />
-    </div>
-    <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={view.percent} aria-label={`${label} progress`}>
-      <div className="job-bar-fill" style={{ width: `${view.percent}%` }} />
-    </div>
-    {view.terminal
-      ? <p className="ws-dim">{terminalText[String(log?.status ?? '').toUpperCase()] ?? log?.status}</p>
-      : <p className="ws-dim">{view.current
-          ? `${view.current.title}${view.current.detail ? ` — ${view.current.detail}` : ''}`
-          : 'Queued…'}{view.included > 0 && !view.terminal ? ` · ${view.percent}%` : ''}</p>}
-    {steps.length > 0 && <ol className="job-steps">
-      {steps.map(st => <li key={st.n} className={`job-step is-${st.status}`}>
-        {st.status === 'done' || st.status === 'cached' ? '✓ ' : st.status === 'running' ? '● ' : '○ '}
-        {st.title}
-      </li>)}
-    </ol>}
-    {err && <p className="ws-dim">progress temporarily unavailable: {err}</p>}
-    {(log?.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
-  </div>;
+  return null;
 }
 
 /** Progress-style numeric selector: a slider with a live readout (the
@@ -207,7 +165,6 @@ function AvatarFitPanel() {
   }, [visibleOutfits, selMaterial, selectedAvatar, selOutfit]);
 
   // --- fit
-  const [fitResult, setFitResult] = useState<string | null>(null);
   const [fitError, setFitError] = useState<string | null>(null);
   const [fitJob, setFitJob] = useState<string | null>(null);
   const [busyFit, setBusyFit] = useState(false);
@@ -230,7 +187,7 @@ function AvatarFitPanel() {
   };
   const fitSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setFitError(null); setFitResult(null); setFitJob(null); setBusyFit(true); setFitOutcome('');
+    setFitError(null); setFitJob(null); setBusyFit(true); setFitOutcome('');
     setLastFitMode(fitMode);
     try {
       const out = await submitAgentRun(buildFitPayload({
@@ -239,9 +196,6 @@ function AvatarFitPanel() {
       }));
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
       if (jobId) setFitJob(jobId); else setBusyFit(false);
-      setFitResult(fitMode === 'walk'
-        ? `job ${jobId} queued — generating the 15-second ramp walk.`
-        : `job ${jobId} queued — generating the dressed avatar (3D).`);
       // Straight to the Pipeline tab to watch the 1–12 stages advance.
       if (jobId) navigate({ area: 'studio', tab: 'pipeline' });
     } catch (err) { setBusyFit(false); setFitError(err instanceof Error ? err.message : String(err)); }
@@ -286,7 +240,7 @@ function AvatarFitPanel() {
         <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
       </form>
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
-      {buildJob && <JobProgress jobId={buildJob} label="Building avatar" onDone={() => {
+      {buildJob && <JobWatcher jobId={buildJob} onDone={() => {
         setBusyBuild(false);
         void loadAvatars();
         if (builtId) setSelAvatar(builtId);
@@ -340,8 +294,7 @@ function AvatarFitPanel() {
       {palette.error && <p className="ws-dim">Palettes unavailable: {palette.error}</p>}
       {!selAvatar && <p className="ws-dim">Build or pick an avatar first — fitting needs a body to dress.</p>}
       {fitError && <p className="ws-error" role="alert">{fitError}</p>}
-      {fitResult && <p className="ws-result-text" role="status">{fitResult}</p>}
-      {fitJob && <JobProgress jobId={fitJob} label="Fitting garment" onDone={status => {
+      {fitJob && <JobWatcher jobId={fitJob} onDone={status => {
         setBusyFit(false);
         setFitOutcome(status.toUpperCase());
       }} />}

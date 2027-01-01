@@ -1,6 +1,11 @@
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/nunito';
-import '@fontsource-variable/baloo-2';
+import '@fontsource-variable/jost';
+import '@fontsource/playfair-display/500.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/playfair-display/800.css';
+import '@fontsource/playfair-display/500-italic.css';
+import '@fontsource/playfair-display/600-italic.css';
 import './ui/styles.css';
 import { loadConfig } from './backend';
 import { createSession } from './platform/session';

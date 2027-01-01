@@ -1,4 +1,4 @@
-:root{--ink:#141a26;--panel:#1c2434;--raise:#273246;--line:#36435a;--text:#eef2f8;--soft:#a9b6ca;--blue:#55b7e8;--plum:#643550;--rose:#f0708f;--brass:#d9ab63;--r:14px;color-scheme:dark;font:400 1rem/1.5 'Nunito Variable',system-ui,sans-serif;color:var(--text);background:var(--ink)}
+:root{--ink:#141a26;--panel:#1c2434;--raise:#273246;--line:#36435a;--text:#eef2f8;--soft:#a9b6ca;--blue:#55b7e8;--plum:#643550;--rose:#f0708f;--brass:#d9ab63;--r:14px;color-scheme:dark;font:400 1rem/1.5 'Jost Variable',system-ui,sans-serif;color:var(--text);background:var(--ink)}
 *{box-sizing:border-box}html,body,#root{height:100%;margin:0}body{overflow:hidden;background:var(--ink)}
 h1,h2,h3,h4,p{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:var(--raise);border-radius:10px;padding:.5rem .9rem;min-height:44px}button:hover{background:#31405a}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--brass);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -66,9 +66,9 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
    Orbitron display type, mono micro-labels, neon teal/brass accents over a
    deep-space gradient with a whisper of CRT scanlines. Later rules win
    over the base stylesheet above by cascade order. */
-:root{--ink:#171019;--panel:rgba(40,27,38,.72);--raise:rgba(255,209,178,.10);--line:rgba(255,183,165,.24);--text:#fff3e4;--soft:#d8b7ab;--blue:#7fd4ff;--neon:#ff6b5e;--plum:#93304a;--rose:#ff7d6b;--brass:#ffb454;--r:22px;--font-display:'Baloo 2 Variable','Nunito Variable',ui-rounded,system-ui,sans-serif;--font-mono:ui-monospace,'SFMono-Regular','Space Mono',Menlo,Consolas,monospace;--glass-shadow:0 18px 40px rgba(10,4,10,.5),inset 0 1px 0 rgba(255,243,228,.14),inset 0 -1px 0 rgba(255,243,228,.03)}
-body{background:radial-gradient(900px 620px at 85% -10%,rgba(255,107,94,.20),transparent 60%),radial-gradient(900px 700px at -10% 110%,rgba(127,212,255,.12),transparent 60%),radial-gradient(650px 480px at 50% 55%,rgba(255,180,84,.06),transparent 65%),linear-gradient(160deg,#21131f,#171019 55%,#1d1119)}
-body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+:root{--ink:#12100e;--panel:rgba(28,24,19,.78);--raise:rgba(242,234,217,.08);--line:rgba(201,164,92,.30);--text:#f2ead9;--soft:#b8ab93;--blue:#e3c88f;--neon:#c9a45c;--plum:#4a232c;--rose:#b0525f;--brass:#c9a45c;--r:8px;--font-display:'Playfair Display',Georgia,serif;--font-mono:ui-monospace,'SFMono-Regular','Space Mono',Menlo,Consolas,monospace;--glass-shadow:0 18px 40px rgba(5,4,2,.55),inset 0 1px 0 rgba(242,234,217,.10),inset 0 -1px 0 rgba(242,234,217,.02)}
+body{background:radial-gradient(1000px 640px at 85% -10%,rgba(201,164,92,.10),transparent 60%),radial-gradient(800px 600px at -10% 110%,rgba(122,46,58,.16),transparent 60%),linear-gradient(160deg,#181310,#12100e 55%,#0e0c0a)}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(242,234,217,.015) 0 1px,transparent 1px 3px)}
 #root{position:relative;z-index:1}
 h1,h2,.who h1,.ws-head h1,.studio-title{font-family:var(--font-display);font-weight:700;letter-spacing:.05em}
 .ws-form label,.who p,.job-step{font-family:var(--font-mono);text-transform:uppercase;letter-spacing:.14em}
@@ -367,26 +367,26 @@ dialog.confirm-dialog{width:min(440px,calc(100vw - 1.5rem))}
 /* Retro Baymax (Disney) finish: warm cream + coral, chunky rounded toy forms,
    dotted-eye motif under page titles, rounder/chunkier icons. Visual only —
    no options, layout behaviour or functionality change. */
-::selection{background:#ff6b5e;color:#2b0d08}
-*{scrollbar-width:thin;scrollbar-color:#6b4258 transparent}
+::selection{background:#c9a45c;color:#171208}
+*{scrollbar-width:thin;scrollbar-color:#5c5040 transparent}
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:#6b4258;border-radius:99px;border:2px solid transparent;background-clip:padding-box}
-::-webkit-scrollbar-thumb:hover{background:#ff6b5e;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb{background:#5c5040;border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#c9a45c;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-track{background:transparent}
 h1,h2,.who h1,.ws-head h1,.studio-title{letter-spacing:.01em}
-.ws-head h1::after,.studio-title::after,.who h1::after{content:'';display:block;width:60px;height:12px;margin-top:4px;background-image:radial-gradient(circle at 6px 6px,#fff3e4 4px,transparent 4.8px),radial-gradient(circle at 36px 6px,#fff3e4 4px,transparent 4.8px);background-repeat:no-repeat;opacity:.9}
+.ws-head h1::after,.studio-title::after,.who h1::after{content:'';display:block;width:132px;height:9px;margin-top:6px;background-image:linear-gradient(90deg,transparent,#c9a45c 22%,#c9a45c 44%,transparent 50%,#c9a45c 56%,#c9a45c 78%,transparent),radial-gradient(circle at 50% 50%,#c9a45c 2.6px,transparent 3.2px);background-size:100% 1px,9px 9px;background-position:0 4px,50% 50%;background-repeat:no-repeat;opacity:.85}
 button{border:2px solid rgba(255,243,228,.22)}
-button:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 2px rgba(255,107,94,.35),0 10px 24px rgba(2,6,18,.4)}
-.send,.ws-form button,.wback{box-shadow:0 8px 24px rgba(255,107,94,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+button:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(201,164,92,.45),0 10px 24px rgba(5,4,2,.45)}
+.send,.ws-form button,.wback,.out-compare-btn{box-shadow:0 8px 24px rgba(201,164,92,.30),inset 0 1px 0 rgba(255,255,255,.4)}
 .icon,.link{border:0;box-shadow:none}
-dialog{border:2px solid rgba(255,179,165,.35);border-radius:26px}
+dialog{border:1px solid rgba(201,164,92,.45);border-radius:10px}
 .ws-card,.ws-result,.talk,.job-progress{border-width:2px}
 input,select{border-radius:14px}
-input[role=switch]:checked{background:#ff6b5e}
-.job-timer{border-color:rgba(255,107,94,.5)}
-:focus-visible{outline-color:#ff7d6b}
-.fit-ic-svg,.nav-ic-svg{stroke-width:2.15}
-.icon svg{stroke-width:2.15}
+input[role=switch]:checked{background:#c9a45c}
+.job-timer{border-color:rgba(201,164,92,.55)}
+:focus-visible{outline-color:#c9a45c}
+.fit-ic-svg,.nav-ic-svg{stroke-width:1.5}
+.icon svg{stroke-width:1.5}
 .pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:20px}
 
 /* Bottom navigation + internal route blocks: one SPA page — visited blocks
@@ -439,3 +439,15 @@ input[role=switch]:checked{background:#ff6b5e}
 .out-compare-item{display:flex;flex-direction:column;gap:.4rem}
 .out-compare-item .model-viewer{height:230px}
 .out-compare-video{width:100%;border-radius:16px;background:#000}
+
+/* Classical retro (noir atelier) finish: Playfair serif display, Jost
+   letterspaced uppercase labels, antique gold on warm charcoal, hairline
+   gold rules, tailored corners. Visual only — overrides the playful
+   Baymax finish above by cascade order. */
+:root{--display:'Playfair Display',Georgia,serif;--mono:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;--text-dim:#b8ab93}
+h1,h2,.who h1,.ws-head h1,.studio-title{font-family:'Playfair Display',Georgia,serif;font-weight:700;letter-spacing:.01em}
+button{border-radius:6px;letter-spacing:.1em;text-transform:uppercase;font-weight:600}
+.bottom-nav-btn{border-radius:4px;letter-spacing:.14em;text-transform:uppercase}
+.bottom-nav-btn.is-active{background:linear-gradient(135deg,#c9a45c,#a87f3f);border-color:rgba(242,234,217,.55);color:#171208}
+.ws-card,.ws-result,.talk,.out-avatar-card,.out-card,.out-compare-card,.out-row,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:8px}
+input,select{border-radius:6px}

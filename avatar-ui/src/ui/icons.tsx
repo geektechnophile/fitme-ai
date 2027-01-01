@@ -1,129 +1,129 @@
-/** Inline stroke icons for the shell nav (single set, currentColor).
- * Kept dependency-free: 24x24 grid, round caps, sized by CSS (.nav-ic-svg). */
+/** Inline stroke icons (single luxury line set, currentColor).
+ * Fashion-enterprise standard: one consistent 1.5-weight stroke on a 24 grid,
+ * precise geometry, generous clearspace, minimal detail. Kept dependency-free;
+ * sized by CSS (.fit-ic-svg / .nav-ic-svg). */
 
 const PATHS: Record<string, string[]> = {
   library: [
-    '<rect x="4" y="4" width="7" height="7" rx="2" />',
-    '<rect x="13" y="4" width="7" height="7" rx="2" />',
-    '<rect x="4" y="13" width="7" height="7" rx="2" />',
-    '<rect x="13" y="13" width="7" height="7" rx="2" />',
+    '<rect x="4.5" y="4.5" width="6" height="6" rx="1" />',
+    '<rect x="13.5" y="4.5" width="6" height="6" rx="1" />',
+    '<rect x="4.5" y="13.5" width="6" height="6" rx="1" />',
+    '<rect x="13.5" y="13.5" width="6" height="6" rx="1" />',
   ],
   builder: [
-    '<circle cx="10" cy="8" r="3.5" />',
-    '<path d="M3.5 20c1.3-3.8 3.7-5.7 6.5-5.7 1.7 0 3.2.7 4.4 2" />',
-    '<path d="M18.5 13.5v6M15.5 16.5h6" />',
+    '<circle cx="10.5" cy="8" r="3.2" />',
+    '<path d="M4 20c.9-3.4 3.3-5.2 6.5-5.2 1.2 0 2.3.3 3.3.8" />',
+    '<path d="M17.5 14.5v6M14.5 17.5h6" />',
   ],
   fitting: [
-    '<path d="M12 4.8a1.9 1.9 0 1 1 1.9 1.9c-.8.4-1.9 1.1-1.9 2.3" />',
-    '<path d="M12 9.5 3.5 19h17L12 9.5z" />',
+    '<path d="M12 3.6a1.9 1.9 0 1 1 1.9 1.9c-.8.43-1.4.94-1.4 1.9" />',
+    '<path d="M12 7.4 3.6 15a1.7 1.7 0 0 0 1.2 2.9h14.4a1.7 1.7 0 0 0 1.2-2.9L12 7.4z" />',
   ],
-  pipeline: ['<path d="M3 12h4l2.5-6.5 4 13L16 12h5" />'],
+  pipeline: ['<path d="M3.5 12h3.8l2.2-5.2 4 10.4L15.8 12h4.7" />'],
   upgrade: [
-    '<circle cx="12" cy="12" r="8.5" />',
-    '<path d="M12 16.5v-8M8.5 11.5 12 8l3.5 3.5" />',
+    '<circle cx="12" cy="12" r="8.6" />',
+    '<path d="M12 16.2V8.8M8.9 11.7 12 8.6l3.1 3.1" />',
   ],
   page: [
-    '<rect x="4" y="4" width="16" height="16" rx="2.5" />',
-    '<path d="M4 9.5h16M9.5 9.5V20" />',
+    '<rect x="6" y="3.5" width="12" height="17" rx="1.6" />',
+    '<path d="M9 8.5h6M9 12h6M9 15.5h4" />',
   ],
   dock: [
-    '<path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-5.5 4v-14A1.5 1.5 0 0 1 5 4.5z" />',
-    '<path d="M8.5 9h7M8.5 12h4.5" />',
+    '<path d="M4.5 5h15v9.5H11L6.2 18.3v-3.8H4.5V5z" />',
+    '<path d="M8 8.5h8M8 11.5h5" />',
   ],
   watch: [
-    '<rect x="7" y="7" width="10" height="10" rx="3.2" />',
-    '<path d="M9.5 3.8h5M9.5 20.2h5M12 10v2.6l1.9 1.3" />',
+    '<rect x="7" y="7" width="10" height="10" rx="3" />',
+    '<path d="M9.8 3.8h4.4M9.8 20.2h4.4M12 9.8v2.5l1.8 1.2" />',
   ],
 };
 
 const FIT_PATHS: Record<string, string[]> = {
   female: [
-    '<circle cx="12" cy="7.5" r="4.2" />',
-    '<path d="M12 11.7v8M8.7 16.3h6.6" />',
+    '<circle cx="12" cy="6.4" r="3" />',
+    '<path d="M10 10.8h4l2.3 9.2H7.7L10 10.8z" />',
   ],
   male: [
-    '<circle cx="10" cy="14" r="4.2" />',
-    '<path d="M13.1 10.9 17.8 6.2M14.2 6.2h3.6v3.6" />',
+    '<circle cx="12" cy="6.4" r="3" />',
+    '<path d="M12 9.4v10.4M8.2 13.2h7.6M12 19.8l-3.1 1.7M12 19.8l3.1 1.7" />',
   ],
   palette: [
     '<path d="M12 3.8a8.2 8.2 0 1 0 0 16.4c1.1 0 1.9-.8 1.9-1.8 0-.7-.5-1-.5-1.6 0-.9.8-1.5 1.7-1.5h1.7a4.2 4.2 0 0 0 4.2-4.2c0-4-4-7.3-9-7.3z" />',
-    '<circle cx="8" cy="9.5" r="1.05" fill="currentColor" stroke="none" />',
-    '<circle cx="12" cy="7.6" r="1.05" fill="currentColor" stroke="none" />',
-    '<circle cx="15.8" cy="10.2" r="1.05" fill="currentColor" stroke="none" />',
-    '<circle cx="7.7" cy="13.6" r="1.05" fill="currentColor" stroke="none" />',
+    '<circle cx="8.2" cy="9.7" r="0.95" fill="currentColor" stroke="none" />',
+    '<circle cx="12" cy="7.7" r="0.95" fill="currentColor" stroke="none" />',
+    '<circle cx="15.7" cy="10.3" r="0.95" fill="currentColor" stroke="none" />',
+    '<circle cx="7.8" cy="13.7" r="0.95" fill="currentColor" stroke="none" />',
   ],
   user: [
-    '<circle cx="12" cy="8" r="3.6" />',
-    '<path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4" />',
+    '<circle cx="12" cy="8" r="3.4" />',
+    '<path d="M5 20c1-3.7 3.7-5.5 7-5.5s6 1.8 7 5.5" />',
   ],
   shirt: [
-    '<path d="M9 4.5 4 7l1.8 3.4L8 9.8V20h8V9.8l2.2.6L20 7l-5-2.5c-.4 1.4-1.5 2.2-3 2.2S9.4 5.9 9 4.5z" />',
+    '<path d="M9.2 4.2 3.8 6.8l1.7 3.6 2.3-.7v9.9h8.4v-9.9l2.3.7 1.7-3.6-5.4-2.6a2.9 2.9 0 0 1-5.6 0z" />',
   ],
   hanger: [
-    '<path d="M12 3.5a1.8 1.8 0 1 1 1.8 1.8c-.8.5-1.3 1-1.3 1.9" />',
-    '<path d="M12 7.2 3.5 15a1.6 1.6 0 0 0 1.2 2.7h14.6a1.6 1.6 0 0 0 1.2-2.7L12 7.2z" />',
+    '<path d="M12 3.6a1.9 1.9 0 1 1 1.9 1.9c-.8.43-1.4.94-1.4 1.9" />',
+    '<path d="M12 7.4 3.6 15a1.7 1.7 0 0 0 1.2 2.9h14.4a1.7 1.7 0 0 0 1.2-2.9L12 7.4z" />',
   ],
   wear3d: [
-    '<circle cx="9.5" cy="4.8" r="1.9" />',
-    '<path d="M6.8 20.5v-6L4 10.2l2.7-1.4 2.6 2h.4l2.6-2L15 10.2l-2.8 4.3v6" />',
-    '<path d="M18 13.5 20.7 15v4.2L18 20.7 15.3 19.2V15L18 13.5zM15.3 15 18 16.5 20.7 15M18 16.5v4.2" />',
+    '<path d="M12 3.2 19.8 7.6v8.8L12 20.8 4.2 16.4V7.6L12 3.2z" />',
+    '<path d="M12 12 19.8 7.6M12 12 4.2 7.6M12 12v8.8" />',
   ],
   walk: [
-    '<circle cx="14.8" cy="4" r="1.9" />',
-    '<path d="M13.2 7.2 10.8 11l2.8 1.4 1.7 4.1M10.8 11l-3.4 2.1.9 5M13.6 12.4l3.3 1.4 1 3.6M11.6 8.4l-2.9 1.5-2.9-.6M3.5 12.5h3M2.8 16.5h3" />',
+    '<circle cx="15" cy="4.1" r="1.8" />',
+    '<path d="M13.8 6.9 11.5 11l2.7 1.3 1.6 3.9M11.5 11l-3.2 2 .8 4.8M14.2 12.3l3.2 1.3 1.1 3.4M12.2 8.1l-2.7 1.4-2.8-.5" />',
+    '<path d="M3.5 12.5h2.8M2.8 16.8h2.8" />',
   ],
   generate: [
-    '<path d="M11 3.5 12.5 8 17 9.5 12.5 11 11 15.5 9.5 11 5 9.5 9.5 8 11 3.5z" />',
-    '<path d="M17.8 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z" />',
-    '<path d="M5.5 16.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5.5-1.4z" />',
+    '<path d="M12 4.5l1.4 5.5 5.5 1.5-5.5 1.4L12 18.5l-1.5-5.6L5 11.5l5.5-1.5L12 4.5z" />',
+    '<path d="M18.2 15.2l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6.6-1.6z" />',
   ],
   copy: [
-    '<rect x="9" y="9" width="11" height="11" rx="2" />',
-    '<path d="M5 15V6a2 2 0 0 1 2-2h9" />',
+    '<path d="M8 15.5v-8A1.5 1.5 0 0 1 9.5 6H18" />',
+    '<rect x="9" y="9" width="10.5" height="10.5" rx="1.6" />',
   ],
   terminal: [
-    '<rect x="3.5" y="5" width="17" height="14" rx="2.5" />',
-    '<path d="M7 9.5l3 2.5-3 2.5M12.5 15H17" />',
+    '<path d="M5.5 7.5 9 10.8l-3.5 3.3M12.5 14.8H17.5" />',
   ],
   viewList: [
-    '<path d="M8.5 6h12M8.5 12h12M8.5 18h12" />',
-    '<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />',
-    '<circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />',
-    '<circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />',
+    '<path d="M9 6.5h11M9 12h11M9 17.5h11" />',
+    '<rect x="4" y="5.2" width="2.4" height="2.4" rx="0.7" />',
+    '<rect x="4" y="10.7" width="2.4" height="2.4" rx="0.7" />',
+    '<rect x="4" y="16.2" width="2.4" height="2.4" rx="0.7" />',
   ],
   viewGrid: [
-    '<rect x="4" y="4" width="7" height="7" rx="1.8" />',
-    '<rect x="13" y="4" width="7" height="7" rx="1.8" />',
-    '<rect x="4" y="13" width="7" height="7" rx="1.8" />',
-    '<rect x="13" y="13" width="7" height="7" rx="1.8" />',
+    '<rect x="4.2" y="4.2" width="6.3" height="6.3" rx="1" />',
+    '<rect x="13.5" y="4.2" width="6.3" height="6.3" rx="1" />',
+    '<rect x="4.2" y="13.5" width="6.3" height="6.3" rx="1" />',
+    '<rect x="13.5" y="13.5" width="6.3" height="6.3" rx="1" />',
   ],
   viewTimeline: [
     '<path d="M3.5 12h17" />',
-    '<circle cx="6" cy="12" r="2.2" />',
-    '<circle cx="12" cy="12" r="2.2" />',
-    '<circle cx="18" cy="12" r="2.2" />',
+    '<circle cx="6.2" cy="12" r="2" />',
+    '<circle cx="12" cy="12" r="2" />',
+    '<circle cx="17.8" cy="12" r="2" />',
   ],
   viewCompact: [
-    '<path d="M4 7h16M4 12h9M4 17h16" />',
+    '<path d="M4 5.5h16M4 10h9M4 14.5h16M4 19h9" />',
   ],
   trash: [
-    '<path d="M4 6.5h16M9.5 6V4.8A.8.8 0 0 1 10.3 4h3.4a.8.8 0 0 1 .8.8V6M6.5 6.5l1 13h9l1-13" />',
-    '<path d="M10 10v6M14 10v6" />',
+    '<path d="M4.5 6.5h15M9.8 6.5V5a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1v1.5M6.8 6.5l.9 12.3a1.8 1.8 0 0 0 1.8 1.7h5a1.8 1.8 0 0 0 1.8-1.7l.9-12.3" />',
+    '<path d="M10.2 10.5v6M13.8 10.5v6" />',
   ],
   clock: [
-    '<circle cx="12" cy="12" r="8.5" />',
-    '<path d="M12 7.5V12l3 2" />',
+    '<circle cx="12" cy="12" r="8.2" />',
+    '<path d="M12 7.8V12l2.8 1.8" />',
   ],
   viewChips: [
-    '<rect x="3" y="9" width="7.5" height="6" rx="3" />',
-    '<rect x="13.5" y="9" width="7.5" height="6" rx="3" />',
+    '<rect x="3.5" y="9.5" width="7" height="5.5" rx="2.7" />',
+    '<rect x="13.5" y="9.5" width="7" height="5.5" rx="2.7" />',
   ],
   outputs: [
-    '<path d="M12 4v9.5m0 0L8 9.8M12 13.5l4-3.7" />',
-    '<path d="M4.5 15.5v3A1.8 1.8 0 0 0 6.3 20.3h11.4a1.8 1.8 0 0 0 1.8-1.8v-3" />',
+    '<path d="M12 4v9.8m0 0-3.8-3.8M12 13.8l3.8-3.8" />',
+    '<path d="M4.8 15.8v2.7a1.8 1.8 0 0 0 1.8 1.8h10.8a1.8 1.8 0 0 0 1.8-1.8v-2.7" />',
   ],
   close: [
-    '<path d="M6 6l12 12M18 6L6 18" />',
+    '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />',
   ],
 };
 
@@ -133,7 +133,7 @@ export function FitIcon({ name }: { name: string }) {
   const parts = FIT_PATHS[name] ?? ['<circle cx="12" cy="12" r="4" />'];
   return (
     <svg className="fit-ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: parts.join('') }} />
   );
 }
@@ -142,7 +142,7 @@ export function NavIcon({ name }: { name: string }) {
   const parts = PATHS[name] ?? ['<circle cx="12" cy="12" r="4" />'];
   return (
     <svg className="nav-ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
       dangerouslySetInnerHTML={{ __html: parts.join('') }} />
   );
 }
