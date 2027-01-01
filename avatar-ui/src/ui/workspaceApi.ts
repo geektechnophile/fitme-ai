@@ -117,7 +117,29 @@ export interface OutputRow {
   url: string;
   thumbnail_url?: string;
   outfit_id?: string;
+  /** Provenance recorded with the output: which garment, colour and
+   * fabric were used, and on which avatar (best-effort, server-enriched). */
+  outfit_name?: string;
+  color_hex?: string;
+  color_name?: string;
+  fabric?: string;
+  fabric_name?: string;
+  avatar_id?: string;
   [key: string]: unknown;
+}
+
+/** One-line provenance for an output row: garment, colour, fabric, avatar —
+ * whichever the server recorded for this output. */
+export function outputMetaLine(o: OutputRow): string {
+  const bits: string[] = [];
+  const garment = o.outfit_name || o.outfit_id;
+  if (garment) bits.push(`Garment: ${garment}`);
+  const colour = [o.color_name, o.color_hex].filter(Boolean).join(' ');
+  if (colour) bits.push(`Colour: ${colour}`);
+  const fabric = o.fabric_name || o.fabric;
+  if (fabric) bits.push(`Fabric: ${fabric}`);
+  if (o.avatar_id) bits.push(`Avatar: ${o.avatar_id}`);
+  return bits.join(' · ');
 }
 
 export const listOutputs = async (): Promise<OutputRow[]> =>

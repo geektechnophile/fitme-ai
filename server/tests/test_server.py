@@ -498,6 +498,53 @@ def test_outputs_include_a_fit_from_an_ondisk_job_folder_without_a_row(db, root)
     assert deleted.status == 200 and not (folder / "output2.glb").exists()
 
 
+def test_outputs_carry_garment_colour_fabric_and_avatar_meta(db, root):
+    """Each output row says what garment, colour and avatar it used: the
+    look the owner picked (palette + fabric) and the avatar from the job
+    payload, with the outfit display name resolved from the registry."""
+    db.upsert_outfit({
+        "outfit_id": "young-adults-female-trousers", "name": "Young Adults Female Trousers",
+        "variant": "", "category": "bottoms", "sex": "female", "age_group": "young_adults",
+        "min_age": 18, "max_age": 29, "simulation_wave": 1, "default_fabric": "cotton",
+        "view_coverage": "front_back", "built": 1, "status": "passed", "faults": [],
+        "folder": None, "thumbnail": None, "preview": None, "pattern": None, "spec": None})
+    folder = root.job("agent-metafit")
+    folder.mkdir(parents=True)
+    db.submit_job("agent-metafit", "agent_C",
+                  {"workflow": "C", "avatar": "05fa16c09031",
+                   "outfit": "young-adults-female-trousers-m",
+                   "look": {"palette_id": "sage", "fabric": "linen"}}, str(folder))
+    db.mark_done("agent-metafit", 0)
+    (folder / "output2.glb").write_bytes(b"glTF")
+    (folder / "thumbnail.jpg").write_bytes(b"\xff\xd8")
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    fit = next(r for r in rows if r["job_id"] == "agent-metafit")
+    assert fit["avatar_id"] == "05fa16c09031"
+    assert fit["outfit_name"] == "Young Adults Female Trousers"
+    assert fit["color_hex"] == "#9caf88" and fit["color_name"] == "Sage"
+    assert fit["fabric"] == "linen" and fit["fabric_name"] == "Linen"
+    assert fit["thumbnail_url"] == "/api/jobs/agent-metafit/artifacts/thumbnail.jpg"
+
+
+def test_outputs_meta_falls_back_to_the_garment_spec(db, root):
+    """With no owner look, the colour/fabric recorded on the garment spec
+    itself is the provenance; a folder-path avatar reduces to its id."""
+    folder = root.job("agent-specfit")
+    folder.mkdir(parents=True)
+    db.submit_job("agent-specfit", "agent_C",
+                  {"workflow": "C", "avatar": "/data/avatars/abc999", "outfit": "x1",
+                   "spec": {"pieces": [{"name": "Top", "fabric": "denim",
+                                         "look": {"colour": "#123456"}}]}}, str(folder))
+    db.mark_done("agent-specfit", 0)
+    (folder / "output2.glb").write_bytes(b"glTF")
+    app = App(db, root, preview_builder=lambda _i: None)
+    rows = json.loads(app.dispatch("GET", "/api/outputs", {}, b"").body)
+    fit = next(r for r in rows if r["job_id"] == "agent-specfit")
+    assert fit["avatar_id"] == "abc999"
+    assert fit["color_hex"] == "#123456" and fit["fabric"] == "denim"
+
+
 def test_outputs_resolve_a_relative_job_folder(db, root):
     """Older registries stored relative folder paths: collection resolves
     them against the data root instead of missing the job's outputs."""

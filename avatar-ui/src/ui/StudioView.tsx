@@ -5,7 +5,7 @@ import type { StudioTab } from '../core/viewRouting';
 import {
   avatarGlbUrl, avatarMetaLine, avatarThumbUrl, avatarTitle,
   deleteAllJobs, deleteAllOutputs, deleteAvatar, deleteJob, deleteOutputFile,
-  formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs,
+  formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs, outputMetaLine,
   PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone, stageViewKind,
   type StageViewKind,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
@@ -577,7 +577,20 @@ type CompareItem = { key: string; title: string; meta: string; url: string; kind
 const avatarKey = (id: string) => `avatar:${id}`;
 const outputKey = (o: OutputRow) => `output:${o.job_id}:${o.file}`;
 const outMeta = (o: OutputRow) => [formatOutputDate(o.created_at),
+  formatBytes(o.size), o.job_status ?? '', outputMetaLine(o)].filter(Boolean).join(' · ');
+const outBaseMeta = (o: OutputRow) => [formatOutputDate(o.created_at),
   formatBytes(o.size), o.job_status ?? ''].filter(Boolean).join(' · ');
+
+/** Provenance line under an output: garment · colour (with swatch) · fabric · avatar. */
+function OutMetaLine({ o }: { o: OutputRow }) {
+  const line = outputMetaLine(o);
+  if (!line) return null;
+  return <span className="ws-dim out-row-meta out-meta-line">
+    {o.color_hex && <span className="out-color-chip" aria-hidden="true"
+      style={{ background: o.color_hex }} />}
+    {line}
+  </span>;
+}
 
 /** Outputs tab (after Stitch): every output ever made — Output 1 avatar
  * bodies + measurements, Output 2 fitted GLB, Output 3 walk video, Output 4
@@ -619,8 +632,9 @@ function OutputsPanel({ active }: { active: boolean }) {
   };
   const toggleCompare = (key: string) => setSelected(prev => {
     const next = new Set(prev);
-    if (next.has(key)) next.delete(key);
-    else if (next.size < 4) next.add(key);
+    if (next.has(key)) { next.delete(key); setMsg(null); }
+    else if (next.size < 4) { next.add(key); setMsg(null); }
+    else setMsg('Compare holds up to 4 items — deselect one first.');
     return next;
   });
   const itemFor = (key: string): CompareItem | null => {
@@ -665,6 +679,8 @@ function OutputsPanel({ active }: { active: boolean }) {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
+  const viewOutput = (o: OutputRow) =>
+    setViewer({ key: outputKey(o), title: o.label, meta: outMeta(o), url: o.url, kind: o.kind });
   const viewerBody = (item: CompareItem) => item.kind === 'walk'
     ? <video className="out-compare-video" controls preload="metadata" src={item.url} aria-label={item.title} />
     : <Suspense fallback={<div className="block-loading"><span>Loading 3D…</span></div>}>
@@ -739,8 +755,13 @@ function OutputsPanel({ active }: { active: boolean }) {
       <p className="ws-dim">No outputs yet — fitted models and walk videos will appear here.</p>}
     {outputs !== null && outputs.length > 0 && viewMode === 'list' && outputs.map(o => (
       <div className="out-row" key={outputKey(o)}>
-        <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
-        <span className="ws-dim out-row-meta">{outMeta(o)}</span>
+        {o.kind === 'measurements'
+          ? <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
+          : <button type="button" className="out-link out-view-btn"
+              aria-label={`View ${o.label}`}
+              onClick={() => viewOutput(o)}>{o.label}</button>}
+        <span className="ws-dim out-row-meta">{outBaseMeta(o)}</span>
+        <OutMetaLine o={o} />
         {o.kind !== 'measurements' && compareCheck(outputKey(o))}
         <a className="out-link" href={o.url} download>Download</a>
         <button type="button" className="danger" aria-label={`Delete ${o.label}`}
@@ -750,9 +771,19 @@ function OutputsPanel({ active }: { active: boolean }) {
     {outputs !== null && outputs.length > 0 && viewMode === 'cards' &&
       <div className="out-cards">{outputs.map(o => (
         <div className="out-card" key={outputKey(o)}>
-          {o.thumbnail_url && <img className="out-thumb" src={o.thumbnail_url} alt="" />}
-          <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
-          <span className="ws-dim out-row-meta">{outMeta(o)}</span>
+          {o.thumbnail_url && (o.kind === 'measurements'
+            ? <img className="out-thumb" src={o.thumbnail_url} alt="" />
+            : <button type="button" className="out-thumb-btn" aria-label={`View ${o.label}`}
+                onClick={() => viewOutput(o)}>
+                <img className="out-thumb" src={o.thumbnail_url} alt="" />
+              </button>)}
+          {o.kind === 'measurements'
+            ? <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
+            : <button type="button" className="out-link out-view-btn"
+                aria-label={`View ${o.label}`}
+                onClick={() => viewOutput(o)}>{o.label}</button>}
+          <span className="ws-dim out-row-meta">{outBaseMeta(o)}</span>
+          <OutMetaLine o={o} />
           <div className="out-actions">
             {o.kind !== 'measurements' && compareCheck(outputKey(o))}
             <a className="out-link" href={o.url} download>Download</a>

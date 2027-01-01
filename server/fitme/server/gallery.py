@@ -152,13 +152,108 @@ def _resolve_job_folder(job: dict, jobs_root: Path) -> Path:
     return candidates[-1]
 
 
-def _outputs_in(folder: Path, base: dict) -> list[dict]:
+def _piece_colour_fabric(spec: dict) -> tuple[str | None, str | None]:
+    """The first piece's chosen colour + fabric from a garment spec dict."""
+    pieces = spec.get("pieces") if isinstance(spec, dict) else None
+    if not isinstance(pieces, list) or not pieces or not isinstance(pieces[0], dict):
+        return None, None
+    first = pieces[0]
+    return (first.get("look") or {}).get("colour"), first.get("fabric")
+
+
+def _output_meta(db: Database | None, job: dict, folder: Path) -> dict:
+    """What an output shows: which garment, which colour/fabric, which avatar.
+
+    Sources, in order: the job payload (avatar / outfit / look the owner
+    picked), the fit report and spec recorded in the job folder (the
+    garment's own colourway when no look was chosen), and the outfit
+    registry for display names. Every field is best-effort — an output
+    with no recorded provenance simply carries no meta."""
+    meta: dict = {}
+    payload = job.get("payload") if job else None
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except Exception:
+            payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    identifiers = payload.get("identifiers") or {}
+    avatar = (payload.get("avatar") or identifiers.get("avatar_id")
+              or (job or {}).get("avatar_id"))
+    if avatar:
+        meta["avatar_id"] = Path(str(avatar)).name
+    if not meta.get("avatar_id"):
+        try:
+            recorded = json.loads((folder / "measurements.json").read_text())
+            if isinstance(recorded, dict) and recorded.get("avatar_id"):
+                meta["avatar_id"] = str(recorded["avatar_id"])
+        except Exception:
+            pass
+    outfit_id = (payload.get("outfit") or identifiers.get("outfit_id")
+                 or (job or {}).get("outfit_id"))
+    if outfit_id:
+        meta["outfit_id"] = str(outfit_id)
+    outfit_name = payload.get("name")
+    if not outfit_name and outfit_id and db is not None:
+        row = db.outfit(str(outfit_id))
+        if row is None:  # tier-suffixed ids (…-m) resolve by their base id
+            row = db.outfit(str(outfit_id).rsplit("-", 1)[0])
+        if row:
+            outfit_name = row.get("name")
+    report = {}
+    try:
+        loaded = json.loads((folder / "fit_reconciliation_report.json").read_text())
+        if isinstance(loaded, dict):
+            report = loaded
+    except Exception:
+        pass
+    if not outfit_name and report.get("outfit"):
+        outfit_name = report["outfit"]
+    if outfit_name:
+        meta["outfit_name"] = str(outfit_name)
+    look = payload.get("look") or {}
+    colour_hex = look.get("colour") if isinstance(look, dict) else None
+    colour_name = None
+    fabric = look.get("fabric") if isinstance(look, dict) else None
+    if isinstance(look, dict) and look.get("palette_id"):
+        from fitme.garment.colourways import PALETTE_BY_ID
+
+        pal = PALETTE_BY_ID.get(str(look["palette_id"]))
+        if pal:
+            colour_hex, colour_name = pal["hex"], pal["name"]
+    if not colour_hex or not fabric:
+        spec = payload.get("spec") or {}
+        spec_hex, spec_fabric = _piece_colour_fabric(spec)
+        if spec_hex is None and not spec:
+            try:
+                recorded_spec = json.loads((folder / "spec.json").read_text())
+            except Exception:
+                recorded_spec = {}
+            spec_hex, spec_fabric = _piece_colour_fabric(recorded_spec)
+        colour_hex = colour_hex or spec_hex
+        fabric = fabric or spec_fabric
+    if colour_hex:
+        meta["color_hex"] = str(colour_hex)
+    if colour_name:
+        meta["color_name"] = colour_name
+    if fabric:
+        meta["fabric"] = str(fabric)
+        from fitme.garment.colourways import CHART_BY_FABRIC
+
+        entry = CHART_BY_FABRIC.get(str(fabric))
+        if entry:
+            meta["fabric_name"] = entry["name"]
+    return meta
+
+
+def _outputs_in(folder: Path, base: dict, meta: dict | None = None) -> list[dict]:
     rows: list[dict] = []
     thumb = "thumbnail.jpg" if (folder / "thumbnail.jpg").is_file() else None
     for name, kind, label in OUTPUT_KINDS:
         f = folder / name
         if f.is_file():
-            row = base | {"kind": kind, "label": label, "file": name,
+            row = base | (meta or {}) | {"kind": kind, "label": label, "file": name,
                           "size": f.stat().st_size}
             if thumb and kind in ("fit", "avatar"):
                 row["thumbnail"] = thumb
@@ -174,10 +269,20 @@ def _outputs_in(folder: Path, base: dict) -> list[dict]:
             o = {}
         sthumb = next((t.name for t in (sorted(sub.glob("look*.jpg"))
                                         + sorted(sub.glob("thumbnail.jpg")))), None)
-        rows.append(base | {"kind": "outfit",
+        outfit_meta = dict(meta or {})
+        if o.get("outfit_id"):
+            outfit_meta["outfit_id"] = o["outfit_id"]
+        if o.get("name"):
+            outfit_meta["outfit_name"] = o["name"]
+        o_hex, o_fabric = _piece_colour_fabric(o.get("spec") or {})
+        if o_hex and "color_hex" not in outfit_meta:
+            outfit_meta["color_hex"] = str(o_hex)
+        if o_fabric and "fabric" not in outfit_meta:
+            outfit_meta["fabric"] = str(o_fabric)
+        rows.append(base | outfit_meta | {"kind": "outfit",
                             "label": f"Built outfit — {o.get('name', sub.name)} (Output 4)",
                             "file": f"{sub.name}/outfit.glb", "size": glb.stat().st_size,
-                            "outfit_id": o.get("outfit_id"), "thumbnail":
+                            "thumbnail":
                                 f"{sub.name}/{sthumb}" if sthumb else None})
     return rows
 
@@ -198,7 +303,7 @@ def collect_outputs(db: Database, jobs_root: Path) -> list[dict]:
             continue
         base = {"job_id": job["job_id"], "job_status": job.get("status"),
                 "created_at": job.get("created_at")}
-        rows += _outputs_in(folder, base)
+        rows += _outputs_in(folder, base, _output_meta(db, job, folder))
     if jobs_root.is_dir():
         for folder in sorted(q for q in jobs_root.iterdir()
                              if q.is_dir() and not q.name.startswith(".")):
@@ -209,7 +314,7 @@ def collect_outputs(db: Database, jobs_root: Path) -> list[dict]:
             except OSError:
                 created = None
             base = {"job_id": folder.name, "job_status": None, "created_at": created}
-            rows += _outputs_in(folder, base)
+            rows += _outputs_in(folder, base, _output_meta(db, {}, folder))
     rows.sort(key=lambda r: (str(r.get("created_at") or "")), reverse=True)
     return rows
 

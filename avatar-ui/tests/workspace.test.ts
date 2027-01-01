@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -495,5 +495,20 @@ describe('stageViewKind (Stitch stage viewer icons)', () => {
     expect(stageViewKind({ stage_number: 2 })).toBeNull();
     expect(stageViewKind(null)).toBeNull();
     expect(stageViewKind(undefined)).toBeNull();
+  });
+});
+
+describe('outputMetaLine (per-output provenance)', () => {
+  it('shows garment, colour, fabric and avatar when recorded', () => {
+    expect(outputMetaLine({ job_id: 'j1', kind: 'fit', label: 'Fitted outfit (Output 2)', file: 'output2.glb', url: '/x',
+      outfit_name: 'Young Adults Female Trousers', color_name: 'Sage', color_hex: '#9caf88',
+      fabric_name: 'Linen', avatar_id: '05fa16c09031' }))
+      .toBe('Garment: Young Adults Female Trousers · Colour: Sage #9caf88 · Fabric: Linen · Avatar: 05fa16c09031');
+  });
+  it('falls back to ids and stays empty without provenance', () => {
+    expect(outputMetaLine({ job_id: 'j1', kind: 'fit', label: 'x', file: 'output2.glb', url: '/x',
+      outfit_id: 'young-adults-female-trousers-m', fabric: 'denim' }))
+      .toBe('Garment: young-adults-female-trousers-m · Fabric: denim');
+    expect(outputMetaLine({ job_id: 'j1', kind: 'walk', label: 'x', file: 'output3.mp4', url: '/x' })).toBe('');
   });
 });

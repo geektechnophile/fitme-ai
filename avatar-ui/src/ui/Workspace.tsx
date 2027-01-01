@@ -298,16 +298,10 @@ function AvatarFitPanel() {
         setBusyFit(false);
         setFitOutcome(status.toUpperCase());
       }} />}
-      {fitJob && (fitOutcome === 'DONE' || fitOutcome === 'NEEDS_REVIEW') && (lastFitMode === 'walk'
-        ? <video className="fit-walk-video" controls preload="metadata"
-            src={`/api/jobs/${encodeURIComponent(fitJob)}/artifacts/output3.mp4`}
-            aria-label="Generated 15-second ramp walk" />
-        : <a className="fit-artifact-link"
-            href={`/api/jobs/${encodeURIComponent(fitJob)}/artifacts/output2.glb`}
-            aria-label="Open the dressed avatar 3D model (Output 2)"
-            title="Dressed avatar — 3D model (Output 2)">
-            <FitIcon name="wear3d" />
-          </a>)}
+      {fitJob && lastFitMode === 'walk' && (fitOutcome === 'DONE' || fitOutcome === 'NEEDS_REVIEW') &&
+        <video className="fit-walk-video" controls preload="metadata"
+          src={`/api/jobs/${encodeURIComponent(fitJob)}/artifacts/output3.mp4`}
+          aria-label="Generated 15-second ramp walk" />}
     </section>
     {confirmAvatarId && <ConfirmDialog title="Delete avatar"
       body={`Delete avatar ${confirmAvatarId}? Its record and files are removed. This cannot be undone.`}
