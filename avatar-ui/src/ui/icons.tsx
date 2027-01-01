@@ -118,6 +118,13 @@ const FIT_PATHS: Record<string, string[]> = {
     '<rect x="3" y="9" width="7.5" height="6" rx="3" />',
     '<rect x="13.5" y="9" width="7.5" height="6" rx="3" />',
   ],
+  outputs: [
+    '<path d="M12 4v9.5m0 0L8 9.8M12 13.5l4-3.7" />',
+    '<path d="M4.5 15.5v3A1.8 1.8 0 0 0 6.3 20.3h11.4a1.8 1.8 0 0 0 1.8-1.8v-3" />',
+  ],
+  close: [
+    '<path d="M6 6l12 12M18 6L6 18" />',
+  ],
 };
 
 /** Stroke icons for the Avatar & Fit controls (sex, palettes, wear/walk,

@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '../platform/session';
+import { useAppStore } from '../core/store';
 import type { StudioTab } from '../core/viewRouting';
 import {
-  deleteAllJobs, deleteJob, formatDuration, getHealth, getPipeline, jobStatusTone, listJobs,
+  avatarGlbUrl, avatarMetaLine, avatarThumbUrl, avatarTitle,
+  deleteAllJobs, deleteAllOutputs, deleteAvatar, deleteJob, deleteOutputFile,
+  formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs,
   PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
-  type JobRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
+  type AvatarRow, type JobRow, type OutputRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
 import { FitIcon } from './icons';
 import { LogButtons } from './JobLogPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dock } from './Dock';
+
+const ModelViewer = lazy(() => import('../render/ModelViewer'));
 import { Watch } from './Watch';
 
 /** FitMe Studio (consolidation): the migrated client/ surfaces as lazy
@@ -201,8 +206,8 @@ function PipelinePanel() {
       aria-pressed={selectedId === job.job_id}
       aria-label={`Show stages for job ${job.job_id}`}
       onClick={() => selectJob(job.job_id)}>{children}</button>;
-  return <section aria-label="Studio pipeline">
-    <h2 className="studio-title">Pipeline</h2>
+  return <section aria-label="Studio stitch">
+    <h2 className="studio-title">Stitch</h2>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
@@ -393,6 +398,253 @@ function PipelinePanel() {
   </section>;
 }
 
+/** Small modal <dialog> wrapper (Baymax-styled): showModal on mount, close
+ * on Escape/backdrop/button; the parent clears its state via onClose. */
+function ModalDialog({ title, wide, onClose, children }: {
+  title: string; wide?: boolean; onClose: () => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return <dialog ref={ref} className={`modal-dialog${wide ? ' modal-wide' : ''}`}
+    aria-label={title} onClose={onClose}
+    onClick={e => { if (e.target === e.currentTarget) ref.current?.close(); }}>
+    <div className="modal-head">
+      <strong>{title}</strong>
+      <button type="button" className="icon" aria-label="Close dialog"
+        onClick={() => ref.current?.close()}><FitIcon name="close" /></button>
+    </div>
+    <div className="modal-body">{children}</div>
+  </dialog>;
+}
+
+type CompareItem = { key: string; title: string; meta: string; url: string; kind: string };
+
+const avatarKey = (id: string) => `avatar:${id}`;
+const outputKey = (o: OutputRow) => `output:${o.job_id}:${o.file}`;
+const outMeta = (o: OutputRow) => [formatOutputDate(o.created_at),
+  formatBytes(o.size), o.job_status ?? ''].filter(Boolean).join(' · ');
+
+/** Outputs tab (after Stitch): every output ever made — Output 1 avatar
+ * bodies + measurements, Output 2 fitted GLB, Output 3 walk video, Output 4
+ * built outfits — from GET /api/outputs, with the avatar registry list,
+ * 2–4 item 3D compare, per-item delete and Delete-all-outputs. Opening a
+ * file never replaces this list. */
+function OutputsPanel({ active }: { active: boolean }) {
+  const navigate = useAppStore(state => state.navigate);
+  const [avatars, setAvatars] = useState<AvatarRow[] | null>(null);
+  const [outputs, setOutputs] = useState<OutputRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [viewMode, setViewMode] = useState<'list' | 'cards'>(() => {
+    try { return window.localStorage.getItem('fitme.outputsView') === 'cards' ? 'cards' : 'list'; }
+    catch { return 'list'; }
+  });
+  const [confirmAvatarId, setConfirmAvatarId] = useState<string | null>(null);
+  const [confirmOutput, setConfirmOutput] = useState<OutputRow | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [viewer, setViewer] = useState<CompareItem | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+
+  const reload = () => {
+    Promise.allSettled([listAvatars(), listOutputs()]).then(([a, o]) => {
+      if (a.status === 'fulfilled') setAvatars(a.value);
+      else setError(`Avatars unavailable: ${a.reason instanceof Error ? a.reason.message : String(a.reason)}`);
+      if (o.status === 'fulfilled') setOutputs(o.value);
+      else setError(`Outputs unavailable: ${o.reason instanceof Error ? o.reason.message : String(o.reason)}`);
+    });
+  };
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => { if (active) reloadRef.current(); }, [active]);
+
+  const changeView = (mode: 'list' | 'cards') => {
+    setViewMode(mode);
+    try { window.localStorage.setItem('fitme.outputsView', mode); } catch { /* private mode */ }
+  };
+  const toggleCompare = (key: string) => setSelected(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key);
+    else if (next.size < 4) next.add(key);
+    return next;
+  });
+  const itemFor = (key: string): CompareItem | null => {
+    if (key.startsWith('avatar:')) {
+      const row = (avatars ?? []).find(a => a.avatar_id === key.slice('avatar:'.length));
+      return row ? { key, title: avatarTitle(row), meta: avatarMetaLine(row) || row.avatar_id,
+        url: avatarGlbUrl(row), kind: 'avatar' } : null;
+    }
+    const o = (outputs ?? []).find(x => outputKey(x) === key);
+    return o ? { key, title: o.label, meta: outMeta(o), url: o.url, kind: o.kind } : null;
+  };
+  const selectedItems = [...selected].map(itemFor).filter((x): x is CompareItem => x !== null);
+  const forgetKey = (key: string) => setSelected(prev => {
+    if (!prev.has(key)) return prev;
+    const next = new Set(prev); next.delete(key); return next;
+  });
+
+  const removeAvatar = async () => {
+    if (!confirmAvatarId) return;
+    const id = confirmAvatarId;
+    setConfirmAvatarId(null);
+    try { await deleteAvatar(id); forgetKey(avatarKey(id)); reload(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const removeOutput = async () => {
+    if (!confirmOutput) return;
+    const row = confirmOutput;
+    setConfirmOutput(null);
+    try { await deleteOutputFile(row.job_id, row.file); forgetKey(outputKey(row)); reload(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const removeAll = async () => {
+    setConfirmAll(false);
+    try {
+      const res = await deleteAllOutputs();
+      const skipped = res.skipped_active ?? [];
+      const errs = res.errors ?? [];
+      setMsg(skipped.length || errs.length
+        ? `Deleted ${res.deleted?.length ?? 0} output(s); refused ${skipped.length} from still-running jobs${errs.length ? `, ${errs.length} error(s)` : ''}`
+        : `Deleted ${res.deleted?.length ?? 0} output file(s).`);
+      reload();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+
+  const viewerBody = (item: CompareItem) => item.kind === 'walk'
+    ? <video className="out-compare-video" controls preload="metadata" src={item.url} aria-label={item.title} />
+    : <Suspense fallback={<div className="block-loading"><span>Loading 3D…</span></div>}>
+        <ModelViewer url={item.url} title={item.title} />
+      </Suspense>;
+  const compareCheck = (key: string) =>
+    <label className="out-compare-check">
+      <input type="checkbox" checked={selected.has(key)} onChange={() => toggleCompare(key)} /> Compare
+    </label>;
+
+  return <section aria-label="Outputs">
+    <h2 className="studio-title">Outputs</h2>
+    <p className="ws-dim">Output 1: avatar.glb + measurements · Output 2: fitted.glb · Output 3: 60s 1080p.mp4 · Output 4: outfit.glb</p>
+    <div className="out-compare-card">
+      <div>
+        <strong>Compare 3D models</strong>
+        <p className="ws-dim">Select 2–4 avatars, fitted models or outfits from the lists below.</p>
+      </div>
+      <button type="button" className="out-compare-btn" disabled={selected.size < 2}
+        onClick={() => setCompareOpen(true)}>Compare selected</button>
+      <span className="ws-dim">{selected.size} of 4 selected</span>
+    </div>
+    {error && <p className="ws-error" role="alert">{error}</p>}
+    {msg && <p className="ws-dim" role="status">{msg}</p>}
+
+    <h3 className="out-h">Your avatar</h3>
+    {avatars === null && <p className="ws-dim">Loading avatars…</p>}
+    {avatars !== null && avatars.length === 0 &&
+      <p className="ws-dim">No avatars yet — build one in Avatar &amp; Fit.</p>}
+    {(avatars ?? []).map((row, i) => {
+      const thumb = avatarThumbUrl(row);
+      const key = avatarKey(row.avatar_id);
+      return <div className="out-avatar-card" key={row.avatar_id}>
+        <div className="out-avatar-thumb">
+          {thumb ? <img src={thumb} alt="" /> :
+            <svg viewBox="0 0 24 64" className="out-silhouette" aria-hidden="true">
+              <circle cx="12" cy="6" r="4" />
+              <path d="M7 14h10l-1.2 12 1.7 30a2 2 0 0 1-4 .3L12 38l-1.5 18.3a2 2 0 0 1-4-.3L8.2 26 7 14z" />
+            </svg>}
+        </div>
+        <div className="out-avatar-main">
+          <strong>{avatarTitle(row)}{i === 0 && <span className="out-newest">newest</span>}</strong>
+          <p className="ws-dim">{avatarMetaLine(row) || row.avatar_id}</p>
+          <div className="out-actions">
+            <button type="button" className="link"
+              onClick={() => setViewer({ key, title: `${avatarTitle(row)} — Output 1`,
+                meta: avatarMetaLine(row), url: avatarGlbUrl(row), kind: 'avatar' })}>
+              View body (Output 1)</button>
+            {compareCheck(key)}
+            <button type="button" onClick={() => navigate({ area: 'core', tab: 'avatarfit' })}>
+              Fit outfits on this avatar</button>
+            <button type="button" className="danger" onClick={() => setConfirmAvatarId(row.avatar_id)}>Delete</button>
+          </div>
+        </div>
+      </div>;
+    })}
+
+    <h3 className="out-h">All my outputs</h3>
+    <div className="out-tools">
+      <span className="ws-dim">View</span>
+      <span className="pipeline-views" role="group" aria-label="Outputs view type">
+        <button type="button" aria-pressed={viewMode === 'list'} onClick={() => changeView('list')}>List</button>
+        <button type="button" aria-pressed={viewMode === 'cards'} onClick={() => changeView('cards')}>Cards</button>
+      </span>
+      <button type="button" className="danger" disabled={!outputs?.length}
+        aria-label="Delete all outputs" title={outputs?.length ? 'Delete all outputs' : 'No outputs to delete'}
+        onClick={() => setConfirmAll(true)}>Delete all outputs</button>
+    </div>
+    <p className="ws-dim">every output stays here until you delete it — opening one never replaces the list</p>
+    {outputs === null && <p className="ws-dim">Loading outputs…</p>}
+    {outputs !== null && outputs.length === 0 &&
+      <p className="ws-dim">No outputs yet — fitted models and walk videos will appear here.</p>}
+    {outputs !== null && outputs.length > 0 && viewMode === 'list' && outputs.map(o => (
+      <div className="out-row" key={outputKey(o)}>
+        <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
+        <span className="ws-dim out-row-meta">{outMeta(o)}</span>
+        {o.kind !== 'measurements' && compareCheck(outputKey(o))}
+        <a className="out-link" href={o.url} download>Download</a>
+        <button type="button" className="danger" aria-label={`Delete ${o.label}`}
+          onClick={() => setConfirmOutput(o)}>Delete</button>
+      </div>
+    ))}
+    {outputs !== null && outputs.length > 0 && viewMode === 'cards' &&
+      <div className="out-cards">{outputs.map(o => (
+        <div className="out-card" key={outputKey(o)}>
+          {o.thumbnail_url && <img className="out-thumb" src={o.thumbnail_url} alt="" />}
+          <a className="out-link" href={o.url} target="_blank" rel="noreferrer">{o.label}</a>
+          <span className="ws-dim out-row-meta">{outMeta(o)}</span>
+          <div className="out-actions">
+            {o.kind !== 'measurements' && compareCheck(outputKey(o))}
+            <a className="out-link" href={o.url} download>Download</a>
+            <button type="button" className="danger" aria-label={`Delete ${o.label}`}
+              onClick={() => setConfirmOutput(o)}>Delete</button>
+          </div>
+        </div>
+      ))}</div>}
+
+    {viewer && <ModalDialog title={viewer.title} onClose={() => setViewer(null)}>
+      <p className="ws-dim">{viewer.meta}</p>
+      {viewerBody(viewer)}
+      <p><a className="out-link" href={viewer.url} download>Download</a></p>
+    </ModalDialog>}
+    {compareOpen && <ModalDialog title="Compare 3D models" wide onClose={() => setCompareOpen(false)}>
+      <div className="out-compare-grid">
+        {selectedItems.map(item => (
+          <div className="out-compare-item" key={item.key}>
+            <strong>{item.title}</strong>
+            <span className="ws-dim">{item.meta}</span>
+            {viewerBody(item)}
+            <a className="out-link" href={item.url} download>Download</a>
+          </div>
+        ))}
+      </div>
+    </ModalDialog>}
+    {confirmAvatarId && <ConfirmDialog title="Delete avatar"
+      body={`Delete avatar ${confirmAvatarId}? Its record and files are removed. This cannot be undone.`}
+      confirmLabel="Delete avatar"
+      onConfirm={() => { void removeAvatar(); }}
+      onCancel={() => setConfirmAvatarId(null)} />}
+    {confirmOutput && <ConfirmDialog title="Delete output"
+      body={`Delete "${confirmOutput.label}" (${confirmOutput.file})? The file is removed; the job record stays. This cannot be undone.`}
+      confirmLabel="Delete output"
+      onConfirm={() => { void removeOutput(); }}
+      onCancel={() => setConfirmOutput(null)} />}
+    {confirmAll && <ConfirmDialog title="Delete all outputs"
+      body={`Delete all ${outputs?.length ?? 0} output file(s)? Job records, avatars and logs stay; the files are removed. This cannot be undone.`}
+      confirmLabel="Delete all outputs"
+      onConfirm={() => { void removeAll(); }}
+      onCancel={() => setConfirmAll(false)} />}
+  </section>;
+}
+
 export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
   // Internal block rendering: every Studio tab stays mounted once visited
   // (hidden when inactive), so switching blocks never reloads a page or
@@ -405,6 +657,7 @@ export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
   }, [tab]);
   return <>
     {visited.has('pipeline') && <main className="studio" hidden={tab !== 'pipeline'}><PipelinePanel /></main>}
+    {visited.has('outputs') && <main className="studio" hidden={tab !== 'outputs'}><OutputsPanel active={tab === 'outputs'} /></main>}
     {visited.has('upgrade') && <div className="studio" hidden={tab !== 'upgrade'}>
       <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
         title="FitMe Upgrade studio" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />

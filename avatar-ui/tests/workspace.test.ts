@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -424,7 +424,7 @@ describe('jobLogLines backend log (UI steps + backend record in one terminal)', 
 
 describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
   it('covers Core + every Studio tab exactly once, in order', () => {
-    expect(BOTTOM_NAV_ITEMS.map(i => i.id)).toEqual(['core', 'pipeline', 'upgrade', 'page', 'dock', 'watch']);
+    expect(BOTTOM_NAV_ITEMS.map(i => i.id)).toEqual(['core', 'pipeline', 'outputs', 'upgrade', 'page', 'dock', 'watch']);
     for (const item of BOTTOM_NAV_ITEMS) {
       expect(['core', 'studio']).toContain(item.route.area);
       expect(item.label.length).toBeGreaterThan(0);
@@ -433,6 +433,10 @@ describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
     // internal routes only — tapping a nav item never loads a separate page
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'core')?.route).toEqual({ area: 'core', tab: 'avatarfit' });
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.route).toEqual({ area: 'studio', tab: 'pipeline' });
+    // the Pipeline tab is presented as Stitch; Outputs sits right after it
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.label).toBe('Stitch');
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'outputs')?.route).toEqual({ area: 'studio', tab: 'outputs' });
+    expect(resolveShell(new URLSearchParams('view=outputs'), false)).toEqual({ area: 'studio', tab: 'outputs' });
   });
   it('swaps Dock/Watch by viewport size, like the shell watch rules', () => {
     expect(bottomNavItems(false).map(i => i.id)).toContain('dock');
@@ -445,5 +449,30 @@ describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
     expect(bottomNavActiveId('studio', 'upgrade')).toBe('upgrade');
     expect(bottomNavActiveId('studio', 'dock')).toBe('dock');
     expect(bottomNavActiveId('studio', 'bogus')).toBe('pipeline');
+  });
+});
+
+describe('Outputs helpers (dates, sizes, avatar meta)', () => {
+  it('formats epoch seconds as dd/mm/yyyy, hh:mm:ss (UTC)', () => {
+    expect(formatOutputDate(86400)).toBe('02/01/1970, 00:00:00');
+    expect(formatOutputDate(0)).toBe('—');
+    expect(formatOutputDate(undefined)).toBe('—');
+    expect(formatOutputDate('86400')).toBe('02/01/1970, 00:00:00');
+  });
+  it('formats file sizes', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(7_000_000)).toBe('6.7 MB');
+    expect(formatBytes(undefined)).toBe('');
+  });
+  it('builds the avatar title + meta line from row or measurements fields', () => {
+    const row = { avatar_id: 'a1', sex: 'female', age: 28,
+      measurements: { height: 160, weight: 68, chest: 93.7, waist: 85.1, hip: 106.5 } };
+    expect(avatarTitle(row)).toBe('Female avatar');
+    expect(avatarMetaLine(row)).toBe('female · 28 years · 160 cm · 68 kg · chest 93.7 · waist 85.1 · hip 106.5');
+    expect(avatarTitle({ avatar_id: 'a2', measurements: { sex: 'male' } })).toBe('Male avatar');
+    expect(avatarTitle({ avatar_id: 'a3' })).toBe('Avatar');
+    expect(avatarMetaLine({ avatar_id: 'a3' })).toBe('');
+    expect(avatarGlbUrl({ avatar_id: 'a 1' })).toBe('/api/avatars/a%201/artifacts/avatar.glb');
   });
 });

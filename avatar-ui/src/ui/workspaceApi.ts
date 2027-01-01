@@ -105,6 +105,40 @@ export interface DeleteJobsResult {
 /** Delete every job in one call; live jobs come back in skipped_active. */
 export const deleteAllJobs = (): Promise<DeleteJobsResult> => deleteJson('/api/jobs');
 
+/** One row of GET /api/outputs (every output ever made, newest first). */
+export interface OutputRow {
+  job_id: string;
+  job_status?: string;
+  created_at?: number | string;
+  kind: string;
+  label: string;
+  file: string;
+  size?: number;
+  url: string;
+  thumbnail_url?: string;
+  outfit_id?: string;
+  [key: string]: unknown;
+}
+
+export const listOutputs = async (): Promise<OutputRow[]> =>
+  normalizeList<OutputRow>(await getJson<unknown>('/api/outputs'));
+
+/** Result of DELETE /api/outputs. */
+export interface DeleteOutputsResult {
+  deleted?: { job_id?: string; file?: string }[];
+  skipped_active?: { job_id?: string; file?: string }[];
+  errors?: { job_id?: string; file?: string; error?: string }[];
+  [key: string]: unknown;
+}
+
+/** Delete every output file (job records, avatars and logs are preserved). */
+export const deleteAllOutputs = (): Promise<DeleteOutputsResult> =>
+  deleteJson('/api/outputs');
+
+/** Delete one output file inside its job folder (file may contain '/'). */
+export const deleteOutputFile = (jobId: string, file: string): Promise<unknown> =>
+  deleteJson(`/api/jobs/${encodeURIComponent(jobId)}/artifacts/${file.split('/').map(encodeURIComponent).join('/')}`);
+
 /** Delete one saved avatar and its folder. */
 export const deleteAvatar = (avatarId: string): Promise<unknown> =>
   deleteJson(`/api/avatars/${encodeURIComponent(avatarId)}`);
@@ -137,6 +171,70 @@ export const listAvatars = async (): Promise<AvatarRow[]> =>
 /** Preview image for an avatar row when the build left one on disk
  * (thumbnail/face previews), else null — the picker shows an initials
  * tile instead of faking a picture. */
+function avatarField(row: AvatarRow, key: string): unknown {
+  const m = row.measurements ?? {};
+  return row[key] ?? m[key];
+}
+
+function metaNum(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+function metaFmt(v: number): string {
+  return Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
+}
+
+/** "Male avatar" / "Female avatar" / "Avatar" from the row's sex field. */
+export function avatarTitle(row: AvatarRow): string {
+  const sex = String(avatarField(row, 'sex') ?? '').toLowerCase();
+  return sex === 'male' ? 'Male avatar' : sex === 'female' ? 'Female avatar' : 'Avatar';
+}
+
+/** One-line avatar summary for the Outputs list, e.g.
+ * "male · 25 years · 165 cm · 53 kg · chest 86.4 · waist 71.8 · hip 87.4".
+ * Parts appear only when the row carries them. */
+export function avatarMetaLine(row: AvatarRow): string {
+  const parts: string[] = [];
+  const sex = String(avatarField(row, 'sex') ?? '').toLowerCase();
+  if (sex) parts.push(sex);
+  const age = metaNum(avatarField(row, 'age'));
+  if (age !== null) parts.push(`${metaFmt(age)} years`);
+  const height = metaNum(avatarField(row, 'height'));
+  if (height !== null) parts.push(`${metaFmt(height)} cm`);
+  const weight = metaNum(avatarField(row, 'weight'));
+  if (weight !== null) parts.push(`${metaFmt(weight)} kg`);
+  for (const key of ['chest', 'waist', 'hip']) {
+    const v = metaNum(avatarField(row, key));
+    if (v !== null) parts.push(`${key} ${metaFmt(v)}`);
+  }
+  return parts.join(' · ');
+}
+
+/** Output 1 artifact URL (the avatar body GLB). */
+export const avatarGlbUrl = (row: AvatarRow): string =>
+  `/api/avatars/${encodeURIComponent(row.avatar_id)}/artifacts/avatar.glb`;
+
+/** "22/01/1970, 01:09:38" (UTC) for an epoch-seconds timestamp; '—' when unset. */
+export function formatOutputDate(ts: number | string | null | undefined): string {
+  const n = typeof ts === 'string' ? Number(ts) : ts;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '—';
+  const d = new Date(n * 1000);
+  const p = (v: number) => String(v).padStart(2, '0');
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+}
+
+/** "7.0 MB" style file sizes; '' when unknown. */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(1)} ${units[i]}`;
+}
+
 export function avatarThumbUrl(row: AvatarRow): string | null {
   for (const name of ['thumbnail.jpg', 'thumbnail.png', 'face.png', 'preview.jpg']) {
     if ((row.artifacts ?? []).includes(name)) {

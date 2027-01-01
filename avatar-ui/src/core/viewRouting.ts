@@ -17,7 +17,7 @@ export type CoreTab = (typeof CORE_TABS)[number];
 /** Studio tabs in nav order. `watch` is listed last and only rendered on
  * watch-sized viewports (see isWatchViewport) — the wrist face exists
  * only where a wrist actually is. */
-export const STUDIO_TABS = ['pipeline', 'upgrade', 'page', 'dock', 'watch'] as const;
+export const STUDIO_TABS = ['pipeline', 'outputs', 'upgrade', 'page', 'dock', 'watch'] as const;
 export type StudioTab = (typeof STUDIO_TABS)[number];
 export type ShellArea = 'core' | 'studio';
 
@@ -50,6 +50,7 @@ export function resolveShell(q: SearchParamsLike, smallScreen: boolean): ShellRo
   if (v === 'upgrade') return { area: 'studio', tab: 'upgrade' };
   if (v === 'page') return { area: 'studio', tab: 'page' };
   if (v === 'pipeline') return { area: 'studio', tab: 'pipeline' };
+  if (v === 'outputs') return { area: 'studio', tab: 'outputs' };
   if (v === 'avatarfit' || v === 'library' || v === 'builder' || v === 'fitting' || v === 'workspace') {
     return { area: 'core', tab: 'avatarfit' };
   }
@@ -89,7 +90,8 @@ export interface BottomNavItem {
 
 export const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { id: 'core', label: 'Avatar & Fit', icon: 'user', route: { area: 'core', tab: 'avatarfit' } },
-  { id: 'pipeline', label: 'Pipeline', icon: 'pipeline', route: { area: 'studio', tab: 'pipeline' } },
+  { id: 'pipeline', label: 'Stitch', icon: 'pipeline', route: { area: 'studio', tab: 'pipeline' } },
+  { id: 'outputs', label: 'Outputs', icon: 'outputs', route: { area: 'studio', tab: 'outputs' } },
   { id: 'upgrade', label: 'Upgrade', icon: 'upgrade', route: { area: 'studio', tab: 'upgrade' } },
   { id: 'page', label: 'Page', icon: 'page', route: { area: 'studio', tab: 'page' } },
   { id: 'dock', label: 'Edna', icon: 'dock', route: { area: 'studio', tab: 'dock' }, dockOnly: true },
