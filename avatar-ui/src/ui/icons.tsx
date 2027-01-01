@@ -106,6 +106,10 @@ const FIT_PATHS: Record<string, string[]> = {
   viewCompact: [
     '<path d="M4 7h16M4 12h9M4 17h16" />',
   ],
+  trash: [
+    '<path d="M4 6.5h16M9.5 6V4.8A.8.8 0 0 1 10.3 4h3.4a.8.8 0 0 1 .8.8V6M6.5 6.5l1 13h9l1-13" />',
+    '<path d="M10 10v6M14 10v6" />',
+  ],
 };
 
 /** Stroke icons for the Avatar & Fit controls (sex, palettes, wear/walk,

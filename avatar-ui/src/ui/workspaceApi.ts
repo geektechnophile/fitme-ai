@@ -78,6 +78,35 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function deleteJson<T>(url: string): Promise<T> {
+  const res = await fetch(url, { method: 'DELETE', headers: authHeaders({ Accept: 'application/json' }) });
+  if (!res.ok) {
+    let detail = '';
+    try { detail = String(((await res.json()) as Record<string, unknown>)?.error ?? ''); } catch { /* non-JSON error body */ }
+    throw new Error(`HTTP ${res.status} from ${url}${detail ? `: ${detail}` : ''}`);
+  }
+  return (await res.json()) as T;
+}
+
+/** Delete one job (server refuses QUEUED/RUNNING: cancel it first). */
+export const deleteJob = (jobId: string): Promise<unknown> =>
+  deleteJson(`/api/jobs/${encodeURIComponent(jobId)}`);
+
+/** Result of DELETE /api/jobs: what was deleted, what was refused as live. */
+export interface DeleteJobsResult {
+  deleted?: string[];
+  skipped_active?: string[];
+  errors?: { job_id?: string; error?: string }[];
+  [key: string]: unknown;
+}
+
+/** Delete every job in one call; live jobs come back in skipped_active. */
+export const deleteAllJobs = (): Promise<DeleteJobsResult> => deleteJson('/api/jobs');
+
+/** Delete one saved avatar and its folder. */
+export const deleteAvatar = (avatarId: string): Promise<unknown> =>
+  deleteJson(`/api/avatars/${encodeURIComponent(avatarId)}`);
+
 export const listGallery = async (q = ''): Promise<GalleryItem[]> =>
   normalizeList<GalleryItem>(await getJson<unknown>(`/v1/gallery${q ? `?q=${encodeURIComponent(q)}` : ''}`));
 

@@ -3,13 +3,14 @@ import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
 import { FitIcon } from './icons';
 import {
-  avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, PERSON_RANGES,
+  avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, deleteAvatar, PERSON_RANGES,
   filterGalleryByMaterial, filterGalleryForAvatar, galleryThumbUrl,
   getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
 import { LogButtons } from './JobLogPanel';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
@@ -159,6 +160,35 @@ function AvatarFitPanel() {
   useEffect(() => {
     if (!selAvatar && avatarRows.length) setSelAvatar(avatarRows[0]!.avatar_id);
   }, [avatarRows, selAvatar]);
+
+  // --- delete saved avatars: one from the picker popup, or all of them ---
+  const [confirmAvatarId, setConfirmAvatarId] = useState<string | null>(null);
+  const [confirmAllAvatars, setConfirmAllAvatars] = useState(false);
+  const [busyAvatars, setBusyAvatars] = useState(false);
+  const removeAvatar = async (id: string) => {
+    setConfirmAvatarId(null);
+    try {
+      await deleteAvatar(id);
+      if (id === selAvatar) setSelAvatar('');
+      await loadAvatars();
+      setAvatarsError(null);
+    } catch (e) {
+      setAvatarsError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const removeAllAvatars = async () => {
+    setConfirmAllAvatars(false);
+    setBusyAvatars(true);
+    let firstError = '';
+    for (const row of avatarRows) {
+      try { await deleteAvatar(row.avatar_id); }
+      catch (e) { if (!firstError) firstError = e instanceof Error ? e.message : String(e); }
+    }
+    setBusyAvatars(false);
+    setSelAvatar('');
+    await loadAvatars();
+    setAvatarsError(firstError || null);
+  };
   const selectedAvatarRow = avatarRows.find(r => r.avatar_id === selAvatar) ?? null;
   const selectedAvatar = selectedAvatarRow ? {
     sex: selectedAvatarRow.sex
@@ -268,6 +298,9 @@ function AvatarFitPanel() {
       <form className="fit-line" onSubmit={fitSubmit}>
         <ImagePicker ariaLabel="Choose avatar" items={avatarItems} value={selAvatar}
           onChange={setSelAvatar} emptyText="No saved avatars — create one first."
+          disabled={busyAvatars}
+          onDeleteItem={id => setConfirmAvatarId(id)}
+          onDeleteAll={avatarRows.length > 1 ? () => setConfirmAllAvatars(true) : undefined}
           triggerIcon={<FitIcon name="user" />} />
         <ImagePicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
@@ -323,6 +356,16 @@ function AvatarFitPanel() {
             <FitIcon name="wear3d" />
           </a>)}
     </section>
+    {confirmAvatarId && <ConfirmDialog title="Delete avatar"
+      body={`Delete avatar ${confirmAvatarId}? Its record and files are removed. This cannot be undone.`}
+      confirmLabel="Delete avatar"
+      onConfirm={() => { void removeAvatar(confirmAvatarId); }}
+      onCancel={() => setConfirmAvatarId(null)} />}
+    {confirmAllAvatars && <ConfirmDialog title="Delete all avatars"
+      body={`Delete all ${avatarRows.length} saved avatars and their files? This cannot be undone.`}
+      confirmLabel="Delete all avatars"
+      onConfirm={() => { void removeAllAvatars(); }}
+      onCancel={() => setConfirmAllAvatars(false)} />}
   </div>;
 }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -296,5 +296,41 @@ describe('backendWeightBand (Person BMI 9-75 at the current height)', () => {
       expect(bmiAt(band.min)).toBeGreaterThanOrEqual(9);
       expect(bmiAt(band.max)).toBeLessThanOrEqual(75);
     }
+  });
+});
+
+describe('delete helpers (jobs + avatars)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const stubFetch = (impl: (url: string, init?: RequestInit) => Promise<Response>) => {
+    vi.stubGlobal('fetch', vi.fn(impl));
+  };
+  const jsonRes = (body: unknown, status = 200) => Promise.resolve(
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  it('deleteJob issues DELETE /api/jobs/<id>', async () => {
+    let seen: { url: string; method: string } | null = null;
+    stubFetch((url, init) => { seen = { url: String(url), method: String(init?.method) }; return jsonRes({ deleted: 'job-1' }); });
+    await deleteJob('job-1');
+    expect(seen).toEqual({ url: '/api/jobs/job-1', method: 'DELETE' });
+  });
+  it('deleteAllJobs issues DELETE /api/jobs and returns the bulk result', async () => {
+    let seen: { url: string; method: string } | null = null;
+    stubFetch((url, init) => {
+      seen = { url: String(url), method: String(init?.method) };
+      return jsonRes({ deleted: ['j1', 'j2'], skipped_active: ['j3'], errors: [] });
+    });
+    const res = await deleteAllJobs();
+    expect(seen).toEqual({ url: '/api/jobs', method: 'DELETE' });
+    expect(res.deleted).toEqual(['j1', 'j2']);
+    expect(res.skipped_active).toEqual(['j3']);
+  });
+  it('deleteAvatar issues DELETE /api/avatars/<id>', async () => {
+    let seen: { url: string; method: string } | null = null;
+    stubFetch((url, init) => { seen = { url: String(url), method: String(init?.method) }; return jsonRes({ deleted: 'a1' }); });
+    await deleteAvatar('a1');
+    expect(seen).toEqual({ url: '/api/avatars/a1', method: 'DELETE' });
+  });
+  it('a refused delete (live job) surfaces the server error text', async () => {
+    stubFetch(() => jsonRes({ error: 'agent-x is still running — cancel it first' }, 409));
+    await expect(deleteJob('agent-x')).rejects.toThrow('still running');
   });
 });

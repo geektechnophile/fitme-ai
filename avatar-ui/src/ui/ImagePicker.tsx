@@ -21,13 +21,19 @@ function initials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled, triggerIcon }: {
+export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled, triggerIcon, onDeleteItem, onDeleteAll }: {
   ariaLabel: string;
   items: PickerItem[];
   value: string;
   onChange: (value: string) => void;
   emptyText: string;
   disabled?: boolean;
+  /** When set, the popup offers a danger button deleting the item on
+   * screen (the parent confirms and refreshes; the index clamps). */
+  onDeleteItem?: (value: string) => void;
+  /** When set (and more than one item exists), the popup footer offers
+   * deleting every item (the parent confirms). */
+  onDeleteAll?: () => void;
   /** Icon-only trigger (Fit single-line toolbar); the popup itself is
    * unchanged. The selected label moves into aria-label/title. */
   triggerIcon?: ReactNode;
@@ -39,7 +45,8 @@ export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disa
   const touchX = useRef<number | null>(null);
 
   const selected = items.find(it => it.value === value);
-  const row = items[index];
+  const shownIndex = Math.min(index, Math.max(0, items.length - 1));
+  const row = items[shownIndex];
 
   useEffect(() => { setImgOk(false); }, [index, row?.imageUrl]);
 
@@ -89,21 +96,26 @@ export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disa
               onLoad={() => setImgOk(true)} onError={() => setImgOk(false)} />)}
         </div>
         <p className="picker-popup-name" aria-live="polite">{row.label}</p>
-        <output className="picker-count">{index + 1} / {items.length}</output>
+        <output className="picker-count">{shownIndex + 1} / {items.length}</output>
         <div className="picker-controls">
-          <button type="button" aria-label="Previous item" disabled={index === 0}
-            onClick={() => move(index - 1)}>‹</button>
-          <input type="range" min="0" step="1" max={String(items.length - 1)} value={index}
+          <button type="button" aria-label="Previous item" disabled={shownIndex === 0}
+            onClick={() => move(shownIndex - 1)}>‹</button>
+          <input type="range" min="0" step="1" max={String(items.length - 1)} value={shownIndex}
             aria-label="Browse items"
-            aria-valuetext={`${index + 1} of ${items.length}: ${row.label}`}
+            aria-valuetext={`${shownIndex + 1} of ${items.length}: ${row.label}`}
             onChange={e => move(Number(e.target.value))} />
-          <button type="button" aria-label="Next item" disabled={index === items.length - 1}
-            onClick={() => move(index + 1)}>›</button>
+          <button type="button" aria-label="Next item" disabled={shownIndex === items.length - 1}
+            onClick={() => move(shownIndex + 1)}>›</button>
         </div>
         <button type="button" className="picker-choose" onClick={() => {
           onChange(row.value);
           dialogRef.current?.close();
         }}>Select</button>
+        {onDeleteItem && <button type="button" className="picker-delete"
+          aria-label={`Delete ${row.label}`} onClick={() => onDeleteItem(row.value)}>
+          Delete this item</button>}
+        {onDeleteAll && items.length > 1 && <button type="button" className="picker-delete-all"
+          onClick={onDeleteAll}>Delete all items</button>}
       </> : <p className="picker-empty">{emptyText}</p>}
     </dialog>
   </>;

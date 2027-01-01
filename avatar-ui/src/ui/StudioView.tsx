@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../platform/session';
 import type { StudioTab } from '../core/viewRouting';
 import {
-  getHealth, getPipeline, listJobs, PAGE_EMBED_URL, pipelineProgress, pipelineStageTone,
+  deleteAllJobs, deleteJob, getHealth, getPipeline, listJobs, PAGE_EMBED_URL, pipelineProgress, pipelineStageTone,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
   type JobRow, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
 import { FitIcon } from './icons';
 import { LogButtons } from './JobLogPanel';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dock } from './Dock';
 import { Watch } from './Watch';
 
@@ -43,6 +44,10 @@ function PipelinePanel() {
   const [pipe, setPipe] = useState<PipelineView | null>(null);
   const [pipeError, setPipeError] = useState<string | null>(null);
   const selectedRef = useRef('');
+  const refreshRef = useRef<() => void>(() => {});
+  const [confirmJobId, setConfirmJobId] = useState<string | null>(null);
+  const [confirmAllJobs, setConfirmAllJobs] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<PipelineViewMode>(() => {
     try { return pipelineViewMode(window.localStorage.getItem('fitme.pipelineView')); }
     catch { return 'list'; }
@@ -66,6 +71,32 @@ function PipelinePanel() {
           if (selectedRef.current === jobId) setPipeError(e instanceof Error ? e.message : String(e));
         });
     }
+  };
+
+  const removeJob = async (jobId: string) => {
+    setConfirmJobId(null);
+    try {
+      await deleteJob(jobId);
+      setDeleteError(null);
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String(e));
+    }
+    refreshRef.current();
+  };
+
+  const removeAllJobs = async () => {
+    setConfirmAllJobs(false);
+    try {
+      const res = await deleteAllJobs();
+      const skipped = res.skipped_active ?? [];
+      const errs = res.errors ?? [];
+      setDeleteError(skipped.length || errs.length
+        ? `Deleted ${res.deleted?.length ?? 0} job(s); refused ${skipped.length} still running (cancel them first)${errs.length ? `, ${errs.length} error(s)` : ''}`
+        : null);
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String(e));
+    }
+    refreshRef.current();
   };
 
   useEffect(() => {
@@ -101,6 +132,7 @@ function PipelinePanel() {
         }
       }).catch((e: unknown) => { if (!off) setError(e instanceof Error ? e.message : String(e)); });
     };
+    refreshRef.current = refresh;
     refresh();
     const iv = window.setInterval(refresh, 2000);
     return () => { off = true; window.clearInterval(iv); };
@@ -122,15 +154,26 @@ function PipelinePanel() {
     {jobs && jobs.length > 0 && <>
       <div className="pipeline-jobs" role="group" aria-label="Jobs">
         {jobs.map(job => (
-          <button key={job.job_id} type="button" className="pipeline-job-btn"
-            aria-pressed={selectedId === job.job_id}
-            aria-label={`Show stages for job ${job.job_id}`}
-            onClick={() => selectJob(job.job_id)}>
-            <strong>{job.job_id}</strong>
-            <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
-          </button>
+          <span className="pipeline-job-chip" key={job.job_id}>
+            <button type="button" className="pipeline-job-btn"
+              aria-pressed={selectedId === job.job_id}
+              aria-label={`Show stages for job ${job.job_id}`}
+              onClick={() => selectJob(job.job_id)}>
+              <strong>{job.job_id}</strong>
+              <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
+            </button>
+            <button type="button" className="pipeline-job-del"
+              aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
+              onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>
+          </span>
         ))}
+        <button type="button" className="pipeline-delete-all"
+          aria-label="Delete all jobs" title="Delete all jobs"
+          onClick={() => setConfirmAllJobs(true)}>
+          <FitIcon name="trash" /><span>Delete all jobs</span>
+        </button>
       </div>
+      {deleteError && <p className="ws-error" role="alert">{deleteError}</p>}
       {pipeError && <p className="ws-error" role="alert">Stages unavailable: {pipeError}</p>}
       {!pipe && !pipeError && <p className="ws-dim">Loading stages 1–12…</p>}
       {pipe && <>
@@ -232,6 +275,16 @@ function PipelinePanel() {
         {(pipe.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
       </>}
     </>}
+    {confirmJobId && <ConfirmDialog title="Delete job"
+      body={`Delete job ${confirmJobId} and its files? This cannot be undone.`}
+      confirmLabel="Delete job"
+      onConfirm={() => { void removeJob(confirmJobId); }}
+      onCancel={() => setConfirmJobId(null)} />}
+    {confirmAllJobs && <ConfirmDialog title="Delete all jobs"
+      body={`Delete all ${jobs?.length ?? 0} jobs and their files? Jobs still running are refused (cancel them first). This cannot be undone.`}
+      confirmLabel="Delete all jobs"
+      onConfirm={() => { void removeAllJobs(); }}
+      onCancel={() => setConfirmAllJobs(false)} />}
   </section>;
 }
 
