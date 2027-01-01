@@ -665,19 +665,21 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
    (prototype CSS as-is, scoped under .jobs-proto; prototype variables are
    defined on the scope so the light Jobs design sits inside the SPA). */
 .jobs-proto{
-  --bg-canvas:#eef2f9;--surface:#ffffff;--surface-subtle:#f4f7fb;--surface-muted:#e8edf5;
-  --border:#dfe6f0;--border-strong:#c8d3e3;--text-primary:#141c2f;--text-secondary:#5a657a;--text-muted:#828ea3;
-  --accent:#365999;--accent-hover:#2b4880;--accent-soft:#eaf0fb;--accent-bright:#3b76f6;--accent-bright-hover:#2962e0;
-  --success-bg:#dcfce7;--success-text:#166534;--success-dot:#22c55e;--warn-bg:#fef9e7;--warn-border:#edd58c;
-  --warn-text:#7c5806;--warn-heading:#634403;--pending-bg:#eef2f7;--pending-text:#516078;
-  --danger:#d94638;--danger-hover:#bf3629;--info-bg:#e9f2ff;--info-text:#1d4ed8;
+  /* Stitch tab: every container transparent (app theme shows through);
+     text/borders flipped to the app's light palette for readability. */
+  --bg-canvas:transparent;--surface:transparent;--surface-subtle:rgba(255,255,255,.05);--surface-muted:rgba(255,255,255,.08);
+  --border:rgba(169,182,202,.28);--border-strong:rgba(169,182,202,.5);--text-primary:#eef2f8;--text-secondary:#a9b6ca;--text-muted:#8b98ad;
+  --accent:#8fc1f5;--accent-hover:#a9d0f7;--accent-soft:rgba(59,118,246,.18);--accent-bright:#3b76f6;--accent-bright-hover:#2962e0;
+  --success-bg:rgba(34,197,94,.16);--success-text:#7ee2a8;--success-dot:#22c55e;--warn-bg:rgba(245,197,66,.10);--warn-border:rgba(245,197,66,.45);
+  --warn-text:#ecd28a;--warn-heading:#f5d97e;--pending-bg:rgba(255,255,255,.08);--pending-text:#a9b6ca;
+  --danger:#e0655a;--danger-hover:#e0655a;--info-bg:rgba(59,130,246,.18);--info-text:#93c5fd;
   --shadow-card:0 10px 30px rgba(20,35,70,.055),0 2px 6px rgba(20,35,70,.03);
   --radius-xl:20px;--radius-lg:14px;--radius-md:10px;--radius-sm:8px;--radius-pill:999px;
   --font-sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
-  /* app theme vars overridden locally so legacy classes stay readable on light */
-  --text:#141c2f;--soft:#5a657a;--line:#dfe6f0;--blue:#365999;--neon:#3b76f6;
-  background:transparent; /* Stitch tab: transparent page background (app theme shows through; prototype cards stay light) */
+  /* app theme vars overridden locally so legacy classes stay readable on the transparent dark ground */
+  --text:#eef2f8;--soft:#a9b6ca;--line:rgba(169,182,202,.28);--blue:#55b7e8;--neon:#55b7e8;
+  background:transparent; /* Stitch tab: fully transparent nested backgrounds */
   color:var(--text-primary);font-family:var(--font-sans);border-radius:20px;padding:18px;margin-bottom:1rem;
 }
 .jobs-proto .ws-dim{color:#a9b6ca}
@@ -785,7 +787,32 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
   .jobs-proto .deliverables-columns{grid-template-columns:1fr}
   .jobs-proto .pipeline-sidebar{border-right:none;padding-right:0}
 }
-/* Existing live components restyled to the prototype's light buttons. */
-.jobs-proto .log-btn{background:#fff;color:var(--text-primary);border-color:var(--border-strong);border-radius:var(--radius-sm);min-height:0;padding:6px 11px;font-size:12px;font-weight:600}
-.jobs-proto .log-btn:hover{background:var(--surface-subtle)}
-.jobs-proto .job-timer{color:var(--text-secondary);border-color:var(--border);background:#fff;padding:0;border:none;font-size:inherit}
+/* Existing live components restyled to the prototype's buttons (transparent ground). */
+.jobs-proto .log-btn{background:transparent;color:var(--text-primary);border-color:var(--border-strong);border-radius:var(--radius-sm);min-height:0;padding:6px 11px;font-size:12px;font-weight:600}
+.jobs-proto .log-btn:hover{background:rgba(255,255,255,.08)}
+.jobs-proto .job-timer{color:var(--text-secondary);border-color:var(--border);background:transparent;padding:0;border:none;font-size:inherit}
+/* Stitch tab: transparent backgrounds on every nested prototype container
+   (the variable-driven ones above already resolve transparent; these cover
+   the rules with hard-coded light backgrounds). */
+.jobs-proto .jobs-toolbar,.jobs-proto .helper-caption{background:transparent}
+.jobs-proto .job-row{background:transparent}
+.jobs-proto .job-row.selected{background:transparent;border-color:rgba(147,197,253,.65)}
+.jobs-proto .btn-secondary{background:transparent;color:var(--text-primary);border-color:var(--border-strong)}
+.jobs-proto .btn-secondary:hover{background:rgba(255,255,255,.08)}
+.jobs-proto .badge-running{background:rgba(59,130,246,.22);color:#bfdbfe}
+.jobs-proto .segmented button.active{background:rgba(255,255,255,.12);color:#fff}
+.jobs-proto .segmented.blue button.active{background:rgba(59,118,246,.25);color:#bfdbfe;border-color:rgba(147,197,253,.6)}
+.jobs-proto .segmented.dark button.active{background:rgba(255,255,255,.16)}
+.jobs-proto .time-pill{background:transparent}
+.jobs-proto .status-orb{background:rgba(255,255,255,.10)}
+.jobs-proto .stage-timeline::before{background:rgba(169,182,202,.35)}
+.jobs-proto .stage-circle{background:transparent}
+.jobs-proto .stage-nav-item.active{background:rgba(59,118,246,.14)}
+.jobs-proto .stage-nav-item.is-done .stage-circle{background:rgba(34,197,94,.15)}
+.jobs-proto .job-progress-bar{background:rgba(255,255,255,.12)}
+.jobs-proto .deliv-col-card{background:transparent}
+.jobs-proto .deliv-card{background:transparent}
+.jobs-proto .deliv-preview{background:transparent}
+.jobs-proto .accordion{background:transparent}
+.jobs-proto .code-block{background:rgba(0,0,0,.35)}
+.jobs-proto .log-lines{background:rgba(217,70,57,.10);color:#f0a49d;border-color:rgba(217,70,57,.4)}
