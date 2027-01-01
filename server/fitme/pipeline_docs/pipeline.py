@@ -22,43 +22,40 @@ def _json(path):
 def _stage_log_lines(stage: dict) -> list[str]:
     """Detailed per-stage log lines (the Pipeline tab + terminal popup).
 
-    Built from the stage's grouped job-log operations (step status, detail,
-    created/cached items, attempt history, errors), its warnings and the
-    Edna verdict — the fast "what happened at this stage" story. The
-    five-step summary alone hid real faults (agent-3a5427c195 called the
-    BROKE fit 'skipped'); these lines are the evidence behind stages 1-12.
+    One concise story per stage: the observed operation (title — detail),
+    the stage's attempt outcomes with their faults, its errors, its
+    warnings and the Edna verdict. The grouped job-log steps contribute
+    attempts/errors ONLY — rendering their [n] Title/status/item blocks
+    here duplicated the five-step log inside stages 1-12 and misplaced
+    lines (the fit Edna verdict landed under the bake step's text).
     """
     lines: list[str] = []
+    activity = str(stage.get('activity_summary') or '')
+    if activity and stage.get('status') != 'NOT RECORDED':
+        lines.append(activity)
+    seen_attempts = set()
     for op in stage.get('operations') or []:
         if not isinstance(op, dict):
             continue
-        title = str(op.get('title') or 'operation')
-        status = str(op.get('status') or '')
-        head = f"[{op['n']}] {title} — {status}" if op.get('n') is not None else f"{title} — {status}"
-        secs = op.get('seconds')
-        if isinstance(secs, (int, float)) and not isinstance(secs, bool):
-            head += f" ({secs:.1f}s)"
-        lines.append(head)
-        if op.get('detail'):
-            lines.append(f"    {op['detail']}")
-        for item in op.get('items') or []:
-            if isinstance(item, dict):
-                src = f" [{item['source']}]" if item.get('source') else ""
-                lines.append(f"    + {item.get('label', '')}{src}")
         for a in op.get('attempt_history') or []:
-            if isinstance(a, dict):
-                faults = '; '.join(str(f) for f in (a.get('faults') or []))
-                lines.append(f"    attempt {a.get('attempt', '?')}: {a.get('outcome', '?')}"
-                             + (f" — {faults}" if faults else ""))
+            if not isinstance(a, dict):
+                continue
+            faults = tuple(str(f) for f in (a.get('faults') or []))
+            key = (a.get('attempt'), a.get('outcome'), faults)
+            if key in seen_attempts:
+                continue
+            seen_attempts.add(key)
+            lines.append(f"    attempt {a.get('attempt', '?')}: {a.get('outcome', '?')}"
+                         + (f" — {'; '.join(faults)}" if faults else ""))
         for e in op.get('errors') or []:
-            lines.append(f"    ! {e}")
+            line = f"    ! {e}"
+            if line not in lines:
+                lines.append(line)
     for w in stage.get('warnings') or []:
         lines.append(f"    warning: {w}")
     ev = stage.get('edna_validation') or {}
     if isinstance(ev, dict) and ev.get('status') and ev.get('status') != 'NOT RECORDED':
         lines.append(f"    edna: {ev['status']}" + (f" — {ev['detail']}" if ev.get('detail') else ""))
-    if not lines and stage.get('activity_summary'):
-        lines.append(str(stage['activity_summary']))
     return lines
 
 

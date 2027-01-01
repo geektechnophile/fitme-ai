@@ -320,3 +320,31 @@ def test_validator_stops_calling_when_connector_health_drops(tmp_path):
     assert conn.questions == []  # no chat call paid
     assert record["edna"]["verdict"] == "unavailable"
     assert record["edna"]["called"] is False
+
+def test_edna_validator_breaker_stops_repeated_chat_timeouts():
+    """One hung Edna chat (agent-7a4131224b paid a full 30s timeout) trips a
+    60s circuit breaker: later validations in the run record unavailable
+    WITHOUT calling chat again; the advisory timeout itself is capped at 10s
+    (the pattern-approval gate keeps its own 30s in fashion_designer)."""
+    class HangingConnector:
+        def __init__(self):
+            self.calls = 0
+
+        def available(self):
+            return True
+
+        def wait_healthy(self, timeout=3.0):
+            return True
+
+        def chat_sync(self, question, history, timeout=None):
+            self.calls += 1
+            raise TimeoutError("timed out after 10s waiting for Edna")
+
+    assert sv.CHAT_TIMEOUT_S == 10.0
+    conn = HangingConnector()
+    v = sv.EdnaStageValidator(connector=conn)
+    r1 = v.validate('fit_outfit', 1, {'outcome': 'fitted', 'faults': []}, {})
+    assert r1['edna']['called'] is True and r1['verdict'] == 'unavailable'
+    r2 = v.validate('fit_outfit', 1, {'outcome': 'fitted', 'faults': []}, {})
+    assert r2['edna']['called'] is False  # breaker: no second chat timeout paid
+    assert conn.calls == 1

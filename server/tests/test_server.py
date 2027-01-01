@@ -1762,3 +1762,21 @@ def test_joblog_includes_chronological_backend_log(db, root):
     assert failed and "No settled garment" in failed[0]["text"]
     assert any("fit_outfit starting" in r["text"] for r in rows if r["kind"] == "job")
     assert any("2D pattern generated" in r["text"] for r in rows)
+
+def test_pipeline_stage_logs_concise_without_step_blocks(db, root):
+    """Stage logs (stages 1-12) carry the stage's own story — observed
+    operation, attempts with faults, errors, warnings, Edna verdict — and
+    never embed the five-step job-log blocks ([n] Title/status/item lines)
+    that duplicated the summary inside every stage (agent-7a4131224b log)."""
+    _fake_c_job(root, db)
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, pipe = _get(app, "/api/jobs/logjob0001/pipeline")
+    assert status == 200 and len(pipe["stages"]) == 12
+    step_headers = ('[1] Avatar —', '[2] Outfit —', '[3] Fit outfit on avatar —',
+                    '[4] Bake the walk cloth —', '[5] Render the ramp-walk video —')
+    for stage in pipe["stages"]:
+        for line in stage.get("log") or []:
+            assert not line.startswith(step_headers), (stage["stage_number"], line)
+            assert not line.strip().startswith("+ "), (stage["stage_number"], line)
+    stage6 = pipe["stages"][5]["log"]
+    assert any("attempt 1" in l and "too tight at the chest" in l for l in stage6)

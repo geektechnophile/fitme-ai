@@ -49,7 +49,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 LOG_NAME = "edna_validation_log.jsonl"
-CHAT_TIMEOUT_S = 30.0
+# Advisory stage validation must never stall a run (the deterministic QC
+# verdict stands without Edna); 10s caps a hung chat. The pattern-
+# approval gate keeps its own 30s in fashion_designer.
+CHAT_TIMEOUT_S = 10.0
 
 STAGE_PIPELINE_MAP = {
     "video_to_avatar": (1,),
@@ -208,6 +211,7 @@ class EdnaStageValidator:
         self.timeout = timeout
         self._probed = False
         self._reachable = False
+        self._broken_until = 0.0
 
     def _conn(self):
         if self._connector is None:
@@ -217,6 +221,10 @@ class EdnaStageValidator:
         return self._connector
 
     def available(self) -> bool:
+        if time.time() < self._broken_until:
+            # Circuit breaker: a recent chat failure (e.g. hung Edna) — don't
+            # pay another chat timeout this run; retry after the cooldown.
+            return False
         if self._probed and self._connector is not None:
             # Cheap live re-check: a DB that died after the probe must
             # stop paying chat/connect timeouts on every stage; the
@@ -276,6 +284,7 @@ class EdnaStageValidator:
             text = self._conn().chat_sync(question, [], timeout=self.timeout)
             edna_verdict, summary = _parse_edna(text if isinstance(text, str) else str(text or ""))
         except Exception as e:
+            self._broken_until = time.time() + 60.0  # circuit breaker (see available())
             edna_verdict, summary = "unavailable", f"{type(e).__name__}: {e}"
         record["edna"] = {"called": True, "verdict": edna_verdict,
                           "summary": summary[:300],
