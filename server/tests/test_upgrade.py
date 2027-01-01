@@ -315,6 +315,7 @@ def test_avatar_skin_preset_is_validated_built_and_saved(app):
         folder = parent / avatar_id
         folder.mkdir(parents=True)
         (folder / 'avatar.glb').write_bytes(b'avatar')
+        (folder / 'body.npz').write_bytes(b'body')  # real builders always write it
         (folder / 'measurements.json').write_text('{}')
         return SimpleNamespace(measurements={})
     app.builder = builder

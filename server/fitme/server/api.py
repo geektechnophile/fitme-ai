@@ -417,7 +417,23 @@ class App:
     def avatars(self, method: str, body: bytes) -> Response:
         if method == "GET":
             rows = self.db.conn.execute("SELECT * FROM avatars ORDER BY created_at").fetchall()
-            return ok([self._avatar_row(dict(r)) for r in rows])
+            from fitme.server.storage import resolve_avatar_folder
+
+            listed = []
+            for r in rows:
+                row = dict(r)
+                try:
+                    # Heal-or-hide: point the row at the folder that really
+                    # holds body.npz (adopting a stranded body when needed);
+                    # a row whose body exists nowhere is never offered for
+                    # fitting — picking it could only dead-end the run on a
+                    # missing body (2027-01-01 hollow-row incident).
+                    row["folder"] = str(resolve_avatar_folder(
+                        self.root.root, self.db, row["avatar_id"]))
+                except Exception:
+                    continue
+                listed.append(self._avatar_row(row))
+            return ok(listed)
         if method != "POST":
             return bad(405, "POST a person here")
         from fitme import avatar as av

@@ -697,14 +697,21 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     # async builds registered to their job folder). Resolve it to the folder
     # that actually holds body.npz — healing the avatar row when the canonical
     # avatars/<id> folder has the body — so no stage chases a missing path.
+    _avatar_error: ValueError | None = None
     if isinstance(request.get("avatar"), str) and request["avatar"]:
         try:
             from fitme.server.storage import resolve_avatar_folder
 
             request["avatar"] = str(resolve_avatar_folder(
                 folder_path.parent.parent, db, request["avatar"]))
+        except ValueError as e:
+            # Fail fast (raised into the try below): a body that exists nowhere
+            # must end the run in seconds with the resolver's clear message —
+            # not minutes later as a raw ENOENT inside the fitting child
+            # (2027-01-01: agent run chased a hollow avatar row for 36 s).
+            _avatar_error = e
         except Exception:
-            pass  # unresolved: run_fit faults clearly instead of a raw traceback
+            pass  # unresolved for a plumbing reason: run_fit faults clearly
 
     def _sink(e: dict) -> None:
         # the phone's log reads "stage <name> <detail>" — the stage name must survive
@@ -722,6 +729,8 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
     cancelled = lambda: (db.job(job_id) or {}).get("status") == "CANCELLED"
     _LOCAL.job_id = job_id
     try:
+        if _avatar_error is not None:
+            raise _avatar_error
         # Default engine: the unified graph orchestrator (fitme.agent.graph)
         # driving these same stage runners as typed tools. The legacy
         # Orchestrator remains available verbatim via FITME_AGENT_ENGINE=machine

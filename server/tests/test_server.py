@@ -838,6 +838,12 @@ def test_a_torn_bake_ends_needs_review_never_broke(db, root, monkeypatch):
     folder.mkdir(parents=True, exist_ok=True)
     torn = "the cloth tore in the walk: 01 Jacket stretched far past its cut"
 
+    # serve() now fails fast on an avatar whose body exists nowhere, so the
+    # placeholder avatar needs a real (if token) body to reach the fit stage.
+    avatar_folder = root.avatar("a")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")
+    db.add_avatar("a", None, "female", 25, 162, {}, str(avatar_folder))
     db.submit_job("tornjob001", "agent_workflow", {"workflow": "C", "avatar": "a",
                                                    "outfit": "jacket"}, str(folder))
     db.mark_running("tornjob001")

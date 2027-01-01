@@ -204,3 +204,61 @@ def test_startup_heal_adopts_stranded_bodies(world):
     assert heal_avatar_folders(db, root.root) == 1
     assert db.avatar("avatar-abc123")["folder"] == str(root.avatar("avatar-abc123"))
     assert (root.avatar("avatar-abc123") / "body.npz").is_file()
+
+
+def test_avatars_listing_hides_hollow_rows_and_heals_stale_ones(world):
+    """2027-01-01 incident: a pre-fix hollow row (folder = dead job folder,
+    body nowhere) stayed selectable, so the picker offered an avatar that
+    could only dead-end a fit. The listing now heals rows whose body is
+    findable (stale folder, stranded build folder) and hides the rest."""
+    root, db = world
+    # hollow: row exists, body exists nowhere
+    hollow_folder = root.job("avatar-deadjob")
+    hollow_folder.mkdir(parents=True)
+    db.add_avatar("avatar-hollow", None, "female", 25, 162, {}, str(hollow_folder))
+    # healthy: canonical home with body
+    good = root.avatar("avatar-good")
+    good.mkdir(parents=True)
+    (good / "body.npz").write_bytes(b"body")
+    db.add_avatar("avatar-good", None, "male", 30, 178, {}, str(good))
+    # stranded: row points at an empty job folder, body in a build job folder
+    stale = root.job("avatar-oldjob2")
+    stale.mkdir(parents=True)
+    db.add_avatar("avatar-stranded", None, "female", 25, 162, {}, str(stale))
+    stranded = root.job("avatar-build77")
+    stranded.mkdir(parents=True)
+    (stranded / "body.npz").write_bytes(b"body")
+    (stranded / "measurements.json").write_text(
+        json.dumps({"avatar_id": "avatar-stranded"}))
+
+    app = _app_with_fake_agent(db, root, {})
+    resp = app.avatars("GET", b"")
+    assert resp.status == 200
+    records = json.loads(resp.body)
+    listed = {r["avatar_id"] for r in records}
+    assert listed == {"avatar-good", "avatar-stranded"}  # hollow row hidden
+    # the stranded avatar was adopted into its canonical home during listing
+    canonical = root.avatar("avatar-stranded")
+    assert (canonical / "body.npz").is_file()
+    assert db.avatar("avatar-stranded")["folder"] == str(canonical)
+
+
+def test_serve_fails_fast_when_the_avatar_body_exists_nowhere(world):
+    """serve() must end the run in seconds with the resolver's clear fault —
+    no stage may start (and no fitting child may die 36 s later on a raw
+    ENOENT). The job lands BROKE with the rebuild instruction."""
+    from fitme.agent import machine
+
+    root, db = world
+    folder = root.job("agent-fastfail")
+    folder.mkdir(parents=True, exist_ok=True)
+    db.submit_job("agent-fastfail", "agent_C",
+                  {"workflow": "C", "avatar": "avatar-missing", "outfit": "o1"},
+                  str(folder))
+    db.mark_running("agent-fastfail")
+    report = machine.serve(db, {"workflow": "C", "avatar": "avatar-missing",
+                                "outfit": "o1"}, "agent-fastfail", str(folder))
+    assert report["outcome"] == "broke"
+    assert "no avatar body found" in " ".join(report["faults"])
+    assert "stages" not in report  # nothing executed
+    assert db.job("agent-fastfail")["status"] == "BROKE"
