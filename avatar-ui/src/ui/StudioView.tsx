@@ -191,7 +191,8 @@ function PipelinePanel() {
     aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
     onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>;
   const deleteAllBtn = <button type="button" className="pipeline-delete-all"
-    aria-label="Delete all jobs" title="Delete all jobs"
+    disabled={!jobs?.length} aria-label="Delete all jobs"
+    title={jobs?.length ? 'Delete all jobs' : 'No jobs to delete'}
     onClick={() => setConfirmAllJobs(true)}>
     <FitIcon name="trash" /><span>Delete all jobs</span>
   </button>;
@@ -206,8 +207,7 @@ function PipelinePanel() {
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
-    {jobs && jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
-    {jobs && jobs.length > 0 && <>
+    {jobs && <>
       <div className="pipeline-jobs-head">
         <span className="ws-dim">Jobs ({jobs.length})</span>
         <span className="pipeline-views" role="group" aria-label="Jobs list view type">
@@ -216,7 +216,8 @@ function PipelinePanel() {
             onClick={() => changeJobsView(mode)}><FitIcon name={JOBS_VIEW_ICONS[mode]} /></button>)}
         </span>
       </div>
-      {jobsView === 'chips' && <div className="pipeline-jobs" role="group" aria-label="Jobs">
+      {jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
+      {jobsView === 'chips' && jobs.length > 0 && <div className="pipeline-jobs" role="group" aria-label="Jobs">
         {jobs.map(job => (
           <span className="pipeline-job-chip" key={job.job_id}>
             {jobMainBtn(job, 'pipeline-job-btn', <>
@@ -226,9 +227,8 @@ function PipelinePanel() {
             {jobDelBtn(job)}
           </span>
         ))}
-        {deleteAllBtn}
       </div>}
-      {jobsView === 'list' && <>
+      {jobsView === 'list' && jobs.length > 0 && <>
         <ol className="pipeline-jobs-list">
           {jobs.map(job => (
             <li key={job.job_id} className={`pipeline-job-row tone-${jobStatusTone(job.status)}`}>
@@ -242,9 +242,8 @@ function PipelinePanel() {
             </li>
           ))}
         </ol>
-        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
       </>}
-      {jobsView === 'grid' && <>
+      {jobsView === 'grid' && jobs.length > 0 && <>
         <ol className="pipeline-jobs-grid">
           {jobs.map(job => (
             <li key={job.job_id}
@@ -261,9 +260,8 @@ function PipelinePanel() {
             </li>
           ))}
         </ol>
-        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
       </>}
-      {jobsView === 'compact' && <>
+      {jobsView === 'compact' && jobs.length > 0 && <>
         <ol className="pipeline-jobs-compact">
           {jobs.map(job => (
             <li key={job.job_id} className={`pipeline-job-compact-row tone-${jobStatusTone(job.status)}`}>
@@ -277,11 +275,11 @@ function PipelinePanel() {
             </li>
           ))}
         </ol>
-        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
       </>}
+      <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
       {deleteError && <p className="ws-error" role="alert">{deleteError}</p>}
       {pipeError && <p className="ws-error" role="alert">Stages unavailable: {pipeError}</p>}
-      {!pipe && !pipeError && <p className="ws-dim">Loading stages 1–12…</p>}
+      {!pipe && !pipeError && jobs.length > 0 && <p className="ws-dim">Loading stages 1–12…</p>}
       {pipe && <>
         <div className="pipeline-head">
           <strong>{pipe.job_id}</strong>

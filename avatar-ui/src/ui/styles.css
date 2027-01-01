@@ -362,3 +362,4 @@ dialog.confirm-dialog{width:min(440px,calc(100vw - 1.5rem))}
 .pipeline-job-compact-main[aria-pressed="true"] .ws-dim,.pipeline-job-compact-main[aria-pressed="true"] .job-age{color:rgba(4,20,28,.8)}
 .pipeline-jobs-foot{margin:.4rem 0}
 .ws-dim .job-timer{float:right;margin:.05rem 0 .35rem .6rem}
+.pipeline-delete-all:disabled{opacity:.45;cursor:not-allowed}
