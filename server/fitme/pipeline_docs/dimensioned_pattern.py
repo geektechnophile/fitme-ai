@@ -18,6 +18,7 @@ import hashlib
 import html
 import json
 import math
+import re
 from pathlib import Path
 
 from .stage6_products import _panels
@@ -74,50 +75,122 @@ def _offset_loop(loop, dist: float = SEAM_ALLOWANCE_MM) -> list[tuple[float, flo
     return out
 
 
+def _panels_from_doc(doc, layer_label=None):
+    """Panels sampled from a pattern-first document's seamlines (the same
+    sampling the pattern-first exporter uses). With a layer label the panel
+    is attributed to that garment layer ('Shirt (cotton)' / 'Front')."""
+    from fitme.pattern_first.export import _sample
+
+    panels = []
+    for piece in doc.get('pieces') or []:
+        line = []
+        for edge in piece.get('seamline') or []:
+            line.extend(_sample(edge)[:-1])
+        if len(line) < 3:
+            continue
+        pts = [(float(x), float(y)) for x, y in line]
+        name = str(piece.get('name') or piece.get('id') or 'Piece')
+        if layer_label:
+            piece_field, panel_field, layer_field = layer_label, name, layer_label
+        elif ' / ' in name:
+            piece_field, panel_field = name.split(' / ', 1)
+            layer_field = piece_field
+        else:
+            piece_field = panel_field = name
+            layer_field = None
+        grain = piece.get('grainline')
+        panels.append({'piece': piece_field, 'panel_name': panel_field, 'layer': layer_field,
+                       'source_kind': 'drafted', 'loops': [pts],
+                       'bounds': (min(q[0] for q in pts), min(q[1] for q in pts),
+                                  max(q[0] for q in pts), max(q[1] for q in pts)),
+                       'cut_quantity': piece.get('cut_qty') or 1,
+                       'seam_allowance_mm': piece.get('seam_allowance_mm'),
+                       'grainline_pts': grain if isinstance(grain, list) and len(grain) == 2 else None})
+    return panels or None
+
+
 def _draft_panels(folder):
     """Panels from the authored pattern-first.json source draft, or None
-    when absent/invalid. Seamline curves are sampled exactly as the
-    pattern-first exporter samples them."""
+    when absent/invalid."""
     path = Path(folder) / 'pattern-first.json'
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
             return None
         from fitme.pattern_first.validate import validate as _validate_doc
-        from fitme.pattern_first.export import _sample
 
         doc = json.loads(path.read_text(encoding='utf-8'))
         if _validate_doc(doc).get('status') != 'PASS':
             return None
-        panels = []
-        for piece in doc.get('pieces') or []:
-            line = []
-            for edge in piece.get('seamline') or []:
-                line.extend(_sample(edge)[:-1])
-            if len(line) < 3:
-                continue
-            pts = [(float(x), float(y)) for x, y in line]
-            name = str(piece.get('name') or piece.get('id') or 'Piece')
-            grain = piece.get('grainline')
-            panels.append({'piece': name, 'panel_name': name, 'loops': [pts],
-                           'bounds': (min(q[0] for q in pts), min(q[1] for q in pts),
-                                      max(q[0] for q in pts), max(q[1] for q in pts)),
-                           'cut_quantity': piece.get('cut_qty') or 1,
-                           'seam_allowance_mm': piece.get('seam_allowance_mm'),
-                           'grainline_pts': grain if isinstance(grain, list) and len(grain) == 2 else None})
-        return panels or None
+        return _panels_from_doc(doc)
     except Exception:
         return None
 
 
-def _resolved_panels(folder, panels=None):
+def _matches_layer(piece_text, label):
+    """Does a flattened panel's component label belong to a drafted layer?
+    Flattened labels look like 'SHIRT (COTTON)' or '00 shirt'."""
+    name = str(label or '').split('(')[0].strip().upper()
+    text = re.sub(r'[^A-Z0-9 ]', ' ', str(piece_text or '').upper())
+    text = re.sub(r'^\s*\d+\s*', '', text).strip()
+    return bool(name) and name in text
+
+
+def _panel_kind(panel, source_file=None):
+    kind = panel.get('source_kind')
+    if kind in ('drafted', 'flattened'):
+        return kind
+    return 'drafted' if source_file == 'pattern-first.json' else 'flattened'
+
+
+def _regularize_mixed(panels, source_file=None):
+    """Regularize only the flattened panels; drafted panels stay as authored.
+    Returns (panels2, adjustments) with order preserved."""
+    idx = [i for i, p in enumerate(panels) if _panel_kind(p, source_file) == 'flattened']
+    if not idx:
+        return list(panels), []
+    sub, adjustments = regularize_panels([panels[i] for i in idx])
+    out = list(panels)
+    for i, replaced in zip(idx, sub):
+        out[i] = replaced
+    return out, adjustments
+
+
+def _resolved_panels(folder, panels=None, generated=None):
     """(panels, source_label, source_file): the authored pattern-first
-    draft wins over flattened fit panels when present and valid."""
+    draft wins; else drafted pieces from generated pattern-first blocks for
+    the layers they cover plus flattened panels for the rest; else the
+    flattened fit panels."""
     if panels is not None:
         return panels, None, None
     drafted = _draft_panels(folder)
     if drafted:
         return drafted, 'pattern-first.json (authored source draft)', 'pattern-first.json'
-    return _panels(folder), 'pattern.svg (flattened fit panels)', 'pattern.svg'
+    flat = _panels(folder)
+    if generated:
+        gen_panels = []
+        for label, doc in generated:
+            try:
+                gen_panels.extend(_panels_from_doc(doc, layer_label=label) or [])
+            except Exception:
+                continue
+        if gen_panels:
+            labels = [label for label, _doc in generated]
+            kept = [p for p in (flat or [])
+                    if not any(_matches_layer(p.get('piece'), label) for label in labels)]
+            for panel in kept:
+                panel.setdefault('source_kind', 'flattened')
+            if kept:
+                return (gen_panels + kept,
+                        'pattern-first generated draft + flattened garment panels',
+                        'pattern-first-generated')
+            return (gen_panels,
+                    'pattern-first generated draft (deterministic blocks from the garment spec)',
+                    'pattern-first-generated')
+    if flat:
+        for panel in flat:
+            panel.setdefault('source_kind', 'flattened')
+        return flat, 'pattern.svg (flattened fit panels)', 'pattern.svg'
+    return None, 'pattern.svg (flattened fit panels)', 'pattern.svg'
 
 
 def _draft_grainline_text(gpts) -> str:
@@ -133,21 +206,32 @@ def _draft_grainline_text(gpts) -> str:
     return f'drafted grainline {ang:.0f}\u00b0 from horizontal'
 
 
-def measurements(folder, panels=None, source_label=None, source_file=None):
+def measurements(folder, panels=None, source_label=None, source_file=None, generated=None):
     if panels is None:
-        panels, source_label, source_file = _resolved_panels(folder)
+        panels, source_label, source_file = _resolved_panels(folder, generated=generated)
     if not panels:
         return None
-    drafted = source_file == 'pattern-first.json'
-    if drafted:
-        panels_r, adjustments = list(panels), []
+    kinds = [_panel_kind(p, source_file) for p in panels]
+    for panel, kind in zip(panels, kinds):
+        panel.setdefault('source_kind', kind)
+    drafted_all = all(k == 'drafted' for k in kinds)
+    any_flat = any(k == 'flattened' for k in kinds)
+    panels_r, adjustments = _regularize_mixed(panels, source_file)
+    if source_file == 'pattern-first-generated':
+        blob = (json.dumps(generated, sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')
+                if generated else
+                json.dumps([[p.get('piece'), p.get('panel_name'), p.get('bounds')] for p in panels], default=str).encode('utf-8'))
+        try:
+            blob += b'\n' + (Path(folder) / 'pattern.svg').read_bytes()
+        except OSError:
+            pass
+        revision = hashlib.sha256(blob).hexdigest()
     else:
-        panels_r, adjustments = regularize_panels(panels)
-    path = Path(folder) / (source_file or 'pattern.svg')
-    try:
-        revision = hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return None
+        path = Path(folder) / (source_file or 'pattern.svg')
+        try:
+            revision = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            return None
     rows = []
     for n, p in enumerate(panels_r, 1):
         x0, y0, x1, y1 = p['bounds']
@@ -161,26 +245,38 @@ def measurements(folder, panels=None, source_label=None, source_file=None):
                      'cut_quantity': int(p.get('cut_quantity') or 1),
                      'grainline': _draft_grainline_text(gpts) if gpts else 'vertical \u2014 warp (as laid)',
                      'notches': sum(len(_notch_points(loop)) for loop in p['loops']),
+                     'source': kinds[n - 1],
                      'seam_allowance_mm': float(p.get('seam_allowance_mm') or SEAM_ALLOWANCE_MM),
                      'seam_allowance': float(p.get('seam_allowance_mm') or SEAM_ALLOWANCE_MM)})
+    if source_file == 'pattern-first.json':
+        first_limitation = 'Pieces are drawn from the authored pattern-first source draft (structurally validated); curves are sampled from the authored seamlines.'
+    elif drafted_all:
+        first_limitation = 'Pieces are drafted by deterministic pattern-first blocks generated from the garment spec and the recorded body measurements; curves are sampled from the drafted seamlines.'
+    elif any_flat and kinds.count('drafted'):
+        first_limitation = ('Pieces marked drafted are generated by deterministic pattern-first blocks from the garment spec and body measurements; '
+                            'pieces marked flattened come from the recorded garment panels because no draft block covers that layer. '
+                            'Calibrate the drafted pieces against the garment before cutting.')
+    else:
+        first_limitation = 'Generated by flattening the recorded garment panels; linked or connected topology can distort a piece outline.'
     limitations = [
-        ('Pieces are drawn from the authored pattern-first source draft (structurally validated); curves are sampled from the authored seamlines.'
-         if drafted else
-         'Generated by flattening the recorded garment panels; linked or connected topology can distort a piece outline.'),
+        first_limitation,
         'Validate seam allowances, grain direction, notches and cut quantities for your fabric before cutting.',
         'Measurements reflect coordinates rounded to 0.01 mm in the recorded source.',
         'The magenta border is an approximate 0.8 cm seam-allowance offset of the recorded outline (dashed stitch line); cut on the border only where your construction calls for that allowance, and verify it for your fabric.',
         'Grading lines, button/zipper positions and pocket/pleat/dart details are not recorded in the panel outlines; take them from the garment spec/construction sheet and mark them on the printed pattern.',
         'Check garment construction, size and a physical prototype before making an independently approved pattern.']
-    if not drafted:
+    if any_flat:
         limitations.append('Flattened outlines are regularized for this sheet (smoothed, simplified to 2.5 mm, broadly-similar L/R pairs symmetrized \u2014 see geometry_validation.pair_adjustments); the recorded source file remains canonical.')
     method = 'Axis-aligned extents and sum of polygon-loop lengths; extents are not POM or individual seam lengths.'
-    if not drafted:
-        method += ' Outlines regularized as described in limitations before measuring.'
+    if any_flat:
+        method += ' Flattened outlines regularized as described in limitations before measuring; drafted outlines measured as drafted.'
     return {'status':WARNING, 'source':source_label or source_file or 'pattern.svg',
             'source_file': source_file,
             'source_sha256':revision, 'units':'mm', 'panels':rows,
-            'regularized': not drafted,
+            'regularized': any_flat,
+            'mixed_sources': bool(any_flat and kinds.count('drafted')),
+            'drafted_pieces': kinds.count('drafted'),
+            'flattened_pieces': kinds.count('flattened'),
             'geometry_validation': validate_panels(panels_r, adjustments),
             'measurement_method':method,
             'limitations':limitations}
@@ -202,19 +298,18 @@ def _style_name(folder, panels):
     return 'Recorded garment'
 
 
-def svg(folder):
+def svg(folder, generated=None):
     """Enterprise-style 1:1 marker sheet: pieces shelf-packed side by side
     on a 1 cm grid (landscape), each with a magenta seam-allowance border
     (cut line), the dashed stitch line on the recorded outline, notch
     triangles, a grainline arrow and a bold in-piece label. Legend and
     title block sit in the footer; grading/fastenings/pockets are NOT
     recorded in panel outlines and are declared as such, never invented."""
-    panels, source_label, source_file = _resolved_panels(folder)
-    doc = measurements(folder, panels, source_label, source_file) if panels else None
+    panels, source_label, source_file = _resolved_panels(folder, generated=generated)
+    doc = measurements(folder, panels, source_label, source_file, generated=generated) if panels else None
     if not doc or not panels:
         return None
-    if source_file != 'pattern-first.json':
-        panels, _adjustments = regularize_panels(panels)
+    panels, _adjustments = _regularize_mixed(panels, source_file)
     esc = lambda v: html.escape(str(v), quote=True)
     sa = SEAM_ALLOWANCE_MM
     style_name = _style_name(folder, panels).upper()
@@ -321,7 +416,7 @@ def svg(folder):
         lines = [(name_txt, fs, 'piece-name')]
         if sub:
             lines.append((sub.upper()[:40], dim_fs + 1.5, 'piece-sub'))
-        lines.append(('(cut 1x)', dim_fs + 0.5, 'piece-sub'))
+        lines.append((f"(cut {int(info.get('cut_quantity') or 1)}x \u00b7 {info.get('source') or 'flattened'})", dim_fs + 0.5, 'piece-sub'))
         lines.append((dim_txt, dim_fs, 'piece-sub'))
         yy = cy - sum(s for _, s, _ in lines) * 0.72
         label_svg = []
@@ -366,10 +461,16 @@ def svg(folder):
             + '</g>')
 
     # --- header ---
+    if doc.get('mixed_sources'):
+        _hdr_from = 'Enterprise 2D pattern: pieces tagged drafted come from deterministic pattern-first blocks generated from the garment spec and body measurements; pieces tagged flattened are the recorded garment panels, regularized.'
+    elif doc.get('drafted_pieces') and not doc.get('flattened_pieces'):
+        _hdr_from = 'Enterprise 2D pattern from deterministic pattern-first drafted blocks (generated from the garment spec and body measurements).'
+    else:
+        _hdr_from = 'Enterprise 2D pattern from the recorded garment panels, regularized.'
     header = (
         f'<rect x="0" y="0" width="{page_width:.0f}" height="{header_h + 2:.0f}" class="hdr-bg"/>'
         f'<text x="{margin:.0f}" y="19" class="hdr-title">2D PATTERN \u2014 {esc(style_name[:56])}</text>'
-        f'<text x="{margin:.0f}" y="31" class="hdr-sub">Enterprise 2D pattern from the recorded garment panels, drawn true size (1:1) on a 1 cm grid, pieces laid out side by side as on the fabric. Magenta border = seam-allowance / cut line; dashed black = stitch line; triangles = notches; double arrow = grainline.</text>'
+        f'<text x="{margin:.0f}" y="31" class="hdr-sub">{esc(_hdr_from)} Drawn true size (1:1) on a 1 cm grid, pieces laid out side by side as on the fabric. Magenta border = seam-allowance / cut line; dashed black = stitch line; triangles = notches; double arrow = grainline.</text>'
         f'<text x="{margin:.0f}" y="41" class="hdr-sub">Print at 100% and verify the grid (each square = 1 cm). Grading lines, button/zipper positions and pocket/pleat/dart details are not recorded in the panel outlines \u2014 mark them from the garment spec before cutting.</text>')
 
     # --- footer: legend (left) + title block (right) ---
@@ -379,7 +480,7 @@ def svg(folder):
     tb_w = page_width - margin - tb_x
     legend_rows = [
         ('allow', 'SEAM ALLOWANCE BORDER \u2014 cut on this line (0.8 cm guide around every piece)'),
-        ('stitch', 'STITCH LINE \u2014 recorded panel outline; join pieces on this line'),
+        ('stitch', 'STITCH LINE \u2014 drafted or recorded seamline; join pieces on this line'),
         ('notch', 'NOTCH \u2014 match notches when joining; edges between notches are the fitting lines'),
         ('grain', 'Grainline shown \u2014 warp direction as laid (double arrow on every piece)'),
         ('grid', 'GRID \u2014 1 cm squares; the sheet is 1:1 true size, verify with a ruler'),
@@ -451,9 +552,10 @@ def svg(folder):
              '.tb-label{font-family:Arial,sans-serif;font-size:4.8px;font-weight:bold;fill:#222222}'
              '.tb-val{font-family:Arial,sans-serif;font-size:4.8px;fill:#222222}'
              '</style>')
+    _aria = esc(str(source_label or 'recorded panels'))
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width:.2f}mm" height="{height:.2f}mm" '
-            f'viewBox="0 0 {page_width:.2f} {height:.2f}" role="img" aria-label="2D pattern from flattened garment panels">'
-            f'<title>2D pattern \u2014 flattened garment panels (1:1)</title>{style}'
+            f'viewBox="0 0 {page_width:.2f} {height:.2f}" role="img" aria-label="2D pattern sheet (1:1) \u2014 {_aria}">'
+            f'<title>2D pattern sheet (1:1) \u2014 {_aria}</title>{style}'
             f'<rect width="{page_width:.2f}" height="{height:.2f}" fill="#fdfcf7"/>'
             + grid
             + f'<rect x="{margin:.0f}" y="{layout_y:.0f}" width="{layout_x1 - margin:.2f}" height="{packed_h:.2f}" class="layout-edge"/>'
@@ -463,34 +565,42 @@ def svg(folder):
             + '</svg>')
 
 
-def json_document(folder):
-    result=measurements(folder)
+def json_document(folder, generated=None):
+    result=measurements(folder, generated=generated)
     return json.dumps(result, ensure_ascii=False, indent=2)+'\n' if result else None
 
 
-def overview(folder):
+def overview(folder, generated=None):
     """Screen-readable card layout, preserving each recorded outline's aspect ratio.
 
     Every card is scaled independently to fit; only the separate 1:1 export
     is print-scale.
     """
-    panels, source_label, source_file = _resolved_panels(folder)
-    doc = measurements(folder, panels, source_label, source_file) if panels else None
+    panels, source_label, source_file = _resolved_panels(folder, generated=generated)
+    doc = measurements(folder, panels, source_label, source_file, generated=generated) if panels else None
     if not doc:
         return None
-    if source_file != 'pattern-first.json':
-        panels, _adjustments = regularize_panels(panels)
+    panels, _adjustments = _regularize_mixed(panels, source_file)
     esc = lambda v: html.escape(str(v), quote=True)
     width, card_width, card_height, gap, margin = 1280, 600, 490, 28, 26
     columns = 2
     rows = (len(panels) + columns - 1) // columns
     height = 180 + rows * (card_height + gap) + 30
+    if doc.get('mixed_sources'):
+        _ov_title = '2D PATTERN \u2014 DRAFTED + FLATTENED PIECES'
+        _ov_from = 'Drafted pieces come from deterministic pattern-first blocks; flattened pieces are the recorded garment panels, regularized \u2014 each card tags its source.'
+    elif doc.get('drafted_pieces') and not doc.get('flattened_pieces'):
+        _ov_title = '2D PATTERN \u2014 PATTERN-FIRST DRAFTED BLOCKS'
+        _ov_from = 'Generated 2D pattern from deterministic pattern-first blocks drafted from the garment spec and body measurements \u2014 each piece labelled with dimensions and a grainline.'
+    else:
+        _ov_title = '2D PATTERN \u2014 FLATTENED GARMENT PANELS'
+        _ov_from = 'Generated 2D pattern from the garment panels flattened to 2D \u2014 each piece labelled with dimensions and a grainline.'
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="2D pattern overview from flattened garment panels">',
            '<title>2D pattern overview — flattened garment panels</title>',
            '<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 7 3.5 L 0 7 Z" fill="#276797"/></marker></defs>',
            '<rect width="100%" height="100%" fill="#f4f6f8"/><g font-family="Arial,sans-serif">',
-           '<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">2D PATTERN — FLATTENED GARMENT PANELS</text>',
-           '<text x="30" y="67" font-size="16" fill="#273a49">Generated 2D pattern from the garment panels flattened to 2D — each piece labelled with dimensions and a grainline.</text>',
+           f'<text x="30" y="39" font-size="23" font-weight="bold" fill="#9d2424">{_ov_title}</text>',
+           f'<text x="30" y="67" font-size="16" fill="#273a49">{_ov_from}</text>',
            '<text x="30" y="92" font-size="15" fill="#273a49">Dimensions are bounding extents in millimetres. Each panel is scaled separately here for readability; the 1:1 export is print-scale.</text>',
            '<text x="30" y="116" font-size="15" fill="#273a49">Validate seam allowances, grain direction and cut quantities before cutting. Download the 1:1 pattern for print scale.</text>',
            f'<text x="30" y="142" font-size="12" fill="#526576">Source SHA-256: {esc(doc["source_sha256"])}</text>']
@@ -519,5 +629,5 @@ def overview(folder):
           f'<path d="M {px-30:.3f} {py:.3f} V {py+ph:.3f}" stroke="#286d9d" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)" fill="none"/>',
           f'<text transform="translate({px-37:.3f} {py+ph/2:.3f}) rotate(-90)" text-anchor="middle" font-size="14" font-weight="bold" fill="#195a86">{h:.2f} mm</text>',
           f'<text x="{x+20}" y="{y+443}" font-size="13" fill="#263e50">Width × height: {w:.2f} × {h:.2f} mm · outline: {info["total_outline_length_mm"]:.2f} mm</text>',
-          f'<text x="{x+20}" y="{y+466}" font-size="13" fill="#88402f">Cut: {info.get("cut_quantity", "?")}x \u00b7 grain: {esc(str(info.get("grainline", "?")))} \u00b7 notches: {info.get("notches", "?")} \u00b7 seam allowance guide: {info.get("seam_allowance_mm", "?")} mm</text></g>'])
+          f'<text x="{x+20}" y="{y+466}" font-size="13" fill="#88402f">Cut: {info.get("cut_quantity", "?")}x \u00b7 {esc(str(info.get("source", "?")))} \u00b7 grain: {esc(str(info.get("grainline", "?")))} \u00b7 notches: {info.get("notches", "?")} \u00b7 seam allowance guide: {info.get("seam_allowance_mm", "?")} mm</text></g>'])
     return ''.join(out)+'</g></svg>'

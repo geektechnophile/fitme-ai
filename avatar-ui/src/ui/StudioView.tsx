@@ -503,7 +503,7 @@ interface PatternPanelRow {
   index?: number; component?: string; panel?: string;
   width_mm?: number; height_mm?: number; total_outline_length_mm?: number;
   cut_quantity?: number | null; grainline?: string | null;
-  notches?: number | null; seam_allowance_mm?: number | null;
+  notches?: number | null; seam_allowance_mm?: number | null; source?: string | null;
 }
 
 function PatternDetails({ jobId }: { jobId: string }) {
@@ -526,7 +526,7 @@ function PatternDetails({ jobId }: { jobId: string }) {
     {pieces.length > 0 && <table className="pattern-table">
       <thead><tr><th>Piece</th><th>Size (mm)</th><th>Outline</th><th>Seam allow.</th><th>Grain</th><th>Notches</th><th>Cut</th></tr></thead>
       <tbody>{pieces.map((row, i) => <tr key={row.index ?? i}>
-        <td>{row.index}. {row.component} / {row.panel}</td>
+        <td>{row.index}. {row.component} / {row.panel}{row.source ? ` · ${row.source}` : ''}</td>
         <td>{row.width_mm} × {row.height_mm}</td>
         <td>{row.total_outline_length_mm} mm</td>
         <td>{row.seam_allowance_mm != null ? `${row.seam_allowance_mm} mm` : '—'}</td>

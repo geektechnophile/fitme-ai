@@ -943,8 +943,9 @@ class App:
                 return bad(500, 'pattern export could not be generated')
         if name in ('overview.svg', 'dimensioned.svg', 'measurements.json'):
             from fitme.pipeline_docs.dimensioned_pattern import svg, overview, json_document
-            result = (overview(Path(row['folder'])) if name == 'overview.svg' else
-                      svg(Path(row['folder'])) if name == 'dimensioned.svg' else json_document(Path(row['folder'])))
+            generated = self._job_generated_layers(row, job_id)
+            result = (overview(Path(row['folder']), generated=generated) if name == 'overview.svg' else
+                      svg(Path(row['folder']), generated=generated) if name == 'dimensioned.svg' else json_document(Path(row['folder']), generated=generated))
             return Response(200, result, 'image/svg+xml' if name.endswith('.svg') else 'application/json') if result else bad(404, 'recorded panel outlines unavailable')
         from fitme.pipeline_docs.stage2_products import generate
         result = generate(Path(row['folder']), name)
@@ -1263,6 +1264,27 @@ class App:
         return Response(201, json.dumps({'status': 'EVIDENCE UPLOADED',
                         'note': 'Stored only; not verified, approved or used by fitting.'}) + '\n')
 
+    def _job_generated_layers(self, row, job_id, pipeline=None):
+        """Per-layer pattern-first drafts generated from this job's outfit
+        spec + avatar measurements (None when an authored pattern-first.json
+        owns the sheet or nothing drafts). A complete spec-driven draft is
+        also backfilled to pattern-first.json so folder-based consumers
+        (workbook, sheet presentation check) see the same drafted pattern."""
+        try:
+            if pipeline is None:
+                from fitme.pipeline_docs.pipeline import build_pipeline
+
+                pipeline = build_pipeline(row, Path(row['folder']), self.db.events(job_id))
+            avatar_folder = self._pipeline_avatar_folder(row, pipeline)
+            from fitme.pattern_first.job import backfill_pattern_first, job_draft
+
+            drafted = job_draft(row, avatar_folder)
+            if drafted.get('complete') and drafted.get('spec_driven'):
+                backfill_pattern_first(row, avatar_folder)
+            return drafted.get('layers') or None
+        except Exception:
+            return None
+
     def _pipeline_avatar_folder(self, row, pipeline):
         avatar_id = pipeline.get("avatar_id")
         if not avatar_id or not re.fullmatch(r"[A-Za-z0-9_-]+", avatar_id):
@@ -1465,7 +1487,8 @@ class App:
             # Replace the legacy preview with a dimensioned view without modifying
             # the recorded SVG used as the source for other stages.
             from fitme.pipeline_docs.dimensioned_pattern import measurements as pattern_measurements
-            dimensions = pattern_measurements(Path(row['folder']))
+            generated_layers = self._job_generated_layers(row, job_id, pipeline)
+            dimensions = pattern_measurements(Path(row['folder']), generated=generated_layers)
             if dimensions:
                 stage2 = pipeline['stages'][1]
                 for role in ('user', 'tailor'):
@@ -1530,21 +1553,32 @@ class App:
                 for role in ('user', 'tailor'):
                     stage2[role + '_deliverables'] = [c for c in stage2[role + '_deliverables'] if c['id'] not in legacy_ids]
                 if dimensions:
-                    # Generate the 2D pattern from the recorded flattened panels
-                    # (dimensioned.svg, drawn 1:1 with dimensions + grainlines).
+                    # The 2D pattern sheet (dimensioned.svg, 1:1 with dimensions +
+                    # grainlines): drafted pattern-first pieces where a block
+                    # covers the layer, flattened panels (regularized) elsewhere.
+                    if dimensions.get('mixed_sources'):
+                        _p2_label = '2D pattern — drafted + flattened pieces'
+                        _p2_desc = '2D pattern: drafted pieces from deterministic pattern-first blocks generated from the garment spec and avatar measurements, plus flattened garment panels (regularized) for layers without a block. Each piece is tagged drafted/flattened with Width/Height dimensions and a grainline. Print at 100% and verify the 100 × 100 mm calibration square.'
+                        _p2_warn = 'Drafted pieces are generated blocks — validate them against the garment construction before cutting; flattened pieces likewise. Seam allowances, grain direction and cut quantities must be verified.'
+                        _p2_stage_warn = '2D pattern: drafted pattern-first pieces + flattened panels (regularized).'
+                    else:
+                        _p2_label = '2D pattern — flattened garment panels'
+                        _p2_desc = '2D pattern generated from the garment panels flattened at 1:1 scale, each piece labelled with Width/Height dimensions and a vertical grainline. Print at 100% and verify the 100 × 100 mm calibration square.'
+                        _p2_warn = 'Generated from the flattened garment panels. Validate seam allowances, grain direction and cut quantities before cutting.'
+                        _p2_stage_warn = '2D pattern generated from the flattened garment panels.'
                     for role in ('user', 'tailor'):
                         stage2[role + '_deliverables'].append({
-                            'id':'pattern-2d.svg', 'label':'2D pattern — flattened garment panels',
+                            'id':'pattern-2d.svg', 'label':_p2_label,
                             'type':'svg', 'status':'READY',
                             'url':f'/api/jobs/{job_id}/pipeline/stage2/dimensioned.svg',
                             'preview_url':f'/api/jobs/{job_id}/pipeline/stage2/overview.svg', 'preview_type':'svg',
                             'meta':{},
-                            'description':'2D pattern generated from the garment panels flattened at 1:1 scale, each piece labelled with Width/Height dimensions and a vertical grainline. Print at 100% and verify the 100 × 100 mm calibration square.',
+                            'description':_p2_desc,
                             'warning_title':'2D PATTERN — GENERATED',
-                            'warning':'Generated from the flattened garment panels. Validate seam allowances, grain direction and cut quantities before cutting.'})
+                            'warning':_p2_warn})
                     stage2['warnings'] = [w for w in stage2.get('warnings', [])
                                           if not any(s in w for s in ('LEGACY MESH VISUALIZATION', 'Pattern-first block unavailable', 'validate allowances, grain and quantities'))]
-                    stage2['warning'] = '2D pattern generated from the flattened garment panels.'
+                    stage2['warning'] = _p2_stage_warn
                 else:
                     stage2['warnings'].append('Pattern-first block unavailable for this garment or inputs; no cutting pattern is provided.')
             if authored:
