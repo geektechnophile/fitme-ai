@@ -277,6 +277,27 @@ def _analyze_image_sync(data: bytes, question: str):
 
 # --------------------------------------------------------------- connection
 
+_CONVERSATION_BUS = None
+
+
+def _publish_conversation(session_id: str, type_: str, payload: dict) -> None:
+    """Mirror every outbound avatar message onto the unified /v1 event bus
+    (conversation.* canonical events). Observability only — a bus failure
+    must never break the socket loop, hence the blanket guard."""
+    global _CONVERSATION_BUS
+    try:
+        if _CONVERSATION_BUS is None:
+            from fitme.contracts.events import conversation_event
+            from fitme.server.eventbus import get_bus
+
+            _CONVERSATION_BUS = (get_bus(), conversation_event)
+        bus, builder = _CONVERSATION_BUS
+        bus.publish(builder(type_, payload if isinstance(payload, dict) else {},
+                            session_id))
+    except Exception:
+        pass
+
+
 class Connection:
     def __init__(self, ws, token: str):
         self.ws = ws
@@ -290,6 +311,7 @@ class Connection:
 
     async def send(self, type_: str, payload: dict):
         self.seq += 1
+        _publish_conversation(self.session_id, type_, payload)
         msg = {"v": PROTOCOL_VERSION, "sessionId": self.session_id,
                "seq": self.seq, "ts": int(time.time() * 1000),
                "type": type_, "payload": payload}

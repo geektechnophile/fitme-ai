@@ -123,7 +123,7 @@ class App:
     """Routes against (db, root, queue). The avatar builder is injectable for tests."""
 
     def __init__(self, db: Database, root: DataRoot, queue: JobQueue | None = None,
-                 builder=None, agent=None, preview_builder=None):
+                 builder=None, agent=None, preview_builder=None, bus=None, graph=None):
         self.db, self.root, self.queue = db, root, queue
         self._attachment_lock = threading.Lock()
         self._default_avatar_builder = builder is None
@@ -144,6 +144,14 @@ class App:
         self.agent = agent  # (request, job_id, folder) — the Sprint 9 state machine
         # (outfit_id) — builds one catalogue garment's gallery preview; injectable for tests
         self.preview_builder = preview_builder or self._build_outfit_preview
+        # Unified /v1 gateway (docs/unified-architecture.md): canonical event
+        # bus + graph orchestrator, injectable for tests. The graph itself is
+        # built lazily on first /v1/agent use so light images pay nothing.
+        from fitme.server.eventbus import get_bus
+
+        self.bus = bus or get_bus()
+        self._graph_instance = graph
+        self._graph_injected = graph is not None
         self._preview_started: set[str] = set()  # one preview render per asset per run
         self._preview_failed: dict[str, str] = {}  # outfit_id -> why the picture never came
         self._asset_reset_lock = threading.RLock()
@@ -221,6 +229,15 @@ class App:
         static = static_response(method, path, host)
         if static is not None:
             return static
+        if path == "/v1/events" and method == "GET":
+            return self._v1_events(query)
+        if path == "/v1/agent/runs" and method == "POST":
+            return self._v1_agent_create(body)
+        _v1_run = re.match(r"^/v1/agent/runs/([A-Za-z0-9_-]+)(/decision)?$", path or "")
+        if _v1_run and method == "GET" and not _v1_run.group(2):
+            return self._v1_agent_get(_v1_run.group(1))
+        if _v1_run and method == "POST" and _v1_run.group(2):
+            return self._v1_agent_decision(_v1_run.group(1), body)
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
@@ -1675,6 +1692,151 @@ class App:
                 idle += 1
                 time.sleep(0.5)
         return Response(200, stream(), "text/event-stream")
+
+    # ---- unified /v1 gateway (docs/unified-architecture.md)
+
+    def _v1_enabled(self) -> bool:
+        if self._graph_injected:
+            return True
+        return os.environ.get("FITME_V1_AGENT", "").strip().lower() in ("1", "true", "yes")
+
+    def _graph(self):
+        if self._graph_instance is None:
+            from fitme.agent.graph import CheckpointStore, GraphOrchestrator
+            from fitme.agent.memory import SqliteEpisodicMemory
+            from fitme.contracts.tools import default_registry
+
+            self._graph_instance = GraphOrchestrator(
+                checkpoints=CheckpointStore(self.db.jobs_conn),
+                tools=default_registry(),
+                memory=SqliteEpisodicMemory(self.db.jobs_conn),
+                bus=self.bus)
+        return self._graph_instance
+
+    def _v1_events(self, query: dict):
+        """GET /v1/events — the single canonical SSE stream: conversation and
+        pipeline events in one envelope. Replay buffer first, then live;
+        `?types=pipeline.*,hitl.*&job_id=&session_id=` filter. The stream is
+        read-only and always available (same trusted-network posture as the
+        rest of this API)."""
+        def q1(key):
+            value = query.get(key)
+            if isinstance(value, list):
+                return value[0] if value else None
+            return value
+
+        types = [t.strip() for t in str(q1("types") or "").split(",") if t.strip()] or None
+        session_id, job_id = q1("session_id"), q1("job_id")
+        sub = self.bus.subscribe(types=types, session_id=session_id, job_id=job_id)
+        seen = {e.id for e in self.bus.snapshot(types=types, session_id=session_id,
+                                                job_id=job_id)}
+
+        def stream():
+            try:
+                for event in self.bus.snapshot(types=types, session_id=session_id,
+                                               job_id=job_id):
+                    yield event.to_sse()
+                while True:
+                    event = sub.get(timeout=15)
+                    if event is None:
+                        yield b": keepalive\n\n"
+                        continue
+                    if event.id in seen:
+                        continue
+                    seen.add(event.id)
+                    yield event.to_sse()
+            finally:
+                sub.close()
+
+        return Response(200, stream(), "text/event-stream")
+
+    def _v1_agent_create(self, body: bytes) -> Response:
+        """POST /v1/agent/runs {tool, context?, session_id?, job_id?, pre_approved?}
+        -> 202 {run_id, tool, status}. HITL tools pause synchronously and
+        return an awaiting_hitl run at once; executing tools run on a thread
+        (GPU work never blocks HTTP) — poll GET /v1/agent/runs/<id>."""
+        if not self._v1_enabled():
+            return bad(503, "unified agent gateway disabled; set FITME_V1_AGENT=1")
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except Exception:
+            return bad(400, "body must be JSON")
+        tool = str(payload.get("tool") or "")
+        if not tool:
+            return bad(400, "tool is required")
+        if not isinstance(payload.get("context") or {}, dict):
+            return bad(400, "context must be an object")
+        graph = self._graph()
+        try:
+            spec = graph.tools.get(tool)
+        except KeyError as e:
+            return bad(400, str(e))
+        run_id = str(payload.get("run_id") or "") or uuid.uuid4().hex[:16]
+        pre_approved = bool(payload.get("pre_approved"))
+        # Persist first (planner + checkpoint), execute second: the run is
+        # GET-able from the moment the 202 returns, thread scheduling aside.
+        run = graph.prepare(tool, payload.get("context") or {},
+                            session_id=payload.get("session_id"),
+                            job_id=payload.get("job_id"), run_id=run_id,
+                            pre_approved=pre_approved)
+        if run.status.value == "awaiting_hitl":
+            return Response(202, json.dumps({"run": run.to_dict()}, indent=1, default=str) + "\n")
+
+        def target():
+            try:
+                graph.execute(run_id)
+            except Exception as e:  # a graph thread must never die silently
+                print(f"fitme: /v1 agent run {run_id} failed: {type(e).__name__}: {e}",
+                      flush=True)
+
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        self._asset_threads.append(thread)
+        return Response(202, json.dumps(
+            {"run_id": run_id, "tool": tool, "status": "running"}) + "\n")
+
+    def _v1_agent_get(self, run_id: str) -> Response:
+        if not self._v1_enabled():
+            return bad(503, "unified agent gateway disabled; set FITME_V1_AGENT=1")
+        run = self._graph().get(run_id)
+        if run is None:
+            return bad(404, f"unknown run {run_id}")
+        return ok(run.to_dict())
+
+    def _v1_agent_decision(self, run_id: str, body: bytes) -> Response:
+        """POST /v1/agent/runs/<id>/decision {approved, note?} — the HITL
+        answer. Rejection commits synchronously; approval resumes the graph
+        on a thread (202) exactly where it paused."""
+        if not self._v1_enabled():
+            return bad(503, "unified agent gateway disabled; set FITME_V1_AGENT=1")
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except Exception:
+            return bad(400, "body must be JSON")
+        if not isinstance(payload.get("approved"), bool):
+            return bad(400, "approved (boolean) is required")
+        graph = self._graph()
+        run = graph.get(run_id)
+        if run is None:
+            return bad(404, f"unknown run {run_id}")
+        if run.status.value != "awaiting_hitl":
+            return bad(409, f"run {run_id} is {run.status.value}, not awaiting_hitl")
+        if not payload["approved"]:
+            done = graph.resume(run_id, False, note=str(payload.get("note") or ""))
+            return ok(done.to_dict())
+
+        def target():
+            try:
+                graph.resume(run_id, True, note=str(payload.get("note") or ""))
+            except Exception as e:
+                print(f"fitme: /v1 agent resume {run_id} failed: {type(e).__name__}: {e}",
+                      flush=True)
+
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        self._asset_threads.append(thread)
+        return Response(202, json.dumps(
+            {"run_id": run_id, "status": "running"}) + "\n")
 
     # ---- gallery
 

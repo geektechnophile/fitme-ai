@@ -31,6 +31,8 @@ from fitme.agent.llm import Rules, pick
 from fitme.agent.contracts import AttemptEvent
 from fitme.edna.log import get_request_id, log_event
 from fitme.agent.slots import lease_service
+from fitme.contracts.events import pipeline_job_event as _pipeline_job_event
+from fitme.server.eventbus import get_bus as _get_bus
 
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
 LIMIT = 3600
@@ -708,6 +710,12 @@ def serve(db, request: dict, job_id: str, folder: str) -> dict:
         if e.get("stage"):
             detail = f"stage {e['stage']} {detail}".strip()[:200]
         db.add_event(job_id, str(e.get("status", "RUNNING")), detail)
+        try:  # same transition onto the unified /v1 stream (observability only)
+            _get_bus().publish(_pipeline_job_event(
+                job_id, str(e.get("status", "RUNNING")), detail,
+                stage=str(e.get("stage") or "") or None))
+        except Exception:
+            pass
 
     agent = Orchestrator(sink=_sink,
                          cancelled=lambda: (db.job(job_id) or {}).get("status") == "CANCELLED")
@@ -878,6 +886,13 @@ class Orchestrator:
                 faults=[str(f)[:200] for f in (verdict.get("faults") or [])][:10],
             )
             log_event("fitme-ai", "attempt", **event.model_dump())
+            try:  # canonical attempt onto the unified /v1 stream
+                from fitme.contracts.events import pipeline_attempt_event
+                from fitme.server.eventbus import get_bus
+
+                get_bus().publish(pipeline_attempt_event(event.model_dump()))
+            except Exception:
+                pass
             if record is not None:
                 record["attempt_event"] = event.model_dump()
                 stage_validation.append_record(request.get("out"), record)

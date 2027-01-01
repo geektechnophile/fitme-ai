@@ -23,6 +23,10 @@ services:
       # Merged avatar (§9): active with FITME_AVATAR=1; UI dist at /avatar/
       - FITME_AVATAR=${FITME_AVATAR:-0}
       - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
+      # Unified /v1 agent gateway: graph orchestrator runs + HITL decisions
+      # (docs/unified-architecture.md). /v1/events SSE is always available;
+      # agent runs are opt-in per deployment.
+      - FITME_V1_AGENT=${FITME_V1_AGENT:-0}
       - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
       - EDNA_TTS=${EDNA_TTS:-edge}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
