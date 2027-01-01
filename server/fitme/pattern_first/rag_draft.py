@@ -44,6 +44,7 @@ EDNA_TIMEOUT_S = 8.0
 
 OUTERWEAR_WORDS = ('jacket', 'blazer', 'coat', 'varsity', 'bomber', 'windbreaker',
                    'parka', 'trench', 'overcoat', 'anorak')
+KNITWEAR_WORDS = ('sweatshirt', 'sweater', 'jumper', 'pullover')
 
 
 def rag_enabled() -> bool:
@@ -227,6 +228,11 @@ def build_layer(piece, observed, params):
         from .outerwear import draft
         sleeve = piece.get('sleeve') if piece.get('sleeve') in ('long', 'none') else 'long'
         return draft(observed, name, sleeve=sleeve, fabric=str(piece.get('fabric') or 'wool'),
+                     ease_extra_mm=params['ease_extra_mm'], seam_allowance_mm=params['seam_allowance_mm'])
+    if kind == 'top' and any(word in lowered for word in KNITWEAR_WORDS):
+        from .knitwear import draft
+        sleeve = piece.get('sleeve') if piece.get('sleeve') in ('long', 'none') else 'long'
+        return draft(observed, name, sleeve=sleeve, fabric=str(piece.get('fabric') or 'fleece'),
                      ease_extra_mm=params['ease_extra_mm'], seam_allowance_mm=params['seam_allowance_mm'])
     raise ValueError(f'no pattern-first block covers layer {name!r}')
 

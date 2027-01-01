@@ -29,6 +29,20 @@ not external standards.
 - The collar is a simple band preliminary draft. Lapels, facings, front
   opening, buttons or zipper, pockets and lining are not drafted.
 
+## Sweatshirt / knitwear block
+
+- Body width: quarter of the largest girth plus 45 mm relaxed sweatshirt
+  ease, plus the selected extra ease for the fit.
+- Armhole depth is the body armhole depth plus 10 mm; sleeve cap ease is
+  twice the armhole length plus 15 mm (ratio 1.00–1.10 per cap half).
+- Length is an illustrative 1.55 × body back length (hip hem).
+- Crew neckline (shallow front curve) with a ribbed neck band; ribbed cuff
+  bands close the sleeves (sleeve drafted 55 mm short of wrist length) and
+  a ribbed hem band closes the body. Bands are cut with slight negative
+  ease — verify stretch recovery for the chosen fleece/rib fabric.
+- Hoods, kangaroo/flap pockets, prints and zip/button openings are not
+  drafted by this block.
+
 ## Validation criteria for every drafted pattern
 
 - Every piece seamline is closed and continuous; no self-intersections.

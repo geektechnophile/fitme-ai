@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 OUTERWEAR_WORDS = ('jacket', 'blazer', 'coat', 'varsity', 'bomber', 'windbreaker',
                    'parka', 'trench', 'overcoat', 'anorak')
+KNITWEAR_WORDS = ('sweatshirt', 'sweater', 'jumper', 'pullover')
 
 
 def load_blueprint(folder):
@@ -163,7 +164,10 @@ def merge_docs(layers, garment_name):
                            'revision_id': 'merged',
                            'unit': 'mm',
                            'fabric_map': {'main': (first_meta.get('fabric_map') or {}).get('main') or 'cotton',
-                                          'rib': None, 'lining': None, 'interfacing': None}},
+                                          'rib': next((((d.get('metadata') or {}).get('fabric_map') or {}).get('rib')
+                                                       for _l, d in layers
+                                                       if ((d.get('metadata') or {}).get('fabric_map') or {}).get('rib')), None),
+                                          'lining': None, 'interfacing': None}},
               'pieces': pieces, 'seam_graph': seams, 'poms': poms, 'grade_rules': {},
               'provenance': {'layers': layer_info,
                              'measurements': (layers[0][1].get('provenance') or {}).get('measurements') or {},
@@ -200,19 +204,40 @@ def _folder_spec(folder):
     return None, ''
 
 
+def _outfit_id_candidates(outfit_id):
+    """Lookup candidates for a gallery outfit id: built outfits append a
+    gender-size suffix ('...-male-m') to the catalogue/seed id, so try the
+    id as-is, then with the trailing size, then gender+size, stripped."""
+    oid = str(outfit_id or '')
+    candidates = [oid]
+    if '-' in oid:
+        candidates.append(oid.rsplit('-', 1)[0])
+    if oid.count('-') >= 2:
+        candidates.append(oid.rsplit('-', 2)[0])
+    seen, out = set(), []
+    for cand in candidates:
+        if cand and cand not in seen:
+            seen.add(cand)
+            out.append(cand)
+    return out
+
+
 def _db_outfit_pieces(db, outfit_id):
     """(pieces, name) from a gallery outfit row's stored spec."""
-    try:
-        row = db.outfit(outfit_id) if db else None
-        if not row:
-            return None, ''
-        spec = dict(row).get('spec')
-        if isinstance(spec, str):
-            spec = json.loads(spec)
-        if isinstance(spec, dict) and isinstance(spec.get('pieces'), list) and spec['pieces']:
-            return spec['pieces'], str(spec.get('name') or '')
-    except Exception:
-        pass
+    if not db:
+        return None, ''
+    for candidate in _outfit_id_candidates(outfit_id):
+        try:
+            row = db.outfit(candidate)
+            if not row:
+                continue
+            spec = dict(row).get('spec')
+            if isinstance(spec, str):
+                spec = json.loads(spec)
+            if isinstance(spec, dict) and isinstance(spec.get('pieces'), list) and spec['pieces']:
+                return spec['pieces'], str(spec.get('name') or '')
+        except Exception:
+            continue
     return None, ''
 
 
@@ -220,7 +245,14 @@ def _catalogue_pieces(outfit_id, variant=''):
     """(pieces, name) from a catalogue entry spec (direct --outfit jobs)."""
     try:
         from fitme.garment.catalogue import entries
-        found = [e for e in entries() if e.id.startswith(str(outfit_id))]
+        oid = str(outfit_id)
+        all_entries = entries()
+        # Exact id, or a built id carrying a gender-size suffix on top of the
+        # catalogue id ('young-adults-unisex-sweatshirt-male-m' -> entry
+        # 'young-adults-unisex-sweatshirt'); only then a unique prefix.
+        found = [e for e in all_entries if e.id == oid or oid.startswith(e.id + '-')]
+        if not found:
+            found = [e for e in all_entries if e.id.startswith(oid)]
         if len(found) != 1:
             return None, ''
         entry = found[0]
@@ -262,7 +294,7 @@ def _inferred_pieces(folder):
         name = match.group(1).strip()
         fabric = (match.group(2) or 'cotton').strip().lower()
         lowered = name.lower()
-        if lowered == 'shirt' or any(word in lowered for word in OUTERWEAR_WORDS):
+        if lowered == 'shirt' or any(word in lowered for word in OUTERWEAR_WORDS + KNITWEAR_WORDS):
             key = (lowered, fabric)
             if key not in seen:
                 seen.add(key)
