@@ -45,3 +45,4 @@ server/fitme/edna/registry.sqlite3
 
 # Embedded local corpus store (runtime data, populated by tools/ingest_corpus.py)
 edna/corpus.db
+server/edna/corpus.db
