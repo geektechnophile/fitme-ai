@@ -5,7 +5,7 @@ import type { StudioTab } from '../core/viewRouting';
 import {
   avatarGlbUrl, avatarMetaLine, avatarThumbUrl, avatarTitle,
   deleteAllJobs, deleteAllOutputs, deleteAvatar, deleteJob, deleteOutputFile,
-  formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs, outputMetaLine,
+  formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, listAvatars, listJobs, listOutputs, outputMetaLine,
   PAGE_EMBED_URL, pipelineJobsView, pipelineProgress, pipelineStageTone, stageViewKind,
   type StageViewKind,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
@@ -50,25 +50,226 @@ function StageViewButton({ stage, onView }: {
   </button>;
 }
 
-/** The full body of one pipeline stage (used by the list view and the
- * timeline detail box): name, live activity, actual inputs, warnings. */
-function StageDetail({ stage, onView }: {
+/** Prototype badge class for a stage/deliverable status string. */
+function statusBadge(status: string): string {
+  const s = String(status ?? '').toUpperCase();
+  if (['DONE', 'CACHED', 'OBSERVED', 'READY', 'COMPLETED'].includes(s)) return 'badge-done';
+  if (s === 'RUNNING' || s === 'GENERATING') return 'badge-running';
+  if (s === 'NEEDS REVIEW') return 'badge-await';
+  if (['FAILED', 'BROKE', 'REFUSED', 'CANCELLED'].includes(s)) return 'badge-na';
+  if (s === 'DRAFT') return 'badge-draft';
+  return 'badge-pending';
+}
+
+interface StageDeliverable {
+  id?: string; label?: string; type?: string; status?: string;
+  url?: string; preview_url?: string; description?: string;
+  warning_title?: string; warning?: string;
+  upload_url?: string; upload_label?: string; upload_accept?: string;
+  [key: string]: unknown;
+}
+
+function stageItems(stage: PipelineStage, key: string): StageDeliverable[] {
+  const v = stage[key];
+  return Array.isArray(v) ? v as StageDeliverable[] : [];
+}
+
+/** One deliverable/option card (prototype parity): title, file id,
+ * description, warning, status badge, Open/Download/Copy-link actions and
+ * the evidence upload slot when the server offers one (raw PDF POST to
+ * the review endpoint, stored unverified with the job). */
+function DelivCard({ item, onChanged }: { item: StageDeliverable; onChanged?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const [uploadState, setUploadState] = useState('');
+  const status = String(item.status ?? 'NOT AVAILABLE');
+  const url = item.url ? String(item.url) : '';
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch { /* clipboard unavailable */ }
+  };
+  const onUpload = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f || !item.upload_url) return;
+    setUploadState('Uploading…');
+    try {
+      const res = await fetch(String(item.upload_url), {
+        method: 'POST', body: f, headers: { 'Content-Type': 'application/pdf' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setUploadState('Uploaded (unverified).');
+      onChanged?.();
+    } catch {
+      setUploadState('Upload failed — PDF only, max 10 MB.');
+    }
+  };
+  return <div className="deliv-card">
+    <div className="deliv-card-top">
+      <div style={{ minWidth: 0 }}>
+        <div className="deliv-title">{String(item.label ?? item.id ?? 'Deliverable')}</div>
+        {item.id && <div className="deliv-file">{String(item.id)}</div>}
+        {item.description && <p className="deliv-desc">{String(item.description)}</p>}
+        {item.warning && <p className="deliv-desc"><strong>{String(item.warning_title ?? 'Note')}</strong> {String(item.warning)}</p>}
+      </div>
+      <span className={`badge ${statusBadge(status)}`}>{status}</span>
+    </div>
+    {item.preview_url && item.type !== 'glb' &&
+      <a href={String(item.preview_url)} target="_blank" rel="noreferrer">
+        <img className="deliv-preview" src={String(item.preview_url)} alt={String(item.label ?? '')} loading="lazy" />
+      </a>}
+    {(url || item.upload_url) && <div className="deliv-actions">
+      {url && <a className="btn btn-secondary btn-sm" href={url} target="_blank" rel="noreferrer">Open</a>}
+      {url && <a className="btn btn-secondary btn-sm" href={url} download>Download</a>}
+      {url && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void copyLink(); }}>{copied ? 'Copied' : 'Copy link'}</button>}
+      {item.upload_url && <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+        {String(item.upload_label ?? 'Upload')}
+        <input type="file" accept={String(item.upload_accept ?? 'application/pdf')} hidden
+          onChange={e => { void onUpload(e.target.files); e.target.value = ''; }} />
+      </label>}
+    </div>}
+    {item.upload_url && <p className="helper-caption" style={{ margin: '6px 0 0' }}>
+      Stored with this job only; not verified or used by the fitting pipeline.{uploadState ? ` ${uploadState}` : ''}
+    </p>}
+  </div>;
+}
+
+/** Per-stage evidence workbook card (server-generated standalone HTML). */
+function WorkbookCard({ jobId, stageNum }: { jobId: string; stageNum: number }) {
+  const url = `/api/jobs/${encodeURIComponent(jobId)}/pipeline/stages/${stageNum}/workbook.html`;
+  return <div className="deliv-card">
+    <div className="callout-warn" style={{ margin: '0 0 10px' }}>
+      <strong>Draft — Not For Production</strong>
+      A workbook does not create missing deliverables or verify evidence.
+    </div>
+    <div className="deliv-card-top">
+      <div>
+        <div className="deliv-title">Stage evidence workbook</div>
+        <div className="deliv-file">stage-{stageNum}-workbook.html</div>
+        <p className="deliv-desc">Live source-backed snapshot with recorded data and missing work; download as a standalone HTML page.</p>
+      </div>
+      <span className="badge badge-pending">DRAFT</span>
+    </div>
+    <div className="deliv-actions">
+      <a className="btn btn-secondary btn-sm" href={url} target="_blank" rel="noreferrer">Open</a>
+      <a className="btn btn-secondary btn-sm" href={url} download>Download</a>
+    </div>
+  </div>;
+}
+
+/** The full body of one pipeline stage (prototype Jobs layout): detail
+ * head, work-product inventory, evidence callout, user/tailor deliverable
+ * columns (filterable), stage activity, job errors, diagnostics. Used by
+ * the list view and the timeline detail panel. */
+function StageDetail({ stage, onView, jobId = '', deliverableView = 'both', onChanged }: {
   stage: PipelineStage;
   onView?: (kind: StageViewKind, stage: PipelineStage) => void;
+  jobId?: string;
+  deliverableView?: 'both' | 'user' | 'tailor';
+  onChanged?: () => void;
 }) {
+  const [invView, setInvView] = useState<'json' | 'html' | null>(null);
+  const num = stage.stage_number;
+  const showUser = deliverableView === 'both' || deliverableView === 'user';
+  const showTailor = deliverableView === 'both' || deliverableView === 'tailor';
+  const userItems = [...stageItems(stage, 'user_deliverables'), ...stageItems(stage, 'user_options')];
+  const tailorItems = [...stageItems(stage, 'tailor_deliverables'), ...stageItems(stage, 'tailor_options')];
+  const errors = (stage.log ?? []).filter(l => l.trimStart().startsWith('!'));
+  const jsonPayload = JSON.stringify({
+    stage: num, title: stage.name, status: stage.status,
+    user_deliverables: userItems.map(i => ({ title: i.label, status: i.status })),
+    tailor_deliverables: tailorItems.map(i => ({ title: i.label, status: i.status })),
+  }, null, 2);
+  const col = (title: string, items: StageDeliverable[]) =>
+    <div className="deliv-col-card">
+      <div className="deliv-col-head"><span>{title}</span><span className="deliv-count">{items.length} items</span></div>
+      {jobId && <WorkbookCard jobId={jobId} stageNum={num} />}
+      {items.map((it, i) => <DelivCard key={String(it.id ?? i)} item={it} onChanged={onChanged} />)}
+      {items.length === 0 && <p className="helper-caption">No deliverables recorded for this stage.</p>}
+    </div>;
   return <>
-    <span className="pipeline-stage-title">
-      <strong>{stage.name}</strong>
-      <StageViewButton stage={stage} onView={onView} />
-    </span>
-    {stage.activity_summary && <p>{stage.activity_summary}</p>}
-    {(stage.actual_inputs ?? []).length > 0 &&
-      <p className="ws-dim">{(stage.actual_inputs ?? []).join(' · ')}</p>}
-    {(stage.warnings ?? []).slice(0, 2).map((w, i) => <p key={i} className="pipeline-warning">{w}</p>)}
-    {(stage.log ?? []).length > 0 && <div className="pipeline-log">
-      {(stage.log ?? []).map((l, i) =>
-        <p key={i} className={l.trimStart().startsWith('!') ? 'pipeline-log-err' : undefined}>{l}</p>)}
-    </div>}
+    <div className="stage-detail-head">
+      <div>
+        <p className="eyebrow" style={{ margin: 0 }}>Stage {String(num).padStart(2, '0')} / 12</p>
+        <h3 className="stage-detail-title">{stage.name} <StageViewButton stage={stage} onView={onView} /></h3>
+        <p className="stage-detail-sub">{stage.activity_summary || stage.intended_output || ''}</p>
+      </div>
+      <span className={`badge ${statusBadge(stage.status)}`}>{stage.status}</span>
+    </div>
+
+    <div className="subcard">
+      <div style={{ fontSize: '13.5px', fontWeight: 700 }}>Stage work-product inventory</div>
+      <p className="helper-caption" style={{ margin: '3px 0 10px' }}>Recorded files and missing options only. This is not a replacement for missing deliverables or production approval.</p>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvView('json')}>View JSON</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInvView('html')}>View HTML</button>
+      </div>
+    </div>
+
+    <div className="callout-warn">
+      <strong>Evidence &amp; Production Review</strong>
+      Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.
+    </div>
+    {(stage.warnings ?? []).length > 0 &&
+      <div className="callout-warn"><strong>Review Required</strong>{(stage.warnings ?? []).join(' ')}</div>}
+
+    <div className={`deliverables-columns${showUser && showTailor ? '' : ' single-col'}`}>
+      {showUser && col('User Preview Deliverables', userItems)}
+      {showTailor && col('Tailor / Factory Deliverables', tailorItems)}
+    </div>
+
+    <div className="subcard" style={{ marginTop: '14px' }}>
+      <div style={{ fontSize: '13.5px', fontWeight: 700 }}>Stage activity</div>
+      <div className="activity-grid">
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '11.5px', marginBottom: '3px' }}>Input</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{(stage.actual_inputs ?? []).join(' · ') || stage.input || '—'}</div>
+        </div>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: '11.5px', marginBottom: '3px' }}>Intended output</div>
+          <div style={{ color: 'var(--text-secondary)' }}>{stage.intended_output || '—'}</div>
+        </div>
+      </div>
+      {(stage.log ?? []).length > 0
+        ? (stage.log ?? []).map((l, i) => {
+            const [head, ...rest] = l.split(' — ');
+            return <div key={i} className="activity-op" style={{ marginBottom: '6px' }}>
+              <strong>{head}</strong>
+              {rest.length > 0 && <div style={{ color: 'var(--text-secondary)' }}>{rest.join(' — ')}</div>}
+            </div>;
+          })
+        : <p className="helper-caption" style={{ margin: '6px 0 0' }}>No related operations recorded.</p>}
+    </div>
+
+    <div className="subcard" style={{ marginTop: '12px' }}>
+      <div style={{ fontSize: '13.5px', fontWeight: 700 }}>Job errors</div>
+      {errors.length > 0
+        ? <div className="log-lines">{errors.map((l, i) => <span key={i} style={{ display: 'block' }}>{l}</span>)}</div>
+        : <p className="helper-caption" style={{ margin: '6px 0 0' }}>No job errors recorded for this stage.</p>}
+    </div>
+
+    <details className="accordion" style={{ marginTop: '12px' }}>
+      <summary>Diagnostics &amp; raw events</summary>
+      <div className="accordion-body">
+        <pre className="code-block" style={{ marginTop: '6px' }}>
+          {JSON.stringify({ job_id: jobId, stage: num, title: stage.name, status: stage.status, recorded_at: new Date().toISOString() }, null, 2)}
+        </pre>
+      </div>
+    </details>
+
+    {invView === 'json' && <ModalDialog title={`Stage ${num} Inventory JSON`} onClose={() => setInvView(null)}>
+      <pre className="code-block">{jsonPayload}</pre>
+    </ModalDialog>}
+    {invView === 'html' && <ModalDialog title={`Stage ${num} Evidence Workbook`} onClose={() => setInvView(null)}>
+      <div className="callout-warn" style={{ marginTop: 0 }}>
+        <strong>Draft — Not For Production</strong>
+        Standalone snapshot for Stage {num}: {stage.name} ({stage.status}).
+      </div>
+      <p><strong>Input:</strong> {(stage.actual_inputs ?? []).join(' · ') || stage.input || '—'}</p>
+      <p><strong>Intended Output:</strong> {stage.intended_output || '—'}</p>
+      <p><strong>Recorded job:</strong> {jobId || '—'} · <strong>Stage status:</strong> {stage.status}</p>
+    </ModalDialog>}
   </>;
 }
 
@@ -117,6 +318,10 @@ function PipelinePanel() {
   });
   const [tlStage, setTlStage] = useState<number | null>(null);
   const [stagePopup, setStagePopup] = useState<{ kind: StageViewKind; stage: PipelineStage } | null>(null);
+  /** Prototype "Deliverable View" filter (Both / User Only / Tailor Only). */
+  const [deliverableView, setDeliverableView] = useState<'both' | 'user' | 'tailor'>('both');
+  /** Prototype Compact view toggle: collapses the pipeline grid to one column. */
+  const [pipeCompact, setPipeCompact] = useState(false);
   const changeView = (mode: PipelineViewMode) => {
     setViewMode(mode);
     try { window.localStorage.setItem('fitme.pipelineView', mode); } catch { /* private mode */ }
@@ -220,161 +425,133 @@ function PipelinePanel() {
   const selectedRow = jobs?.find(j => j.job_id === selectedId) ?? null;
   const jobAge = (job: JobRow) => typeof job.created_at === 'number'
     ? formatDuration(Math.max(0, Date.now() / 1000 - job.created_at)) : '';
-  const jobDelBtn = (job: JobRow) => <button type="button" className="pipeline-job-del"
+  const jobDelBtn = (job: JobRow) => <button type="button" className="btn btn-danger btn-sm"
     aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
-    onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>;
-  const deleteAllBtn = <button type="button" className="pipeline-delete-all"
+    onClick={() => setConfirmJobId(job.job_id)}>Delete</button>;
+  const deleteAllBtn = <button type="button" className="btn btn-danger btn-sm"
     disabled={!jobs?.length} aria-label="Delete all jobs"
     title={jobs?.length ? 'Delete all jobs' : 'No jobs to delete'}
-    onClick={() => setConfirmAllJobs(true)}>
-    <FitIcon name="trash" /><span>Delete all jobs</span>
-  </button>;
+    onClick={() => setConfirmAllJobs(true)}>Delete all jobs</button>;
   /** Row progress for the Jobs list: the selected job's live pipeline
    * percent; other terminal jobs read complete, the rest not started. */
   const jobPercent = (job: JobRow) => selectedId === job.job_id && pipe ? progress.percent
     : JOB_TERMINAL.has(String(job.status ?? '').toUpperCase()) ? 100 : 0;
-  const jobMainBtn = (job: JobRow, className: string, children: ReactNode) =>
-    <button type="button" className={className}
+  const jobMainBtn = (job: JobRow, children: ReactNode) =>
+    <button type="button" className="job-row-select"
       aria-pressed={selectedId === job.job_id}
       aria-label={`Show stages for job ${job.job_id}`}
       onClick={() => selectJob(job.job_id)}>{children}</button>;
+  /** One prototype job row: info + progress (selectable) and the
+   * Pipeline / Log / Delete actions wired to the live job. */
+  const jobRow = (job: JobRow) => (
+    <li key={job.job_id} className={`job-row${selectedId === job.job_id ? ' selected' : ''}`}>
+      {jobMainBtn(job, <>
+        <span className="job-info">
+          <span className="job-title">{job.template ?? 'job'}</span>
+          <span className="job-id">{job.job_id}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
+        </span>
+        <span className="job-progress-wrap">
+          <span className="job-status-line">
+            <span className="job-status-dot" aria-hidden="true">●</span>
+            <span>{job.status ?? '?'}</span>
+            <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{jobPercent(job)}%</span>
+          </span>
+          <span className="job-progress-bar" aria-hidden="true">
+            <span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} />
+          </span>
+        </span>
+      </>)}
+      <span className="job-actions">
+        <button type="button" className="btn btn-secondary btn-sm"
+          aria-pressed={selectedId === job.job_id}
+          aria-label={`Show pipeline for job ${job.job_id}`}
+          onClick={() => selectJob(job.job_id)}>Pipeline</button>
+        <LogButtons jobId={job.job_id} />
+        {jobDelBtn(job)}
+      </span>
+    </li>
+  );
   return <section aria-label="Studio jobs">
-    <h2 className="studio-title">Jobs</h2>
+  <div className="jobs-proto">
+    <h1 className="page-title">Jobs</h1>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
     {jobs && <>
       <div className="jobs-toolbar">
-        <span className="ws-dim">View</span>
-        <span className="jobs-segmented" role="group" aria-label="Jobs list view type">
+        <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 600 }}>View</span>
+        <span className="segmented blue" role="group" aria-label="Jobs list view type">
           {([['compact', 'Compact'], ['grid', 'Cards'], ['list', 'List']] as const).map(([mode, label]) => <button key={mode} type="button"
+            className={jobsView === mode ? 'active' : undefined}
             aria-pressed={jobsView === mode} aria-label={`${label} view`} title={`${label} view`}
             onClick={() => changeJobsView(mode)}>{label}</button>)}
         </span>
-        <span className="jobs-toolbar-spacer" />
         {deleteAllBtn}
       </div>
-      <p className="ws-dim jobs-caption">Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
-      {jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
-      {jobsView === 'chips' && jobs.length > 0 && <div className="pipeline-jobs" role="group" aria-label="Jobs">
-        {jobs.map(job => (
-          <span className="pipeline-job-chip" key={job.job_id}>
-            {jobMainBtn(job, 'pipeline-job-btn', <>
-              <strong>{job.job_id}</strong>
-              <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
-            </>)}
-            {jobDelBtn(job)}
-          </span>
-        ))}
-      </div>}
-      {jobsView === 'list' && jobs.length > 0 && <>
-        <ol className="pipeline-jobs-list">
-          {jobs.map(job => (
-            <li key={job.job_id} className={`pipeline-job-row tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
-              {jobMainBtn(job, 'pipeline-job-row-main', <>
-                <span className="job-info">
-                  <strong>{job.job_id}</strong>
-                  <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
-                </span>
-                <span className="job-progress-wrap">
-                  <span className="job-status-line"><span className="pipeline-job-dot" aria-hidden="true" />{job.status ?? '?'}{selectedId === job.job_id && pipe ? ` · ${progress.percent}%` : ''}</span>
-                  <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
-                </span>
-              </>)}
-              {jobDelBtn(job)}
-            </li>
-          ))}
-        </ol>
-      </>}
-      {jobsView === 'grid' && jobs.length > 0 && <>
-        <ol className="pipeline-jobs-grid">
-          {jobs.map(job => (
-            <li key={job.job_id}
-              className={`pipeline-job-card tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
-              {jobMainBtn(job, 'pipeline-job-card-main', <>
-                <span className="pipeline-card-top">
-                  <span className="pipeline-job-dot" aria-hidden="true" />
-                  <span className="pipeline-status">{job.status ?? '?'}</span>
-                </span>
-                <strong>{job.job_id}</strong>
-                <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
-                <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
-              </>)}
-              {jobDelBtn(job)}
-            </li>
-          ))}
-        </ol>
-      </>}
-      {jobsView === 'compact' && jobs.length > 0 && <>
-        <ol className="pipeline-jobs-compact">
-          {jobs.map(job => (
-            <li key={job.job_id} className={`pipeline-job-compact-row tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
-              {jobMainBtn(job, 'pipeline-job-compact-main', <>
-                <span className="job-info">
-                  <strong>{job.job_id}</strong>
-                  <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
-                </span>
-                <span className="job-progress-wrap">
-                  <span className="job-status-line"><span className="pipeline-job-dot" aria-hidden="true" />{job.status ?? '?'}{selectedId === job.job_id && pipe ? ` · ${progress.percent}%` : ''}</span>
-                  <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
-                </span>
-              </>)}
-              {jobDelBtn(job)}
-            </li>
-          ))}
-        </ol>
-      </>}
+      <p className="helper-caption" style={{ marginBottom: '14px' }}>Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
+      {jobs.length === 0 && <div className="subcard" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No jobs in queue. Create an avatar or run a virtual fit to populate jobs.</div>}
+      {jobs.length > 0 && <ol className={`jobs-list view-${jobsView === 'grid' ? 'cards' : jobsView === 'list' ? 'list' : 'compact'}`} role="group" aria-label="Jobs">
+        {jobs.map(jobRow)}
+      </ol>}
       {deleteError && <p className="ws-error" role="alert">{deleteError}</p>}
       {pipeError && <p className="ws-error" role="alert">Stages unavailable: {pipeError}</p>}
       {!pipe && !pipeError && jobs.length > 0 && <p className="ws-dim">Loading stages 1–12…</p>}
-      {pipe && <div className="pipeline-overview">
-        <div className="pipeline-overview-head">
-          <div className="pipeline-overview-title">
-            <span className="pipeline-eyebrow">Job Pipeline</span>
-            <span className="pipeline-title-row">
-              <h3>Pipeline overview</h3>
-              <span className="pipeline-job-id">{pipe.job_id}</span>
-            </span>
-            <span className="ws-dim">
+      {pipe && <div className="card pipeline-panel">
+        <div className="pipeline-head">
+          <div>
+            <p className="eyebrow" style={{ margin: '0 0 2px' }}>Job Pipeline</p>
+            <div className="pipeline-title-row">
+              <h2>Pipeline overview</h2>
+              <span className="job-id">{pipe.job_id}</span>
+            </div>
+            <div className="helper-caption" style={{ margin: '3px 0 0' }}>
               {pipe.outfit_name || pipe.outfit_id || 'Outfit not specified'}
               {pipe.workflow ? ` · workflow ${pipe.workflow}` : ''}
               {pipe.avatar_id ? ` · avatar ${pipe.avatar_id}` : ''}
-            </span>
+            </div>
           </div>
           <div className="pipeline-meta">
-            <span className="pipeline-status-pill">JOB STATUS <strong className="pipeline-status">{pipe.overall_status ?? pipe.source_status ?? ''}</strong></span>
-            <span className="pipeline-time-pill">TOTAL TIME <JobTimer row={selectedRow} /> includes queue</span>
-            <button type="button" className="pipeline-meta-btn" onClick={() => refreshRef.current()}>Refresh</button>
-            <button type="button" className="pipeline-meta-btn" aria-pressed={viewMode === 'compact'}
-              onClick={() => changeView(viewMode === 'compact' ? 'timeline' : 'compact')}>
-              {viewMode === 'compact' ? 'Detailed view' : 'Compact view'}
+            <span><strong>JOB STATUS</strong> <span className={`badge ${statusBadge(pipe.overall_status ?? pipe.source_status ?? '')}`}>{pipe.overall_status ?? pipe.source_status ?? ''}</span></span>
+            <span className="time-pill">TOTAL TIME <strong><JobTimer row={selectedRow} /></strong> includes queue</span>
+            <LogButtons jobId={pipe.job_id} />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => refreshRef.current()}>Refresh</button>
+            <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pipeCompact}
+              aria-label={pipeCompact ? 'Expanded view' : 'Compact view'}
+              onClick={() => setPipeCompact(v => !v)}>
+              {pipeCompact ? 'Expanded view' : 'Compact view'}
             </button>
-            <span className="pipeline-views" role="group" aria-label="Stage view type">
+            <span className="segmented" role="group" aria-label="Stage view type">
               {PIPELINE_VIEW_MODES.map(mode => <button key={mode} type="button"
+                className={viewMode === mode ? 'active' : undefined}
                 aria-pressed={viewMode === mode} aria-label={`${mode} view`} title={`${mode} view`}
                 onClick={() => changeView(mode)}><FitIcon name={VIEW_ICONS[mode]} /></button>)}
             </span>
-            <LogButtons jobId={pipe.job_id} />
           </div>
         </div>
-        <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-          aria-valuenow={progress.percent} aria-label="Pipeline stage progress">
-          <div className="job-bar-fill" style={{ width: `${progress.percent}%` }} />
+
+        <div className="deliverable-filter-bar">
+          <span className="deliverable-filter-label">Deliverable View</span>
+          <span className="segmented dark" role="group" aria-label="Deliverable view">
+            {([['both', 'Both'], ['user', 'User Only'], ['tailor', 'Tailor Only']] as const).map(([v, label]) => <button key={v} type="button"
+              className={deliverableView === v ? 'active' : undefined}
+              aria-pressed={deliverableView === v} aria-label={`${label} deliverables`}
+              onClick={() => setDeliverableView(v)}>{label}</button>)}
+          </span>
         </div>
-        <div className="pipeline-status-banner">
-          <span className="status-orb" aria-hidden="true" />
+
+        <div className="status-banner">
+          <div className="status-orb" aria-hidden="true" />
           <div>
-            <span className="pipeline-eyebrow">{`Pipeline Status · ${progress.active ? `Stage ${progress.active.stage_number} running` : 'No stage currently running'}`}</span>
-            <span className="pipeline-banner-title">Job status <span className="pipeline-status">{pipe.overall_status ?? pipe.source_status ?? ''}</span></span>
-            <p className="ws-dim">
+            <div className="eyebrow" style={{ margin: '0 0 2px', fontSize: '10px' }}>Pipeline Status · <span>{progress.active ? `Stage ${progress.active.stage_number} running` : 'No stage currently running'}</span></div>
+            <div className="status-banner-title">Job status <span className={`badge ${statusBadge(pipe.overall_status ?? pipe.source_status ?? '')}`}>{pipe.overall_status ?? pipe.source_status ?? ''}</span></div>
+            <div className="status-banner-sub">
               {progress.active
                 ? `Stage ${progress.active.stage_number} of ${progress.total} — ${progress.active.name}${progress.active.activity_summary ? `: ${progress.active.activity_summary}` : ''}`
                 : progress.terminal
-                  ? `Finished — ${progress.done} of ${progress.total} stages observed`
-                  : `Waiting for the first stage…`}
-              {progress.percent > 0 && !progress.active ? ` · ${progress.percent}%` : ''}
-            </p>
+                  ? `Finished — ${progress.done} of ${progress.total} stages observed · ${progress.percent}%`
+                  : 'Waiting for the first stage…'}
+            </div>
           </div>
         </div>
         {viewMode === 'list' && <ol className="pipeline-stages">
@@ -385,7 +562,9 @@ function PipelinePanel() {
               aria-current={isActive ? 'step' : undefined}>
               <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
               <div className="pipeline-stage-body">
-                <StageDetail stage={stage} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
+                <StageDetail stage={stage} jobId={pipe.job_id} deliverableView={deliverableView}
+                  onChanged={() => refreshRef.current()}
+                  onView={(kind, st) => setStagePopup({ kind, stage: st })} />
               </div>
               <span className="pipeline-status">{stage.status}</span>
             </li>;
@@ -410,29 +589,32 @@ function PipelinePanel() {
             </li>;
           })}
         </ol>}
-        {viewMode === 'timeline' && <div className="pipeline-timeline">
-          <div className="pipeline-sidebar-head"><span>Pipeline Stages</span><span>{stages.length} Stages</span></div>
-          <div className="pipeline-rail" role="group" aria-label="Pipeline stages timeline">
-            {stages.map(stage => {
-              const tone = pipelineStageTone(stage.status);
-              const isActive = progress.active?.stage_number === stage.stage_number;
-              return <button key={stage.stage_number} type="button" className={`pipeline-node tone-${tone}`}
-                aria-pressed={tlSel?.stage_number === stage.stage_number}
-                aria-current={isActive ? 'step' : undefined}
-                aria-label={`Stage ${stage.stage_number}: ${stage.name} — ${stage.status}`}
-                title={`${stage.name} — ${stage.status}`}
-                onClick={() => setTlStage(stage.stage_number)}>
-                <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
-                <span className="pipeline-node-name" aria-hidden="true">{stage.name}</span>
-              </button>;
-            })}
-          </div>
-          {tlSel && <div className={`pipeline-timeline-detail tone-${pipelineStageTone(tlSel.status)}`}>
-            <div className="pipeline-stage-body">
-              <StageDetail stage={tlSel} onView={(kind, st) => setStagePopup({ kind, stage: st })} />
+        {viewMode === 'timeline' && <div className={`pipeline-grid${pipeCompact ? ' is-compact' : ''}`}>
+          <aside className="pipeline-sidebar">
+            <div className="pipeline-sidebar-head"><span>Pipeline Stages</span><span>{stages.length} Stages</span></div>
+            <div className="stage-timeline" role="group" aria-label="Pipeline stages timeline">
+              {stages.map(stage => {
+                const isActive = tlSel?.stage_number === stage.stage_number;
+                const isDone = statusBadge(stage.status) === 'badge-done';
+                return <button key={stage.stage_number} type="button"
+                  className={`stage-nav-item${isActive ? ' active' : ''}${isDone ? ' is-done' : ''}`}
+                  aria-pressed={isActive}
+                  aria-current={progress.active?.stage_number === stage.stage_number ? 'step' : undefined}
+                  aria-label={`Stage ${stage.stage_number}: ${stage.name} — ${stage.status}`}
+                  title={`${stage.name} — ${stage.status}`}
+                  onClick={() => setTlStage(stage.stage_number)}>
+                  <span className="stage-nav-left">
+                    <span className="stage-circle" aria-hidden="true">{String(stage.stage_number).padStart(2, '0')}</span>
+                    <span className="stage-nav-name">{stage.name}</span>
+                  </span>
+                  <span className={`badge ${statusBadge(stage.status)}`}>{stage.status}</span>
+                </button>;
+              })}
             </div>
-            <span className="pipeline-status">{tlSel.status}</span>
-          </div>}
+          </aside>
+          {tlSel && <StageDetail stage={tlSel} jobId={pipe.job_id} deliverableView={deliverableView}
+            onChanged={() => refreshRef.current()}
+            onView={(kind, st) => setStagePopup({ kind, stage: st })} />}
         </div>}
         {viewMode === 'compact' && <ol className="pipeline-compact">
           {stages.map(stage => {
@@ -452,6 +634,7 @@ function PipelinePanel() {
           stage={stagePopup.stage} onClose={() => setStagePopup(null)} />}
       </div>}
     </>}
+  </div>
     {confirmJobId && <ConfirmDialog title="Delete job"
       body={`Delete job ${confirmJobId} and its files? This cannot be undone.`}
       confirmLabel="Delete job"
