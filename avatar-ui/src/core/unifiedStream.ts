@@ -79,6 +79,23 @@ export class UnifiedStreamStore {
   get size(): number { return this.events.length; }
 }
 
+let sharedStore: UnifiedStreamStore | null = null;
+let sharedHandle: UnifiedStreamHandle | null = null;
+
+/** The one app-wide store: Dock and Workspace subscribe to the same event
+ * spine (Phase 4: one session, two views — never two streams). */
+export function getUnifiedStore(): UnifiedStreamStore {
+  sharedStore ??= new UnifiedStreamStore();
+  return sharedStore;
+}
+
+/** Connect the shared store exactly once (idempotent); later calls reuse it. */
+export function ensureUnifiedStream(opts: { url?: string } = {}): UnifiedStreamStore {
+  const store = getUnifiedStore();
+  if (!sharedHandle) sharedHandle = connectUnifiedStream(store, opts);
+  return store;
+}
+
 export interface StreamSource {
   onmessage: ((ev: { data: string }) => void) | null;
   addEventListener?(type: string, fn: (ev: { data: string }) => void): void;

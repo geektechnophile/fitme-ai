@@ -6,7 +6,7 @@ import { Caption, Icon } from './bits';
 import { statusText, useKeys, useMic, useView } from './hooks';
 import { SettingsDialog } from './SettingsDialog';
 import { Stage } from './Stage';
-import { UnifiedStreamStore, connectUnifiedStream, pipelineNotice, renderReadyNotice } from '../core/unifiedStream';
+import { ensureUnifiedStream, pipelineNotice, renderReadyNotice } from '../core/unifiedStream';
 const DEV_TOOLS = import.meta.env.DEV || import.meta.env.VITE_DEV_PANEL === '1';
 const DevPanel = DEV_TOOLS ? lazy(() => import('./DevPanel')) : null;
 export function Dock({ s }: { s: Session }) {
@@ -18,13 +18,12 @@ export function Dock({ s }: { s: Session }) {
   // store for workspace views. Silent when the backend is absent (demo/dev).
   useEffect(() => {
     if (!s.config.unifiedStream) return;
-    const store = new UnifiedStreamStore();
-    const conn = connectUnifiedStream(store, s.config.token ? { url: `/v1/events?token=${encodeURIComponent(s.config.token)}` } : {});
+    const store = ensureUnifiedStream(s.config.token ? { url: `/v1/events?token=${encodeURIComponent(s.config.token)}` } : {});
     const off = store.subscribe(ev => {
       const notice = pipelineNotice(ev) ?? renderReadyNotice(ev);
       if (notice) s.ctl.notify(notice.text, notice.kind);
     });
-    return () => { off(); conn.close(); };
+    return () => { off(); };  // shared stream stays up for the Workspace view
   }, [s]);
   /** Load an image file, downscale it (1280px JPEG for the wire, 160px thumb for the log). */
   const pickImage = async (f: File | undefined) => {
