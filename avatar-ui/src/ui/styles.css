@@ -55,3 +55,25 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
 .ws-result{background:#0d1622;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:.8rem;overflow:auto}
 .ws-jobs{padding-left:1.2rem}
 .ws-jobs li{margin:.35rem 0}
+
+/* Consolidation shell: nav rail + Studio routes */
+.shell{display:grid;grid-template-columns:88px minmax(0,1fr);height:100dvh}
+.navrail{display:flex;flex-direction:column;gap:.3rem;padding:.7rem .45rem;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;min-height:0}
+.nav-brand{font-weight:700;font-size:1rem;padding:.2rem .4rem .5rem;letter-spacing:-.01em}
+.nav-sec{font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin:.65rem .35rem .1rem}
+.navrail button{background:transparent;color:var(--soft);min-height:38px;font-size:.8rem;text-align:left;padding:.35rem .5rem;border-radius:9px}
+.navrail button:hover{background:var(--raise)}
+.navrail button[aria-pressed="true"]{background:var(--blue);color:#0a1420;font-weight:600}
+.nav-live{margin-top:auto;display:flex;align-items:center;gap:.4rem;font-size:.68rem;color:var(--soft);padding:.4rem .35rem 0;border-top:1px solid var(--line);overflow:hidden}
+.nav-live-dot{width:8px;height:8px;border-radius:50%;flex:none;background:#5a6880}
+.nav-live-dot[data-live="on"]{background:#3ddc84}
+.shell-main{min-width:0;min-height:0;overflow-y:auto}
+.shell-main.area-edna{overflow:hidden}
+.shell-main.area-edna .dock,.shell-main.area-edna .watch{height:100%}
+.studio{min-height:100%;display:flex;flex-direction:column;padding:1.2rem 1.5rem 2rem;color:#e6f2f8}
+.studio-title{font-size:1.2rem;margin-bottom:.8rem}
+.studio-frame{flex:1;width:100%;min-height:65vh;border:1px solid var(--line);border-radius:var(--r);background:#000}
+.brain-wrap{position:relative;flex:1;min-height:65vh;background:#000;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.brain-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.brain-label{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:rgba(150,200,255,.5);font-size:12px;letter-spacing:.12em;text-transform:uppercase;pointer-events:none;user-select:none}
+@media (max-width:560px){.shell{grid-template-columns:60px minmax(0,1fr)}.navrail button{font-size:.68rem;padding:.35rem}.nav-brand{font-size:.85rem}}

@@ -228,8 +228,18 @@ def test_api_avatars(base):
     assert status == 400  # no height
     status, body, headers = call(base, "/api/avatars/demo-woman/artifacts/body.npz")
     assert status == 200 and headers["Content-Type"] == "application/octet-stream"
-    status, page, headers = call(base, "/")
-    assert status == 200 and b"FitMe AI" in page  # `/` redirects to the app, which answers
+    # `/` is the front door to the single SPA at /avatar/ (consolidation);
+    # urllib would follow it to a 404 without an avatar dist configured.
+    import http.client
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(base)
+    conn = http.client.HTTPConnection(parts.hostname, parts.port, timeout=10)
+    conn.request("GET", "/")
+    front = conn.getresponse()
+    front.read()
+    conn.close()
+    assert front.status == 302 and front.getheader("Location") == "/avatar/"
 
 
 def test_avatar_artifacts_answer_with_and_without_the_artifacts_segment(base, root):
@@ -273,10 +283,11 @@ def test_root_redirects_to_the_app_and_page_is_gone(base, db):
         return r.status, body, headers
 
     status, _, headers = raw("/")
-    assert status == 302 and headers.get("Location") == "/app"
-    assert raw("/page")[0] == 200
+    assert status == 302 and headers.get("Location") == "/avatar/"
+    page_status, _, page_headers = raw("/page")
+    assert page_status == 302 and page_headers.get("Location") == "/avatar/?view=studio&tab=page"
     status, body, _ = raw("/app")
-    assert status == 200 and "assets-gallery" in body.decode()
+    assert status == 302
 
 
 def test_dummy_job_reaches_done_through_the_worker(root):
@@ -1029,9 +1040,11 @@ def test_pipeline_live_walk_and_uncertain_status(tmp_path):
 
 def test_pipeline_serves_shared_dashboard_assets(db, root):
     app = App(db, root, preview_builder=lambda _i: None)
-    for path, mime in (('/app/plm-dashboard.js', 'text/javascript'), ('/app/plm-dashboard.css', 'text/css')):
+    # Retired with client/ (consolidation): the dashboard assets now live
+    # in the avatar-ui SPA; the old paths redirect into the shell.
+    for path in ('/app/plm-dashboard.js', '/app/plm-dashboard.css'):
         response = app.dispatch('GET', path, {}, b'')
-        assert response.status == 200 and response.ctype.startswith(mime)
+        assert response.status == 302
 
 
 def test_stage_two_and_three_options_follow_actual_files(db, root):

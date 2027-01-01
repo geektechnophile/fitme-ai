@@ -1,7 +1,8 @@
 {
   "backend": "websocket",
-  "url": "/avatar-ws",
+  "url": "/v1/ws/avatar",
   "token": "",
+  "gatewayToken": "",
   "assistantName": "Edna",
   "unifiedStream": true
 }

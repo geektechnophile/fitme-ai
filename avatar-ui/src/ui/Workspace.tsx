@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Session } from '../platform/session';
-import { ensureUnifiedStream, type CanonicalEvent } from '../core/unifiedStream';
+import { useAppStore } from '../core/store';
 import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
 import {
   createAvatar, galleryThumbUrl, getHealth, listGallery, listJobs, submitAgentRun, uploadFile,
@@ -16,6 +16,10 @@ import {
 const TITLES: Record<WorkspaceTab, string> = {
   library: 'Library', builder: 'Avatar Builder', fitting: 'Fitting', pipeline: 'Pipeline / PLM',
 };
+
+/** Core area panels (FitMe Core): Library / Builder / Fitting are owned by
+ * the AppShell nav rail now (controlled `tab`); Pipeline lives in Studio.
+ * The legacy `?view=<tab>` deep links still land here via resolveShell. */
 
 function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -33,13 +37,11 @@ function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
 }
 
 function LiveTicker({ s }: { s: Session }) {
-  const [events, setEvents] = useState<CanonicalEvent[]>([]);
-  useEffect(() => {
-    if (!s.config.unifiedStream) return;
-    const store = ensureUnifiedStream(s.config.token ? { url: `/v1/events?token=${encodeURIComponent(s.config.token)}` } : undefined);
-    return store.subscribe(ev => setEvents(prev => [...prev.slice(-3), ev]));
-  }, [s]);
+  // One store, one stream (consolidation): the ticker reads the shared
+  // Zustand tail instead of opening its own subscription.
+  const allEvents = useAppStore(state => state.events);
   if (!s.config.unifiedStream) return null;
+  const events = allEvents.slice(-3);
   return <div className="ws-ticker" aria-label="Live pipeline events">
     <strong>Live</strong>
     {events.length === 0 && <span className="ws-dim">waiting for events…</span>}
@@ -165,14 +167,20 @@ function PipelinePanel() {
   </section>;
 }
 
-function WorkspaceInner({ s, initial }: { s: Session; initial: WorkspaceTab }) {
-  const [tab, setTab] = useState<WorkspaceTab>(initial);
+function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
+  s: Session; initial?: WorkspaceTab; tab?: WorkspaceTab;
+  onTabChange?: (tab: WorkspaceTab) => void;
+}) {
+  const [internalTab, setInternalTab] = useState<WorkspaceTab>(initial ?? 'library');
+  const navigate = useAppStore(state => state.navigate);
+  const tab = controlledTab ?? internalTab;
+  const setTab = (next: WorkspaceTab) => { setInternalTab(next); onTabChange?.(next); };
   return <main className="workspace">
     <header className="ws-head">
-      <h1>FitMe Workspace</h1>
+      <h1>{TITLES[tab]}</h1>
       <nav aria-label="Workspace">
         {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{TITLES[v]}</button>)}
-        <a className="ws-edna" href="?view=dock">Edna stage</a>
+        <button type="button" className="ws-edna" onClick={() => navigate({ area: 'edna', tab: 'dock' })}>Edna stage</button>
       </nav>
       <LiveTicker s={s} />
     </header>

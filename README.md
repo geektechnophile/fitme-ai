@@ -87,18 +87,18 @@ python -m fitme.server --root . --port 8080
 
 Then submit a new avatar job; old failed jobs do not restart automatically. If only Warp is missing and the other dependencies are already installed, `python -m pip install warp-lang==1.20.1` is a targeted repair (the import name is `warp`, but the package is `warp-lang`). The equivalent targeted SciPy repair is `python -m pip install scipy==1.17.1`. The upgrade notifications panel has a pipeline-log view with a dependency-presence check; presence alone does not verify binary compatibility. A package installed into a different Python or virtual environment will not fix the server.
 
-For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `client/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `client/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
+For developers changing the upgrade frontend, Node.js 20.19+ or 22.12+ is needed to regenerate the checked-in browser files: run `npm ci && npm run build` in `avatar-ui/upgrade`, and include the updated `built/` files with the source changes. OBJ files are read directly from `avatar-ui/upgrade/assets-obj/` by the Python server; they are not duplicated in the bundle.
 
 ## Pages and layout
 
 | Path | What |
 | --- | --- |
-| `/` | Front door: redirects to `/app` |
-| `/app` | The thin mobile client (`client/index.html` + `app.js`) |
-| `/brain` | PLM dashboard (`client/brain.html`) |
-| `/page` | Outfit gallery page, generated from the catalogue database (`/page?embed=1` for the Assets-tab copy) |
-| `/upgrade` | Upgrade prototype: built bundle plus OBJ models under `/upgrade/assets-obj/` |
-| `/avatar/` | Edna avatar UI (built `avatar-ui/dist` when `FITME_AVATAR=1`): 3D Dock/Watch plus the PLM workspace routes `?view=library|builder|fitting|pipeline` |
+| `/` | Front door: redirects to `/avatar/` (the one SPA) |
+| `/app` | Redirects to FitMe Core (`/avatar/?view=core&tab=library`); the legacy thin client retired 2026-12-30 |
+| `/brain` | Redirects to Studio/Brain (`/avatar/?view=studio&tab=brain`, canvas port) |
+| `/page` | Redirects to Studio/Page; `/page?embed=1` still renders the DB-backed gallery document that route iframes |
+| `/upgrade` | Redirects to Studio/Upgrade; the bundle itself is served at `/upgrade/` (OBJ models under `/upgrade/assets-obj/`) |
+| `/avatar/` | The single UI module (built `avatar-ui/dist` when `FITME_AVATAR=1`): AppShell nav rail over FitMe Core (Library/Builder/Fitting), FitMe Studio (Pipeline/Brain/Upgrade/Page) and the Edna Dock/Watch — one Zustand store, one `/v1/events` stream, one gateway token |
 | `/v1/events` | Canonical SSE event stream (pipeline, conversation, HITL decisions) |
 | `/v1/agent/runs` | Graph runs + HITL decision API (requires `FITME_V1_AGENT=1`) |
 | `/api/health`, `/api/ready`, `/api/runtime` | Liveness, readiness and runtime probes |
@@ -109,8 +109,9 @@ server/fitme/     Python package — server (API, queue, DB, static), agent (orc
                   body, garment, blender (worker templates), photo, video,
                   pipeline_docs, contracts; pattern_first/ + garment pattern modules
                   are the quarantined pattern lab
-client/           Static web: the app, brain dashboard, upgrade prototype, android/ WebView shell
-avatar-ui/        React app: Edna avatar (3D Dock/Watch) + PLM workspace routes; the built dist is served at /avatar/
+avatar-ui/        The single React SPA (AppShell: Core + Studio + Edna Dock/Watch); built dist served at /avatar/.
+                  avatar-ui/upgrade/ holds the upgrade bundle + OBJ models served at /upgrade/
+android/          Thin WebView wrapper over the same SPA build (host/LAN server URL in gradle.properties)
 server/tests/     pytest suite
 server/tools/     Previews and shop/dev utilities (run from server/)
 tools/pattern-reference/  Offline FreeSewing reference generator (pattern lab)

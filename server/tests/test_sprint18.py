@@ -75,29 +75,28 @@ def test_palette_route_serves_the_catalogue(app):
 
 
 def test_the_app_carries_the_gallery_and_the_old_page_route_is_gone(app):
-    """Owner, 24 Dec: `/` only redirects to `/app`. The gallery served at `/page`
-    (and embedded in the Assets tab) was kept by the pipeline-dashboard branch, so
-    both routes coexist after the merge."""
+    """Consolidation (2026-12-30): `/` redirects to the avatar-ui SPA at
+    /avatar/; /page redirects to the Studio/Page route, whose embed document
+    (/page?embed=1) still renders the server-side gallery."""
     a, db = app
     root = a.dispatch("GET", "/", {}, b"")
-    assert root.status == 302 and root.headers["Location"] == "/app"
-    assert a.dispatch("GET", "/page", {}, b"").status == 200
-    body = a.dispatch("GET", "/app", {}, b"").body
-    assert "FitMe AI" in body
-    assert 'id="assets-gallery"' in body          # the gallery lives in the Assets tab
-    assert '/page?embed=1' in body                # embedded from the server-rendered page
-    assert 'id="fit-seconds-box"' in body         # the ramp-walk block is gated by the tick
-    assert 'id="combo-inner-top"' in body         # the top/bottom combination builder
+    assert root.status == 302 and root.headers["Location"] == "/avatar/"
+    page = a.dispatch("GET", "/page", {}, b"")
+    assert page.status == 302 and page.headers["Location"] == "/avatar/?view=studio&tab=page"
+    embed = a.dispatch("GET", "/page", {"embed": ["1"]}, b"")
+    assert embed.status == 200 and "outfit gallery" in embed.body
 
 
 def test_pattern_preview_fits_embedded_and_main_gallery(app):
     a, _ = app
-    for query in ({}, {"embed": ["1"]}):
-        body = a.dispatch("GET", "/page", query, b"").body
-        assert ".marker img { display: block; width: auto; max-width: 100%; height: auto;" in body
-        assert "preview is scaled to fit" in body
-        assert "Download original pattern" in body
-        assert 'alt="2D sewing pattern marker, scaled to fit the preview"' in body
+    # Consolidation: plain /page redirects into the SPA Studio route; the
+    # embed document (what Studio/Page iframes) renders the full gallery.
+    assert a.dispatch("GET", "/page", {}, b"").status == 302
+    body = a.dispatch("GET", "/page", {"embed": ["1"]}, b"").body
+    assert ".marker img { display: block; width: auto; max-width: 100%; height: auto;" in body
+    assert "preview is scaled to fit" in body
+    assert "Download original pattern" in body
+    assert 'alt="2D sewing pattern marker, scaled to fit the preview"' in body
 
 
 def test_embed_mode_drops_the_bar_for_the_assets_tab(app):

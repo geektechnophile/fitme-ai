@@ -1,5 +1,6 @@
 """The upgrade prototype is a separate, safely served frontend."""
 from pathlib import Path
+import os
 import sys
 import json
 import re
@@ -20,12 +21,9 @@ def app(tmp_path, monkeypatch):
     root = DataRoot(tmp_path / "data")
     db = Database(root.root / "app.db")
     upgrade = tmp_path / "upgrade"
-    # Phase 8: the constants live in fitme.server.static; api re-exports them
-    # so the `api.UPGRADE_*` reads below see the same patched values.
-    for module in (api, static_web):
-        monkeypatch.setattr(module, "UPGRADE_ROOT", upgrade)
-        monkeypatch.setattr(module, "UPGRADE_DIST", upgrade / "built")
-        monkeypatch.setattr(module, "UPGRADE_MODELS", upgrade / "assets-obj")
+    # Consolidation: the bundle root resolves per call from
+    # FITME_UPGRADE_ROOT in fitme.server.static (no module constants).
+    monkeypatch.setenv("FITME_UPGRADE_ROOT", str(upgrade))
     return api.App(db, root, builder=lambda *args, **kwargs: None, agent=lambda *args: None)
 
 
@@ -34,14 +32,17 @@ def get(app, path, method="GET"):
 
 
 def test_missing_upgrade_files_are_reported(app):
+    # /upgrade exact redirects into the SPA Studio route; the bundle itself
+    # is served at /upgrade/ and honestly 503s while unbuilt.
     page = get(app, "/upgrade")
-    assert page.status == 503
-    assert "files are missing" in page.body and "client/upgrade/built" in page.body
+    assert page.status == 302 and page.headers["Location"] == "/avatar/?view=studio&tab=upgrade"
+    page = get(app, "/upgrade/")
+    assert page.status == 503 and "FITME_UPGRADE_ROOT" in page.body
     assert get(app, "/upgrade/assets/missing.js").status == 404
 
 
 def test_upgrade_page_and_assets_are_isolated(app, tmp_path):
-    dist = api.UPGRADE_DIST
+    dist = Path(os.environ["FITME_UPGRADE_ROOT"]) / "built"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text('<script src="/upgrade/assets/main-123.js"></script>')
     (dist / "assets" / "main-123.js").write_bytes(b"export {};")
@@ -50,10 +51,10 @@ def test_upgrade_page_and_assets_are_isolated(app, tmp_path):
     secret = tmp_path / "secret.js"
     secret.write_text("private")
     (dist / "assets" / "link.js").symlink_to(secret)
-    for route in ("/upgrade", "/upgrade/"):
-        page = get(app, route)
-        assert page.status == 200 and '/upgrade/assets/main-123.js' in page.body
-        assert get(app, route, "HEAD").status == 200
+    page = get(app, "/upgrade/")
+    assert page.status == 200 and b'/upgrade/assets/main-123.js' in page.body
+    assert get(app, "/upgrade/", "HEAD").status == 200
+    assert get(app, "/upgrade").status == 302  # exact path -> SPA Studio route
     for name, mime in (("main-123.js", "text/javascript"), ("style-123.css", "text/css"),
                        ("man-123.obj", "text/plain")):
         response = get(app, "/upgrade/assets/" + name)
@@ -65,7 +66,7 @@ def test_upgrade_page_and_assets_are_isolated(app, tmp_path):
 
 
 def test_upgrade_rejects_symlinked_asset_directory(app, tmp_path):
-    dist = api.UPGRADE_DIST
+    dist = Path(os.environ["FITME_UPGRADE_ROOT"]) / "built"
     dist.mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -75,7 +76,7 @@ def test_upgrade_rejects_symlinked_asset_directory(app, tmp_path):
 
 
 def test_upgrade_models_are_discovered_and_restricted(app, tmp_path):
-    models = api.UPGRADE_MODELS
+    models = Path(os.environ["FITME_UPGRADE_ROOT"]) / "assets-obj"
     models.mkdir(parents=True)
     (models / "one.obj").write_bytes(b"v 0 0 0\n")
     (models / "two.OBJ").write_bytes(b"v 1 0 0\n")
@@ -100,9 +101,10 @@ def test_shipped_upgrade_bundle_and_models_work_without_node(tmp_path):
     root = DataRoot(tmp_path / "data")
     db = Database(root.root / "app.db")
     application = api.App(db, root, builder=lambda *args, **kwargs: None, agent=lambda *args: None)
-    page = get(application, "/upgrade")
+    page = get(application, "/upgrade/")
     assert page.status == 200
-    urls = re.findall(r'(?:src|href)="(/upgrade/assets/[^" ]+)"', page.body)
+    body_text = page.body.decode() if isinstance(page.body, bytes) else page.body
+    urls = re.findall(r'(?:src|href)="(/upgrade/assets/[^" ]+)"', body_text)
     assert len(urls) >= 2
     for url in urls:
         response = get(application, url)

@@ -5,7 +5,7 @@ The particle-based upgrade page is served at `/upgrade` by the FitMe Python serv
 For frontend development (Node.js 20.19+ or 22.12+):
 
 ```sh
-cd client/upgrade
+cd avatar-ui/upgrade
 npm ci
 npm run dev
 ```
@@ -33,7 +33,7 @@ The particle display remains an approximate OBJ preview; the build button indepe
 The blueprint-inspired Blender 4.x generator creates a roughly 60 cm tall chick, a named armature with leg IK and switchable (muted by default) flipper IK, editable initial region weights, separate beak/eyes/claws, materials and a basic in-place waddle action:
 
 ```sh
-cd client/upgrade
+cd avatar-ui/upgrade
 blender --background --python blender/create_penguin.py -- penguin.blend penguin.glb
 ```
 

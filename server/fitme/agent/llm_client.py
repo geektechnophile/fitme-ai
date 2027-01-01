@@ -122,6 +122,14 @@ _BREAKER = CircuitBreaker(
     cooldown_s=float(os.environ.get("FITME_LLM_CIRCUIT_COOLDOWN_S", "30")))
 
 
+def _num_ctx() -> int:
+    """Bounded context window (VRAM safety): FITME_LLM_NUM_CTX, default 4096."""
+    try:
+        return max(256, int(os.environ.get("FITME_LLM_NUM_CTX") or 4096))
+    except ValueError:
+        return 4096
+
+
 class SharedLLMClient:
     """Ollama chat/generate with breaker, keep_alive=0 and structured JSON.
 
@@ -219,8 +227,13 @@ class SharedLLMClient:
         payload: dict[str, Any] = {
             "model": model or self.model, "messages": messages,
             "stream": False, "keep_alive": 0}
+        # Bounded context (VRAM safety): num_ctx capped via FITME_LLM_NUM_CTX
+        # (default 4096) so the Slot-0 KV cache footprint is predictable on
+        # the 8 GB card; the VRAM broker evicts (keep_alive=0) before GPU work.
+        options: dict[str, Any] = {"num_ctx": _num_ctx()}
         if temperature is not None:
-            payload["options"] = {"temperature": temperature}
+            options["temperature"] = temperature
+        payload["options"] = options
         if format_schema is not None:
             payload["format"] = format_schema
         resp = self.request("POST", "/api/chat", payload, timeout=timeout)
@@ -232,7 +245,8 @@ class SharedLLMClient:
                  timeout: float | None = None) -> str:
         payload: dict[str, Any] = {
             "model": model or self.model, "prompt": prompt,
-            "keep_alive": 0, "stream": False}
+            "keep_alive": 0, "stream": False,
+            "options": {"num_ctx": _num_ctx()}}
         if format_schema is not None:
             payload["format"] = format_schema
         elif format_json:

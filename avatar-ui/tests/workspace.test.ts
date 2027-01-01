@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveView, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
+import { resolveView, resolveShell, shellUrl, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
+import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
 import { listGallery, listJobs, normalizeList, createAvatar } from '../src/ui/workspaceApi';
 
@@ -46,7 +47,7 @@ describe('workspaceApi', () => {
     expect(normalizeList(null)).toEqual([]);
   });
   it('listGallery passes through and unwraps', async () => {
-    stubFetch(url => { expect(url).toContain('/api/gallery'); return jsonRes([{ outfit_id: 'tee-1' }]); });
+    stubFetch(url => { expect(url).toContain('/v1/gallery'); return jsonRes([{ outfit_id: 'tee-1' }]); });
     await expect(listGallery()).resolves.toEqual([{ outfit_id: 'tee-1' }]);
     stubFetch(() => jsonRes({ items: [{ outfit_id: 'tee-2' }] }));
     await expect(listGallery('tee')).resolves.toEqual([{ outfit_id: 'tee-2' }]);
@@ -60,5 +61,51 @@ describe('workspaceApi', () => {
     stubFetch((_url, init) => { seenBody = String(init?.body ?? ''); return jsonRes({ avatar_id: 'a1' }); });
     await expect(createAvatar({ sex: 'female', age: 25, height: 165 })).resolves.toEqual({ avatar_id: 'a1' });
     expect(JSON.parse(seenBody)).toMatchObject({ sex: 'female', age: 25, height: 165 });
+  });
+});
+
+describe('resolveShell (single-shell consolidation)', () => {
+  const q = (s: string) => new URLSearchParams(s);
+  it('maps areas and tabs', () => {
+    expect(resolveShell(q('view=studio&tab=brain'), false)).toEqual({ area: 'studio', tab: 'brain' });
+    expect(resolveShell(q('view=studio'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
+    expect(resolveShell(q('view=core&tab=fitting'), false)).toEqual({ area: 'core', tab: 'fitting' });
+    expect(resolveShell(q('view=watch'), false)).toEqual({ area: 'edna', tab: 'watch' });
+    expect(resolveShell(q('view=edna&tab=watch'), false)).toEqual({ area: 'edna', tab: 'watch' });
+  });
+  it('migrates legacy deep links', () => {
+    expect(resolveShell(q('view=library'), false)).toEqual({ area: 'core', tab: 'library' });
+    expect(resolveShell(q('view=pipeline'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
+    expect(resolveShell(q('view=brain'), false)).toEqual({ area: 'studio', tab: 'brain' });
+    expect(resolveShell(q('view=upgrade'), false)).toEqual({ area: 'studio', tab: 'upgrade' });
+    expect(resolveShell(q('view=page'), false)).toEqual({ area: 'studio', tab: 'page' });
+  });
+  it('defaults preserve pre-shell behaviour', () => {
+    expect(resolveShell(q(''), false)).toEqual({ area: 'edna', tab: 'dock' });
+    expect(resolveShell(q(''), true)).toEqual({ area: 'edna', tab: 'watch' });
+    expect(resolveShell(q('view=bogus'), true)).toEqual({ area: 'edna', tab: 'watch' });
+  });
+  it('shellUrl round-trips through resolveShell', () => {
+    const url = shellUrl({ area: 'studio', tab: 'upgrade' });
+    expect(url).toBe('?view=studio&tab=upgrade');
+    expect(resolveShell(new URLSearchParams(url), false)).toEqual({ area: 'studio', tab: 'upgrade' });
+    expect(shellUrl({ area: 'edna', tab: 'dock' })).toBe('?view=dock');
+  });
+});
+
+describe('app store (one Zustand store)', () => {
+  it('navigate updates route state', () => {
+    useAppStore.getState().navigate({ area: 'studio', tab: 'brain' });
+    expect(useAppStore.getState().area).toBe('studio');
+    expect(useAppStore.getState().tab).toBe('brain');
+    useAppStore.getState().navigate({ area: 'edna', tab: 'dock' });
+  });
+  it('pushEvent keeps a bounded tail', () => {
+    useAppStore.setState({ events: [] });
+    for (let i = 0; i < 60; i++) {
+      useAppStore.getState().pushEvent({ schema_version: '1.0', id: String(i), ts: i, type: 'pipeline.job', source: 'test', payload: {} });
+    }
+    expect(useAppStore.getState().events.length).toBeLessThanOrEqual(50);
+    expect(useAppStore.getState().events.at(-1)?.id).toBe('59');
   });
 });

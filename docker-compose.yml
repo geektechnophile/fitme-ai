@@ -4,25 +4,33 @@ services:
       context: .
       dockerfile: Dockerfile.server
     ports:
+      # Single gateway: ONE published port serves /v1/*, /v1/events (SSE),
+      # /v1/ws/avatar (WS, proxied to the loopback avatar server) and /mcp.
       - "${FITME_PORT:-18080}:8080"
-      # Edna avatar WebSocket (merged topology; active with FITME_AVATAR=1)
-      - "${EDNA_AVATAR_HOST_PORT:-8765}:8765"
     environment:
       # Default: an Ollama running on the host. With the `llm` profile below,
       # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
       # falls back to its deterministic Rules backend (same state machine).
       - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
+      # VRAM broker budget (slot lease waits for headroom before GPU stages).
+      - FITME_VRAM_BUDGET_MB=${FITME_VRAM_BUDGET_MB:-7400}
+      - FITME_LLM_NUM_CTX=${FITME_LLM_NUM_CTX:-4096}
       # Edna garment MCP (host-side by default); set FITME_EDNA_ENABLED=1 and
       # EDNA_MCP_TOKEN to consult it from the agent advisor / fashion gate,
       # and FITME_STAGE_VALIDATION=1 (default) for per-outcome validation.
-      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://127.0.0.1:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      # Local-first RAG: embedded SQLite corpus on /data is the default;
+      # SUPABASE_DB_URL stays optional (pgvector scale-out only).
+      - FITME_RAG_STORE=${FITME_RAG_STORE:-}
+      - EDNA_LOCAL_CORPUS_DB=${EDNA_LOCAL_CORPUS_DB:-/data/edna/corpus.db}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       # Merged avatar: active with FITME_AVATAR=1; UI dist at /avatar/
       - FITME_AVATAR=${FITME_AVATAR:-0}
       - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
+      - FITME_UPGRADE_ROOT=${FITME_UPGRADE_ROOT:-/app/avatar-ui-upgrade}
       # Unified /v1 agent gateway: graph orchestrator runs + HITL decisions
       # (docs/architecture/unified-architecture.md). /v1/events SSE is always available;
       # agent runs are opt-in per deployment.
@@ -34,6 +42,10 @@ services:
       - FITME_EVENT_BRIDGE=${FITME_EVENT_BRIDGE:-}
       - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
       - EDNA_TTS=${EDNA_TTS:-edge}
+      # Offline TTS (hermetic): EDNA_TTS=piper + EDNA_PIPER_VOICE_EN/TE paths
+      # to .onnx voices on the data volume (no internet Edge TTS needed).
+      - EDNA_PIPER_VOICE_EN=${EDNA_PIPER_VOICE_EN:-}
+      - EDNA_PIPER_VOICE_TE=${EDNA_PIPER_VOICE_TE:-}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
       # Edna corpus registry: unified onto app.db at boot (no sidecar file);
       # set EDNA_REGISTRY_DB/host FITME_EDNA_REGISTRY_DB only for legacy host ingestion.
@@ -46,6 +58,9 @@ services:
       # served by fitme at /avatar/ when FITME_AVATAR=1. Override EDNA_AVATAR_DIST
       # to point at a dist built elsewhere.
       - ${EDNA_AVATAR_DIST:-./avatar-ui/dist}:/app/avatar-ui:ro
+      # Upgrade bundle (avatar-ui/upgrade: prebuilt app + OBJ models), served
+      # at /upgrade/ and embedded by the SPA's Studio/Upgrade route.
+      - ${EDNA_UPGRADE_DIST:-./avatar-ui/upgrade}:/app/avatar-ui-upgrade:ro
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
   # The DB split (Phase 6) removed the old one-writer warning: catalog writes
   # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process
@@ -62,9 +77,11 @@ services:
       - FITME_SLOT_BACKEND=file
       - FITME_SLOT_LEASE_DIR=/data/.slots
       # Edna advisor (agent threads run in this process): same defaults as fitme.
-      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://host.docker.internal:8766/mcp}
+      - EDNA_MCP_URL=${EDNA_MCP_URL:-http://127.0.0.1:8766/mcp}
       - FITME_EDNA_ENABLED=${FITME_EDNA_ENABLED:-0}
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
+      - FITME_RAG_STORE=${FITME_RAG_STORE:-}
+      - EDNA_LOCAL_CORPUS_DB=${EDNA_LOCAL_CORPUS_DB:-/data/edna/corpus.db}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
@@ -100,9 +117,10 @@ services:
   # standalone video service. YOLO/SAM weight files are volume-mounted per
   # infra/weights.lock; without them QC degrades honestly (mediapipe, then
   # silhouette). Photo intake needs no ML and can reuse this image.
-  # Static web server (Phase 8): serves /app, /brain, /upgrade + models and
-  # proxies /api/* + /page to the API service. Pair with the api profile:
-  #   docker compose --profile web --profile api --profile jobs up -d
+  # Static web server (Phase 8): serves the unified avatar-ui SPA at /avatar/
+  # (FitMe Core/Studio + Edna Dock; legacy surfaces redirect into it) and
+  # proxies /api/*, /v1/*, /mcp, /audio/* to the gateway. Pair with the api
+  # profile:   docker compose --profile web --profile api --profile jobs up -d
   # (the default `fitme` monolith still serves everything itself; the API can
   # also redirect asset GETs to an external origin via FITME_STATIC_ORIGIN).
   fitme-web:
@@ -142,8 +160,18 @@ services:
     profiles: ["llm"]
     ports:
       - "127.0.0.1:11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_KEEP_ALIVE=0  # never hold VRAM between calls (broker evicts anyway)
+      - OLLAMA_CONTEXT_LENGTH=${FITME_LLM_NUM_CTX:-4096}  # bounded ctx (VRAM safety)
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_MAX_LOADED_MODELS=1
     volumes:
       - ollama-data:/root/.ollama
+    # Hermetic LLM: pull the pinned Q4_K_M model once (network at pull time
+    # only), then the stack runs fully offline:
+    #   docker compose exec ollama ollama pull ${FITME_LLM_MODEL:-llama3.1:8b-instruct-q4_K_M}
+    # and point FITME_LLM_URL=http://ollama:11434 at this service.
 volumes:
   fitme-data:
   ollama-data:

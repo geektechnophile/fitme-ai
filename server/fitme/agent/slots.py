@@ -28,7 +28,27 @@ from pathlib import Path
 SLOTS = {0: "orchestrator_llm", 1: "pose_qc", 2: "segmentation", 3: "body_fit",
          4: "photo_build", 5: "walk_bake", 6: "walk_render", 7: "video_assemble"}
 GPU_SLOTS = frozenset(range(1, 8))
-CEILING_MB = 8192  # the whole machine's VRAM budget, all slots combined
+CEILING_MB = 8192  # the whole card's VRAM (RTX 4070 8 GB), all slots combined
+USABLE_BUDGET_MB = 7400  # broker budget: usable cap kept below the card ceiling
+
+# Estimated peak VRAM per slot (MB) — the broker's planning numbers. The
+# profile report (fitme.agent profile) replaces these with measured peaks
+# on the target PC; until then they only drive eviction/wait decisions.
+SLOT_ESTIMATES_MB = {0: 5500, 1: 1200, 2: 1800, 3: 1500,
+                     4: 2500, 5: 3500, 6: 4500, 7: 1200}
+
+
+def usable_budget_mb() -> float:
+    """Broker budget in MB: FITME_VRAM_BUDGET_MB or the 7400 MB usable cap."""
+    try:
+        return float(os.environ.get("FITME_VRAM_BUDGET_MB") or USABLE_BUDGET_MB)
+    except ValueError:
+        return float(USABLE_BUDGET_MB)
+
+
+def estimate_mb(slots) -> float:
+    """Planned VRAM (MB) for a set of slots, from SLOT_ESTIMATES_MB."""
+    return float(sum(SLOT_ESTIMATES_MB.get(int(slot), 0) for slot in slots))
 
 # which slot a worker template occupies (standalone jobs, outside the agent)
 TEMPLATE_SLOT = {"avatar_build": 3, "outfit_fit": 3, "garment_validate": 4,
@@ -54,6 +74,97 @@ def probe_vram_mb() -> float:
     return 0.0
 
 
+def probe_vram_free_mb() -> float:
+    """Free VRAM in MB (first GPU via nvidia-smi); 0.0 when unavailable."""
+    smi = shutil.which("nvidia-smi")
+    if not smi:
+        return 0.0
+    try:
+        run = subprocess.run([smi, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5)
+        if run.returncode == 0:
+            vals = [float(line.strip()) for line in run.stdout.splitlines() if line.strip()]
+            return vals[0] if vals else 0.0
+    except Exception:
+        pass
+    return 0.0
+
+
+class GpuLeaseManager:
+    """VRAM-aware lease broker (integration layer).
+
+    The slot gate serialises *our* stages; this broker additionally arbitrates
+    VRAM against residents the gate doesn't own — chiefly Ollama holding
+    4–6 GB. Before any GPU lease is granted it (1) evicts the LLM
+    (`keep_alive=0` hand-off via the injected callback), then (2) polls free
+    VRAM (nvidia-smi) until the stage's estimated footprint fits under the
+    usable budget or the wait budget expires, recording an honest warning
+    when it still doesn't. Estimates are planning numbers; measured peaks
+    still land in SlotGate.holds/peak_report. CPU-only boxes (free probe 0)
+    skip waiting entirely.
+    """
+
+    def __init__(self, evict_llm=None, budget_mb=None, free_probe=None,
+                 wait_s: float | None = None, poll_s: float = 0.25):
+        self.evict_llm = evict_llm
+        self.budget_mb = budget_mb
+        self.free_probe = free_probe or probe_vram_free_mb
+        if wait_s is None:
+            try:
+                wait_s = float(os.environ.get("FITME_VRAM_WAIT_S") or 10.0)
+            except ValueError:
+                wait_s = 10.0
+        self.wait_s = max(0.0, float(wait_s))
+        self.poll_s = max(0.01, float(poll_s))
+        from collections import deque
+        self.history: deque = deque(maxlen=200)
+        self._lock = threading.Lock()
+        self._active: dict | None = None
+
+    def budget(self) -> float:
+        return float(self.budget_mb) if self.budget_mb else usable_budget_mb()
+
+    @property
+    def active(self) -> dict | None:
+        return self._active
+
+    def acquire(self, slots) -> dict:
+        slots = tuple(int(s) for s in slots)
+        gpu = any(s in GPU_SLOTS for s in slots)
+        est = estimate_mb(slots) if gpu else 0.0
+        rec: dict = {"slots": list(slots), "est_mb": est,
+                     "budget_mb": self.budget(), "gpu": gpu}
+        if gpu:
+            free = float(self.free_probe() or 0.0)
+            rec["free_before_mb"] = free
+            if self.evict_llm is not None:
+                try:
+                    self.evict_llm()  # Slot 0 hands off: LLM evicted first
+                    rec["evicted_llm"] = True
+                except Exception as e:  # eviction is best-effort, recorded honestly
+                    rec["evict_error"] = f"{type(e).__name__}: {e}"
+            waited = 0.0
+            if free > 0:
+                while free < est and waited < self.wait_s:
+                    time.sleep(self.poll_s)
+                    waited += self.poll_s
+                    free = float(self.free_probe() or 0.0)
+            rec["free_after_mb"] = free
+            rec["waited_s"] = round(waited, 2)
+            if free > 0 and free < est:
+                rec["warning"] = (f"free VRAM {free:.0f} MB < estimated {est:.0f} MB "
+                                  f"after LLM eviction wait ({waited:.1f}s)")
+        with self._lock:
+            self.history.append(rec)
+            self._active = rec
+        return rec
+
+    def release(self, rec: dict | None = None) -> None:
+        with self._lock:
+            if rec is None or self._active is rec:
+                self._active = None
+
+
 def probe_ram_mb() -> float:
     try:
         info = {}
@@ -69,10 +180,13 @@ def probe_ram_mb() -> float:
 class SlotGate:
     """One lock across every GPU stage. Tests inject their own sampler and hand-off."""
 
-    def __init__(self, unload_llm=None, sampler=None):
+    def __init__(self, unload_llm=None, sampler=None, vram_broker=None):
         self._lock = threading.RLock()
         self._busy = False
         self.unload_llm = unload_llm
+        # VRAM broker: evicts the LLM + waits for headroom before GPU leases.
+        # Injected unload_llm doubles as the eviction callback (one hand-off).
+        self.vram = vram_broker or GpuLeaseManager(evict_llm=unload_llm)
         self.sampler = sampler or (lambda: (probe_vram_mb(), probe_ram_mb()))
         self.held: tuple[int, ...] | None = None
         self.holds: list[dict] = []      # every hold, with its peaks
@@ -85,13 +199,13 @@ class SlotGate:
             if s not in SLOTS:
                 raise ValueError(f"no such slot {s}")
         with self._lock:  # sequential: another stage waits here (NFR-01)
-            if any(s in GPU_SLOTS for s in slots) and self.unload_llm:
-                self.unload_llm()  # Slot 0 hands off: the LLM is evicted first
+            lease = self.vram.acquire(slots)  # evict LLM + wait for VRAM headroom
             before = self.sampler()
             self.held = slots
             self._busy = True
             entry = {"slots": list(slots), "started": time.time(),
-                     "vram_before_mb": before[0], "ram_before_mb": before[1]}
+                     "vram_before_mb": before[0], "ram_before_mb": before[1],
+                     "vram_lease": lease}
             try:
                 yield entry
             finally:
@@ -106,6 +220,7 @@ class SlotGate:
                                                          entry["vram_peak_mb"]),
                                      "ram_peak_mb": max(worst["ram_peak_mb"],
                                                         entry["ram_peak_mb"])}
+                self.vram.release(lease)
                 self.held = None
                 self._busy = False
 
@@ -116,8 +231,11 @@ class SlotGate:
     def peak_report(self) -> dict:
         """The 8 GB verdict: worst VRAM seen on the card while any slot was held."""
         worst = max((p["vram_peak_mb"] for p in self.peaks.values()), default=0.0)
-        return {"ceiling_mb": CEILING_MB, "vram_peak_mb": worst,
+        return {"ceiling_mb": CEILING_MB, "vram_budget_mb": usable_budget_mb(),
+                "vram_peak_mb": worst,
                 "within_budget": worst <= CEILING_MB,
+                "within_usable_budget": worst <= usable_budget_mb(),
+                "vram_leases": list(self.vram.history)[-20:],
                 "slots": {SLOTS[s]: self.peaks.get(s, {}) for s in sorted(self.peaks)}}
 
 

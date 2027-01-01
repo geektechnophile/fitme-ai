@@ -42,3 +42,6 @@ node_modules/
 
 # Edna ingestion registry (runtime state; point FITME_EDNA_REGISTRY_DB at /data)
 server/fitme/edna/registry.sqlite3
+
+# Embedded local corpus store (runtime data, populated by tools/ingest_corpus.py)
+edna/corpus.db

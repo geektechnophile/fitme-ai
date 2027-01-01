@@ -199,17 +199,51 @@ def ollama_chat(question: str, context: str, *, transport=None, timeout: float =
     return get_llm_client().chat(messages, timeout=timeout, temperature=0.2)
 
 
+def rag_store() -> str:
+    """Retrieval backend: 'local' (embedded SQLite corpus, the hermetic
+    default) or 'supabase' (Postgres+pgvector scale-out). FITME_RAG_STORE
+    forces either; auto = supabase when SUPABASE_DB_URL is set, else local."""
+    forced = (os.environ.get("FITME_RAG_STORE") or "").strip().lower()
+    if forced in ("local", "supabase"):
+        return forced
+    return "supabase" if os.environ.get("SUPABASE_DB_URL") else "local"
+
+
+_local_store = None
+
+
+def _local_retrieve(question: str, lang: str, k: int):
+    """Embedded-store retrieval with the same cross-language widening
+    policy as the pgvector path (weak best match -> try the other language)."""
+    global _local_store
+    if _local_store is None:
+        from fitme.edna.local_corpus import LocalCorpusStore
+
+        _local_store = LocalCorpusStore()
+    rows = _local_store.search(question, k, lang)
+    if rows and rows[0][4] < WEAK_SIM_THRESHOLD:
+        other = "te" if lang == "en" else "en"
+        widened = _local_store.search(question, k, other)
+        if widened and widened[0][4] > rows[0][4]:
+            rows = widened
+    return rows
+
+
 def retrieve_rows(question: str, lang: str = None, k: int = TOP_K_DEFAULT, *,
                   connect=None, embed=None):
-    """Corpus retrieval only: embed + vector search, with cross-language
-    widening and trigram fallback (same policy as Edna's CLI/agent).
+    """Corpus retrieval only.
+
+    Local store (default when no SUPABASE_DB_URL): embedded SQLite hybrid
+    search, no embedding model or Postgres needed. Supabase store: embed +
+    vector search with cross-language widening and trigram fallback.
 
     Returns (rows, lang) where rows are (slug, lang, heading, content,
-    similarity). Raises EdnaBackendUnavailable when SUPABASE_DB_URL is unset
-    or the driver is missing; degrades to trigram-only when embeddings are
-    unavailable.
+    similarity). Raises EdnaBackendUnavailable when the supabase store is
+    selected but SUPABASE_DB_URL/driver is missing.
     """
     lang = lang or detect_lang(question)
+    if connect is None and rag_store() == "local":
+        return _local_retrieve(question, lang, k), lang
     other = "te" if lang == "en" else "en"
     connect = connect or default_connect
     try:
@@ -248,6 +282,11 @@ def answer_question(question: str, lang: str = None, k: int = TOP_K_DEFAULT, *,
     """
     rows, lang = retrieve_rows(question, lang, k, connect=connect, embed=embed)
     if not rows:
+        if rag_store() == "local" and connect is None:
+            raise EdnaBackendUnavailable(
+                "no corpus chunks found in the embedded local store - "
+                "populate it with server/tools/ingest_corpus.py <corpus-dir> "
+                "(or set SUPABASE_DB_URL for the pgvector store)")
         raise EdnaBackendUnavailable(
             "no corpus chunks found - run chunker.py -> embedder.py -> "
             "load_chunks.py first (Edna rag pipeline)")

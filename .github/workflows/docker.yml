@@ -13,7 +13,8 @@ on:
       - ".dockerignore"
       - "server/pyproject.toml"
       - "server/fitme/**"
-      - "client/**"
+      - "avatar-ui/**"
+      - "android/**"
       - ".github/workflows/docker.yml"
   pull_request:
     paths:
@@ -23,7 +24,8 @@ on:
       - ".dockerignore"
       - "server/pyproject.toml"
       - "server/fitme/**"
-      - "client/**"
+      - "avatar-ui/**"
+      - "android/**"
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 

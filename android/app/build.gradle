@@ -14,7 +14,7 @@ android {
         versionName "1.0"
         // baked in from gradle.properties (fitme.server) at build time
         resValue "string", "server_url",
-                (project.findProperty("fitme.server") ?: "http://192.168.1.100:8080/app")
+                (project.findProperty("fitme.server") ?: "http://192.168.1.100:8080/")
     }
 
     compileOptions {

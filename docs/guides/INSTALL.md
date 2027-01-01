@@ -4,7 +4,7 @@ Everything runs on **one Ubuntu PC**. The phone is a thin client: it uploads pho
 and shows results — **zero ML/3D compute happens on the phone**. Two front doors:
 
 1. **Browser** — any desktop or phone browser at `http://<pc>:8080/app`
-2. **Android APK** — a one-activity WebView shell in `client/android/` that wraps the same
+2. **Android APK** — a one-activity WebView shell in `android/` that wraps the same
    page and installs as a normal app
 
 ```
@@ -177,7 +177,7 @@ calls end to end.
 
 ## 6. Android APK
 
-The shell is `client/android/` — **one Activity, one system WebView, no third-party
+The shell is `android/` — **one Activity, one system WebView, no third-party
 libraries**. It loads the server's `/app`, so the app and the website can never drift.
 
 ### 6.1 Install the toolchain (once)
@@ -197,13 +197,13 @@ libraries**. It loads the server's `/app`, so the app and the website can never 
   export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/platform-tools
   yes | sdkmanager --licenses
   sdkmanager "platforms;android-34" "build-tools;34.0.0"
-  echo "sdk.dir=/opt/android-sdk" > client/android/local.properties
+  echo "sdk.dir=/opt/android-sdk" > android/local.properties
   # Gradle 8.7+ (the apt one is too old):  https://gradle.org/releases/  or `sdk install gradle 8.7`
   ```
 
 ### 6.2 Point the app at your PC
 
-Edit `client/android/gradle.properties`:
+Edit `android/gradle.properties`:
 
 ```properties
 fitme.server=http://192.168.1.42:8080/app     # your hostname -I address
@@ -211,19 +211,19 @@ fitme.server=http://192.168.1.42:8080/app     # your hostname -I address
 
 ### 6.3 Build the APK
 
-* **Android Studio:** *File → Open* → select `client/android/` → let it sync →
+* **Android Studio:** *File → Open* → select `android/` → let it sync →
   *Build → Build App Bundle(s) / APK(s) → Build APK(s)*.
 * **Command line:**
 
   ```bash
-  cd client/android
+  cd android
   gradle assembleDebug          # or ./gradlew if you ran `gradle wrapper` once
   ```
 
 Either way the APK lands at:
 
 ```
-client/android/app/build/outputs/apk/debug/app-debug.apk
+android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### 6.4 Install it on the phone

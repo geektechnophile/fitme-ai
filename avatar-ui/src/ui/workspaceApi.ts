@@ -32,8 +32,27 @@ export function normalizeList<T>(data: unknown): T[] {
   return [];
 }
 
+let gatewayToken = '';
+
+/** The one gateway token (consolidation): seeded once from the dynamic
+ * /avatar/config.json (`gatewayToken`, from FITME_GATEWAY_TOKEN) and sent
+ * as a Bearer header on every /v1/* call; empty when the deployment runs
+ * the trusted-network posture (no token configured). */
+export function setGatewayToken(token: string): void {
+  gatewayToken = token;
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return gatewayToken ? { ...extra, Authorization: `Bearer ${gatewayToken}` } : extra;
+}
+
+/** Studio iframe targets (same origin, the single gateway): the prebuilt
+ * upgrade bundle and the server-rendered gallery page in embed mode. */
+export const UPGRADE_FRAME_URL = '/upgrade/';
+export const PAGE_EMBED_URL = '/page?embed=1';
+
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const res = await fetch(url, { headers: authHeaders({ Accept: 'application/json' }) });
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return (await res.json()) as T;
 }
@@ -41,7 +60,7 @@ async function getJson<T>(url: string): Promise<T> {
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -53,22 +72,23 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const listGallery = async (q = ''): Promise<GalleryItem[]> =>
-  normalizeList<GalleryItem>(await getJson<unknown>(`/api/gallery${q ? `?q=${encodeURIComponent(q)}` : ''}`));
+  normalizeList<GalleryItem>(await getJson<unknown>(`/v1/gallery${q ? `?q=${encodeURIComponent(q)}` : ''}`));
 
 export const listJobs = async (): Promise<JobRow[]> =>
-  normalizeList<JobRow>(await getJson<unknown>('/api/jobs'));
+  normalizeList<JobRow>(await getJson<unknown>('/v1/jobs'));
 
-export const getHealth = (): Promise<Record<string, unknown>> => getJson('/api/health');
+export const getHealth = (): Promise<Record<string, unknown>> => getJson('/v1/health');
 
 export const createAvatar = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
-  postJson('/api/avatars', payload);
+  postJson('/v1/avatars', payload);
 
 export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
-  postJson('/api/agent/run', payload);
+  postJson('/v1/agent/run', payload);
 
 export const uploadFile = async (file: File): Promise<Record<string, unknown>> => {
-  const res = await fetch(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
+  const res = await fetch(`/v1/uploads?name=${encodeURIComponent(file.name)}`, {
     method: 'POST',
+    headers: authHeaders(),
     body: file,
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} uploading ${file.name}`);
@@ -76,4 +96,4 @@ export const uploadFile = async (file: File): Promise<Record<string, unknown>> =
 };
 
 export const galleryThumbUrl = (item: GalleryItem): string | null =>
-  item.thumbnail ? `/api/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/${item.thumbnail}` : null;
+  item.thumbnail ? `/v1/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/${item.thumbnail}` : null;

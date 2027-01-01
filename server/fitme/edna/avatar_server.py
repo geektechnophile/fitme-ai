@@ -181,13 +181,64 @@ def _prune_audio():
         pass
 
 
-async def _synthesize(text: str, lang: str, filename: str):
-    """Edge TTS one sentence -> (filename, duration_s, real word timings).
+def _tts_mode() -> str:
+    return os.environ.get("EDNA_TTS", "edge").strip().lower()
 
-    Returns None on any failure (caller keeps captions-only segment).
+
+def _synthesize_piper_sync(text: str, lang: str, filename: str):
+    """Offline Piper TTS: piper binary + voice model -> wav -> mp3 (ffmpeg).
+
+    Hermetic fallback when Edge TTS has no internet. Requires `piper` on PATH
+    and EDNA_PIPER_VOICE_EN/TE pointing at a .onnx voice (plus ffmpeg to
+    encode the mp3 the audio routes serve). Returns None (captions-only)
+    when anything is missing — never raises.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    piper = shutil.which("piper")
+    voice = (os.environ.get("EDNA_PIPER_VOICE_TE") if lang == "te"
+             else os.environ.get("EDNA_PIPER_VOICE_EN")) or os.environ.get("EDNA_PIPER_VOICE", "")
+    ffmpeg = shutil.which("ffmpeg")
+    if not piper or not voice or not Path(voice).is_file() or not ffmpeg:
+        return None
+    wav = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+            wav = Path(tf.name)
+        proc = subprocess.run([piper, "--model", voice, "--output_file", str(wav)],
+                              input=text, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0 or not wav.is_file() or wav.stat().st_size == 0:
+            return None
+        out = AUDIO_DIR / filename
+        enc = subprocess.run([ffmpeg, "-y", "-i", str(wav), str(out)],
+                             capture_output=True, text=True, timeout=60)
+        if enc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+            return None
+        _prune_audio()
+        return filename, round(max(0.9, len(text.split()) / WORDS_PER_SECOND), 3), []
+    except Exception as e:
+        print(f"[edna-avatar] piper tts failed ({e!r}) — captions only", file=sys.stderr, flush=True)
+        return None
+    finally:
+        if wav is not None:
+            wav.unlink(missing_ok=True)
+
+
+async def _synthesize(text: str, lang: str, filename: str):
+    """TTS one sentence -> (filename, duration_s, real word timings).
+
+    Edge TTS (default, real word timings) or offline Piper (EDNA_TTS=piper,
+    estimated timings). Returns None on any failure (caller keeps the
+    captions-only segment).
     """
     if not _tts_enabled():
         return None
+    if _tts_mode() == "piper":
+        import asyncio
+
+        return await asyncio.to_thread(_synthesize_piper_sync, text, lang, filename)
     try:
         import edge_tts
         path = AUDIO_DIR / filename

@@ -2,14 +2,14 @@ from pathlib import Path
 
 
 def test_upgrade_entry_has_avatar_and_wardrobe_and_avatar_is_first_field():
-    html = (Path(__file__).resolve().parents[2] / 'client/upgrade/index.html').read_text()
+    html = (Path(__file__).resolve().parents[2] / 'avatar-ui/upgrade/index.html').read_text()
     assert 'id="open-avatar"' in html and 'id="open-wardrobe"' in html
     assert 'id="avatar-options" role="group" aria-label="Choose an avatar" hidden' in html
     assert html.index('id="wardrobe-avatar"') < html.index('id="outfit-search"')
 
 
 def test_direct_and_locked_avatar_paths_are_wired():
-    js = (Path(__file__).resolve().parents[2] / 'client/upgrade/src/main.js').read_text()
+    js = (Path(__file__).resolve().parents[2] / 'avatar-ui/upgrade/src/main.js').read_text()
     assert "fetch('/api/avatars')" in js
     assert 'avatarSelect.disabled=true' in js
     assert 'avatarSelect.disabled=cachedAvatars.length===0' in js
@@ -17,7 +17,7 @@ def test_direct_and_locked_avatar_paths_are_wired():
 
 
 def test_upgrade_uses_touch_scroll_pickers_and_a_labeled_video_control():
-    root = Path(__file__).resolve().parents[2] / 'client/upgrade'
+    root = Path(__file__).resolve().parents[2] / 'avatar-ui/upgrade'
     html = (root / 'index.html').read_text()
     css = (root / 'src/style.css').read_text()
     js = (root / 'src/main.js').read_text()

@@ -60,21 +60,19 @@ def delete(app, path):
 
 
 def test_the_client_screens_are_served(world):
+    # Consolidation (2026-12-30): client/ is retired as a served frontend.
+    # `/` is the front door to the one SPA at /avatar/; /app redirects to
+    # FitMe Core; /page redirects to Studio/Page (embed mode still renders
+    # the server document the Studio route iframes).
     app, *_ = world
-    page = get(app, "/app")
-    assert page.status == 200 and "FitMe AI" in page.body
-    assert 'id="compare-open"' in page.body and "Select 2–4" in page.body
-    for name, marker in (("app.js", "thin mobile client"),
-                      ("style.css", "iPad-glass")):
-        served = get(app, f"/app/{name}")
-        assert served.status == 200 and marker in served.body
-    assert get(app, "/app/../../etc/passwd").status == 404    # no traversal
-    assert get(app, "/app/server.py").status == 404           # only the allowlist
-    # `/` is only a front door to the app. The gallery page at `/page` (embedded
-    # in the Assets tab, owner 24 Dec) is kept alongside the redirect.
     root = get(app, "/")
-    assert root.status == 302 and root.headers["Location"] == "/app"
-    assert get(app, "/page").status == 200
+    assert root.status == 302 and root.headers["Location"] == "/avatar/"
+    page = get(app, "/app")
+    assert page.status == 302 and page.headers["Location"] == "/avatar/?view=core&tab=library"
+    assert get(app, "/app/../../etc/passwd").status == 302   # redirects, never serves files
+    assert get(app, "/page").status == 302
+    embed = get(app, "/page", {"embed": ["1"]})
+    assert embed.status == 200 and "outfit gallery" in embed.body
 
 
 def test_the_upload_and_agent_run_journey(world):
@@ -355,16 +353,18 @@ def test_the_avatar_card_gets_the_fitted_measurements(tmp_path):
 
 
 def test_reset_button_captures_event_target_before_confirmation(world):
+    # The legacy app.js reset handler retired with client/; the SPA's
+    # behaviour is covered by avatar-ui tests. Here: the old asset path
+    # only redirects into the shell, it never serves script bytes.
     app, *_ = world
-    source = get(app, '/app/app.js').body
-    handler = source.split('$("reset-asset-cache").addEventListener', 1)[1].split('document.querySelectorAll', 1)[0]
-    assert handler.index('const button = event.currentTarget') < handler.index('await appConfirm')
-    assert "api('/api/gallery/cache/reset'" in handler
-    assert 'finally {button.disabled = false;}' in handler
+    resp = get(app, '/app/app.js')
+    assert resp.status == 302 and resp.headers["Location"].startswith("/avatar/")
 
 
 def test_shared_pipeline_dashboard_has_live_and_completed_job_timers(world):
+    # plm-dashboard.js retired with client/; job timers live in the SPA's
+    # Studio/Pipeline route now (avatar-ui tests cover the shell). The old
+    # asset path redirects instead of serving the retired script.
     app, *_ = world
-    source = get(app, '/app/plm-dashboard.js').body
-    assert 'data-plm-timer' in source and 'window.setInterval(updateJobTimers, 1000)' in source
-    assert "'ELAPSED' : 'TOTAL TIME'" in source and 'includes queue' in source
+    resp = get(app, '/app/plm-dashboard.js')
+    assert resp.status == 302 and resp.headers["Location"].startswith("/avatar/")

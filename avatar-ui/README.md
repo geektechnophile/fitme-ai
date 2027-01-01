@@ -8,8 +8,8 @@
 > copy), the RAG/persona brain is `server/fitme/edna/`, and fitme
 > serves the built dist at `/avatar/` on the app port. The
 > Dockerfile/nginx.conf below remain as a legacy standalone
-> alternative only. Dev loop: `npm run dev` proxies `/avatar-ws`
-> to ws :8765 and `/audio` to :8766 — point those at a fitme
+> alternative only. Dev loop: `npm run dev` proxies everything to the single gateway
+> port (:8080) — `/v1/ws/avatar`, `/audio`, `/v1`, `/api`, `/mcp`
 > backend with the avatar enabled (or at `python -m fitme.edna.avatar_server` standalone).
 
 # Edna avatar UI
@@ -43,7 +43,7 @@ rebuild (`npm run build`) and hard-refresh (Ctrl+Shift+R) so the service
 worker picks up the new bundle.
 
 Standalone alternative (static only): `cd avatar-ui && docker build .` builds
-the app and serves `dist/` with nginx, proxying `/avatar-ws` to a backend on
+the app and serves `dist/` with nginx, proxying `/v1/ws/avatar` to the gateway backend on
 the same Docker network. The old two-container compose setup is gone — the
 backend is the fitme process, not a separate server container.
 
@@ -53,14 +53,14 @@ Prereqs: the RAG stack from the repo root README (chunks loaded into
 Supabase, Ollama running with a model pulled), Node 20+.
 
 ```bash
-# terminal 1 — fitme backend with the avatar enabled (WS :8765 embedded)
+# terminal 1 — fitme backend with the avatar enabled (WS proxied at /v1/ws/avatar)
 cd server
 pip install -e ".[edna]"     # corpus/voice deps (see server/pyproject.toml)
 FITME_AVATAR=1 SUPABASE_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
   python -m fitme.server --port 8080
-# standalone parity mode (WS :8765 + audio :8766): python -m fitme.edna.avatar_server
+# standalone parity mode (loopback WS :8765 + audio :8766): python -m fitme.edna.avatar_server
 
-# terminal 2 — avatar UI dev server (proxies /avatar-ws, /audio, /v1, /api)
+# terminal 2 — avatar UI dev server (proxies /v1/*, /audio, /mcp, /api to :8080)
 cd avatar-ui
 npm install
 npm run dev          # http://localhost:5173
@@ -73,7 +73,7 @@ too; the agent mirrors your language.) Answers can take a while on CPU
 
 Production build instead of dev server: `npm run build` → serve `dist/`
 with any static server, and point `dist/config.json`'s `url` at your
-server (or keep the `/avatar-ws` path and proxy it the same way
+server (or keep the `/v1/ws/avatar` path and proxy it the same way
 `vite.config.ts` does in dev/preview). `npm run preview` serves the build
 locally with the same proxy.
 
@@ -84,10 +84,11 @@ locally with the same proxy.
 | `src/` | React + Vite + Three.js UI (upstream JINX code, lightly patched — see below) |
 | `public/models/`, `public/voice/` | 3D character models (full/medium/low) and the upstream demo voice clips |
 | `server/fitme/edna/avatar_server.py` | Python WebSocket backend implementing the v1 contract; brain = in-process `fitme.edna` EdnaService (RAG + Ollama) |
-| `public/config.json` | Runtime config: `backend: websocket`, relative `url: /avatar-ws`, `assistantName: Edna`, optional `token` (set `EDNA_AVATAR_TOKEN` on the server to match), `unifiedStream: true` (Dock pipeline notices + workspace live ticker over `/v1/events`) |
+| `public/config.json` | Runtime config: `backend: websocket`, relative `url: /v1/ws/avatar`, `assistantName: Edna`, optional `token` (set `EDNA_AVATAR_TOKEN` on the server to match), `unifiedStream: true` (Dock pipeline notices + workspace live ticker over `/v1/events`) |
 
-The browser never dials `127.0.0.1:8765` directly: it connects to the
-relative `/avatar-ws` URL on the page's own origin, and the Vite
+The browser never dials a loopback port directly: it connects to the
+relative `/v1/ws/avatar` URL on the page's own origin (the single
+# gateway; in dev the Vite proxy forwards it), and the Vite
 dev/preview proxy forwards it to the Python server. The same build
 therefore works on `localhost` and behind any hosted preview domain.
 
@@ -105,8 +106,8 @@ Edna-side patches to the imported UI (everything else is upstream):
 
 - `public/config.json` — websocket backend, Edna name.
 - `src/backend/WebSocketBackend.ts` — resolves site-relative URLs
-  (`/avatar-ws`) against the page origin.
-- `vite.config.ts` — `/avatar-ws` → `ws://127.0.0.1:8765/avatar` proxy
+  (`/v1/ws/avatar`) against the page origin.
+- `vite.config.ts` — `/v1/ws/avatar` → `ws://127.0.0.1:8080` proxy (single gateway)
   for dev and preview servers (plus `/audio`, `/v1`, `/api`).
 - `src/core/controller.ts` — thinking timeout 20s → 180s (local RAG on
   CPU is slower than the upstream demo).
@@ -205,7 +206,7 @@ reference sheets) were not imported — the finished models in
 
 ## Troubleshooting
 
-- **Standalone nginx: `/avatar-ws` returns 502 / a different site answers
+- **Standalone nginx: `/v1/ws/avatar` returns 502 / a different site answers
   on the port** — the standalone image is a static front door only; the
   backend must be reachable at the proxied host from the nginx container
   (same Docker network). Prefer the merged topology (fitme serves
@@ -231,7 +232,7 @@ reference sheets) were not imported — the finished models in
   controls.
 - **Status stuck on Offline/Connecting** — the backend isn't running with
   the avatar enabled (`FITME_AVATAR=1`), or (in dev) the Vite proxy can't
-  reach WS :8765 / API :8080. Check terminal 1's log for the avatar WS
+  reach the gateway (:8080) for WS + API. Check terminal 1's log for the avatar WS
   startup line.
 - **"SUPABASE_DB_URL is not set…" spoken by the avatar** — the server
   started but has no database URL in its environment; restart it with

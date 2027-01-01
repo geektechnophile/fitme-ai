@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
 # Static web image (decomposition Phase 8, S1): the stdlib-only static server.
 # It needs no dependencies at all — just the two package inits, static.py and
-# the client tree — so the image stays tiny and starts instantly. /api/* and
-# /page are proxied to FITME_API_ORIGIN (the API service in docker-compose).
+# the unified avatar-ui dist (the single served SPA, at /avatar/) — so the
+# image stays tiny and starts instantly. /api/*, /v1/*, /mcp and /audio/* are
+# proxied to FITME_API_ORIGIN (the single gateway in docker-compose).
 # Read-only at runtime, so it runs as the unprivileged `appuser` (2026-12-31).
+# Build requires the avatar-ui dist: `npm run build` in avatar-ui/ first.
 FROM python:3.11-slim-bookworm
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -12,8 +14,9 @@ WORKDIR /srv
 COPY server/fitme/__init__.py ./fitme/__init__.py
 COPY server/fitme/server/__init__.py ./fitme/server/__init__.py
 COPY server/fitme/server/static.py ./fitme/server/static.py
-COPY client ./client
+COPY avatar-ui/dist ./avatar-ui/dist
+COPY avatar-ui/upgrade ./avatar-ui/upgrade
 ENV PYTHONPATH=/srv
 USER appuser
 EXPOSE 8080
-CMD ["python", "-m", "fitme.server.static", "--root", "/srv/client", "--port", "8080"]
+CMD ["python", "-m", "fitme.server.static", "--root", "/srv/avatar-ui", "--port", "8080"]

@@ -227,7 +227,7 @@ def test_avatar_static_routes(tmp_path, monkeypatch):
     cfg = web.static_response("GET", "/avatar/config.json", host="myhost.test:18080")
     body = json.loads(cfg.body)
     assert body["backend"] == "websocket"
-    assert body["url"] == "ws://myhost.test:8765/avatar"   # dynamic, not the dist file
+    assert body["url"] == "/v1/ws/avatar"   # single gateway (relative), not the dist file
 
     assert web.static_response("GET", "/avatar/../pyproject.toml").status == 404
     assert web.static_response("GET", "/avatar/nope.js").status == 404

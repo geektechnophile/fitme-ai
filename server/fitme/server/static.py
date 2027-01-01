@@ -1,28 +1,21 @@
-"""Static web serving (decomposition Phase 8): the S1 component.
+"""Static web serving (single UI module): the S1 component.
 
-Everything that is not `/api/*` and not the DB-backed `/page` lives here: the
-thin mobile client (`/app`, `/brain`), the upgrade prototype (`/upgrade`,
-its built assets, `models.json`, `assets-obj/*.obj`) and the `/` front-door
-redirect. The module is stdlib-only so it can run three ways:
+Everything that is not API JSON lives here. There is exactly ONE served
+frontend — the unified `avatar-ui` SPA at `/avatar/` (FitMe Core, Studio and
+the Edna Dock/Watch views; see `src/ui/AppShell.tsx`). The legacy `client/`
+surfaces are retired: `/app`, `/brain`, `/upgrade` and `/page` answer 302
+redirects into the matching SPA view (`?view=core|studio&tab=…`), and `/` is
+the front door to `/avatar/`. `src/ui/StudioView` owns the Pipeline/Brain/
+Upgrade/Page screens; Three.js stays isolated in the Dock's Stage3D chunk.
 
-* embedded in the API process (`api.py` delegates these routes here),
-* as the standalone web server (`python -m fitme.server.static`), which
-  serves the same trees from disk and proxies `/api/*` + `/page` to
-  `FITME_API_ORIGIN` when one is configured,
-* in the slim `Dockerfile.web` image (package inits + this file + `client/`).
+The module is stdlib-only so it can run three ways: embedded in the API
+process (`api.py` delegates here), as the standalone web server
+(`python -m fitme.server.static`, proxying `/api/*`, `/v1/*`, `/mcp`, `/page`
+and `/audio/*` to `FITME_API_ORIGIN`), and in the slim `Dockerfile.web`
+image (package inits + this file + the prebuilt avatar-ui dist).
 
-`FITME_STATIC_ORIGIN` (e.g. `https://cdn.example.com`): when set, the API
-302-redirects every static GET to that origin instead of serving bytes, so an
-external static host can own the assets without touching API code. The
-shipped upgrade bundle bakes its `BASE_URL` in at build time, which is why
-the redirect lives server-side. Note the cross-origin fetch needs the static
-host to send `Access-Control-Allow-Origin: *` (the standalone server does);
-a redirect loop is possible if the origin points back at this API.
-
-Cache policy: built upgrade assets are content-hashed by Vite -> immutable;
-OBJ models may be swapped in place -> 1h; `models.json` is generated ->
-no-cache; client files get no-store (added by the serving handler, matching
-the monolith's existing behaviour).
+`FITME_STATIC_ORIGIN`: when set, the API 302-redirects every static GET to
+that origin (external static hosting) instead of serving bytes.
 """
 
 from __future__ import annotations
@@ -38,18 +31,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-_REPO_CLIENT = Path(__file__).resolve().parents[3] / "client"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+# Legacy standalone-server default root (the pre-unification client/ tree);
+# kept only so old --root invocations still resolve to a sane dist parent.
+_REPO_CLIENT = _REPO_ROOT / "avatar-ui"
 
-CLIENT = Path(os.environ.get("FITME_CLIENT_ROOT") or _REPO_CLIENT)
-CLIENT_FILES = {"index.html", "app.js", "style.css", "brain.html", "plm-dashboard.js", "plm-dashboard.css"}
-UPGRADE_ROOT = CLIENT / "upgrade"
-UPGRADE_DIST = UPGRADE_ROOT / "built"
-UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
-UPGRADE_ASSET_TYPES = {
+# Upgrade bundle (moved out of the retired client/ tree): the prebuilt Vite
+# app under avatar-ui/upgrade/built + its OBJ models. It is served at
+# /upgrade/ (absolute asset URLs) and embedded by the SPA's Studio/Upgrade
+# route in an iframe; /api/* calls inside keep working via the gateway.
+_UPGRADE_ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-    ".obj": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
-    ".woff": "font/woff", ".woff2": "font/woff2", ".wasm": "application/wasm",
+    ".html": "text/html; charset=utf-8", ".json": "application/json",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm",
+    ".glb": "model/gltf-binary", ".gltf": "model/gltf+json",
+    ".obj": "text/plain; charset=utf-8",
 }
 
 
@@ -73,81 +70,6 @@ def static_origin() -> str:
     return (os.environ.get("FITME_STATIC_ORIGIN") or "").rstrip("/")
 
 
-def client_file(name: str) -> Response:
-    """One thin-client file by whitelisted name (nothing else leaves disk)."""
-    if name not in CLIENT_FILES:
-        return bad(404, "no such client file")
-    path = CLIENT / name
-    if not path.is_file():
-        return bad(404, "the thin client is not installed")
-    ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
-             "css": "text/css; charset=utf-8"}[path.suffix.lstrip(".")]
-    return Response(200, path.read_text(), ctype)
-
-
-def upgrade_index() -> Response:
-    """The built upgrade page (503 with restore guidance when files are missing)."""
-    dist_root = UPGRADE_DIST.resolve()
-    page = UPGRADE_DIST / "index.html"
-    if (not dist_root.is_relative_to(UPGRADE_ROOT.resolve()) or
-            not page.resolve().is_relative_to(dist_root) or not page.is_file()):
-        return Response(503, "<!doctype html><title>Upgrade unavailable</title>"
-                        "<h1>Upgrade page files are missing</h1>"
-                        "<p>Restore the supplied <code>client/upgrade/built</code> "
-                        "files and reload.</p>",
-                        "text/html; charset=utf-8")
-    return Response(200, page.read_text(encoding="utf-8"), "text/html; charset=utf-8")
-
-
-def upgrade_asset(asset: str) -> Response:
-    """One flat built asset (content-hashed filename -> immutable cache)."""
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
-        return bad(404, "no such upgrade asset")
-    ctype = UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
-    if ctype is None:
-        return bad(404, "no such upgrade asset")
-    dist_root = UPGRADE_DIST.resolve()
-    if not dist_root.is_relative_to(UPGRADE_ROOT.resolve()):
-        return bad(404, "no such upgrade asset")
-    asset_root = (dist_root / "assets").resolve()
-    path = (asset_root / asset).resolve()
-    if (not asset_root.is_relative_to(dist_root) or
-            not path.is_relative_to(asset_root) or not path.is_file()):
-        return bad(404, "no such upgrade asset")
-    return Response(200, path.read_bytes(), ctype,
-                    {"Cache-Control": "public, max-age=31536000, immutable"})
-
-
-def models_manifest() -> Response:
-    """The OBJ model list, discovered live so new models need no rebuild."""
-    root = UPGRADE_ROOT.resolve()
-    models = UPGRADE_MODELS.resolve()
-    if not models.is_relative_to(root) or not models.is_dir():
-        return bad(404, "upgrade models are unavailable")
-    files = sorted(path.name for path in models.iterdir()
-                   if path.suffix.lower() == ".obj" and path.is_file()
-                   and path.resolve().is_relative_to(models))
-    response = ok({"models": files})
-    response.headers["Cache-Control"] = "no-cache"
-    return response
-
-
-def model_file(name: str) -> Response:
-    """One OBJ model by flat name (no directories, no symlinks out)."""
-    root = UPGRADE_ROOT.resolve()
-    models = UPGRADE_MODELS.resolve()
-    if not models.is_relative_to(root) or not models.is_dir():
-        return bad(404, "upgrade models are unavailable")
-    if (not name or "/" in name or "\\" in name or "\0" in name or
-            Path(name).suffix.lower() != ".obj"):
-        return bad(404, "no such upgrade model")
-    path = (models / name).resolve()
-    if not path.is_relative_to(models) or not path.is_file():
-        return bad(404, "no such upgrade model")
-    return Response(200, path.read_bytes(), "text/plain; charset=utf-8",
-                    {"Cache-Control": "public, max-age=3600"})
-
-
 def _redirect(path: str) -> Response:
     return Response(302, "moved\n", "text/plain; charset=utf-8",
                     {"Location": f"{static_origin()}{path}"})
@@ -164,6 +86,86 @@ def _avatar_ui_root() -> Path | None:
     return Path(raw) if raw else None
 
 
+def _upgrade_root() -> Path | None:
+    """The upgrade bundle root (avatar-ui/upgrade), or None when absent.
+
+    Resolution: FITME_UPGRADE_ROOT env; else sibling `upgrade/` of the
+    avatar-ui dist dir (FITME_AVATAR_UI parent, or dist/upgrade); else the
+    repo layout. Read per call so tests/deployments can inject it via env.
+    """
+    raw = (os.environ.get("FITME_UPGRADE_ROOT") or "").strip()
+    if raw:
+        return Path(raw)
+    cands: list[Path] = []
+    dist = _avatar_ui_root()
+    if dist is not None:
+        cands += [dist.parent / "upgrade", dist / "upgrade"]
+    cands.append(_REPO_CLIENT / "upgrade")
+    for cand in cands:
+        if (cand / "built" / "index.html").is_file():
+            return cand
+    return None
+
+
+def _upgrade_response(path: str) -> Response | None:
+    """The legacy upgrade bundle at /upgrade/ (embedded by the SPA Studio
+    route). None when no bundle root resolves (route falls through to the
+    SPA redirect). Flat names only — no traversal, no symlinks out."""
+    root = _upgrade_root()
+    if root is None:
+        return None
+    if path in ("/upgrade", "/upgrade/"):
+        index = (root / "built" / "index.html").resolve()
+        if not index.is_file():
+            return bad(503, "upgrade bundle is not built; run the build in "
+                            "avatar-ui/upgrade (npm run build) or set FITME_UPGRADE_ROOT")
+        return Response(200, index.read_bytes(), "text/html; charset=utf-8",
+                        {"Cache-Control": "no-store"})
+    if path == "/upgrade/models.json":
+        models = (root / "assets-obj").resolve()
+        if not models.is_relative_to(root.resolve()) or not models.is_dir():
+            return bad(404, "upgrade models are unavailable")
+        files = sorted(f.name for f in models.iterdir()
+                       if f.suffix.lower() == ".obj" and f.is_file()
+                       and f.resolve().is_relative_to(models))
+        resp = ok({"models": files})
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+    if path.startswith("/upgrade/assets/"):
+        asset = path[len("/upgrade/assets/"):]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", asset) or ".." in asset:
+            return bad(404, "no such upgrade asset")
+        ctype = _UPGRADE_ASSET_TYPES.get(Path(asset).suffix.lower())
+        if ctype is None:
+            return bad(404, "no such upgrade asset")
+        built_root = (root / "built").resolve()
+        asset_root = (built_root / "assets")
+        # A symlinked assets/ dir resolving outside built/ is rejected, as
+        # is any file symlink escaping the assets root (containment on the
+        # fully resolved paths).
+        if not asset_root.resolve().is_relative_to(built_root):
+            return bad(404, "no such upgrade asset")
+        target = (asset_root / asset).resolve()
+        if not target.is_relative_to(asset_root.resolve()) or not target.is_file():
+            return bad(404, "no such upgrade asset")
+        return Response(200, target.read_bytes(), ctype,
+                        {"Cache-Control": "public, max-age=31536000, immutable"})
+    if path.startswith("/upgrade/assets-obj/"):
+        name = path[len("/upgrade/assets-obj/"):]
+        if (not name or "/" in name or "\\" in name or "\0" in name
+                or Path(name).suffix.lower() != ".obj"):
+            return bad(404, "no such upgrade model")
+        models = (root / "assets-obj").resolve()
+        if not models.is_relative_to(root.resolve()):
+            return bad(404, "no such upgrade model")
+        target = (models / name).resolve()
+        if not target.is_relative_to(models) or not target.is_file():
+            return bad(404, "no such upgrade model")
+        return Response(200, target.read_bytes(), "text/plain; charset=utf-8",
+                        {"Cache-Control": "public, max-age=3600"})
+    return None
+
+
 def _audio_dir() -> Path:
     """Avatar reply-audio dir — mirrors fitme.edna.avatar_server.audio_dir
     (this module is stdlib-only; keep the resolution in sync)."""
@@ -173,21 +175,16 @@ def _audio_dir() -> Path:
 
 
 def _avatar_config(host: str) -> Response:
-    """Dynamic /avatar/config.json: point the UI at this backend's avatar
-    WebSocket (same host the page was served from, avatar port). The dist
-    ships a /avatar-ws relative config for nginx-proxied deployments;
-    served from fitme, the WS lives on its own port instead."""
-    ws_port = (os.environ.get("EDNA_AVATAR_PORT") or "8765").strip()
-    hostname = (host or os.environ.get("FITME_AVATAR_PUBLIC_HOST") or "").strip()
-    if hostname.startswith("["):  # IPv6 literal in Host header
-        hostname = hostname[:hostname.find("]") + 1] if "]" in hostname else hostname
-    else:
-        hostname = hostname.split(":")[0]
-    hostname = hostname or "127.0.0.1"
+    """Dynamic /avatar/config.json for the single-origin gateway: the avatar
+    WebSocket is proxied by the API handler at /v1/ws/avatar (one port), so
+    the browser needs only a relative URL. `gatewayToken` (FITME_GATEWAY_TOKEN)
+    is presented by the SPA on /v1/* calls when set."""
     data = {"backend": "websocket",
-            "url": f"ws://{hostname}:{ws_port}/avatar",
+            "url": "/v1/ws/avatar",
             "token": os.environ.get("EDNA_AVATAR_TOKEN", ""),
-            "assistantName": os.environ.get("FITME_AVATAR_NAME", "Edna")}
+            "gatewayToken": os.environ.get("FITME_GATEWAY_TOKEN", ""),
+            "assistantName": os.environ.get("FITME_AVATAR_NAME", "Edna"),
+            "unifiedStream": True}
     response = ok(data)
     response.headers["Cache-Control"] = "no-cache"
     return response
@@ -263,30 +260,23 @@ def static_response(method: str, path: str, host: str = "") -> Response | None:
         avatar = _avatar_response(path, host)
         if avatar is not None:
             return avatar
-    redirect = static_origin() if method in ("GET", "HEAD") else ""
-    if method == "GET" and path == "/":
-        # `/` is only a front door: the app itself lives at `/app` (owner, 24 Dec).
-        if redirect:
-            return _redirect("/app")
-        return Response(302, "moved to /app\n", "text/plain; charset=utf-8",
-                        {"Location": "/app"})
-    if method in ("GET", "HEAD") and path in ("/upgrade", "/upgrade/"):
-        return _redirect(path) if redirect else upgrade_index()
-    if method in ("GET", "HEAD") and path == "/upgrade/models.json":
-        return _redirect(path) if redirect else models_manifest()
-    if method in ("GET", "HEAD") and path.startswith("/upgrade/assets-obj/"):
-        name = path[len("/upgrade/assets-obj/"):]
-        return _redirect(path) if redirect else model_file(name)
-    if method in ("GET", "HEAD") and path.startswith("/upgrade/assets/"):
-        name = path[len("/upgrade/assets/"):]
-        return _redirect(path) if redirect else upgrade_asset(name)
-    if method == "GET" and (path == "/app" or path.startswith("/app/")):
-        if redirect:
-            return _redirect(path)
-        name = "index.html" if path == "/app" else path[len("/app/"):]
-        return client_file(name)
-    if method == "GET" and path == "/brain":
-        return _redirect(path) if redirect else client_file("brain.html")
+    if method in ("GET", "HEAD") and path.startswith("/upgrade/"):
+        if static_origin():
+            return _redirect(path)  # external static hosting owns the bundle too
+        upgrade = _upgrade_response(path)
+        if upgrade is not None:
+            return upgrade
+    # Single UI module: every legacy surface redirects into the avatar-ui
+    # SPA (FITME_STATIC_ORIGIN prefixes the target when configured).
+    if method in ("GET", "HEAD"):
+        if path == "/":
+            return _redirect("/avatar/")
+        if path == "/app" or path.startswith("/app/"):
+            return _redirect("/avatar/?view=core&tab=library")
+        if path == "/brain":
+            return _redirect("/avatar/?view=studio&tab=brain")
+        if path == "/upgrade":
+            return _redirect("/avatar/?view=studio&tab=upgrade")
     return None
 
 
@@ -345,16 +335,12 @@ def _proxy(handler: BaseHTTPRequestHandler, method: str, origin: str, body: byte
         conn.close()
 
 
-def make_web_server(client_root: Path, api_origin: str = "",
+def make_web_server(api_origin: str = "",
                     host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
-    def configure(root: Path) -> None:
-        global CLIENT, UPGRADE_ROOT, UPGRADE_DIST, UPGRADE_MODELS
-        CLIENT = Path(root)
-        UPGRADE_ROOT = CLIENT / "upgrade"
-        UPGRADE_DIST = UPGRADE_ROOT / "built"
-        UPGRADE_MODELS = UPGRADE_ROOT / "assets-obj"
-
-    configure(client_root)
+    """Standalone static server: serves the avatar-ui dist (when
+    FITME_AVATAR_UI points at it) + SPA redirects locally, and proxies the
+    API-class paths (/api/, /v1/, /mcp, /page, /audio/) byte-for-byte to
+    `api_origin` (split topology; empty origin = 503 for those paths)."""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet
@@ -363,7 +349,9 @@ def make_web_server(client_root: Path, api_origin: str = "",
         def _run(self, method: str):
             url = urlsplit(self.path)
             path = unquote(url.path)
-            if path.startswith("/api/") or path == "/page":
+            if (path.startswith("/api/") or path.startswith("/v1/")
+                    or path.startswith("/mcp") or path == "/page"
+                    or path.startswith("/audio/")):
                 if not api_origin:
                     payload = (json.dumps({"error": "this static server has no API upstream; "
                                             "set FITME_API_ORIGIN or use the API origin"}) + "\n").encode()
@@ -411,24 +399,23 @@ def make_web_server(client_root: Path, api_origin: str = "",
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fitme.server.static",
-                                description="Serve the static web trees; proxy /api to the API origin.")
+                                description="Serve the unified avatar-ui SPA; proxy API paths to the API origin.")
     p.add_argument("--root", default=os.environ.get("FITME_CLIENT_ROOT"),
-                   help="client/ directory (default: FITME_CLIENT_ROOT or the repo layout)")
+                   help="avatar-ui directory (its dist/ is served at /avatar/; default: repo layout)")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--api-origin", default=os.environ.get("FITME_API_ORIGIN", ""),
-                   help="API base URL for the /api proxy, e.g. http://fitme-api:8080")
+                   help="API base URL for the /api+/v1+/mcp proxy, e.g. http://fitme-api:8080")
     a = p.parse_args(argv)
-    root = Path(a.root) if a.root else _REPO_CLIENT
-    server = make_web_server(root, a.api_origin.rstrip("/"), a.host, a.port)
-    print(f"fitme static web — {Path(root).resolve()} on {a.host}:{a.port}"
-          f"{f', /api -> {a.api_origin}' if a.api_origin else ', no API upstream'}", flush=True)
+    if a.root and "FITME_AVATAR_UI" not in os.environ:
+        root = Path(a.root)
+        dist = root / "dist"
+        os.environ["FITME_AVATAR_UI"] = str(dist if (dist / "index.html").is_file() else root)
+    server = make_web_server(a.api_origin.rstrip("/"), a.host, a.port)
+    print(f"fitme static web on {a.host}:{a.port}"
+          f"{f', API paths -> {a.api_origin}' if a.api_origin else ', no API upstream'}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

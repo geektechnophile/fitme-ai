@@ -64,14 +64,13 @@ from fitme.server import APP_SCHEMA, TERMINAL
 from fitme.server.db import Database
 from fitme.server.queue import JobQueue
 from fitme.server.runtime import probe, probe_cached
-from fitme.server.static import (CLIENT, CLIENT_FILES, UPGRADE_ASSET_TYPES, UPGRADE_DIST,
-                                   UPGRADE_MODELS, UPGRADE_ROOT, Response, bad, ok, static_response)
+from fitme.server.static import (Response, bad, ok, static_response)
 from fitme.server.storage import DataRoot
 
 MAX_BODY = 20 * 1024 * 1024  # measurements and job specs, not video
 MAX_UPLOAD = 512 * 1024 * 1024  # one capture video or garment photo
 
-# CLIENT/UPGRADE_* live in fitme.server.static (Phase 8) and are re-exported above.
+# Static serving lives in fitme.server.static (Phase 8; single UI module).
 AVATAR_DEPENDENCIES = {
     "scipy": "scipy==1.17.1", "warp": "warp-lang==1.20.1", "anny": "anny==0.6.2",
     "torch": "torch==2.16.0", "bpy": "bpy==4.5.18", "numpy": "numpy==1.26.4",
@@ -118,6 +117,27 @@ def clean(row: dict, *fields: str) -> dict:
             except Exception:
                 pass
     return out
+
+
+# /v1 -> /api alias prefixes (single-gateway migration; auth gate above
+# applies to the /v1 spelling). Longest/leading segment wins by prefix+"/".
+_V1_ALIASES = (
+    ("/v1/gallery/cache/reset", "/api/gallery/cache/reset"),
+    ("/v1/gallery", "/api/gallery"),
+    ("/v1/jobs", "/api/jobs"),
+    ("/v1/avatars", "/api/avatars"),
+    ("/v1/uploads", "/api/uploads"),
+    ("/v1/agent/run", "/api/agent/run"),
+    ("/v1/edna", "/api/edna"),
+    ("/v1/upgrade", "/api/upgrade"),
+    ("/v1/walks", "/api/walks"),
+    ("/v1/stages", "/api/stages"),
+    ("/v1/outputs", "/api/outputs"),
+    ("/v1/palette", "/api/palette"),
+    ("/v1/health", "/api/health"),
+    ("/v1/ready", "/api/ready"),
+    ("/v1/runtime", "/api/runtime"),
+)
 
 
 class App:
@@ -224,9 +244,13 @@ class App:
     def _dispatch(self, method: str, path: str, query: dict, body: bytes,
                   host: str = "", headers: dict | None = None) -> Response:
         if method == "GET" and path == "/page":
-            # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
-            # DB-backed, so it stays API-side; everything else static is fitme.server.static.
-            return Response(200, self.page(query), "text/html; charset=utf-8")
+            # Single UI module: /page redirects into the avatar-ui
+            # Studio/Page route; ?embed=1 still renders the DB-backed gallery
+            # document that route iframes (no second frontend).
+            if query.get("embed"):
+                return Response(200, self.page(query), "text/html; charset=utf-8")
+            return Response(302, "moved\n", "text/plain; charset=utf-8",
+                            {"Location": "/avatar/?view=studio&tab=page"})
         static = static_response(method, path, host)
         if static is not None:
             return static
@@ -241,6 +265,12 @@ class App:
             return self._v1_agent_get(_v1_run.group(1))
         if _v1_run and method == "POST" and _v1_run.group(2):
             return self._v1_agent_decision(_v1_run.group(1), body)
+        # /v1 aliases of the legacy /api surface (single-gateway migration):
+        # the unified SPA calls /v1/*; /api/* keeps working as a compat alias.
+        for _src, _dst in _V1_ALIASES:
+            if path == _src or path.startswith(_src + "/"):
+                path = _dst + path[len(_src):]
+                break
         if method == "GET" and path == "/api/palette":
             from fitme.garment.colourways import catalogue
 
@@ -2232,9 +2262,18 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
             set_request_id(request_id)
             url = urlsplit(self.path)
+            # Single-gateway proxies (before any body read): avatar WS and
+            # MCP are reachable on this one origin/port (targets stay bound
+            # to loopback internally).
+            if url.path == "/v1/ws/avatar" and "websocket" in (self.headers.get("Upgrade") or "").lower():
+                self._ws_proxy(url)
+                return
+            if url.path == "/mcp" or url.path.startswith("/mcp/"):
+                self._mcp_proxy(method, url)
+                return
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
-            limit = MAX_UPLOAD if url.path == "/api/uploads" else MAX_BODY
+            limit = MAX_UPLOAD if url.path in ("/api/uploads", "/v1/uploads") else MAX_BODY
             if length > limit:
                 response = bad(413, "the body is too large")
             else:
@@ -2254,7 +2293,7 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.send_header("X-Request-ID", request_id)
             for key, value in response.headers.items():
                 self.send_header(key, value)
-            if response.ctype != "text/event-stream" and (url.path.startswith('/api/') or url.path in ('/', '/page') or url.path.startswith('/app')):
+            if response.ctype != "text/event-stream" and (url.path.startswith(('/api/', '/v1/')) or url.path in ('/', '/page')):
                 self.send_header("Cache-Control", "no-store")
             if response.ctype == "text/event-stream":
                 self.send_header("Cache-Control", "no-cache")
@@ -2271,6 +2310,118 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             self.end_headers()
             if method != "HEAD":            # HEAD answers with the headers only
                 self.wfile.write(payload)
+
+        def _ws_proxy(self, url) -> None:
+            """Relay a WebSocket upgrade to the loopback avatar WS server
+            (127.0.0.1:EDNA_AVATAR_PORT, path /avatar) so the browser-facing
+            surface is one origin/port: ws://<host>/v1/ws/avatar. Handshake
+            bytes pass through verbatim; frames relay raw both ways."""
+            import socket
+            import threading
+
+            port = int(os.environ.get("EDNA_AVATAR_PORT") or "8765")
+            try:
+                upstream = socket.create_connection(("127.0.0.1", port), timeout=10)
+            except OSError as e:
+                payload = (json.dumps({"error": f"avatar WS upstream unavailable: {e}"}) + "\n").encode()
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            try:
+                target = "/avatar" + (("?" + url.query) if url.query else "")
+                lines = [f"GET {target} HTTP/1.1"]
+                for key, value in self.headers.items():
+                    if key.lower() != "host":
+                        lines.append(f"{key}: {value}")
+                lines.append(f"Host: 127.0.0.1:{port}")
+                upstream.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+                upstream.settimeout(10)
+                data = b""
+                while b"\r\n\r\n" not in data and len(data) < 65536:
+                    chunk = upstream.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                if not data:
+                    return
+                self.wfile.write(data)
+                self.wfile.flush()
+                upstream.settimeout(None)
+                self.connection.settimeout(None)
+
+                def _pump(src, dst):
+                    try:
+                        while True:
+                            chunk = src.recv(65536)
+                            if not chunk:
+                                break
+                            dst.sendall(chunk)
+                    except OSError:
+                        pass
+                    finally:
+                        try:
+                            dst.shutdown(socket.SHUT_WR)
+                        except OSError:
+                            pass
+
+                t1 = threading.Thread(target=_pump, args=(self.connection, upstream), daemon=True)
+                t2 = threading.Thread(target=_pump, args=(upstream, self.connection), daemon=True)
+                t1.start()
+                t2.start()
+                t1.join()
+                t2.join(timeout=5)
+            finally:
+                try:
+                    upstream.close()
+                except OSError:
+                    pass
+
+        def _mcp_proxy(self, method: str, url) -> None:
+            """Forward /mcp/* to the loopback MCP server (single origin).
+            The MCP server's own Bearer check still applies end-to-end."""
+            import http.client
+
+            port = int(os.environ.get("FITME_EDNA_MCP_PORT") or "8766")
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length) if length else b""
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=None)
+            headers = {k: v for k, v in self.headers.items()
+                       if k.lower() not in ("host", "content-length", "connection",
+                                            "keep-alive", "transfer-encoding")}
+            headers["Host"] = f"127.0.0.1:{port}"
+            if body:
+                headers["Content-Length"] = str(len(body))
+            try:
+                conn.request(method, self.path, body=body or None, headers=headers)
+                upstream = conn.getresponse()
+            except OSError as e:
+                payload = (json.dumps({"error": f"MCP upstream unavailable: {e}"}) + "\n").encode()
+                self.send_response(502)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                if method != "HEAD":
+                    self.wfile.write(payload)
+                return
+            self.send_response(upstream.status, upstream.reason)
+            for key, value in upstream.getheaders():
+                if key.lower() not in ("transfer-encoding", "connection", "keep-alive"):
+                    self.send_header(key, value)
+            self.end_headers()
+            try:
+                while True:
+                    chunk = upstream.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                conn.close()
 
         def do_OPTIONS(self):
             origin = self.headers.get("Origin", "")

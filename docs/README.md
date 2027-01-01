@@ -3,7 +3,7 @@
 All project documents, categorized. Start with the **BRD → HLD → LLD** spine
 for requirements → design → module/operation detail, then dive into the
 category that matches your task. Component READMEs stay next to their code
-(`avatar-ui/README.md`, `client/upgrade/README.md`, `server/tools/README.md`,
+(`avatar-ui/README.md`, `avatar-ui/upgrade/README.md`, `server/tools/README.md`,
 `server/fitme/pattern_first/README.md`) — they are part of those packages,
 not this tree.
 

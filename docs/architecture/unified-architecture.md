@@ -131,20 +131,62 @@ Canonical-event parser, ring-buffer store, `EventSource` connector
 Wired behind `config.json: unifiedStream` (shipped `true`).
 
 ### PLM workspace — `avatar-ui/src/ui/Workspace.tsx`
-The `client/` PLM screens (Library, Avatar Builder, Fitting, Pipeline)
-ported as lazy React routes (`?view=library|builder|fitting|pipeline`,
-`resolveView` in `core/viewRouting.ts` preserves dock/watch defaults).
-The Workspace chunk carries **zero Three.js** (verified in the build
-output; `Stage3D` stays its own lazy chunk behind the Dock). Panels use
-`workspaceApi.ts` (same-origin `/api`: gallery + thumbnails, avatars,
-uploads, agent run, jobs, health) with honest loading/error/empty states.
+The PLM screens (Library, Avatar Builder, Fitting) ported as lazy React
+routes (`?view=core&tab=…`; legacy `?view=library|builder|fitting|pipeline`
+still resolves, `resolveShell` in `core/viewRouting.ts`). The Workspace
+chunk carries **zero Three.js** (verified in the build output; `Stage3D`
+stays its own lazy chunk behind the Dock). Panels use `workspaceApi.ts`
+(same-origin `/v1`: gallery + thumbnails, avatars, uploads, agent run,
+jobs, health; one gateway-token header) with honest error states.
+
+## Consolidation update (2026-12-30): three seams closed
+
+Implemented and tested in the same change set as this note:
+
+1. **Single UI module** — `client/` is retired as a served frontend.
+   `avatar-ui/src/ui/AppShell.tsx` is a persistent nav rail over FitMe
+   Core (`Workspace`, lazy), FitMe Studio (`StudioView`, lazy: Pipeline,
+   Brain, Upgrade, Page) and the Edna Dock/Watch. One Zustand store
+   (`core/store.ts`: route, gateway token, event tail), one
+   `/v1/events` SSE connection. `/brain` is a React canvas port
+   (`BrainCanvas.tsx`, no Three.js); `/upgrade` embeds the prebuilt
+   bundle from `avatar-ui/upgrade/` served at `/upgrade/`; `/page`
+   redirects to Studio/Page and `?embed=1` still renders the gallery
+   document. `/app`, `/brain`, `/upgrade` (exact) 302 into the shell;
+   `/` fronts `/avatar/`. `android/` (top level) is the thin WebView
+   wrapper over the same build — a future PWA/Capacitor wrapper replaces
+   it without forking the frontend.
+2. **Single gateway + local-first RAG** — one published port (`:8080`
+   container / `${FITME_PORT:-18080}` host) serves `/v1/*`, `/v1/events`,
+   `/v1/ws/avatar` (raw WS proxy to the loopback avatar server) and
+   `/mcp` (proxy to the loopback MCP server). `/v1/*` aliases mirror the
+   legacy `/api/*` surface (`_V1_ALIASES` in `api.py`); `/api/*` remains
+   a compat alias. Browser-facing `:8765`/`:8766` are retired.
+   Default Internal RAG is the embedded SQLite corpus
+   (`fitme.edna.local_corpus`, `/data/edna/corpus.db`, hybrid token+dense
+   `hash128-v1` behind the existing `EdnaService` protocol); populate via
+   `server/tools/ingest_corpus.py`. Supabase/pgvector stays an optional
+   scale-out adapter (`FITME_RAG_STORE=supabase`). Compose profiles make
+   the stack hermetic: `llm` (Ollama Q4_K_M pull-once, bounded
+   `num_ctx=4096`, `keep_alive=0`) and offline Piper TTS
+   (`EDNA_TTS=piper`, voice models on the data volume).
+3. **VRAM Lease Manager + Quality & Telemetry Contract** —
+   `GpuLeaseManager` (`fitme.agent.slots`) brokers VRAM before any GPU
+   slot lease: evicts the LLM first, polls free VRAM (`nvidia-smi`)
+   against per-slot estimates under the 7,400 MB usable budget
+   (`FITME_VRAM_BUDGET_MB`), records honest warnings. `fitme.contracts.
+   quality.QualityRecord` rides every attempt record in both engines
+   (QC/stage/fault/evidence checks; peak VRAM MB, wall-clock s, retries;
+   preview-vs-final profile) — feeding episodic memory metrics,
+   `quality.jsonl` evidence in the job folder, and bounded downshift
+   (`samples` cap) of repairs when a stage nearly fills the card.
 
 ## Remaining (explicit)
 
-1. **Workspace depth**: the ported panels cover the `client/` surfaces at
-   API parity, but `plm-dashboard.js`/`brain.html` carry richer
-   brain/planning widgets not yet ported, and `client/` still ships as
-   the `/app` static UI until the workspace is proven in production.
+1. **Workspace depth**: the Brain canvas and panel parity landed; the
+   retired `plm-dashboard.js` timers/widgets are represented by the
+   Studio/Pipeline panel (health + jobs + live tail) rather than a
+   line-for-line port — revisit only if operators miss a specific widget.
 2. **Bus federation beyond one shared volume**: the bridge covers the
    split-topology compose deployments (shared `jobs.db`); a multi-host
    deployment would need a real broker (Redis/NATS) or Postgres

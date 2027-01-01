@@ -17,7 +17,9 @@ System design: [HLD](../hld/HLD.md). Route/process inventory:
 | `pipeline_docs/` | Enterprise stage 1–12 documents/projections for `/page` | derived artifacts + evidence records |
 | `pattern_first/` + garment pattern modules | **Quarantined lab** (test-enforced boundary, `tests/test_pattern_lab_boundary.py`) | registry raises for unimplemented blocks |
 
-Clients: `client/` (static, dual-purpose with `app.js`/`brain.html`/`upgrade/`)
+Clients: the single `avatar-ui/` SPA (AppShell over Core/Studio/Edna; the
+legacy `client/` tree retired 2026-12-30 — `/app`/`/brain`/`/page` redirect
+into the shell, the upgrade bundle moved to `avatar-ui/upgrade/`)
 and `avatar-ui/` (React 19 + Vite + Three.js; Dock/Watch + PLM workspace).
 
 ## 2. Server process modes (`fitme/server/__main__.py`)
@@ -248,7 +250,7 @@ absent) → persona prompt → shared Ollama gateway (circuit breaker 3→30 s) 
 grounded reply; voice adds per-sentence Edge TTS + word timings; image path
 runs VLM/OCR/CLIP evidence first (§6). Corpus/LLM down → honest 503/fallback.
 
-**F8 — MCP/external agents (FR-12).** External client → `:8766/mcp` (Bearer) →
+**F8 — MCP/external agents (FR-12).** External client → `/mcp` (gateway-proxied to loopback :8766) (Bearer) →
 same `EdnaService` tools in-process; remote adapter (`--remote`) is opt-in
 only, never a silent fallback.
 
@@ -259,6 +261,50 @@ the same rows. Merged topology skips the bridge (in-process publishes).
 
 **F10 — Offline avatar demo.** `config.backend=hardcoded` → canned replies,
 no server (dev/tests); production config is websocket via merged serving.
+
+### F11 — Single-gateway proxies (WS + MCP on one port)
+
+Browser surfaces collapse onto the API port: `GET /v1/ws/avatar` (WebSocket
+upgrade) is relayed byte-for-byte to the loopback avatar server
+(`127.0.0.1:$EDNA_AVATAR_PORT`, path `/avatar`); `/mcp/*` is forwarded to
+the loopback MCP server (`127.0.0.1:$FITME_EDNA_MCP_PORT`, its Bearer check
+still applies end-to-end). Both intercepts run in the API handler before
+any body read (`_ws_proxy`/`_mcp_proxy` in `api.py`). `/v1/*` aliases
+(`_V1_ALIASES`) rewrite to the legacy `/api/*` handlers after the gateway
+token gate; `/api/*` keeps working as a compat alias. Compose publishes
+only `${FITME_PORT:-18080}:8080`.
+
+### F12 — Local-first RAG (embedded corpus)
+
+`fitme.edna.rag_agent.rag_store()` selects `local` (default, embedded
+SQLite `LocalCorpusStore` at `EDNA_LOCAL_CORPUS_DB`, default
+`/data/edna/corpus.db` in Docker) or `supabase` (pgvector scale-out;
+auto when `SUPABASE_DB_URL` set, force with `FITME_RAG_STORE`). Local
+retrieval blends token overlap (0.45) with dense cosine over `hash128-v1`
+embeddings (0.55) with the same cross-language widening policy; empty
+store raises `EdnaBackendUnavailable` naming the ingest tool
+(`server/tools/ingest_corpus.py <corpus-dir>`). `EdnaService.configured()`
+reflects either store. Hermetic extras: Ollama compose profile pins
+`Q4_K_M` + bounded context; `EDNA_TTS=piper` uses local Piper voices
+(`EDNA_PIPER_VOICE_EN/TE`) instead of internet Edge TTS.
+
+### F13 — VRAM lease + quality record per attempt
+
+`SlotGate.hold()` first acquires from `GpuLeaseManager`
+(`fitme/agent/slots.py`): for GPU slots it evicts the LLM (`keep_alive=0`)
+via the injected callback, then polls free VRAM (`nvidia-smi
+memory.free`) until the slot estimate (`SLOT_ESTIMATES_MB`) fits or
+`FITME_VRAM_WAIT_S` expires — recording `free_before/after`, `waited_s`
+and an honest `warning` on the lease; budget is 7,400 MB usable
+(`FITME_VRAM_BUDGET_MB`). LLM calls cap `num_ctx`
+(`FITME_LLM_NUM_CTX`, default 4096). Every graph/legacy attempt appends a
+`QualityRecord` (`contracts/quality.py`, schema 1.0) to its attempt
+record: QC/stage/fault/evidence checks, peak VRAM from the lease entry,
+wall-clock seconds, retry count, and `final`/`preview` profile — at
+≥90% of budget the next repair is downshifted (`samples` capped at 8,
+inside the existing clamp allowlist). Legacy engine also appends one
+JSON line per attempt to the job folder's `quality.jsonl`; both engines'
+metrics flow into episodic memory via `_commit_memory`.
 
 ## 9. Workers (`fitme/worker.py`, `fitme/blender/`)
 

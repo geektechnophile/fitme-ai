@@ -19,16 +19,16 @@ Edna avatar — plus external MCP clients, over one canonical event stream.
 │  ├─ Agent engine .... GraphOrchestrator A/B/C (typed tools, slot leases,      │
 │  │                     bounded self-repair, HITL checkpoints, episodic memory)│
 │  ├─ Edna in-process . EdnaService: corpus RAG, 6 tool contracts, visuals       │
-│  ├─ Avatar WS ....... :8765 embedded (FITME_AVATAR=1) Edna persona conversation│
-│  └─ MCP serving ..... :8766/mcp (FITME_EDNA_SERVE_MCP=1, optional)             │
+│  ├─ Avatar WS ....... loopback :8765, proxied at /v1/ws/avatar (gateway)      │
+│  └─ MCP serving ..... loopback :8766, proxied at /mcp (FITME_EDNA_SERVE_MCP=1) │
 │  External (host-side): Ollama :11434 · Supabase Postgres (corpus) · Edge TTS   │
 └────────────────────────────────────────────────────────────────────────────────┘
         ▲ HTTP/WS/SSE                        ▲ HTTP                 ▲ subprocess jobs
 ┌──────────────────┐                ┌──────────────────┐   ┌──────────────────────┐
-│ FitMe UIs        │                │ Edna Avatar UI   │   │ fitme.worker/.video/ │
-│ client/ /app     │                │ avatar-ui/       │   │ .photo/.body        │
-│ /brain /upgrade  │                │ /avatar/ Dock/   │   │ (1 job each, JSON    │
-│ /page · android/ │                │ Watch + ?view=   │   │  spec in, telemetry/ │
+│ FitMe UIs        │                │ (same SPA shell)   │   │ fitme.worker/.video/ │
+│ avatar-ui/ SPA  │                │ avatar-ui/       │   │ .photo/.body        │
+│ Core · Studio (P │                │ /avatar/ Dock/   │   │ (1 job each, JSON    │
+│ Brain/Upgrade/Pg)│                │ Watch + ?view=   │   │  spec in, telemetry/ │
 │                  │                │ library…pipeline │   │  manifest + exit code│
 └──────────────────┘                └──────────────────┘   └──────────────────────┘
 ```
@@ -49,13 +49,14 @@ stage rather than hanging.
 ## 3. Component view
 
 **Clients**
-- `client/` — `/app` thin client (Base/Video/Outfit/Fit/Jobs/Outputs/Assets),
-  `/brain` PLM dashboard experiment, `/upgrade` particle prototype
-  (own checked-in bundle), `android/` one-Activity WebView shell.
-- `avatar-ui/` — React SPA source of truth: 3D Dock (drag-only rotate,
-  click-held) / Watch, plus lazy PLM workspace routes
-  (`?view=library|builder|fitting|pipeline`, zero Three.js in that chunk).
-  Served built at `/avatar/`; standalone nginx Dockerfile retained.
+- `avatar-ui/` — THE single UI module (client/ retired 2026-12-30):
+  `AppShell` nav rail over FitMe Core (lazy Workspace: Library/Builder/
+  Fitting), FitMe Studio (lazy: Pipeline/Brain canvas port/Upgrade
+  bundle iframe/Page embed) and Edna Dock/Watch; one Zustand store, one
+  `/v1/events` stream, one gateway token. Three.js lives only in the
+  Dock's lazy `Stage3D` chunk. Served built at `/avatar/`.
+- `android/` — one-Activity WebView wrapper over the same SPA build
+  (future PWA/Capacitor successor; never a separate codebase).
 - `/page` — server-rendered gallery + enterprise pipeline (stages 1–12)
   projection with per-stage Edna validation status.
 

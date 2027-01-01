@@ -60,9 +60,13 @@ without cloud accounts or per-seat SaaS fees.
 | FR-07 | Autonomous agent runs A/B/C: stage → deterministic QC → expert validation → bounded repair (≤2) → escalate with evidence | Graph orchestrator by default (`machine.serve()`); `FITME_AGENT_ENGINE=machine` = legacy rollback; ≤3 attempts/stage |
 | FR-08 | Garment-knowledge Q&A grounded in the corpus, by text, voice and image attach, EN/TE auto-detected | Edna avatar UI (`/avatar/`) + `POST /api/edna/ask|search`; WS protocol (see LLD) |
 | FR-09 | Human approval (HITL) before expensive/gated stages, resumable after restart | `POST /v1/agent/runs/<id>/decision`; persisted checkpoints; `/api/agent/run` submission counts as approval on the compat path |
-| FR-10 | Shop-floor UIs: phone thin client, PLM dashboard (`/brain`), `/page` pipeline projection, upgrade prototype (`/upgrade`), avatar Dock/Watch + PLM workspace routes (`?view=library|builder|fitting|pipeline`) | `client/` + `avatar-ui/`; Android WebView wrapper for `/app` |
+| FR-10 | Shop-floor UIs in ONE shell: FitMe Core (Library/Builder/Fitting), FitMe Studio (Pipeline/Brain/Upgrade/Page), Edna Dock/Watch — lazy routes, one store/stream/token; legacy `/app`, `/brain`, `/page`, `/upgrade` deep links redirect in | `avatar-ui/` `AppShell` (client/ retired 2026-12-30) |
 | FR-11 | Live progress & evidence for every job/run (SSE job events, canonical `/v1/events`, artifacts, `agent_log.json`, validation logs) | Job SSE + `/v1/events` (replay + live); universe: jobs.db bridge in split topology |
-| FR-12 | Machine consumption of Edna tools (ask/search/image/status/health) | MCP serving on :8766 (`FITME_EDNA_SERVE_MCP=1`, Bearer token) |
+| FR-12 | Machine consumption of Edna tools (ask/search/image/status/health) | MCP serving inside the single gateway at `/mcp` (`FITME_EDNA_SERVE_MCP=1`, Bearer token; loopback upstream :8766) |
+| FR-13 | Single-gateway deployment: one published port for REST + SSE + avatar WS + MCP; `/v1/*` canonical, `/api/*` compat alias | `_V1_ALIASES` + `/v1/ws/avatar` & `/mcp` proxies in `api.py`; compose publishes only `${FITME_PORT}:8080` |
+| FR-14 | Hermetic/local-first operation: embedded SQLite corpus RAG by default (no host Supabase), optional Ollama profile (Q4_K_M, bounded ctx) and offline Piper TTS — no internet dependency | `fitme.edna.local_corpus` + `tools/ingest_corpus.py`; `FITME_RAG_STORE=supabase` = scale-out |
+| FR-15 | 8 GB VRAM safety: central VRAM lease broker before any GPU subprocess (LLM eviction + free-VRAM wait under a 7,400 MB usable budget); deterministic/Rules fallback path unchanged | `GpuLeaseManager` in `agent/slots.py`; `num_ctx` cap in `llm_client` |
+| FR-16 | Per-attempt quality evidence: geometric/QC checks + throughput telemetry (peak VRAM, wall-clock, retries, render profile) persisted per attempt and fed to episodic memory | `contracts/quality.py` in graph + legacy attempt records; `quality.jsonl` |
 
 ## 5. Non-functional requirements (as built)
 
@@ -99,9 +103,10 @@ without cloud accounts or per-seat SaaS fees.
   *not passed*). `pattern.draft` fails closed until blocks are implemented.
 - Enterprise pipeline stages **7–8 report `NOT RECORDED`** (no autonomous
   producer yet) on `/page`.
-- The `client/` web app remains the `/app` storefront; the `avatar-ui`
-  workspace routes cover PLM screens at API parity but the richer
-  `brain.html` widgets are not ported.
+- The legacy `client/` frontend retired 2026-12-30 into the single
+  `avatar-ui` shell (FR-10); `/app`/`brain`/`upgrade`/`page` deep links
+  redirect, the upgrade bundle is embedded, and `android/` is a thin
+  wrapper over the same build (PWA/Capacitor successor planned).
 - `/v1` auth is a **single shared token** (no per-user roles/accounts).
 
 ## 8. Acceptance criteria

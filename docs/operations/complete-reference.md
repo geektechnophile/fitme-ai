@@ -32,8 +32,8 @@ engine, memory, auth), `README.md` (quick start), `docs/operations/runbook.md`
         ▲ HTTP/WS                          ▲ HTTP                ▲ subprocess jobs
 ┌───────────────┐                  ┌───────────────┐     ┌──────────────────────────┐
 │ FitMe UI      │                  │ Edna Avatar UI│     │ fitme.video / .photo /   │
-│ client/       │                  │ avatar-ui/    │     │ .body / .worker (1 job   │
-│ /app /upgrade │                  │ /avatar/      │     │ each, exit-code protocol)│
+│ avatar-ui/SPA │                  │ avatar-ui/    │     │ .body / .worker (1 job   │
+│ shell routes  │                  │ /avatar/      │     │ each, exit-code protocol)│
 └───────────────┘                  └───────────────┘     └──────────────────────────┘
 ```
 
@@ -60,7 +60,7 @@ Design invariants (kept through every refactor):
 | `server/fitme/edna/` | Edna brain in-process: RAG service, MCP server, visuals pipeline, avatar WS server, structured logging |
 | `server/fitme/{video,photo,body,garment,pattern_first,blender}/` | Media/garment pipeline workers and domain logic (subprocess-isolated) |
 | `server/fitme/pipeline_docs/` | Enterprise pipeline documents/projections (stages 1–12) |
-| `client/` | FitMe thin client (`/app`), `/brain` experiment, `/upgrade` prototype UI, `android/` WebView wrapper |
+| `avatar-ui/` + `android/` | The single SPA shell (Core/Studio/Edna) at `/avatar/`; top-level `android/` WebView wrapper over the same build. The legacy `client/` tree retired 2026-12-30 (deep links redirect into the shell) |
 | `avatar-ui/` | Edna avatar UI source (React/Vite/TS) — in-repo source of truth since §10 |
 | `docker-compose.yml`, `Dockerfile.*` (6) | Deployment (monolith default; split profiles) |
 | `docs/` | This reference + `unified-architecture.md`, install/runbook, measurements, pattern-lab boundary, quality gates and reference audits |
@@ -263,15 +263,15 @@ main-handler `/audio/` when embedded. Brain = in-process EdnaService.
 | `fitme.worker` | Generic headless Blender job runner (schema-validated JSON job → telemetry + exit code) |
 | `fitme.pipeline_docs` | Enterprise documents per stage 1–12 (pattern docs, BOMs, evidence records, projections for `/page`) |
 
-## 8. FitMe UI (`client/`)
+## 8. FitMe UI — single shell (`avatar-ui/`, served at `/avatar/`)
 
 | Surface | Operation |
 |---|---|
-| `/app` thin client (`index.html`, `app.js`, `style.css`) | Upload front photo/video, pick avatar/outfit, start agent runs & jobs, watch SSE progress, browse gallery/results & artifacts |
-| `/page` (server-rendered, `gallery.render_page`) | Gallery + pipeline tabs; enterprise stage 1–12 projection with per-stage Edna validation status |
-| `/upgrade` prototype (`client/upgrade`, own npm build) | Alternate fitting UX: avatar-job/fit-job submissions, walk styles, diagnostics view |
-| `/brain` | "Brain Cells — Neural Cylinder" experiment page |
-| `client/android/` | Android WebView wrapper (host/LAN address baked in) |
+| AppShell nav rail: FitMe Core (`Workspace`, lazy) | Library / Avatar Builder / Fitting over `/v1/*` (gallery, avatars, uploads, agent runs) with the shared live ticker |
+| FitMe Studio (`StudioView`, lazy) | Pipeline (health/jobs/live tail), Brain (canvas port of the retired `brain.html`), Upgrade (prebuilt bundle embedded from `/upgrade/`), Page (`/page?embed=1` gallery document) |
+| Legacy deep links | `/app` → Core, `/brain` → Studio/Brain, `/upgrade` → Studio/Upgrade, `/page` → Studio/Page (302s in `static.py`/`api.py`) |
+| Edna Dock/Watch | 3D avatar stage + conversation (see §9); Three.js only in the lazy `Stage3D` chunk |
+| `android/` | One-Activity WebView wrapper over the same SPA build (host/LAN server URL baked in; PWA/Capacitor successor planned) |
 
 ## 9. Edna Avatar UI (`avatar-ui/`, served at `/avatar/`)
 

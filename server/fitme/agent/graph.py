@@ -46,6 +46,7 @@ from typing import Any
 from fitme.agent.memory import EpisodicMemory
 from fitme.contracts.events import CanonicalEvent, EventType
 from fitme.contracts.tools import ToolRegistry, ToolResult, ToolSpec
+from fitme.contracts.quality import build_quality, downshift_fix, suggest_profile
 
 CHECKPOINTS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS orchestrator_checkpoints (
@@ -330,7 +331,11 @@ class GraphOrchestrator:
         to a plain execute — they never change the tool outcome."""
         lease_cm = (self.lease.hold(*spec.slots)
                     if (self.lease is not None and spec.slots) else contextlib.nullcontext())
-        with lease_cm:
+        with lease_cm as lease_entry:
+            try:
+                run.last_slot_entry = lease_entry  # quality contract reads peaks here
+            except Exception:
+                pass
             t0 = time.time()
             machine_mod = None
             jid = run.job_id
@@ -412,6 +417,13 @@ class GraphOrchestrator:
                 "edna_verdict": (record or {}).get("verdict") if isinstance(record, dict) else None,
                 "held": held,
             })
+            _lease = getattr(run, "last_slot_entry", None) or {}
+            _peak = _lease.get("vram_peak_mb") or (result.metrics or {}).get("vram_peak_mb")
+            run.attempt_records[-1]["quality"] = build_quality(
+                spec.name, verdict=result.verdict, outcome=result.output.get("outcome"),
+                faults=list(result.diagnostics), peak_vram_mb=_peak, wall_s=seconds,
+                retries=run.repairs,
+                has_evidence=bool(result.artifacts or result.output)).to_dict()
             run.transition("validator",
                            "passed" if result.passed else f"failed: {'; '.join(result.diagnostics)}")
             self._sink(spec, "RESULT",
@@ -443,6 +455,10 @@ class GraphOrchestrator:
                     result.diagnostics.append(f"repair failed: {type(e).__name__}: {e}")
                 else:
                     if isinstance(repaired, dict):
+                        _peak = (getattr(run, "last_slot_entry", None) or {}).get("vram_peak_mb")
+                        if suggest_profile(_peak) == "preview":
+                            repaired = downshift_fix(repaired, _peak)
+                            run.attempt_records[-1]["profile_downshift"] = "preview (VRAM)"
                         run.context = repaired
                         run.repairs += 1
                         run.attempt_records[-1]["repair"] = dict(

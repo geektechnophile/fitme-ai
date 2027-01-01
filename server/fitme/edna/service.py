@@ -67,8 +67,17 @@ class EdnaService:
     # -- capability probes ---------------------------------------------------
 
     def configured(self) -> bool:
-        """Corpus DB configured (SUPABASE_DB_URL present). Cheap, no I/O."""
-        return bool(os.environ.get("SUPABASE_DB_URL"))
+        """Corpus configured: Supabase URL present, or the embedded local
+        store holds chunks (local-first default needs no external DB)."""
+        if os.environ.get("SUPABASE_DB_URL"):
+            return True
+        try:
+            from fitme.edna import rag_agent
+            from fitme.edna.local_corpus import LocalCorpusStore
+
+            return LocalCorpusStore().count() > 0
+        except Exception:
+            return False
 
     def ping(self) -> bool:
         """One bounded round-trip: SELECT 1 against the corpus DB."""
@@ -94,7 +103,9 @@ class EdnaService:
             "mode": "inprocess",
             "stub": _stub(),
             "tools": list(TOOL_NAMES),
-            "supabase_configured": self.configured(),
+            "supabase_configured": bool(os.environ.get("SUPABASE_DB_URL")),
+            "rag_store": rag_agent.rag_store(),
+            "corpus_configured": self.configured(),
             "ollama_host": rag_agent.ollama_host(),
             "ollama_model": rag_agent.ollama_model(),
             "embeddings": rag_agent.embeddings_available(),

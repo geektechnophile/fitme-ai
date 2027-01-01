@@ -1,0 +1,91 @@
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import type { Session } from '../platform/session';
+import { useAppStore } from '../core/store';
+import {
+  CORE_TABS, STUDIO_TABS, type ShellArea, type ShellRoute,
+} from '../core/viewRouting';
+import { Dock } from './Dock';
+import { Watch } from './Watch';
+
+// Core (PLM workspace) and Studio (migrated client/ surfaces) are lazy
+// routes — neither chunk imports the 3D stage (Three.js stays lazy inside
+// the Dock's Stage3D). The nav rail is persistent across all three areas.
+const Workspace = lazy(() => import('./Workspace'));
+const StudioView = lazy(() => import('./StudioView'));
+
+const NAV_LABELS: Record<string, string> = {
+  library: 'Library', builder: 'Builder', fitting: 'Fitting',
+  pipeline: 'Pipeline', brain: 'Brain', upgrade: 'Upgrade', page: 'Page',
+  dock: 'Edna', watch: 'Watch',
+};
+
+function NavSection({ area, label, tabs }: { area: ShellArea; label: string; tabs: readonly string[] }) {
+  const currentArea = useAppStore(state => state.area);
+  const currentTab = useAppStore(state => state.tab);
+  const navigate = useAppStore(state => state.navigate);
+  return <>
+    <div className="nav-sec" aria-hidden="true">{label}</div>
+    {tabs.map(tab => (
+      <button key={tab} type="button" aria-pressed={currentArea === area && currentTab === tab}
+        onClick={() => navigate({ area, tab } as ShellRoute)}>
+        {NAV_LABELS[tab] ?? tab}
+      </button>
+    ))}
+  </>;
+}
+
+function LiveRail() {
+  const events = useAppStore(state => state.events);
+  const last = events[events.length - 1];
+  return <div className="nav-live" aria-label="Latest pipeline event">
+    <span className="nav-live-dot" data-live={events.length > 0 ? 'on' : 'off'} />
+    {last ? <span>{last.type}{last.stage ? ` · ${last.stage}` : ''}</span>
+      : <span>stream idle</span>}
+  </div>;
+}
+
+/** The single React shell (consolidation): persistent nav rail over
+ * FitMe Core / FitMe Studio / Edna Dock-Watch, one store, one stream.
+ * The future android/ app is a PWA/Capacitor wrapper over this exact build
+ * — never a separate codebase. */
+export function AppShell({ s }: { s: Session }) {
+  const area = useAppStore(state => state.area);
+  const tab = useAppStore(state => state.tab);
+  const syncFromLocation = useAppStore(state => state.syncFromLocation);
+  const navigate = useAppStore(state => state.navigate);
+
+  useEffect(() => {
+    const onPop = () => { syncFromLocation(); };
+    globalThis.addEventListener?.('popstate', onPop);
+    return () => { globalThis.removeEventListener?.('popstate', onPop); };
+  }, [syncFromLocation]);
+
+  let body: ReactNode;
+  if (area === 'core') {
+    body = <Suspense fallback={null}>
+      <Workspace s={s} tab={CORE_TABS.includes(tab as never) ? (tab as never) : 'library'}
+        onTabChange={t => navigate({ area: 'core', tab: t })} />
+    </Suspense>;
+  } else if (area === 'studio') {
+    body = <Suspense fallback={null}>
+      <StudioView s={s} tab={STUDIO_TABS.includes(tab as never) ? (tab as never) : 'pipeline'} />
+    </Suspense>;
+  } else if (tab === 'watch') {
+    body = <Watch s={s} />;
+  } else {
+    body = <Dock s={s} />;
+  }
+
+  return <div className="shell">
+    <nav className="navrail" aria-label="FitMe">
+      <div className="nav-brand">FitMe</div>
+      <NavSection area="core" label="Core" tabs={CORE_TABS} />
+      <NavSection area="studio" label="Studio" tabs={STUDIO_TABS} />
+      <NavSection area="edna" label="Edna" tabs={['dock', 'watch']} />
+      <LiveRail />
+    </nav>
+    <div className={`shell-main area-${area}`}>{body}</div>
+  </div>;
+}
+
+export default AppShell;

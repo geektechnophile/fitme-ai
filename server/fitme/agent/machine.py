@@ -33,6 +33,7 @@ from fitme.agent.contracts import AttemptEvent
 from fitme.edna.log import get_request_id, log_event
 from fitme.agent.slots import lease_service
 from fitme.contracts.events import pipeline_job_event as _pipeline_job_event
+from fitme.contracts.quality import build_quality, downshift_fix, suggest_profile
 from fitme.server.eventbus import get_bus as _get_bus
 
 SERVER = Path(__file__).resolve().parents[2]  # the folder that holds the fitme package
@@ -1087,8 +1088,9 @@ class Orchestrator:
                                           f"{round(time.time() - _t0)}s")
 
                 threading.Thread(target=_beat, daemon=True).start()
+                lease_entry = {}
                 try:
-                    with self.gate.hold(*stage.slots):
+                    with self.gate.hold(*stage.slots) as lease_entry:
                         last = stage.run(request)
                 except Exception as e:  # a broken stage must not break the agent
                     last = {"outcome": "broke", "faults": [f"{type(e).__name__}: {e}"]}
@@ -1112,6 +1114,22 @@ class Orchestrator:
                                   "seconds": last.get("seconds"),
                                   "faults": verdict.get("faults") or last.get("faults") or [],
                                   "repair": {}, "proposed_repair": verdict.get("repair") or {}}
+                # Quality & Telemetry Contract: one record per attempt
+                # (quality checks + VRAM/wall throughput) for memory,
+                # downshifting and quality.jsonl evidence.
+                attempt_record["quality"] = build_quality(
+                    stage.name, verdict=verdict, outcome=last.get("outcome"),
+                    faults=list(attempt_record["faults"]),
+                    peak_vram_mb=(lease_entry or {}).get("vram_peak_mb"),
+                    wall_s=last.get("seconds"), retries=attempt,
+                    has_evidence=bool(last.get("check") or last.get("outputs_and_telemetry"))).to_dict()
+                _qfolder = request.get("out")
+                if _qfolder:
+                    try:
+                        with open(Path(_qfolder) / "quality.jsonl", "a", encoding="utf-8") as _qf:
+                            _qf.write(json.dumps(attempt_record["quality"]) + "\n")
+                    except Exception:
+                        pass
                 if stage.name == "walk_bake" and isinstance(last.get("check"), dict):
                     check = last["check"]
                     attempt_record["walk_evidence"] = {"cut": check.get("cut"),
@@ -1179,6 +1197,10 @@ class Orchestrator:
                 repair = {**(verdict.get("repair") or {}), **(diagnosis.get("fix") or {})}
                 if "frame_span" in repair and "frame_spans" not in repair:
                     repair["frame_spans"] = [repair.pop("frame_span")]
+                _qpeak = (lease_entry or {}).get("vram_peak_mb")
+                if suggest_profile(_qpeak) == "preview":
+                    repair = downshift_fix(repair, _qpeak)
+                    entry["attempts"][-1]["profile_downshift"] = "preview (VRAM)"
                 if repair and stage.apply is None:
                     stop_note = "a repair is needed but nothing can apply it"
                     self._emit(stage=stage.name, status="REPAIR",
