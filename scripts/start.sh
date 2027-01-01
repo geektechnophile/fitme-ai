@@ -136,7 +136,9 @@ start_fitme() {
   local svc="fitme"
   if [ "$SPLIT" = 1 ]; then
     echo "split topology: api + jobs + web profiles"
-    docker compose --profile api --profile jobs --profile web up -d || return 1
+    local -a sargs=(--profile api --profile jobs --profile web up -d)
+    [ "$BUILD" = 1 ] && sargs+=(--build)
+    docker compose "${sargs[@]}" || return 1
     svc="fitme-web"
   else
     local -a args=(up -d)
@@ -147,7 +149,7 @@ start_fitme() {
   hp="$(docker compose port "$svc" 8080 2>/dev/null | head -n 1 | sed 's/.*://')"
   [ -n "$hp" ] || hp=8080
   if wait_http "http://127.0.0.1:$hp/api/health" 120 1; then
-    echo "fitme up: http://localhost:$hp/app"
+    echo "fitme up: http://localhost:$hp/avatar/"
   else
     warn "fitme did not answer /api/health on :$hp within 120s — check: docker compose logs $svc"
     return 1
@@ -163,7 +165,7 @@ echo
 if [ "$STATUS" = 0 ]; then
   if [ "$SKIP_FITME" = 0 ]; then
     local_hp="$(docker compose -f "$ROOT/docker-compose.yml" port fitme 8080 2>/dev/null | head -n 1 | sed 's/.*://')"
-    echo "Done. fitme: http://localhost:${local_hp:-8080}/app"
+    echo "Done. fitme: http://localhost:${local_hp:-8080}/avatar/"
   else
     echo "Done (fitme skipped)."
   fi

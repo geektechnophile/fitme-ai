@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" role="img" aria-label="FitMe AI — measure, fit, strut">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d0221"/>
+      <stop offset="0.45" stop-color="#2d1b69"/>
+      <stop offset="0.75" stop-color="#7b1e6e"/>
+      <stop offset="1" stop-color="#ff2e88"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe93d"/>
+      <stop offset="0.5" stop-color="#ff9a3d"/>
+      <stop offset="1" stop-color="#ff2e88"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#bdf6ff"/>
+      <stop offset="0.52" stop-color="#00e5ff"/>
+      <stop offset="0.55" stop-color="#31507a"/>
+      <stop offset="0.72" stop-color="#ff9ad5"/>
+      <stop offset="1" stop-color="#ff2e88"/>
+    </linearGradient>
+    <mask id="sunset">
+      <rect x="0" y="0" width="1200" height="380" fill="white"/>
+      <rect x="380" y="196" width="440" height="5" fill="black"/>
+      <rect x="380" y="212" width="440" height="8" fill="black"/>
+      <rect x="380" y="232" width="440" height="12" fill="black"/>
+      <rect x="380" y="256" width="440" height="17" fill="black"/>
+    </mask>
+  </defs>
+
+  <!-- sky -->
+  <rect x="0" y="0" width="1200" height="380" fill="url(#sky)"/>
+
+  <!-- stars -->
+  <g fill="#ffffff">
+    <circle cx="90" cy="40" r="2" opacity="0.9"/><circle cx="210" cy="90" r="1.5" opacity="0.6"/>
+    <circle cx="330" cy="30" r="2" opacity="0.8"/><circle cx="470" cy="70" r="1.5" opacity="0.5"/>
+    <circle cx="760" cy="45" r="2" opacity="0.9"/><circle cx="890" cy="95" r="1.5" opacity="0.6"/>
+    <circle cx="1030" cy="35" r="2" opacity="0.8"/><circle cx="1120" cy="80" r="1.5" opacity="0.7"/>
+    <circle cx="150" cy="150" r="1.5" opacity="0.5"/><circle cx="1050" cy="150" r="1.5" opacity="0.5"/>
+    <path d="M640 38 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" opacity="0.9"/>
+    <path d="M260 130 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" opacity="0.7"/>
+  </g>
+
+  <!-- retro sun -->
+  <circle cx="600" cy="205" r="115" fill="url(#sun)" mask="url(#sunset)"/>
+
+  <!-- grid floor -->
+  <g stroke="#00e5ff">
+    <rect x="0" y="262" width="1200" height="118" fill="#12002e" fill-opacity="0.55" stroke="none"/>
+    <g opacity="0.85">
+      <line x1="0" y1="282" x2="1200" y2="282" stroke-width="1.5"/>
+      <line x1="0" y1="306" x2="1200" y2="306" stroke-width="2"/>
+      <line x1="0" y1="336" x2="1200" y2="336" stroke-width="2.5"/>
+      <line x1="0" y1="372" x2="1200" y2="372" stroke-width="3"/>
+      <line x1="600" y1="262" x2="600" y2="380" stroke-width="1.5"/>
+      <line x1="520" y1="262" x2="440" y2="380" stroke-width="1.5"/>
+      <line x1="680" y1="262" x2="760" y2="380" stroke-width="1.5"/>
+      <line x1="440" y1="262" x2="220" y2="380" stroke-width="1.5"/>
+      <line x1="760" y1="262" x2="980" y2="380" stroke-width="1.5"/>
+      <line x1="360" y1="262" x2="-60" y2="380" stroke-width="1.5"/>
+      <line x1="840" y1="262" x2="1260" y2="380" stroke-width="1.5"/>
+      <line x1="280" y1="262" x2="-320" y2="380" stroke-width="1.5"/>
+      <line x1="920" y1="262" x2="1520" y2="380" stroke-width="1.5"/>
+    </g>
+  </g>
+  <line x1="0" y1="262" x2="1200" y2="262" stroke="#ff71ce" stroke-width="3"/>
+
+  <!-- chrome title -->
+  <text x="600" y="158" text-anchor="middle"
+        font-family="'Arial Black', Impact, 'Segoe UI', sans-serif" font-size="104" font-weight="900"
+        letter-spacing="6" fill="url(#chrome)" stroke="#0d0221" stroke-width="2">FITME·AI</text>
+
+  <!-- tagline -->
+  <text x="600" y="330" text-anchor="middle"
+        font-family="'Courier New', monospace" font-size="27" font-weight="700"
+        letter-spacing="10" fill="#01cdfe">MEASURE · FIT · STRUT</text>
+  <text x="600" y="356" text-anchor="middle"
+        font-family="'Courier New', monospace" font-size="16"
+        letter-spacing="4" fill="#ff71ce">EST. 2026 ★ VIRTUAL FITTING ROOM ★</text>
+</svg>

@@ -12,6 +12,9 @@ services:
       # override with FITME_LLM_URL=http://ollama:11434. Absent Ollama, the agent
       # falls back to its deterministic Rules backend (same state machine).
       - FITME_LLM_URL=${FITME_LLM_URL:-http://host.docker.internal:11434}
+      # Model for the advisor (empty = qwen2.5:7b-instruct; pull it in the
+      # llm profile below, or point FITME_LLM_URL at a host Ollama instead).
+      - FITME_LLM_MODEL=${FITME_LLM_MODEL:-}
       # VRAM broker budget (slot lease waits for headroom before GPU stages).
       - FITME_VRAM_BUDGET_MB=${FITME_VRAM_BUDGET_MB:-7400}
       - FITME_LLM_NUM_CTX=${FITME_LLM_NUM_CTX:-4096}
@@ -26,15 +29,19 @@ services:
       - FITME_RAG_STORE=${FITME_RAG_STORE:-}
       - EDNA_LOCAL_CORPUS_DB=${EDNA_LOCAL_CORPUS_DB:-/data/edna/corpus.db}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
-      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
+      # Local-deploy defaults (2026-12-30): the monolith serves the FULL
+      # single-gateway stack out of the box — Edna MCP on loopback :8766
+      # (proxied at /mcp), avatar WS on loopback :8765 (proxied at
+      # /v1/ws/avatar), SPA at /avatar/. Set any to 0 in .env to slim down.
+      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-1}
       # Merged avatar: active with FITME_AVATAR=1; UI dist at /avatar/
-      - FITME_AVATAR=${FITME_AVATAR:-0}
+      - FITME_AVATAR=${FITME_AVATAR:-1}
       - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui/dist}
       - FITME_UPGRADE_ROOT=${FITME_UPGRADE_ROOT:-/app/avatar-ui/upgrade}
       # Unified /v1 agent gateway: graph orchestrator runs + HITL decisions
       # (docs/architecture/unified-architecture.md). /v1/events SSE is always available;
       # agent runs are opt-in per deployment.
-      - FITME_V1_AGENT=${FITME_V1_AGENT:-0}
+      - FITME_V1_AGENT=${FITME_V1_AGENT:-1}
       # /v1 gateway token (empty = trusted-network posture). Set to require
       # Bearer/X-FitMe-Token (or ?token= for SSE) on /v1/events + agent runs.
       - FITME_GATEWAY_TOKEN=${FITME_GATEWAY_TOKEN:-}
@@ -195,7 +202,7 @@ services:
       start_period: 15s
     # Hermetic LLM: pull the pinned Q4_K_M model once (network at pull time
     # only), then the stack runs fully offline:
-    #   docker compose exec ollama ollama pull ${FITME_LLM_MODEL:-llama3.1:8b-instruct-q4_K_M}
+    #   docker compose exec ollama ollama pull ${FITME_LLM_MODEL:-qwen2.5:7b-instruct}
     # and point FITME_LLM_URL=http://ollama:11434 at this service.
 volumes:
   fitme-data:

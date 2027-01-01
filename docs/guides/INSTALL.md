@@ -134,7 +134,7 @@ redirect into the shell as well).
 ```bash
 # (Docker builds the SPA in-image via the ui-builder stage; a manual
 #  `cd avatar-ui && npm ci && npm run build` is only needed for host runs)
-FITME_AVATAR=1 FITME_V1_AGENT=1 python -m fitme.server --root server --port 8080
+FITME_AVATAR=1 FITME_V1_AGENT=1 FITME_AVATAR_UI="$(pwd)/avatar-ui/dist" python -m fitme.server --root server --port 8080
 # avatar stage:  http://<host>:8080/avatar/          (3D Dock / Watch)
 # FitMe Core/Studio: http://<host>:8080/avatar/?view=core&tab=library (legacy ?view= links still resolve)
 # canonical SSE: http://<host>:8080/v1/events        (always on)
