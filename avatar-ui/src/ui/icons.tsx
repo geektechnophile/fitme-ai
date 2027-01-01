@@ -1,7 +1,9 @@
 /** Inline stroke icons (single luxury line set, currentColor).
  * Fashion-enterprise standard: one consistent 1.5-weight stroke on a 24 grid,
  * precise geometry, generous clearspace, minimal detail. Kept dependency-free;
- * sized by CSS (.fit-ic-svg / .nav-ic-svg). */
+ * sized by CSS (.fit-ic-svg / .nav-ic-svg). Glyphs draw on a transparent
+ * ground (fill=none); the 3D bevel/depth is applied in CSS via layered
+ * drop-shadows so it follows currentColor in every state. */
 
 const PATHS: Record<string, string[]> = {
   library: [

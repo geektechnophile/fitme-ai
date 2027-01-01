@@ -451,3 +451,28 @@ button{border-radius:6px;letter-spacing:.1em;text-transform:uppercase;font-weigh
 .bottom-nav-btn.is-active{background:linear-gradient(135deg,#c9a45c,#a87f3f);border-color:rgba(242,234,217,.55);color:#171208}
 .ws-card,.ws-result,.talk,.out-avatar-card,.out-card,.out-compare-card,.out-row,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row{border-radius:8px}
 input,select{border-radius:6px}
+
+/* Transparent surfaces over the retro atelier backdrop + 3D icons:
+   every content div (cards, sections, rows, chat panel, notices, nav)
+   drops its fill and blur so the generated 1950s fashion-atelier
+   photograph shows through. Readability is protected three ways: a
+   dark scrim is baked over the image, primary text carries a soft
+   shadow, and form controls/dialogs (not divs) keep a faint dark tint.
+   Media surfaces (3D stage/viewers, video, picker image, watch face)
+   keep their own backgrounds since they are content, not panels. */
+:root{--panel:transparent;--text:#f5eedd;--soft:#c9bda3}
+body{background:radial-gradient(1000px 640px at 85% -10%,rgba(201,164,92,.14),transparent 60%),linear-gradient(180deg,rgba(12,9,7,.80),rgba(12,9,7,.87) 45%,rgba(9,7,6,.93)),url('../assets/retro-fashion-atelier.jpg') center center/cover no-repeat fixed,var(--ink)}
+.shell-main,.talk,.studio,.bottom-nav{text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(8,6,5,.55)}
+button{text-shadow:none}
+.talk,.ws-card,.ws-result,.avatarfit-sec,.out-compare-card,.out-avatar-card,.out-row,.out-card,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row,.pipeline-timeline-detail,.pipeline-compact li,.caption,.notice,.notice.info,.attachchip,.dev,.job-progress,.bottom-nav{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-color:rgba(201,164,92,.38)}
+.caption,.notice{border:1px solid rgba(201,164,92,.38)}
+.bottom-nav{border-top:1px solid rgba(201,164,92,.38)}
+dialog{background:rgba(19,15,11,.94);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);box-shadow:var(--glass-shadow)}
+input,select,.composer input,.ws-search input,.ws-form input,.ws-form select{background:rgba(12,10,8,.58)}
+/* Translucent-icons with bevelled 3D depth: no fill behind the glyph,
+   a cream top-edge highlight and a stepped dark extrusion below give
+   every icon a minted, raised-relief look at any size/state. */
+.fit-ic-svg,.nav-ic-svg,button svg,.icon svg,.out-silhouette{background:transparent;filter:drop-shadow(0 -1px 0 rgba(255,246,220,.45)) drop-shadow(0 1px 0 rgba(0,0,0,.35)) drop-shadow(0 3px 5px rgba(0,0,0,.55));transition:transform .18s ease,filter .18s ease}
+button:hover svg{transform:translateY(-1px);filter:drop-shadow(0 -1px 0 rgba(255,246,220,.55)) drop-shadow(0 1px 0 rgba(0,0,0,.35)) drop-shadow(0 5px 8px rgba(0,0,0,.6))}
+button:active svg{transform:translateY(1px)}
+@media (prefers-reduced-motion:reduce){button svg{transition:none}}
