@@ -151,3 +151,127 @@ def test_api_complete_outfit_backfills_pattern_first(root, db):
     # and the sheet stays drafted (with layer labels) from the file alone
     status, body = _body(app, 'draftjob2', 'dimensioned.svg')
     assert status == 200 and 'SHIRT (COTTON)' in body and 'pattern-first.json' in body
+
+
+@pytest.fixture(autouse=True)
+def _rag_off_by_default(monkeypatch):
+    """Existing drafting tests stay hermetic/deterministic; RAG tests below
+    opt in explicitly with injected retrieval + connector."""
+    monkeypatch.setenv('FITME_PATTERN_RAG', '0')
+
+
+class _FakeConnector:
+    def __init__(self, reply=None, error=None):
+        self.reply, self.error = reply, error
+
+    def chat_sync(self, prompt, history=None, timeout=None):
+        if self.error:
+            raise self.error
+        return self.reply
+
+
+def _fake_retrieve(query):
+    return [{'slug': 'pattern/fabric-allowances', 'heading': 'Seam allowances',
+             'content': 'Cotton seam allowance 10 mm, acceptable 8-12 mm. '
+                        'Sleeve cap ease ratio 1.00-1.10. Grainline vertical warp.',
+             'similarity': 0.9}]
+
+
+def test_rag_agent_edna_choice_recorded_and_validated():
+    from fitme.pattern_first.job import draft_layers as _dl
+    edna = _FakeConnector('{"ease_extra_mm": 20, "seam_allowance_mm": 12, '
+                          '"summary": "relaxed cotton shirt (doc pattern/fabric-allowances)"}')
+    layers, undrafted = _dl([SHIRT], {}, rag={'retrieve': _fake_retrieve, 'connector': edna, 'enabled': True})
+    assert not undrafted
+    doc = layers[0][1]
+    assert validate(doc)['status'] == 'PASS'
+    assert {p['seam_allowance_mm'] for p in doc['pieces']} == {12.0}
+    record = doc['provenance']['rag_agent']
+    assert record['decisions']['source'].startswith('edna')
+    assert record['decisions']['ease_extra_mm'] == 20
+    assert record['edna']['verdict'] == 'consulted'
+    assert record['validation']['status'] == 'PASS'
+    assert record['retrieved'][0]['slug'] == 'pattern/fabric-allowances'
+
+
+def test_rag_agent_falls_back_when_edna_down():
+    from fitme.pattern_first.job import draft_layers as _dl
+    edna = _FakeConnector(error=RuntimeError('ollama down'))
+    layers, undrafted = _dl([SHIRT], {}, rag={'retrieve': _fake_retrieve, 'connector': edna, 'enabled': True})
+    assert not undrafted
+    doc = layers[0][1]
+    record = doc['provenance']['rag_agent']
+    assert record['edna']['verdict'] == 'unavailable'
+    # deterministic fit/fabric table: regular fit ease 10, cotton seam 10
+    assert record['decisions']['ease_extra_mm'] == 10
+    assert record['decisions']['seam_allowance_mm'] == 10
+    assert validate(doc)['status'] == 'PASS'
+
+
+def test_rag_agent_retries_with_defaults_on_knowledge_failure():
+    from fitme.pattern_first.job import draft_layers as _dl
+    # seam 15 is inside the agent clamp range but outside the cotton range
+    edna = _FakeConnector('{"ease_extra_mm": 0, "seam_allowance_mm": 15, "summary": "wide"}')
+    layers, undrafted = _dl([SHIRT], {}, rag={'retrieve': _fake_retrieve, 'connector': edna, 'enabled': True})
+    assert not undrafted
+    doc = layers[0][1]
+    record = doc['provenance']['rag_agent']
+    assert record['attempts'] == 2
+    assert record['decisions']['source'] == 'retry defaults'
+    assert {p['seam_allowance_mm'] for p in doc['pieces']} == {10.0}
+    assert validate(doc)['status'] == 'PASS'
+
+
+def test_measurements_carry_rag_chunks(tmp_path):
+    from fitme.pattern_first.job import draft_layers as _dl
+    edna = _FakeConnector('{"ease_extra_mm": 0, "seam_allowance_mm": 10, "summary": "house defaults"}')
+    layers, _u = _dl([SHIRT], {}, rag={'retrieve': _fake_retrieve, 'connector': edna, 'enabled': True})
+    _pattern_svg(tmp_path, [('SHIRT (COTTON)', ['FRONT'])])
+    doc = dp.measurements(tmp_path, generated=layers)
+    assert doc['rag_chunks'] == ['pattern/fabric-allowances']
+    assert all('pattern/fabric-allowances' in r['rag_chunks'] for r in doc['panels'])
+    assert any('RAG agent' in line for line in doc['limitations'])
+
+
+def _job_folder(tmp_path, *, spec=None, labels=None, measurements=True):
+    folder = tmp_path / 'job'
+    folder.mkdir(parents=True, exist_ok=True)
+    if spec is not None:
+        (folder / 'spec.json').write_text(json.dumps(spec))
+    if labels:
+        _pattern_svg(folder, [(lab, ['FRONT']) for lab in labels])
+    if measurements:
+        (folder / 'measurements.json').write_text(json.dumps(
+            {'measurements': MEASUREMENTS, 'units': {'length': 'mm'}, 'estimated': []}))
+    return folder
+
+
+def test_job_draft_discovers_folder_spec(tmp_path):
+    folder = _job_folder(tmp_path, spec={'name': 'Suit', 'pieces': [SHIRT, JACKET]})
+    drafted = job_draft({'folder': str(folder), 'payload': {}}, None)
+    assert [label for label, _ in drafted['layers']] == ['Shirt (cotton)', 'Jacket (wool)']
+    assert drafted['complete'] is True and drafted['spec_driven'] is True
+
+
+def test_job_draft_discovers_db_outfit_spec(tmp_path):
+    folder = _job_folder(tmp_path)
+
+    class _Db:
+        def outfit(self, outfit_id):
+            assert outfit_id == 'gallery-suit-1'
+            return {'spec': json.dumps({'name': 'Suit', 'pieces': [SHIRT, JACKET]})}
+
+    drafted = job_draft({'folder': str(folder), 'payload': {'outfit': 'gallery-suit-1'}}, None, db=_Db())
+    assert drafted['complete'] is True and drafted['spec_driven'] is True
+    assert len(drafted['layers']) == 2
+
+
+def test_job_draft_infers_layers_from_panel_labels(tmp_path):
+    folder = _job_folder(tmp_path, labels=['SHIRT (COTTON)', 'JACKET (WOOL)', 'TROUSERS (WOOL)'])
+    drafted = job_draft({'folder': str(folder), 'payload': {}}, None)
+    assert drafted['inferred'] is True
+    assert [label for label, _ in drafted['layers']] == ['Shirt (cotton)', 'Jacket (wool)']
+    # trousers label exists but was not inferred -> not a complete outfit draft
+    assert drafted['complete'] is False
+    assert drafted['merged'] is None
+    assert all(doc['provenance'].get('inferred_from_panel_labels') for _l, doc in drafted['layers'])

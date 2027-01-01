@@ -60,6 +60,15 @@ def observed_measurements(report):
     unit = (report.get('units') or {}).get('length') if isinstance(report.get('units'), dict) else None
     factor = {'mm': 1, 'cm': 10, 'm': 1000}.get(unit)
     if not factor:
+        # Infer from magnitude (chest preferred): >300 mm, 30-300 cm, <30 m.
+        values = report.get('measurements') or {}
+        probe = values.get('chest')
+        if not isinstance(probe, (int, float)) or isinstance(probe, bool):
+            numbers = [v for v in values.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            probe = max(numbers) if numbers else None
+        if isinstance(probe, (int, float)) and not isinstance(probe, bool) and probe > 0:
+            factor = 1 if probe > 300 else 10 if probe > 30 else 1000
+    if not factor:
         return observed
     from .shirt import DEFAULTS
     estimates = report.get('estimated') or []
@@ -78,33 +87,32 @@ def _layer_label(piece):
     return f'{name} ({fabric})'
 
 
-def draft_layers(pieces, observed):
-    """Draft every spec piece that has a deterministic block.
+def draft_layers(pieces, observed, rag=None):
+    """Draft every spec piece that has a deterministic block, through the
+    pattern-first RAG agent (retrieval -> bounded parameter selection ->
+    deterministic draft -> knowledge validation; see rag_draft.py).
 
+    `rag` may inject {'retrieve': fn, 'connector': obj, 'enabled': bool}
+    for tests; production uses FITME_PATTERN_RAG / FITME_PATTERN_RAG_EDNA.
     Returns (layers, undrafted): layers is a list of (label, document) in
     spec order; undrafted lists the labels of pieces with no block (or whose
-    draft failed validation), which callers must not present as drafted.
+    draft/validation failed), which callers must not present as drafted.
     """
+    from .rag_draft import draft_layer
+
+    rag = rag or {}
     layers = []
     undrafted = []
     for piece in pieces if isinstance(pieces, list) else []:
         if not isinstance(piece, dict):
             continue
         label = _layer_label(piece)
-        name = str(piece.get('name') or '').strip()
-        kind = str(piece.get('kind') or '')
-        lowered = name.lower()
         try:
-            if kind == 'top' and lowered == 'shirt':
-                from .shirt import draft
-                layers.append((label, draft(observed, name)))
-            elif kind == 'top' and any(word in lowered for word in OUTERWEAR_WORDS):
-                from .outerwear import draft
-                sleeve = piece.get('sleeve') if piece.get('sleeve') in ('long', 'none') else 'long'
-                layers.append((label, draft(observed, name, sleeve=sleeve,
-                                            fabric=str(piece.get('fabric') or 'wool'))))
-            else:
-                undrafted.append(label)
+            doc = draft_layer(piece, observed,
+                              retrieve_fn=rag.get('retrieve'),
+                              connector=rag.get('connector'),
+                              enabled=rag.get('enabled'))
+            layers.append((label, doc))
         except Exception as exc:
             logger.warning('Pattern-first draft unavailable for %s: %s', label, exc)
             undrafted.append(label)
@@ -141,8 +149,11 @@ def merge_docs(layers, garment_name):
             new_pom['id'] = f"{slug}_{pom.get('id', 'pom')}"
             poms.append(new_pom)
         meta = doc.get('metadata') or {}
+        rag_record = (doc.get('provenance') or {}).get('rag_agent') or {}
         layer_info.append({'label': label, 'fabric': (meta.get('fabric_map') or {}).get('main'),
-                           'archetype_block': meta.get('archetype_block')})
+                           'archetype_block': meta.get('archetype_block'),
+                           'rag_validation': (rag_record.get('validation') or {}).get('status'),
+                           'rag_chunks': [r.get('slug') for r in rag_record.get('retrieved') or []]})
     first_meta = layers[0][1].get('metadata') or {}
     merged = {'schema': layers[0][1].get('schema'), 'status': DRAFT_STATUS,
               'metadata': {'garment_id': str(garment_name)[:120] or 'Outfit',
@@ -177,16 +188,102 @@ def _payload_pieces(payload):
     return (pieces if isinstance(pieces, list) and pieces else None), name
 
 
-def job_draft(row, avatar_folder=None):
+def _folder_spec(folder):
+    """(pieces, name) from the spec.json the fitting stage writes into
+    spec-path job folders."""
+    try:
+        doc = json.loads((Path(folder) / 'spec.json').read_text(encoding='utf-8'))
+        if isinstance(doc, dict) and isinstance(doc.get('pieces'), list) and doc['pieces']:
+            return doc['pieces'], str(doc.get('name') or '')
+    except Exception:
+        pass
+    return None, ''
+
+
+def _db_outfit_pieces(db, outfit_id):
+    """(pieces, name) from a gallery outfit row's stored spec."""
+    try:
+        row = db.outfit(outfit_id) if db else None
+        if not row:
+            return None, ''
+        spec = dict(row).get('spec')
+        if isinstance(spec, str):
+            spec = json.loads(spec)
+        if isinstance(spec, dict) and isinstance(spec.get('pieces'), list) and spec['pieces']:
+            return spec['pieces'], str(spec.get('name') or '')
+    except Exception:
+        pass
+    return None, ''
+
+
+def _catalogue_pieces(outfit_id, variant=''):
+    """(pieces, name) from a catalogue entry spec (direct --outfit jobs)."""
+    try:
+        from fitme.garment.catalogue import entries
+        found = [e for e in entries() if e.id.startswith(str(outfit_id))]
+        if len(found) != 1:
+            return None, ''
+        entry = found[0]
+        spec = entry.spec
+        for variant_name, variant_spec in entry.variants:
+            if variant_name.lower() == str(variant or '').lower():
+                spec = variant_spec
+                break
+        dumped = spec.model_dump()
+        pieces = dumped.get('pieces')
+        return (pieces if isinstance(pieces, list) and pieces else None), str(dumped.get('name') or '')
+    except Exception:
+        return None, ''
+
+
+def _inferred_pieces(folder):
+    """Last-resort layer discovery from the recorded flattened panel labels
+    in pattern.svg ('SHIRT (COTTON)', '00 jacket', ...). Returns
+    (draftable pseudo-pieces, all_labels); inference is recorded in each
+    drafted document's provenance by the caller."""
+    path = Path(folder) / 'pattern.svg'
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
+            return [], []
+        text = path.read_text(encoding='utf-8', errors='ignore')[:2_000_000]
+    except OSError:
+        return [], []
+    labels = []
+    for match in re.finditer(r'<text[^>]*font-weight="bold"[^>]*>([^<]+)</text>', text):
+        label = match.group(1).strip()
+        if label and label not in labels:
+            labels.append(label)
+    pieces = []
+    seen = set()
+    for label in labels:
+        match = re.match(r'^\s*\d*\s*(.+?)\s*(?:\(([^)]+)\))?\s*$', label)
+        if not match:
+            continue
+        name = match.group(1).strip()
+        fabric = (match.group(2) or 'cotton').strip().lower()
+        lowered = name.lower()
+        if lowered == 'shirt' or any(word in lowered for word in OUTERWEAR_WORDS):
+            key = (lowered, fabric)
+            if key not in seen:
+                seen.add(key)
+                pieces.append({'kind': 'top', 'name': name.title(), 'fabric': fabric, 'sleeve': 'long'})
+    return pieces, labels
+
+
+def job_draft(row, avatar_folder=None, db=None, rag=None):
     """Generated draft for a job with no authored pattern-first.json.
 
-    Returns {'layers': [(label, doc)], 'merged': doc|None, 'complete': bool,
-    'spec_driven': bool, 'undrafted': [label]}. 'complete' means every spec
-    piece was drafted and the merged document validates; partial results are
-    still returned in 'layers' for mixed drafted/flattened sheets. An
-    authored pattern-first.json (valid or not) always wins upstream, so this
-    returns empty layers whenever that file exists."""
-    result = {'layers': [], 'merged': None, 'complete': False, 'spec_driven': False, 'undrafted': []}
+    Spec discovery order: job payload spec → folder spec.json → gallery
+    outfit row (db) → catalogue entry → layers inferred from the recorded
+    flattened panel labels. Returns {'layers': [(label, doc)],
+    'merged': doc|None, 'complete': bool, 'spec_driven': bool,
+    'inferred': bool, 'undrafted': [label]}. 'complete' means every
+    discovered layer was drafted and the merged document validates; partial
+    results are still returned in 'layers' for mixed drafted/flattened
+    sheets. An authored pattern-first.json (valid or not) always wins
+    upstream, so this returns empty layers whenever that file exists."""
+    result = {'layers': [], 'merged': None, 'complete': False, 'spec_driven': False,
+              'inferred': False, 'undrafted': []}
     try:
         folder = Path(row['folder'])
         if (folder / 'pattern-first.json').exists():
@@ -198,21 +295,45 @@ def job_draft(row, avatar_folder=None):
             return result
         observed = observed_measurements(_report_for(folder, avatar_folder))
         pieces, garment_name = _payload_pieces(payload)
+        spec_driven = bool(pieces)
+        if not pieces:
+            pieces, garment_name = _folder_spec(folder)
+            spec_driven = bool(pieces)
+        if not pieces and payload.get('outfit'):
+            pieces, garment_name = _db_outfit_pieces(db, payload['outfit'])
+            spec_driven = bool(pieces)
+        if not pieces and payload.get('outfit'):
+            pieces, garment_name = _catalogue_pieces(payload['outfit'], payload.get('variant', ''))
+            spec_driven = bool(pieces)
+        inferred = False
+        all_labels = []
+        if not pieces:
+            pieces, all_labels = _inferred_pieces(folder)
+            inferred = bool(pieces)
         if pieces:
-            layers, undrafted = draft_layers(pieces, observed)
-            result.update(layers=layers, undrafted=undrafted, spec_driven=True)
-            if layers and not undrafted:
+            layers, undrafted = draft_layers(pieces, observed, rag=rag)
+            if inferred:
+                for _label, doc in layers:
+                    doc.setdefault('provenance', {})['inferred_from_panel_labels'] = True
+            result.update(layers=layers, undrafted=undrafted, spec_driven=spec_driven, inferred=inferred)
+            result['complete'] = bool(layers) and not undrafted and (
+                not inferred or len(pieces) == len(all_labels))
+            if result['complete']:
                 try:
-                    result['merged'] = merge_docs(layers, garment_name or 'Outfit')
-                    result['complete'] = True
+                    result['merged'] = merge_docs(layers, garment_name or str(payload.get('name') or 'Outfit'))
                 except Exception as exc:
                     logger.warning('Merged pattern-first draft unavailable: %s', exc)
+                    result['complete'] = False
             return result
         # Legacy path: only identified formal shirts draft without a spec.
         name = str(payload.get('name') or '')
         if re.fullmatch(r'(?:formal\s*(?:/\s*linen\s*)?|dress\s+)shirt', name.strip(), re.I):
-            from .shirt import draft
-            doc = draft(observed, name)
+            from .rag_draft import draft_layer
+            doc = draft_layer({'kind': 'top', 'name': name, 'fabric': 'cotton', 'sleeve': 'long'},
+                              observed,
+                              retrieve_fn=(rag or {}).get('retrieve'),
+                              connector=(rag or {}).get('connector'),
+                              enabled=(rag or {}).get('enabled'))
             result.update(layers=[(name, doc)], merged=doc, complete=True)
         return result
     except Exception as exc:
@@ -220,14 +341,14 @@ def job_draft(row, avatar_folder=None):
         return result
 
 
-def generated_layers(row, avatar_folder=None):
+def generated_layers(row, avatar_folder=None, db=None, rag=None):
     """[(label, document)] to draw drafted pieces from, or None when an
     authored pattern-first.json is present (valid or not) or nothing drafts."""
-    layers = job_draft(row, avatar_folder).get('layers') or []
+    layers = job_draft(row, avatar_folder, db=db, rag=rag).get('layers') or []
     return layers or None
 
 
-def backfill_pattern_first(row, avatar_folder=None):
+def backfill_pattern_first(row, avatar_folder=None, db=None, rag=None):
     """Persist a complete spec-driven merged draft as the job's
     pattern-first.json so every folder-based consumer (sheet, blueprint,
     workbook) sees the same drafted pattern. Never overwrites an existing
@@ -237,7 +358,7 @@ def backfill_pattern_first(row, avatar_folder=None):
         target = folder / 'pattern-first.json'
         if target.exists() or target.is_symlink():
             return False
-        draft = job_draft(row, avatar_folder)
+        draft = job_draft(row, avatar_folder, db=db, rag=rag)
         if not (draft.get('complete') and draft.get('spec_driven') and draft.get('merged')):
             return False
         target.write_text(json.dumps(draft['merged'], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
@@ -247,7 +368,7 @@ def backfill_pattern_first(row, avatar_folder=None):
         return False
 
 
-def load_job_blueprint(row, avatar_folder=None):
+def load_job_blueprint(row, avatar_folder=None, db=None, rag=None):
     """Prefer an explicitly authored source; otherwise draft the job's spec
     layers (complete outfits only) or, legacy, only identified formal shirts."""
     folder = Path(row['folder'])
@@ -258,7 +379,7 @@ def load_job_blueprint(row, avatar_folder=None):
     if (folder / 'pattern-first.json').exists():
         return None
     try:
-        drafted = job_draft(row, avatar_folder)
+        drafted = job_draft(row, avatar_folder, db=db, rag=rag)
         doc = drafted.get('merged')
         if not doc:
             return None

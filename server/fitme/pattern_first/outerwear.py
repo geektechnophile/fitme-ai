@@ -22,8 +22,16 @@ ARMHOLE_EXTRA_MM = 15.0
 LENGTH_FACTOR = 1.75  # illustrative hip length from body back length
 
 
-def draft(measurements, garment_name='Jacket', sleeve='long', fabric='wool'):
-    """Measurements dict maps name to {value_mm, source}; missing inputs use M examples."""
+def draft(measurements, garment_name='Jacket', sleeve='long', fabric='wool', ease_extra_mm=0.0, seam_allowance_mm=10.0):
+    """Measurements dict maps name to {value_mm, source}; missing inputs use M examples.
+
+    ease_extra_mm (0-60) widens the jacket baseline; seam_allowance_mm (4-20)
+    is stamped on every piece. Both are bounded agent-selectable parameters
+    (see fitme.pattern_first.rag_draft); geometry is unchanged otherwise."""
+    if not (0 <= ease_extra_mm <= 60):
+        raise ValueError('ease_extra_mm outside supported draft range')
+    if not (4 <= seam_allowance_mm <= 20):
+        raise ValueError('seam_allowance_mm outside supported draft range')
     values = {}
     provenance = {}
     for key, default in DEFAULTS.items():
@@ -38,7 +46,7 @@ def draft(measurements, garment_name='Jacket', sleeve='long', fabric='wool'):
         values[key] = float(value)
         provenance[key] = {'value_mm': float(value), 'source': str(src)}
     chest, waist, hip = (values[k] for k in ('chest', 'waist', 'hip'))
-    width = max(chest, waist, hip) / 4 + WIDTH_EASE_MM
+    width = max(chest, waist, hip) / 4 + WIDTH_EASE_MM + float(ease_extra_mm)
     shoulder = values['shoulder_width'] / 2
     neck_w = min(90, max(65, values['neck'] / 5))
     neck_f, neck_b, drop = 115.0, 30.0, 25.0
@@ -121,6 +129,9 @@ def draft(measurements, garment_name='Jacket', sleeve='long', fabric='wool'):
               'The collar is a simple band preliminary draft; its construction and interfacing are not validated.',
               'No physical fit, production approval, grade rules, fabric shrinkage or seam allowance method has been verified.']}}
     data['metadata']['fabric_map']['main'] = str(fabric)[:60] or 'wool'
+    for _p in data['pieces']:
+        _p['seam_allowance_mm'] = float(seam_allowance_mm)
+    data['provenance']['draft_parameters'] = {'ease_extra_mm': float(ease_extra_mm), 'seam_allowance_mm': float(seam_allowance_mm)}
     report = validate(data)
     if report['status'] != 'PASS':
         raise ValueError('jacket draft failed geometric/seam validation: ' + json.dumps(report, ensure_ascii=False))

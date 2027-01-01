@@ -1796,8 +1796,9 @@ def _write_pattern_svg(folder):
 
 
 def test_pipeline_stage2_generates_2d_pattern_from_panels(db, root):
-    """Stage 2 (2D Pattern Drafting) generates the 2D pattern from the recorded
-    flattened panels as a READY deliverable — no 'unavailable' warning."""
+    """Stage 2 (2D Pattern Drafting) drafts the catalogue shirt job with
+    pattern-first blocks (authored blueprint card) instead of the recorded
+    flattened panels; the 1:1 sheet draws the drafted pieces."""
     _fake_c_job(root, db)
     _write_pattern_svg(root.job("logjob0001"))
     app = App(db, root, preview_builder=lambda _i: None)
@@ -1805,18 +1806,41 @@ def test_pipeline_stage2_generates_2d_pattern_from_panels(db, root):
     assert status == 200
     stage2 = pipe["stages"][1]
     cards = {c["id"]: c for c in stage2["user_deliverables"] if "id" in c}
-    assert cards["pattern-2d.svg"]["label"].startswith("2D pattern")
-    assert cards["pattern-2d.svg"]["status"] == "READY"
-    assert cards["pattern-2d.svg"]["url"].endswith("/pipeline/stage2/dimensioned.svg")
+    assert cards["pattern-first-blueprint.svg"]["url"].endswith("/pipeline/stage2/blueprint.svg")
     tailor = {c["id"]: c for c in stage2["tailor_deliverables"] if "id" in c}
-    assert "pattern-2d.svg" in tailor
+    assert "pattern-first-blueprint.svg" in tailor
     warnings = " ".join(stage2.get("warnings") or [])
-    assert "LEGACY" not in warnings and "unavailable" not in warnings
+    assert "LEGACY" not in warnings
     r = app.dispatch("GET", "/api/jobs/logjob0001/pipeline/stage2/dimensioned.svg", {}, b"")
     body = r.body.decode() if isinstance(r.body, (bytes, bytearray)) else str(r.body)
     assert r.status == 200 and "2D PATTERN" in body and "LEGACY" not in body
-    assert "Grainline shown" in body and "Width 120.00 mm" in body
+    assert "Grainline shown" in body and "· drafted" in body and "Width" in body
 
+
+def test_pipeline_stage2_flattened_card_without_draftable_spec(db, root):
+    """No outfit spec anywhere (unknown outfit id): stage 2 falls back to
+    the flattened-pattern READY card, honestly labelled."""
+    folder = root.job("flatjob1")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "pattern.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<text font-weight="bold">00 trousers</text>'
+        '<path d="M0 0 L120 0 L120 180 L0 180 Z"/>'
+        '<text>front</text></svg>')
+    payload = {"workflow": "C", "avatar": str(root.root / "avatars" / "ada-25"),
+               "outfit": "no-such-outfit", "name": "Archive Trousers"}
+    db.submit_job("flatjob1", "agent_workflow", payload, str(folder))
+    db.mark_done("flatjob1", 0, "")
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, pipe = _get(app, "/api/jobs/flatjob1/pipeline")
+    assert status == 200
+    stage2 = pipe["stages"][1]
+    cards = {c["id"]: c for c in stage2["user_deliverables"] if "id" in c}
+    assert cards["pattern-2d.svg"]["label"] == "2D pattern — flattened garment panels"
+    assert cards["pattern-2d.svg"]["status"] == "READY"
+    r = app.dispatch("GET", "/api/jobs/flatjob1/pipeline/stage2/dimensioned.svg", {}, b"")
+    body = r.body.decode() if isinstance(r.body, (bytes, bytearray)) else str(r.body)
+    assert r.status == 200 and "Width 120.00 mm" in body and "· flattened" in body
 
 def test_joblog_includes_chronological_backend_log(db, root):
     """The live log carries the backend's own record (job status events +

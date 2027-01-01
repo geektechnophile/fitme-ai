@@ -1,0 +1,41 @@
+# Pattern block drafting — house knowledge
+
+Internal drafting knowledge distilled from the pattern-first blocks in this
+repository. These are house defaults to be verified against a physical sample,
+not external standards.
+
+## Shirt block
+
+- Body width of front/back pieces: quarter of the largest body girth
+  (chest, waist or hip) plus 30 mm baseline ease, plus the selected
+  extra ease for the fit.
+- Armhole: cubic curve from side seam at armhole depth to the shoulder point.
+- Sleeve cap height is solved numerically so the total cap length equals
+  twice the armhole length plus 15 mm ease; each cap half then matches its
+  armhole within a ratio of 1.00–1.10.
+- Back is cut on the fold (center fold edge); front and sleeve are mirrored
+  and cut twice.
+- Notches sit at the midpoint of each armhole and the shoulder seam.
+- Grainline is vertical (warp) on front, back and sleeve pieces.
+
+## Jacket / outerwear block
+
+- Body width: quarter of the largest girth plus 55 mm jacket ease over a
+  shirt layer, plus the selected extra ease for the fit.
+- Armhole depth is the body armhole depth plus 15 mm for the extra layer.
+- Length is an illustrative 1.75 × body back length (hip length).
+- Sleeve cap ease: cap length equals twice the armhole length plus 20 mm;
+  seams must stay within ratio 1.00–1.10.
+- The collar is a simple band preliminary draft. Lapels, facings, front
+  opening, buttons or zipper, pockets and lining are not drafted.
+
+## Validation criteria for every drafted pattern
+
+- Every piece seamline is closed and continuous; no self-intersections.
+- Seam graph pairs match in length within their declared ratio interval;
+  sleeve seams allow ease ratio 1.00–1.10.
+- Grainline has non-zero length and runs vertical (warp) on main pieces.
+- Notches are present on armhole and shoulder edges of body pieces.
+- Cut quantity is at least 1 for every piece.
+- Seam allowance is uniform per garment and inside the fabric range.
+- Status is always DRAFT — PENDING PHYSICAL SAMPLE FIT until a sample is made.

@@ -1278,9 +1278,9 @@ class App:
             avatar_folder = self._pipeline_avatar_folder(row, pipeline)
             from fitme.pattern_first.job import backfill_pattern_first, job_draft
 
-            drafted = job_draft(row, avatar_folder)
+            drafted = job_draft(row, avatar_folder, db=self.db)
             if drafted.get('complete') and drafted.get('spec_driven'):
-                backfill_pattern_first(row, avatar_folder)
+                backfill_pattern_first(row, avatar_folder, db=self.db)
             return drafted.get('layers') or None
         except Exception:
             return None

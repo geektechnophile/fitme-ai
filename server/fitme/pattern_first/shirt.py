@@ -60,8 +60,16 @@ def seam(name,a,b,kind='flat',lo=1.0,hi=1.0,tol=.1):
             'seam_type':kind,'expected_ratio_min':lo,'expected_ratio_max':hi,'tolerance_mm':tol}
 
 
-def draft(measurements, garment_name='Cotton shirt'):
-    """Measurements dict maps name to {value_mm, source}; missing inputs use M examples."""
+def draft(measurements, garment_name='Cotton shirt', ease_extra_mm=0.0, seam_allowance_mm=10.0):
+    """Measurements dict maps name to {value_mm, source}; missing inputs use M examples.
+
+    ease_extra_mm (0-60) widens the baseline block; seam_allowance_mm (4-20)
+    is stamped on every piece. Both are bounded agent-selectable parameters
+    (see fitme.pattern_first.rag_draft); geometry is unchanged otherwise."""
+    if not (0 <= ease_extra_mm <= 60):
+        raise ValueError('ease_extra_mm outside supported draft range')
+    if not (4 <= seam_allowance_mm <= 20):
+        raise ValueError('seam_allowance_mm outside supported draft range')
     values={}; provenance={}
     for key,default in DEFAULTS.items():
         raw=measurements.get(key,{})
@@ -72,7 +80,7 @@ def draft(measurements, garment_name='Cotton shirt'):
             raise ValueError(f'{key}: measurement is outside supported draft range')
         values[key]=float(value);provenance[key]={'value_mm':float(value),'source':str(src)}
     chest,waist,hip=(values[k] for k in ('chest','waist','hip'))
-    width=max(chest,waist,hip)/4+30
+    width=max(chest,waist,hip)/4+30+float(ease_extra_mm)
     shoulder=values['shoulder_width']/2
     neck_w=min(90,max(65,values['neck']/5)); neck_f=85.; neck_b=25.; drop=25.
     depth=values['armhole_depth']; length=values['back_length']*1.6
@@ -149,6 +157,8 @@ def draft(measurements, garment_name='Cotton shirt'):
                'M defaults are illustrative, not verified sizing; substitute observed body measurements.',
                'Yoke, collar, collar stand, pocket, placket and cuff are preliminary geometric drafts; their assembly, placements, seam pairings and interfacing are not validated.',
                'No physical fit, production approval, grade rules, fabric shrinkage, placket integration or seam allowance method has been verified.']}}
+    for _p in data['pieces']: _p['seam_allowance_mm']=float(seam_allowance_mm)
+    data['provenance']['draft_parameters']={'ease_extra_mm':float(ease_extra_mm),'seam_allowance_mm':float(seam_allowance_mm)}
     report=validate(data)
     if report['status']!='PASS': raise ValueError('shirt draft failed geometric/seam validation: '+json.dumps(report,ensure_ascii=False))
     data['metadata']['revision_id']='shirt-'+hashlib.sha256(json.dumps(values,sort_keys=True).encode()).hexdigest()[:12]
