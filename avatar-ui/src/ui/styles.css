@@ -544,3 +544,60 @@ button:active svg{transform:translateY(1px)}
   .modal-body .stage-art-img{max-height:38dvh}
   .modal-body .drape-grid img{height:26dvh}
 }
+
+/* Fit garment picker SCREENS (colour + garment): wide dialogs fitting the
+   viewport like the stage popups; colour groups by family with a live
+   specs panel, garment browser with category rail + preview pane. */
+.palette-screen-dialog,.garment-screen-dialog{max-height:calc(100dvh - 2rem);overflow-y:auto;overflow-x:hidden}
+.palette-screen-dialog{width:min(1040px,calc(100vw - 1.5rem))}
+.garment-screen-dialog{width:min(1080px,calc(100vw - 1.5rem))}
+.color-screen{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:1.1rem;margin-top:.6rem;min-width:0}
+.color-groups{display:flex;flex-direction:column;gap:.9rem;min-width:0}
+.color-clear{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.06);color:#f5f3ed;text-align:left;cursor:pointer}
+.color-clear.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
+.color-group h3{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:.2rem 0 .5rem;display:flex;gap:.5rem;align-items:baseline}
+.color-group h3 output{color:var(--neon);font-size:.68rem}
+.color-swatches{display:flex;flex-wrap:wrap;gap:.5rem}
+.color-tile{display:flex;flex-direction:column;align-items:stretch;gap:.32rem;width:76px;padding:.42rem;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;animation:honeycomb-pop .45s cubic-bezier(.2,1.3,.35,1) both}
+.color-tile .palette-swatch{width:100%;height:32px;border-radius:7px}
+.color-tile.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 0 14px rgba(201,164,92,.35)}
+.color-tile.previewed{border-color:rgba(255,255,255,.55)}
+.color-tile-name{font-size:.68rem;line-height:1.15;text-align:left;overflow-wrap:anywhere}
+.specs-panel{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0}
+.specs-panel h3{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:.1rem 0 .6rem}
+.specs-swatch{height:72px;border-radius:8px;border:1px solid rgba(255,255,255,.3)}
+.specs-name{font-weight:700;margin:.55rem 0 .3rem;overflow-wrap:anywhere}
+.specs-list{margin:0}
+.specs-row{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem 0;border-bottom:1px solid rgba(255,255,255,.09)}
+.specs-row dt{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);padding-top:.1rem}
+.specs-row dd{margin:0;font-family:var(--mono);font-size:.78rem;text-align:right;overflow-wrap:anywhere}
+.garment-screen{display:grid;grid-template-columns:196px minmax(0,1fr) 252px;gap:1rem;margin-top:.6rem;min-width:0}
+.garment-rail{display:flex;flex-direction:column;gap:.4rem;min-width:0}
+.garment-rail button{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.5rem .65rem;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.04);color:#f5f3ed;font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
+.garment-rail button output{color:var(--neon);font-size:.68rem}
+.garment-rail button.active{border-color:rgba(201,164,92,.75);background:rgba(201,164,92,.12);box-shadow:0 0 16px rgba(150,130,255,.35)}
+.garment-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:.6rem;align-content:start;max-height:58dvh;overflow-y:auto;padding-right:.2rem;min-width:0}
+.garment-tile{display:flex;flex-direction:column;gap:.3rem;padding:.45rem;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;text-align:left;animation:honeycomb-pop .45s cubic-bezier(.2,1.3,.35,1) both}
+.garment-tile.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 0 14px rgba(201,164,92,.35)}
+.garment-tile.previewed{border-color:rgba(255,255,255,.55)}
+.garment-tile-img{width:100%;height:86px;border-radius:8px;display:grid;place-items:center;background:rgba(255,243,228,.06);font-family:var(--display);font-size:1.3rem;color:var(--brass);overflow:hidden}
+.garment-tile-img img{width:100%;height:100%;object-fit:cover;display:block}
+.garment-tile-name{font-size:.8rem;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
+.garment-tile small{color:rgba(255,255,255,.65);font-size:.68rem;line-height:1.25}
+.garment-preview{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0}
+.garment-preview-img{height:210px;border-radius:10px;display:grid;place-items:center;background:rgba(255,243,228,.06);overflow:hidden;position:relative}
+.garment-preview-img img{width:100%;height:100%;object-fit:cover;display:block}
+.garment-preview-initials{font-family:var(--display);font-size:2.6rem;color:var(--brass)}
+.garment-preview-name{font-weight:700;margin:.6rem 0 .2rem;overflow-wrap:anywhere}
+.garment-preview-meta{color:var(--soft);font-size:.75rem;display:block;margin-bottom:.6rem;overflow-wrap:anywhere}
+@media (max-width:920px){
+  .garment-screen{grid-template-columns:180px minmax(0,1fr)}
+  .garment-preview{display:none}
+}
+@media (max-width:640px){
+  .color-screen,.garment-screen{grid-template-columns:minmax(0,1fr)}
+  .garment-rail{flex-direction:row;overflow-x:auto;padding-bottom:.3rem}
+  .garment-rail button{flex:none}
+  .garment-tiles{max-height:46dvh}
+  .specs-panel{order:2}
+}

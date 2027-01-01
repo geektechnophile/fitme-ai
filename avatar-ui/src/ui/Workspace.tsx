@@ -10,7 +10,7 @@ import {
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
+import { ColorPalettePicker, GarmentPalettePicker, GarmentPicker } from './PalettePickers';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
  * (Library/Builder/Fitting merged). This chunk never imports the 3D
@@ -223,6 +223,9 @@ function AvatarFitPanel() {
   const outfitItems = visibleOutfits.map(item => ({
     value: item.outfit_id,
     label: `${item.name || item.outfit_id}${item.category ? ` · ${item.category}` : ''}${item.built ? '' : ' · not built'}`,
+    name: item.name || item.outfit_id,
+    category: item.category,
+    built: Boolean(item.built),
     imageUrl: galleryThumbUrl(item),
   }));
 
@@ -264,7 +267,7 @@ function AvatarFitPanel() {
           onDeleteItem={id => setConfirmAvatarId(id)}
           onDeleteAll={avatarRows.length > 1 ? () => setConfirmAllAvatars(true) : undefined}
           triggerIcon={<FitIcon name="user" />} />
-        <ImagePicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
+        <GarmentPicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
           emptyText={selMaterial
             ? 'No garments in this material for this avatar yet.'

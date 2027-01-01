@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl, garmentCategoryFor, colorSpecs, GARMENT_CATEGORIES } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -510,5 +510,33 @@ describe('outputMetaLine (per-output provenance)', () => {
       outfit_id: 'young-adults-female-trousers-m', fabric: 'denim' }))
       .toBe('Garment: young-adults-female-trousers-m · Fabric: denim');
     expect(outputMetaLine({ job_id: 'j1', kind: 'walk', label: 'x', file: 'output3.mp4', url: '/x' })).toBe('');
+  });
+});
+
+describe('garmentCategoryFor (Fit garment browser screen)', () => {
+  it('maps recorded garments onto the reference categories', () => {
+    expect(garmentCategoryFor({ name: 'Blazer' })).toBe('Outerwear');
+    expect(garmentCategoryFor({ name: 'Trench Coat' })).toBe('Outerwear');
+    expect(garmentCategoryFor({ name: 'T-Shirt', category: 'tops' })).toBe('Tops');
+    expect(garmentCategoryFor({ name: 'Oxford Shirt' })).toBe('Tops');
+    expect(garmentCategoryFor({ name: 'Comfy Trousers' })).toBe('Bottoms');
+    expect(garmentCategoryFor({ name: 'Evening Gown' })).toBe('Dresses & Jumpsuits');
+    expect(garmentCategoryFor({ name: 'Sports Leggings' })).toBe('Activewear & Swim');
+    expect(garmentCategoryFor({ name: 'Saree' })).toBe('Ethnic & Traditional');
+    expect(garmentCategoryFor({ name: 'Silk Scarf' })).toBe('Intimates & Accessories');
+    expect(garmentCategoryFor({ name: 'Mystery Item' })).toBe('Other');
+    expect(GARMENT_CATEGORIES).toContain('Outerwear');
+  });
+});
+
+describe('colorSpecs (colour screen specs panel)', () => {
+  it('converts hex to RGB/CMYK/Lab', () => {
+    const red = colorSpecs('#ff0000')!;
+    expect(red.rgb).toBe('255, 0, 0');
+    expect(red.cmyk).toBe('0%, 100%, 100%, 0%');
+    expect(red.lab.startsWith('53.')).toBe(true);
+    expect(colorSpecs('#000000')!.cmyk).toBe('0%, 0%, 0%, 100%');
+    expect(colorSpecs('#9CAF88')!.hex).toBe('#9caf88');
+    expect(colorSpecs('not-a-colour')).toBeNull();
   });
 });

@@ -761,3 +761,71 @@ export function buildFitPayload(args: {
 
 export const galleryThumbUrl = (item: GalleryItem): string | null =>
   item.thumbnail ? `/v1/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/${item.thumbnail}` : null;
+
+/** Reference-style garment categories for the Fit garment browser screen,
+ * in display order. Keyword-matched from the garment's recorded
+ * category/name — never invented beyond the recorded labels. */
+export const GARMENT_CATEGORIES = [
+  'Tops', 'Bottoms', 'Dresses & Jumpsuits', 'Outerwear',
+  'Activewear & Swim', 'Ethnic & Traditional', 'Intimates & Accessories', 'Other',
+] as const;
+export type GarmentCategory = (typeof GARMENT_CATEGORIES)[number];
+
+const GARMENT_CATEGORY_RULES: Array<[GarmentCategory, RegExp]> = [
+  ['Dresses & Jumpsuits', /dress|gown|jumpsuit|romper|frock/],
+  ['Outerwear', /jacket|blazer|coat|trench|overcoat|parka|puffer|vest|outerwear|cardigan/],
+  ['Ethnic & Traditional', /saree|sari|kurta|lehenga|sherwani|ethnic|traditional|anarkali|salwar/],
+  ['Intimates & Accessories', /bra|bralette|lingerie|intimate|scarf|\btie\b|bag|accessor|\bbelt\b/],
+  ['Activewear & Swim', /sport|active|gym|yoga|legging|swim|bikini|tracksuit|athletic/],
+  ['Bottoms', /trouser|jean|pant|skirt|short|bottom|chino|culotte/],
+  ['Tops', /t[-\s]?shirt|tee\b|shirt|\btop\b|blouse|sweater|jumper|hoodie|sweatshirt|tank|polo|tunic|kurti|bodice/],
+];
+
+export function garmentCategoryFor(item: { name?: string; category?: string }): GarmentCategory {
+  const hay = `${item.category ?? ''} ${item.name ?? ''}`.toLowerCase();
+  for (const [cat, re] of GARMENT_CATEGORY_RULES) {
+    if (re.test(hay)) return cat;
+  }
+  return 'Other';
+}
+
+/** Display specs for a hex colour (the reference COLOR SPECS panel):
+ * HEX / RGB / CMYK / CIE Lab, computed from the recorded hex. */
+export interface ColorSpecs {
+  hex: string;
+  rgb: string;
+  cmyk: string;
+  lab: string;
+}
+
+export function colorSpecs(hex: string): ColorSpecs | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const k = 1 - Math.max(rn, gn, bn);
+  const conv = (v: number) => (k >= 1 ? 0 : (1 - v - k) / (1 - k));
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lr = lin(r);
+  const lg = lin(g);
+  const lb = lin(b);
+  const fx = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fX = fx((lr * 0.4124 + lg * 0.3576 + lb * 0.1805) / 0.95047);
+  const fY = fx(lr * 0.2126 + lg * 0.7152 + lb * 0.0722);
+  const fZ = fx((lr * 0.0193 + lg * 0.1192 + lb * 0.9505) / 1.08883);
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return {
+    hex: `#${m[1]!.toLowerCase()}`,
+    rgb: `${r}, ${g}, ${b}`,
+    cmyk: `${pct(conv(rn))}, ${pct(conv(gn))}, ${pct(conv(bn))}, ${pct(k)}`,
+    lab: `${(116 * fY - 16).toFixed(1)}, ${(500 * (fX - fY)).toFixed(1)}, ${(200 * (fY - fZ)).toFixed(1)}`,
+  };
+}
