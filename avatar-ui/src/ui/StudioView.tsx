@@ -526,8 +526,8 @@ function PatternDetails({ jobId }: { jobId: string }) {
       </tr>)}</tbody>
     </table>}
     <ul className="pattern-checklist">
-      <li>✓ Layout &amp; scale — pieces drawn 1:1 on the ruled fabric band (cm ruler from the selvedge); check the 100 mm square when printing.</li>
-      <li>✓ Seam allowances — dashed 0.8 cm guide around every piece (approximate offset; verify per fabric).</li>
+      <li>✓ Layout &amp; scale — pieces laid out side by side on a 1 cm grid at 1:1 true size (cm ruler along the top); verify the grid squares when printing.</li>
+      <li>✓ Seam allowances — magenta border is the 0.8 cm cut/allowance line; dashed black is the stitch (seam) line (approximate offset; verify per fabric).</li>
       <li>✓ Notches &amp; balance — red triangles mark join points at piece extremes; arrows show the grain/balance line.</li>
       <li>✓ Fitting lines — perimeter edges between notches are the joining lines (armholes, side seams); match pieces by label.</li>
       <li>— Grading lines — not in this single-size recording; grade from the base size for other sizes.</li>
