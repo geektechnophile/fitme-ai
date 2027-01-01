@@ -1703,13 +1703,13 @@ class App:
     def _graph(self):
         if self._graph_instance is None:
             from fitme.agent.graph import CheckpointStore, GraphOrchestrator
-            from fitme.agent.memory import SqliteEpisodicMemory
+            from fitme.agent.memory import episodic_memory_for_env
             from fitme.contracts.tools import default_registry
 
             self._graph_instance = GraphOrchestrator(
                 checkpoints=CheckpointStore(self.db.jobs_conn),
                 tools=default_registry(),
-                memory=SqliteEpisodicMemory(self.db.jobs_conn),
+                memory=episodic_memory_for_env(self.db.jobs_conn),
                 bus=self.bus)
         return self._graph_instance
 

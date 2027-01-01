@@ -857,7 +857,7 @@ def _serve_graph(db, request: dict, job_id: str, folder_path: Path, sink, cancel
     from types import SimpleNamespace
 
     from fitme.agent.graph import CheckpointStore, GraphOrchestrator
-    from fitme.agent.memory import SqliteEpisodicMemory
+    from fitme.agent.memory import episodic_memory_for_env
     from fitme.contracts.tools import ToolRegistry, ToolSpec, default_registry
 
     started = time.time()
@@ -900,7 +900,7 @@ def _serve_graph(db, request: dict, job_id: str, folder_path: Path, sink, cancel
 
     graph = GraphOrchestrator(
         checkpoints=CheckpointStore(db.jobs_conn), tools=registry,
-        memory=SqliteEpisodicMemory(db.jobs_conn), bus=_get_bus(),
+        memory=episodic_memory_for_env(db.jobs_conn), bus=_get_bus(),
         lease=lease_service(), cancelled=cancelled, sink=_graph_sink,
         outcome_validator=_validator, max_repairs=2)
     # The POST /api/agent/run submission IS the human approval for this job;
