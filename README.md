@@ -62,12 +62,13 @@ had an older build cached.
 | Canonical SSE event stream (always on) | `/v1/events` |
 | Graph runs + HITL decisions (on by default in the monolith) | `/v1/agent/runs` |
 | Avatar voice WebSocket (proxied, same port) | `/v1/ws/avatar` |
-| Edna MCP tools (served in-process, proxied, same port) | `/mcp` |
+| Edna MCP tools (opt-in external surface, proxied same port) | `/mcp` |
 | Health / readiness / runtime probes | `/api/health` · `/api/ready` · `/api/runtime` |
 
 Local defaults baked into `docker-compose.yml` (override any in `.env`):
-`FITME_AVATAR=1` · `FITME_V1_AGENT=1` · `FITME_EDNA_SERVE_MCP=1` · VRAM budget `7400` MB ·
-LLM context `4096`. Host port block `18080/18081/18082` so fitme never collides with your
+`FITME_AVATAR=1` · `FITME_V1_AGENT=1` · VRAM budget `7400` MB · LLM context `4096`.
+Edna MCP serving (`FITME_EDNA_SERVE_MCP`) stays **off** by default — internal RAG/advisor
+calls are direct in-process; enable it only for external MCP clients. Host port block `18080/18081/18082` so fitme never collides with your
 other apps — override with `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT`.
 
 ### 🧪 Post-deploy smoke test (30 seconds)
@@ -138,7 +139,7 @@ docker compose --profile web --profile api --profile jobs up -d --build
 | `/app` · `/brain` · `/upgrade` · `/page` | Legacy surfaces → redirect into the SPA (`/upgrade/` still serves the particle bundle itself; `/page?embed=1` renders the gallery document the SPA iframes) |
 | `/v1/events` | Canonical SSE stream (pipeline, conversation, HITL) |
 | `/v1/agent/runs` | Graph runs + HITL decision API (`FITME_V1_AGENT=1`) |
-| `/v1/ws/avatar` · `/mcp` | Avatar WS + MCP, proxied onto the gateway port (internal upstreams stay loopback `:8765` / `:8766`) |
+| `/v1/ws/avatar` · `/mcp` | Avatar WS (always proxied) + MCP (opt-in serving), one gateway port (internal upstreams stay loopback `:8765` / `:8766`) |
 | `/api/*` | REST API (`/api/avatars`, `/api/gallery`, `/api/jobs`, `/api/agent/run`, `/api/uploads`, …) — `/v1/*` aliases mirror it |
 
 ```
@@ -201,7 +202,8 @@ Cycles/OptiX, else Cycles/CPU) and lands in the telemetry.
 | Knob | Dial it to |
 | --- | --- |
 | `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT` | Host ports (default 18080/18081/18082) |
-| `FITME_AVATAR` · `FITME_V1_AGENT` · `FITME_EDNA_SERVE_MCP` | Monolith local defaults **1** (SPA+WS · agent runs API · in-process MCP) |
+| `FITME_AVATAR` · `FITME_V1_AGENT` | Monolith local defaults **1** (SPA+WS · agent runs API) |
+| `FITME_EDNA_SERVE_MCP` | **0** default — external MCP clients only; internal Edna RAG/advisor is direct in-process, no MCP hop |
 | `FITME_GATEWAY_TOKEN` | Require Bearer/`X-FitMe-Token`/`?token=` on `/v1/*` (empty = trusted-network) |
 | `FITME_LLM_URL` / `FITME_LLM_MODEL` | Advisor endpoint/model (Ollama default; `OLLAMA_*` honoured; Rules fallback) |
 | `FITME_LLM_NUM_CTX` · `FITME_VRAM_BUDGET_MB` | Bounded LLM ctx (4096) · VRAM broker cap (7400 MB) |

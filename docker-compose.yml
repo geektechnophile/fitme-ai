@@ -29,11 +29,10 @@ services:
       - FITME_RAG_STORE=${FITME_RAG_STORE:-}
       - EDNA_LOCAL_CORPUS_DB=${EDNA_LOCAL_CORPUS_DB:-/data/edna/corpus.db}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
-      # Local-deploy defaults (2026-12-30): the monolith serves the FULL
-      # single-gateway stack out of the box — Edna MCP on loopback :8766
-      # (proxied at /mcp), avatar WS on loopback :8765 (proxied at
-      # /v1/ws/avatar), SPA at /avatar/. Set any to 0 in .env to slim down.
-      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-1}
+      # Edna MCP serving stays OFF by default: fitme's internal RAG/advisor
+      # calls EdnaService directly in-process (no MCP hop). Enable only for
+      # EXTERNAL MCP clients — serves loopback :8766, proxied at /mcp.
+      - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       # Merged avatar: active with FITME_AVATAR=1; UI dist at /avatar/
       - FITME_AVATAR=${FITME_AVATAR:-1}
       - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui/dist}
