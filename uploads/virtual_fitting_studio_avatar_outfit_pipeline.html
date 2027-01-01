@@ -1,0 +1,2999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virtual Fitting Studio — Avatar, Outfit &amp; Pipeline</title>
+<style>
+  :root {
+    --bg-canvas: #eef2f9;
+    --surface: #ffffff;
+    --surface-subtle: #f4f7fb;
+    --surface-muted: #e8edf5;
+    --border: #dfe6f0;
+    --border-strong: #c8d3e3;
+    --text-primary: #141c2f;
+    --text-secondary: #5a657a;
+    --text-muted: #828ea3;
+    --accent: #365999;
+    --accent-hover: #2b4880;
+    --accent-soft: #eaf0fb;
+    --accent-bright: #3b76f6;
+    --accent-bright-hover: #2962e0;
+    --success-bg: #dcfce7;
+    --success-text: #166534;
+    --success-dot: #22c55e;
+    --warn-bg: #fef9e7;
+    --warn-border: #edd58c;
+    --warn-text: #7c5806;
+    --warn-heading: #634403;
+    --pending-bg: #eef2f7;
+    --pending-text: #516078;
+    --danger: #d94638;
+    --danger-hover: #bf3629;
+    --info-bg: #e9f2ff;
+    --info-text: #1d4ed8;
+    --shadow-card: 0 10px 30px rgba(20, 35, 70, 0.055), 0 2px 6px rgba(20, 35, 70, 0.03);
+    --shadow-float: 0 12px 32px rgba(20, 35, 70, 0.12), 0 2px 8px rgba(20, 35, 70, 0.06);
+    --radius-xl: 20px;
+    --radius-lg: 14px;
+    --radius-md: 10px;
+    --radius-sm: 8px;
+    --radius-pill: 999px;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background:
+      radial-gradient(circle at 12% 10%, rgba(209, 224, 248, 0.55), transparent 42%),
+      radial-gradient(circle at 90% 8%, rgba(219, 212, 248, 0.55), transparent 45%),
+      radial-gradient(circle at 60% 96%, rgba(214, 240, 234, 0.45), transparent 48%),
+      #f2f5fb;
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea { font-family: inherit; }
+  button { cursor: pointer; }
+
+  .app-shell {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 28px 20px 116px;
+  }
+
+  .view-section { display: none; animation: fadeIn 0.2s ease; }
+  .view-section.active { display: block; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Top Brand Bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 24px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-brand {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+  }
+  .topbar-actions { display: flex; align-items: center; gap: 14px; }
+  .topbar-upgrade {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 4px 6px;
+  }
+  .topbar-upgrade:hover { text-decoration: underline; }
+
+  /* Custom ease panel */
+  .ease-panel {
+    display: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: #fbfdff;
+    padding: 12px;
+    margin: 10px 0 12px;
+  }
+  .ease-panel.open { display: block; }
+  .ease-panel-title { font-size: 12.5px; font-weight: 700; color: var(--text-primary); margin: 0 0 4px; }
+  .ease-panel-sub { font-size: 11.5px; color: var(--text-secondary); margin: 0 0 10px; line-height: 1.4; }
+  .ease-scroll {
+    max-height: 280px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    padding-right: 4px;
+  }
+  .ease-field {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 9px 10px;
+    background: #fff;
+  }
+  .ease-field.muted { background: #f8fafc; }
+  .ease-field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+  .ease-field label strong { color: var(--text-primary); font-weight: 600; }
+  .ease-field.muted label strong { color: var(--text-muted); }
+  .ease-field input {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    font-size: 12.5px;
+    color: var(--text-primary);
+    background: #fff;
+  }
+  .ease-field.muted input { background: #f1f5f9; color: var(--text-muted); cursor: not-allowed; }
+  .ease-note { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+  .ease-field.muted .ease-note { color: var(--text-muted); }
+
+  /* Build a combination panel */
+  .combo-panel { display: none; margin-top: 4px; }
+  .combo-panel.open { display: block; }
+  .combo-row {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .combo-row label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.25;
+  }
+
+  /* Header */
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 6px;
+  }
+  .page-title {
+    font-size: 32px;
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--text-primary);
+  }
+  .page-subtitle {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin: 6px 0 0;
+  }
+  .header-tag {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    padding-bottom: 4px;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card);
+  }
+  .subcard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+    white-space: nowrap;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(54, 89, 153, 0.25);
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-fit {
+    width: 100%;
+    background: linear-gradient(135deg, #4b83fb 0%, #316bf3 100%);
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: var(--radius-md);
+    box-shadow: 0 6px 18px rgba(49, 107, 243, 0.28);
+    font-size: 14px;
+    letter-spacing: 0.04em;
+  }
+  .btn-fit:hover { background: linear-gradient(135deg, #3c75f2 0%, #245de0 100%); }
+  .btn-fit:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+  .btn-secondary {
+    background: #fff;
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+  .btn-secondary:hover { background: var(--surface-subtle); }
+  .btn-dark {
+    background: #1e293b;
+    color: #fff;
+  }
+  .btn-dark:hover { background: #0f172a; }
+  .btn-danger {
+    background: var(--danger);
+    color: #fff;
+  }
+  .btn-danger:hover { background: var(--danger-hover); }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: var(--radius-sm); }
+  .btn-ghost-blue {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: #cbd8ef;
+  }
+  .btn-ghost-blue:hover { background: #dce7fa; }
+
+  /* Inputs */
+  .field-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 7px;
+  }
+  .field-hint {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .field-hint.required { color: var(--accent); font-weight: 600; }
+  .input, .select {
+    width: 100%;
+    padding: 10px 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .input:focus, .select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(54, 89, 153, 0.12);
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+  .badge-done, .badge-ready { background: var(--success-bg); color: var(--success-text); }
+  .badge-pending, .badge-na { background: var(--pending-bg); color: var(--pending-text); }
+  .badge-draft, .badge-await { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+  .badge-generated { background: var(--info-bg); color: var(--info-text); }
+  .badge-running { background: #dbeafe; color: #1e40af; }
+  .badge-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  /* Stepper (Create view) */
+  .create-shell { overflow: hidden; }
+  .stepper {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border);
+    padding: 6px;
+    gap: 6px;
+  }
+  .step-tab {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: var(--radius-lg);
+    border: 1.5px solid transparent;
+    background: transparent;
+    text-align: left;
+    transition: all 0.16s ease;
+  }
+  .step-tab:hover { background: rgba(255, 255, 255, 0.55); }
+  .step-tab.active {
+    background: #fff;
+    border-color: #93b4ec;
+    box-shadow: 0 4px 14px rgba(54, 89, 153, 0.08);
+  }
+  .step-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    background: #e5ecf6;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .step-tab.active .step-num {
+    background: var(--accent);
+    color: #fff;
+  }
+  .step-meta-title { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+  .step-meta-sub { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+
+  .create-body { padding: 28px 30px 32px; }
+  .create-pane { display: none; }
+  .create-pane.active { display: block; animation: fadeIn 0.2s ease; }
+  .create-pane-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 22px;
+  }
+  .create-pane-title { font-size: 24px; font-weight: 750; margin: 4px 0 6px; letter-spacing: -0.015em; }
+  .create-pane-desc { font-size: 13.5px; color: var(--text-secondary); margin: 0; }
+  .step-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+
+  .upload-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 20px; }
+  .upload-box {
+    border: 1.5px dashed #ced8e8;
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    background: #fcfdff;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .upload-box:hover { border-color: #93b4ec; background: #f8fbff; }
+  .upload-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--border);
+    background: #fff;
+    border-radius: var(--radius-md);
+    padding: 8px 10px;
+    flex-wrap: wrap;
+  }
+  .upload-input-row input[type="file"] { font-size: 12.5px; color: var(--text-secondary); max-width: 100%; }
+  .upload-preview {
+    margin-top: 10px;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .upload-preview.show { display: flex; }
+  .upload-preview img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .action-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 22px;
+    flex-wrap: wrap;
+  }
+  .workflow-note { font-size: 12.5px; color: var(--text-muted); }
+
+  .base-form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  /* Virtual Fitting (Fit view) */
+  .fit-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .fit-card { padding: 18px; }
+  .fit-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 14px;
+    color: var(--text-primary);
+  }
+  .icon-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--surface-subtle);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+  }
+  .helper-caption { font-size: 11.5px; color: var(--text-muted); margin: 5px 0 12px; }
+  .segmented {
+    display: inline-flex;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 3px;
+    gap: 2px;
+  }
+  .segmented button {
+    border: none;
+    background: transparent;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    border-radius: 7px;
+    transition: all 0.14s ease;
+  }
+  .segmented button.active {
+    background: #fff;
+    color: var(--accent);
+    box-shadow: 0 1px 4px rgba(20, 35, 70, 0.08);
+  }
+  .segmented.dark button.active {
+    background: #1e293b;
+    color: #fff;
+  }
+  .segmented.blue button.active {
+    background: #dbeafe;
+    color: #1d4ed8;
+    border: 1px solid #93c5fd;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+    margin: 10px 0;
+  }
+  .check-row input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+  .outfit-preview-box {
+    min-height: 150px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(180deg, #fafcff 0%, #f3f6fb 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .swatch-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 2px;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+  }
+  .swatch:hover { transform: scale(1.08); }
+  .swatch.active { border-color: var(--accent); }
+  .swatch-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    position: relative;
+  }
+  .swatch-none .swatch-inner {
+    background: linear-gradient(135deg, #f1f5f9 46%, #94a3b8 48%, #94a3b8 52%, #f1f5f9 54%);
+  }
+  .accordion {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: #fcfdff;
+    margin-top: 12px;
+  }
+  .accordion summary {
+    padding: 10px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+  }
+  .accordion summary::before { content: "▸"; font-size: 11px; transition: transform 0.15s ease; }
+  .accordion[open] summary::before { transform: rotate(90deg); }
+  .accordion-body { padding: 0 12px 12px; font-size: 12px; color: var(--text-secondary); }
+  .fabric-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 4px; }
+  .fabric-table th, .fabric-table td {
+    text-align: left;
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .fabric-table th { color: var(--text-muted); font-weight: 600; }
+  .status-pill-box {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  /* Jobs view */
+  .jobs-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0 8px;
+    flex-wrap: wrap;
+  }
+  .jobs-list { display: grid; gap: 10px; margin-bottom: 18px; }
+  .jobs-list.view-cards { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+  .jobs-list.view-list .job-row { border-radius: 10px; padding: 10px 14px; }
+  .job-row {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    box-shadow: 0 3px 12px rgba(20, 35, 70, 0.035);
+    flex-wrap: wrap;
+    transition: border-color 0.14s ease;
+  }
+  .job-row.selected { border-color: #93b4ec; background: #fafcff; }
+  .job-info { min-width: 170px; }
+  .job-title { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+  .job-id { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 2px; }
+  .job-progress-wrap { flex: 1; min-width: 180px; }
+  .job-status-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .job-progress-bar {
+    height: 4px;
+    border-radius: 99px;
+    background: #e6ecf5;
+    overflow: hidden;
+  }
+  .job-progress-fill {
+    height: 100%;
+    background: var(--success-dot);
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .job-actions { display: flex; align-items: center; gap: 6px; }
+
+  /* Pipeline panel */
+  .pipeline-panel { padding: 20px; }
+  .pipeline-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .pipeline-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pipeline-title-row h2 { font-size: 19px; margin: 0; font-weight: 800; }
+  .pipeline-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .time-pill {
+    border: 1px solid var(--border);
+    background: #fff;
+    padding: 5px 11px;
+    border-radius: var(--radius-md);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .time-pill strong { color: var(--text-primary); font-family: var(--font-mono); margin: 0 3px; }
+  .deliverable-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .status-banner {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 16px;
+    margin-bottom: 18px;
+  }
+  .status-orb {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #e2e8f2;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .status-orb::after {
+    content: "";
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #8b9bb4;
+  }
+  .status-banner-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status-banner-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+  .pipeline-grid {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .pipeline-sidebar {
+    border-right: 1px solid var(--border);
+    padding-right: 14px;
+  }
+  .pipeline-sidebar-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .stage-timeline { position: relative; display: grid; gap: 4px; }
+  .stage-timeline::before {
+    content: "";
+    position: absolute;
+    left: 24px;
+    top: 20px;
+    bottom: 20px;
+    width: 1.5px;
+    background: #dbe3ef;
+  }
+  .stage-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 9px 10px 9px 8px;
+    border-radius: var(--radius-md);
+    text-align: left;
+    transition: all 0.14s ease;
+  }
+  .stage-nav-item:hover { background: var(--surface-subtle); }
+  .stage-nav-item.active {
+    background: #f0f5fd;
+    border-color: #c5d7f5;
+  }
+  .stage-nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .stage-circle {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1.5px solid #cfd9e8;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+  }
+  .stage-nav-item.active .stage-circle {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(54, 89, 153, 0.12);
+  }
+  .stage-nav-item.is-done .stage-circle {
+    border-color: #22c55e;
+    color: #166534;
+    background: #f0fdf4;
+  }
+  .stage-nav-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); line-height: 1.25; }
+
+  .stage-detail-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .stage-detail-title { font-size: 20px; font-weight: 800; margin: 2px 0 4px; }
+  .stage-detail-sub { font-size: 13px; color: var(--text-secondary); margin: 0; }
+
+  .callout-warn {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: var(--radius-md);
+    padding: 12px 15px;
+    margin: 12px 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--warn-text);
+  }
+  .callout-warn strong { display: block; color: var(--warn-heading); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 3px; }
+
+  .deliverables-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .deliverables-columns.single-col { grid-template-columns: 1fr; }
+  .deliv-col-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 14px;
+    background: #fbfdff;
+  }
+  .deliv-col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  .deliv-count { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+  .deliv-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 13px;
+    margin-bottom: 10px;
+  }
+  .deliv-card:last-child { margin-bottom: 0; }
+  .deliv-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .deliv-title { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+  .deliv-file { font-size: 11px; font-family: var(--font-mono); color: var(--text-muted); margin-top: 2px; }
+  .deliv-desc { font-size: 12px; color: var(--text-secondary); margin: 5px 0 0; line-height: 1.4; }
+  .deliv-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+  .avatar-viewport {
+    position: relative;
+    height: 220px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(180deg, #f3f5f8 0%, #e6eaf0 100%);
+    border: 1px solid var(--border);
+    margin: 10px 0 8px;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+  }
+  .avatar-viewport:active { cursor: grabbing; }
+  .avatar-viewport canvas { width: 100%; height: 100%; display: block; }
+  .avatar-hint {
+    position: absolute;
+    bottom: 8px;
+    right: 10px;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.85);
+    padding: 2px 7px;
+    border-radius: 99px;
+    pointer-events: none;
+  }
+
+  .evidence-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+    margin-top: 10px;
+  }
+  .evidence-form-grid label { font-size: 11px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px; }
+  .evidence-form-grid input {
+    width: 100%;
+    padding: 7px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    font-size: 12px;
+  }
+
+  .activity-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    font-size: 12.5px;
+    margin: 10px 0;
+  }
+  .activity-op {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 11px 13px;
+    font-size: 12px;
+  }
+  .log-lines {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #9b2c2c;
+    background: #fff9f9;
+    border: 1px solid #f5d6d6;
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+
+  /* Outputs & Assets Views */
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .asset-thumb {
+    height: 130px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, #f1f5fb 0%, #e5ecf7 100%);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    margin-bottom: 12px;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 13px;
+  }
+
+  /* Outputs & Assets enhanced styles */
+  .compare-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .compare-bar-title { font-size: 15px; font-weight: 750; color: var(--text-primary); }
+  .compare-bar-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+  .outputs-section-title { font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0 0 10px; }
+  .avatar-output-row, .fitted-output-row {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 10px;
+    box-shadow: 0 3px 12px rgba(20, 35, 70, 0.035);
+    flex-wrap: wrap;
+  }
+  .output-thumb-sm {
+    width: 58px;
+    height: 68px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #f3f6fb 0%, #e5ebf4 100%);
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .output-thumb-xs {
+    width: 48px;
+    height: 48px;
+    border-radius: 9px;
+    background: #f1f5f9;
+    border: 1px solid var(--border);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .output-row-main { flex: 1; min-width: 220px; }
+  .output-row-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .fitted-outputs-grid { display: grid; gap: 10px; }
+  .fitted-outputs-grid.cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .compare-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  .compare-check input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+  .assets-hero-card {
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(235, 240, 252, 0.85) 0%, #f5f7fc 28%, #eef2fa 100%);
+    padding: 20px;
+    min-height: 440px;
+  }
+  .assets-filter-pill {
+    display: grid;
+    grid-template-columns: 150px 1fr 110px 170px auto;
+    gap: 10px;
+    align-items: end;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px 14px;
+    margin: 14px 0 22px;
+    box-shadow: 0 4px 16px rgba(20, 35, 70, 0.04);
+  }
+  .assets-filter-pill label { display: block; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
+  .assets-empty {
+    max-width: 240px;
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .pom-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 56px 56px 56px;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .pom-row input {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    font-size: 11.5px;
+  }
+  .compare-modal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 820px) {
+    .assets-filter-pill { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 520px) {
+    .assets-filter-pill { grid-template-columns: 1fr; }
+  }
+
+  /* Floating Bottom Nav */
+  .bottom-nav-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 20px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 40;
+    padding: 0 12px;
+  }
+  .bottom-nav {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(223, 230, 240, 0.95);
+    border-radius: var(--radius-pill);
+    padding: 6px;
+    box-shadow: var(--shadow-float);
+  }
+  .bottom-nav button {
+    border: none;
+    background: transparent;
+    padding: 9px 18px;
+    border-radius: var(--radius-pill);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    transition: all 0.16s ease;
+  }
+  .bottom-nav button:hover { background: var(--surface-subtle); }
+  .bottom-nav button.active {
+    background: #fff;
+    color: var(--accent);
+    box-shadow: 0 3px 12px rgba(20, 35, 70, 0.12);
+  }
+
+  /* Modal & Toast */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 80;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: #fff;
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    width: min(720px, 100%);
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+  .modal-body { padding: 18px 20px; overflow: auto; font-size: 13px; line-height: 1.5; }
+  .code-block {
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 14px;
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    margin: 0;
+  }
+  .modal-foot {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .toast-stack {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 90;
+    display: grid;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    background: #141c2f;
+    color: #fff;
+    padding: 10px 15px;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.25);
+    animation: fadeIn 0.18s ease;
+  }
+  .toast.success { background: #166534; }
+  .toast.warn { background: #92400e; }
+
+  @media (max-width: 960px) {
+    .fit-grid, .pipeline-grid, .deliverables-columns { grid-template-columns: 1fr; }
+    .pipeline-sidebar { border-right: none; border-bottom: 1px solid var(--border); padding: 0 0 14px; }
+    .base-form-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .stepper, .upload-grid-2, .base-form-grid, .activity-grid, .evidence-form-grid { grid-template-columns: 1fr; }
+    .create-body { padding: 20px 18px; }
+    .page-title { font-size: 26px; }
+    .bottom-nav button { padding: 8px 12px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<header class="topbar">
+  <div class="topbar-brand">FitMe AI</div>
+  <div class="topbar-actions">
+    <button type="button" class="btn btn-secondary btn-sm" id="btnResetAssetCache" style="color:var(--accent);border-color:#cbd8ef;padding:7px 13px;">Reset asset cache</button>
+    <button type="button" class="topbar-upgrade" id="btnUpgradePlan">Upgrade</button>
+  </div>
+</header>
+
+<main class="app-shell">
+
+  <!-- ==================== VIEW: CREATE ==================== -->
+  <section id="view-create" class="view-section active">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Create Workspace</p>
+        <h1 class="page-title">Build your fitting inputs</h1>
+        <p class="page-subtitle">Set up your avatar, capture a video, or add a garment to get started.</p>
+      </div>
+      <div class="header-tag">Avatar &amp; Garment</div>
+    </header>
+
+    <div class="card create-shell">
+      <div class="stepper" role="tablist" aria-label="Create workflow steps">
+        <button class="step-tab" data-step="1" role="tab" aria-selected="false">
+          <span class="step-num">01</span>
+          <span>
+            <div class="step-meta-title">Base</div>
+            <div class="step-meta-sub">Body details</div>
+          </span>
+        </button>
+        <button class="step-tab" data-step="2" role="tab" aria-selected="false">
+          <span class="step-num">02</span>
+          <span>
+            <div class="step-meta-title">Video</div>
+            <div class="step-meta-sub">360° capture</div>
+          </span>
+        </button>
+        <button class="step-tab active" data-step="3" role="tab" aria-selected="true">
+          <span class="step-num">03</span>
+          <span>
+            <div class="step-meta-title">Outfit</div>
+            <div class="step-meta-sub">Garment photos</div>
+          </span>
+        </button>
+      </div>
+
+      <div class="create-body">
+        <!-- Step 01: Base -->
+        <div class="create-pane" data-step-pane="1">
+          <div class="create-pane-top">
+            <div>
+              <p class="eyebrow" style="margin:0;">Avatar Setup</p>
+              <h2 class="create-pane-title">Your base</h2>
+              <p class="create-pane-desc">Enter your body details to create an avatar for fitting.</p>
+            </div>
+            <span class="step-pill">01 / 03</span>
+          </div>
+
+          <div class="upload-grid-2" style="margin-bottom:6px;">
+            <div>
+              <label class="field-label" for="avatarHeight">Height</label>
+              <input class="input" type="number" id="avatarHeight" value="165" min="100" max="240">
+            </div>
+            <div>
+              <label class="field-label" for="avatarHeightUnit">Height unit</label>
+              <select class="select" id="avatarHeightUnit">
+                <option value="cm" selected>cm</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="avatarWeight">Weight</label>
+              <input class="input" type="number" id="avatarWeight" placeholder="Optional" min="20" max="250">
+            </div>
+            <div>
+              <label class="field-label" for="avatarWeightUnit">Weight unit</label>
+              <select class="select" id="avatarWeightUnit">
+                <option value="kg" selected>kg</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="avatarGender">Body base</label>
+              <select class="select" id="avatarGender">
+                <option value="female" selected>female</option>
+                <option value="male">male</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="avatarAge">Age</label>
+              <input class="input" type="number" id="avatarAge" value="25" min="5" max="120">
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnBuildAvatar">Build my avatar</button>
+            <span class="workflow-note">Output 1 · Avatar</span>
+          </div>
+
+          <div class="status-pill-box" id="baseStatusBox" style="margin-top:16px;">your avatar is ready</div>
+        </div>
+
+        <!-- Step 02: Video -->
+        <div class="create-pane" data-step-pane="2">
+          <div class="create-pane-top">
+            <div>
+              <p class="eyebrow" style="margin:0;">Avatar Capture</p>
+              <h2 class="create-pane-title">360° capture</h2>
+              <p class="create-pane-desc">Stand front-facing with your full body in frame, arms slightly away from your body. Turn slowly once against a plain wall.</p>
+            </div>
+            <span class="step-pill">02 / 03</span>
+          </div>
+
+          <div class="upload-box">
+            <div class="field-label">
+              <span>Video</span>
+              <span class="field-hint">MP4 or MOV</span>
+            </div>
+            <div class="upload-input-row">
+              <input type="file" id="captureVideoInput" accept="video/mp4,video/quicktime,video/*">
+            </div>
+            <div class="upload-preview" id="captureVideoPreview"></div>
+          </div>
+
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnUploadVideo">Upload &amp; measure</button>
+            <span class="workflow-note">Workflow A · Avatar from video</span>
+          </div>
+        </div>
+
+        <!-- Step 03: Outfit -->
+        <div class="create-pane active" data-step-pane="3">
+          <div class="create-pane-top">
+            <div>
+              <p class="eyebrow" style="margin:0;">Garment Setup</p>
+              <h2 class="create-pane-title">Outfit photo</h2>
+              <p class="create-pane-desc">Lay the garment flat or hang it against a plain background. A back photo can improve the result.</p>
+            </div>
+            <span class="step-pill">03 / 03</span>
+          </div>
+
+          <div class="upload-grid-2">
+            <div class="upload-box">
+              <div class="field-label">
+                <span>Front photo</span>
+                <span class="field-hint required">Required</span>
+              </div>
+              <div class="upload-input-row">
+                <input type="file" id="frontPhotoInput" accept="image/*">
+              </div>
+              <div class="upload-preview" id="frontPhotoPreview"></div>
+            </div>
+            <div class="upload-box">
+              <div class="field-label">
+                <span>Back photo</span>
+                <span class="field-hint">Optional</span>
+              </div>
+              <div class="upload-input-row">
+                <input type="file" id="backPhotoInput" accept="image/*">
+              </div>
+              <div class="upload-preview" id="backPhotoPreview"></div>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label" for="garmentNameInput">Garment name</label>
+            <input class="input" type="text" id="garmentNameInput" placeholder="e.g. My shirt">
+          </div>
+
+          <div class="action-row">
+            <button class="btn btn-primary" id="btnUploadGarment">Upload &amp; build 3D asset</button>
+            <span class="workflow-note">Workflow B · Garment asset</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: FIT ==================== -->
+  <section id="view-fit" class="view-section">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Virtual Studio</p>
+        <h1 class="page-title">Virtual fitting</h1>
+      </div>
+      <div class="header-tag">One avatar · one outfit</div>
+    </header>
+
+    <div class="fit-grid">
+      <!-- Selection -->
+      <div class="card fit-card">
+        <div class="fit-card-head">
+          <span class="icon-badge">👤</span>
+          <span>Selection</span>
+        </div>
+
+        <select class="select" id="fitAvatarSelect"></select>
+        <div class="helper-caption" id="fitAvatarCount">3 avatar(s)</div>
+
+        <div class="segmented" style="width:100%; margin-bottom:12px;" id="fitModeToggle">
+          <button class="active" data-mode="catalogue" style="flex:1;">Catalogue outfit</button>
+          <button data-mode="combo" style="flex:1;">Build a combination</button>
+        </div>
+
+        <div id="cataloguePanel">
+          <input class="input" type="search" id="fitOutfitSearch" placeholder="Search outfits" style="margin-bottom:10px;">
+
+          <select class="select" id="fitOutfitSelect"></select>
+          <div class="helper-caption" id="fitOutfitStatus">Select an outfit from the catalogue to preview and fit.</div>
+
+          <label class="check-row">
+            <input type="checkbox" id="showAllGarments">
+            <span>Show all garments</span>
+          </label>
+
+          <div class="outfit-preview-box" id="outfitPreviewBox">
+            choose an outfit — its picture appears here
+          </div>
+        </div>
+
+        <div class="combo-panel" id="comboPanel">
+          <p class="helper-caption" style="margin:0 0 12px;line-height:1.45;font-size:12.5px;">Pick any inner or outer top and bottom — the pieces are combined into one outfit and fitted together.</p>
+          <div class="combo-row"><label for="comboInnerTop">Inner top</label><select class="select" id="comboInnerTop"><option value=""></option></select></div>
+          <div class="combo-row"><label for="comboOuterTop">Outer top</label><select class="select" id="comboOuterTop"><option value=""></option></select></div>
+          <div class="combo-row"><label for="comboInnerBottom">Inner bottom</label><select class="select" id="comboInnerBottom"><option value=""></option></select></div>
+          <div class="combo-row"><label for="comboOuterBottom">Outer bottom</label><select class="select" id="comboOuterBottom"><option value=""></option></select></div>
+          <div class="helper-caption" id="comboStatusText" style="margin:10px 0 12px;font-size:12.5px;">nothing added yet — choose a garment above</div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnClearCombo" style="color:var(--accent);border-color:#cbd8ef;padding:8px 14px;">Clear combination</button>
+        </div>
+      </div>
+
+      <!-- Appearance -->
+      <div class="card fit-card">
+        <div class="fit-card-head">
+          <span class="icon-badge">🎨</span>
+          <span>Appearance</span>
+        </div>
+
+        <div class="field-label" style="margin-bottom:4px;">Colour</div>
+        <div class="swatch-grid" id="colourSwatches"></div>
+
+        <select class="select" id="fabricSelect">
+          <option value="Garment's own fabric">Garment's own fabric</option>
+          <option value="Cotton Poplin (125 GSM)">Cotton Poplin (125 GSM)</option>
+          <option value="Washed Linen (170 GSM)">Washed Linen (170 GSM)</option>
+          <option value="Denim Twill (340 GSM)">Denim Twill (340 GSM)</option>
+          <option value="Merino Jersey (190 GSM)">Merino Jersey (190 GSM)</option>
+          <option value="Silk Crepe de Chine (85 GSM)">Silk Crepe de Chine (85 GSM)</option>
+        </select>
+
+        <p class="helper-caption" id="appearanceSummary" style="margin-top:10px; line-height:1.45;">
+          Fitting will use Forest green and the garment's own fabric.
+        </p>
+
+        <details class="accordion">
+          <summary>Fabric chart</summary>
+          <div class="accordion-body">
+            <table class="fabric-table">
+              <thead><tr><th>Fabric</th><th>GSM</th><th>Drape</th></tr></thead>
+              <tbody>
+                <tr><td>Cotton Poplin</td><td>125</td><td>Crisp</td></tr>
+                <tr><td>Washed Linen</td><td>170</td><td>Relaxed</td></tr>
+                <tr><td>Merino Jersey</td><td>190</td><td>Soft</td></tr>
+                <tr><td>Denim Twill</td><td>340</td><td>Structured</td></tr>
+                <tr><td>Silk Crepe</td><td>85</td><td>Fluid</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+
+      <!-- Fit & walk -->
+      <div class="card fit-card">
+        <div class="fit-card-head">
+          <span class="icon-badge">📏</span>
+          <span>Fit &amp; walk</span>
+        </div>
+
+        <select class="select" id="sizeTierSelect">
+          <option value="Auto Size-Tier">Auto Size-Tier</option>
+          <option value="Custom-Tailored">Custom-Tailored</option>
+        </select>
+
+        <div class="ease-panel" id="customEasePanel">
+          <div class="ease-panel-title">Custom ease (cm)</div>
+          <p class="ease-panel-sub">Used measurements accept extra room in cm. Other measurements are shown but not yet used by the cutter.</p>
+          <div class="ease-scroll" id="customEaseGrid"></div>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" id="rampWalkToggle">
+          <span>Ramp-walk video</span>
+        </label>
+
+        <select class="select" id="walkDurationSelect" style="display:none;margin-bottom:10px;">
+          <option value="15 s — quick preview">15 s — quick preview</option>
+          <option value="30 s">30 s</option>
+          <option value="60 s — full Output 3">60 s — full Output 3</option>
+        </select>
+
+        <select class="select" id="stageSelect" style="margin-top:4px;">
+          <option>Minimalist White Cyclorama Stage — default, cached</option>
+          <option>Dark Industrial Brutalist Stage</option>
+          <option>Outdoor Reflective Water Stage</option>
+        </select>
+        <div class="helper-caption">3 stage(s) cached — a selected stage is reused, not rebuilt</div>
+
+        <select class="select" id="walkRefSelect">
+          <option>Automatic — match this avatar's sex and age</option>
+          <option>Reference ramp walk — Kids Girl — cached, reused</option>
+          <option>Reference ramp walk — Kids Boy — cached, reused</option>
+          <option>Reference ramp walk — Teens (Female) — cached, reused</option>
+          <option>Reference ramp walk — Teens (Male) — cached, reused</option>
+          <option>Reference ramp walk — Adult Female — cached, reused</option>
+          <option selected>Reference ramp walk — Adult Male — cached, reused</option>
+        </select>
+        <div class="helper-caption" id="walkRefCaption">Reference ramp walk — Adult Male is cached — it will be reused</div>
+
+        <button class="btn btn-fit" id="btnRunFit">✓ &nbsp;FIT</button>
+        <div class="status-pill-box" id="fitStatusBox">pick an outfit</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: JOBS ==================== -->
+  <section id="view-jobs" class="view-section">
+    <header class="page-header" style="margin-bottom:8px;">
+      <div>
+        <h1 class="page-title">Jobs</h1>
+      </div>
+    </header>
+
+    <div class="jobs-toolbar">
+      <span style="font-size:13px; color:var(--text-secondary); font-weight:600;">View</span>
+      <div class="segmented blue" id="jobsViewMode">
+        <button class="active" data-jview="compact">Compact</button>
+        <button data-jview="cards">Cards</button>
+        <button data-jview="list">List</button>
+      </div>
+      <button class="btn btn-danger btn-sm" id="btnDeleteAllJobs">Delete all jobs</button>
+    </div>
+    <p class="helper-caption" style="margin-bottom:14px;">Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
+
+    <div class="jobs-list" id="jobsList"></div>
+
+    <!-- Pipeline Overview -->
+    <div class="card pipeline-panel" id="pipelinePanel">
+      <div class="pipeline-head">
+        <div>
+          <p class="eyebrow" style="margin:0 0 2px;">Job Pipeline</p>
+          <div class="pipeline-title-row">
+            <h2>Pipeline overview</h2>
+            <span class="job-id" id="pipeJobId">avatar-89fb0b9ef0</span>
+          </div>
+          <div class="helper-caption" id="pipeOutfitLabel" style="margin:3px 0 0;">Outfit not specified</div>
+        </div>
+        <div class="pipeline-meta">
+          <span><strong>JOB STATUS</strong> <span class="badge badge-done" id="pipeJobStatus">COMPLETED</span></span>
+          <span class="time-pill">TOTAL TIME <strong id="pipeTotalTime">00:00:44</strong> includes queue</span>
+          <button class="btn btn-dark btn-sm" id="btnCopyLog">Copy log</button>
+          <button class="btn btn-secondary btn-sm" id="btnRefreshPipe">Refresh</button>
+          <button class="btn btn-secondary btn-sm" id="btnCompactPipe">Compact view</button>
+        </div>
+      </div>
+
+      <div class="deliverable-filter-bar">
+        <span style="font-size:11px; font-weight:700; letter-spacing:0.06em; color:var(--text-secondary); text-transform:uppercase;">Deliverable View</span>
+        <div class="segmented dark" id="deliverableViewToggle">
+          <button class="active" data-dview="both">Both</button>
+          <button data-dview="user">User Only</button>
+          <button data-dview="tailor">Tailor Only</button>
+        </div>
+      </div>
+
+      <div class="status-banner">
+        <div class="status-orb"></div>
+        <div>
+          <div class="eyebrow" style="margin:0 0 2px; font-size:10px;">Pipeline Status · <span id="bannerSub">No stage currently running</span></div>
+          <div class="status-banner-title">Job status <span class="badge badge-done" id="bannerBadge">COMPLETED</span></div>
+          <div class="status-banner-sub">View the stage statuses below for recorded activity.</div>
+        </div>
+      </div>
+
+      <div class="pipeline-grid" id="pipelineGrid">
+        <aside class="pipeline-sidebar">
+          <div class="pipeline-sidebar-head">
+            <span>Pipeline Stages</span>
+            <span>12 Stages</span>
+          </div>
+          <div class="stage-timeline" id="stageTimeline"></div>
+        </aside>
+
+        <div id="stageDetailContainer"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: OUTPUTS ==================== -->
+  <section id="view-outputs" class="view-section">
+    <header class="page-header" style="margin-bottom:14px;">
+      <div>
+        <h1 class="page-title">Outputs</h1>
+        <p class="page-subtitle" style="font-size:12.5px;">Output 1: avatar .glb + measurements · Output 2: fitted .glb · Output 3: 60s 1080p .mp4 · Output 4: outfit .glb</p>
+      </div>
+    </header>
+
+    <div class="card compare-bar">
+      <div>
+        <div class="compare-bar-title">Compare 3D models</div>
+        <div class="compare-bar-sub">Select 2–4 avatars, fitted models or outfits from the lists below.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <button class="btn btn-fit" id="btnCompareSelected" style="width:auto;padding:9px 18px;font-size:13px;" disabled>Compare selected</button>
+        <span style="font-size:12.5px;color:var(--text-secondary);" id="compareCountLabel">0 of 4 selected</span>
+      </div>
+    </div>
+
+    <h3 class="outputs-section-title">Your avatar</h3>
+    <div id="outputsAvatarsList"></div>
+
+    <div class="card" style="padding:18px;margin-top:16px;">
+      <div class="compare-bar-title" style="margin-bottom:8px;">All my outputs</div>
+      <div class="jobs-toolbar" style="margin-top:0;">
+        <span style="font-size:12.5px;color:var(--text-secondary);font-weight:600;">View</span>
+        <div class="segmented blue" id="outputsViewMode">
+          <button class="active" data-oview="list">List</button>
+          <button data-oview="cards">Cards</button>
+        </div>
+        <button class="btn btn-danger btn-sm" id="btnDeleteAllOutputs">Delete all outputs</button>
+      </div>
+      <p class="helper-caption" style="margin-bottom:12px;">every output stays here until you delete it — opening one never replaces the list</p>
+      <div class="fitted-outputs-grid" id="outputsFittedList"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW: ASSETS ==================== -->
+  <section id="view-assets" class="view-section">
+    <header class="page-header" style="align-items:center;">
+      <div>
+        <p class="eyebrow">Your Catalogue</p>
+        <h1 class="page-title">Outfit assets</h1>
+        <p class="page-subtitle">Generated outfits appear here. Browse all catalogue designs using the filter.</p>
+      </div>
+      <button class="btn btn-fit" id="btnOpenExpandedAssets" style="width:auto;padding:10px 18px;font-size:13px;">Open expanded view</button>
+    </header>
+
+    <div class="card assets-hero-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:20px;font-weight:800;">Explore outfits</h2>
+          <p class="page-subtitle" style="margin-top:3px;font-size:13px;">Generated outfits appear here. Use the filter to browse all catalogue designs.</p>
+        </div>
+        <span class="step-pill" id="assetsCountPill">0 outfits</span>
+      </div>
+
+      <div class="assets-filter-pill">
+        <div>
+          <label for="assetCategoryFilter">Category</label>
+          <select class="select" id="assetCategoryFilter" style="padding:8px 10px;font-size:12.5px;">
+            <option value="all">All categories</option>
+            <option value="Top">Top</option>
+            <option value="Outerwear">Outerwear</option>
+            <option value="Knitwear">Knitwear</option>
+            <option value="Uploaded">Uploaded</option>
+          </select>
+        </div>
+        <div>
+          <label for="assetSearchFilter">Search</label>
+          <input class="input" type="search" id="assetSearchFilter" placeholder="Find an outfit" style="padding:8px 10px;font-size:12.5px;">
+        </div>
+        <div>
+          <label for="assetWaveFilter">Wave</label>
+          <input class="input" type="text" id="assetWaveFilter" placeholder="All" style="padding:8px 10px;font-size:12.5px;">
+        </div>
+        <div>
+          <label for="assetScopeFilter">Outfits</label>
+          <select class="select" id="assetScopeFilter" style="padding:8px 10px;font-size:12.5px;">
+            <option value="generated">Generated assets</option>
+            <option value="all">All catalogue outfits</option>
+          </select>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btnApplyAssetFilters" style="height:36px;color:var(--accent);border-color:#cbd8ef;padding:0 16px;">Apply filters</button>
+      </div>
+
+      <div id="assetsGrid"></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Floating Bottom Navigation -->
+<nav class="bottom-nav-wrap" aria-label="Primary navigation">
+  <div class="bottom-nav" id="bottomNav">
+    <button class="active" data-nav="create">Create</button>
+    <button data-nav="fit">Fit</button>
+    <button data-nav="jobs">Jobs</button>
+    <button data-nav="outputs">Outputs</button>
+    <button data-nav="assets">Assets</button>
+  </div>
+</nav>
+
+<!-- Generic In-page Modal -->
+<div class="modal-backdrop" id="appModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modalTitle">Preview</h3>
+      <button class="btn btn-secondary btn-sm" id="modalCloseBtn">Close</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary btn-sm" id="modalSecondaryBtn" style="display:none;">Copy</button>
+      <button class="btn btn-primary btn-sm" id="modalOkBtn">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const COLOURS = [
+    { name: "Original colour", hex: null, none: true },
+    { name: "Navy", hex: "#1b2845" },
+    { name: "Sky slate", hex: "#8ea8c3" },
+    { name: "Charcoal", hex: "#374151" },
+    { name: "Storm grey", hex: "#64748b" },
+    { name: "Jet black", hex: "#111827" },
+    { name: "Ivory", hex: "#f5f0e6" },
+    { name: "Warm stone", hex: "#c8bcae" },
+    { name: "Camel tan", hex: "#b5956b" },
+    { name: "Mustard ochre", hex: "#c79a2b" },
+    { name: "Terracotta", hex: "#9e543a" },
+    { name: "Dusty rose", hex: "#d6a5a5" },
+    { name: "Burgundy", hex: "#5f1d32" },
+    { name: "Forest green", hex: "#2f4538" },
+    { name: "Sage", hex: "#93a582" }
+  ];
+
+  const STAGES = [
+    {
+      num: 1, title: "Avatar & Sizing Setup", subtitle: "Avatar — built from typed measurements", status: "DONE",
+      input: "Body measurements (chest, waist, hip, height) or a 3D body scan",
+      intended: "Rigged, scaled 3D avatar ready for fitting",
+      op: { name: "Avatar", badge: "done", desc: "built from typed measurements", files: "created · avatar.glb + body.npz + measurements.json", log: "avatar-89fb0b9ef0: passed in 44.3 s" },
+      userItems: [
+        { title: "3D avatar", file: "avatar.glb · 1.7 MB", badge: "READY", kind: "ready", viewport: true, actions: ["Open", "Download", "Copy link"] },
+        { title: "Body measurement summary", file: "body-measurements.json", desc: "Source measurements and estimated fields; no size recommendation is inferred.", badge: "GENERATED", kind: "generated", actions: ["Open", "Download"] },
+        { title: "Body measurements and sizing summary", desc: "Measurement source, confidence, size recommendation, fit preference and data-use information", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Avatar measurements", file: "measurements.json · 3.0 KB", badge: "READY", kind: "ready", actions: ["Open", "Download"] },
+        { title: "Body measurement summary", file: "body-measurements.json", desc: "Source measurements and estimated fields; no size recommendation is inferred.", badge: "GENERATED", kind: "generated", actions: ["Open", "Download"] },
+        { title: "Body sizing and measurement method", desc: "Measurement landmarks, method, body-size designation and base-size reference", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 2, title: "2D Pattern Drafting", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      reviewNote: "Pattern-first block unavailable for this garment or inputs; no cutting pattern is provided.",
+      input: "Garment specifications, flat sketch, and avatar measurements",
+      intended: "Flat 2D pattern pieces with seam and internal lines (e.g. .dxf or native 2D)",
+      op: { name: "Outfit", badge: "skipped", desc: "not part of this run" },
+      userItems: [
+        { title: "2D pattern vector preview", desc: "Mesh-derived visualization; not a validated cutting pattern.", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Flat garment sketch", desc: "2D garment illustration", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Knit tension specification", desc: "Recorded stitch profile data", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Assembly guide", desc: "Assembly instructions", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Labelled pattern-piece preview", desc: "Front and back sketches, piece labels and design revision; draft unless validated", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Pattern drafting specification", desc: "Drafting specification sheet", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Grading rule base", desc: "Base DXF for grading", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Knit tension and swatch notes", desc: "Knit tension and gauge notes", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Component breakdown matrix", desc: "Piece breakdown and tolerances", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Pattern piece and markings specification", desc: "Piece list, cut and seam lines, grainlines, notches and internal markings", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "POM and grading chart", desc: "Base-size targets, measurement methods, tolerances, grade rules and revision history", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 3, title: "Arrangement & Placement", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Flat 2D pattern pieces and a 3D avatar with arrangement points",
+      intended: "Unsewn pattern pieces positioned around the avatar in 3D",
+      userItems: [
+        { title: "Arrangement map preview", desc: "Unsewn pattern pieces positioned in 3D", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Placement grid visualization", desc: "Pattern placement layout", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Placement views and review comments", desc: "Unsewn placement views and recorded review comments", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Cutting marker layout", desc: "Cutting marker, separate from 3D arrangement; verify compatibility and approval", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Construction / stitch specification", desc: "Construction and stitch specification sheet", badge: "NOT AVAILABLE", kind: "na", upload: "Upload spec PDF" },
+        { title: "3D placement and alignment data", desc: "Piece-to-avatar positioning, orientation and review notes; not a cutting marker", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 4, title: "Virtual Sewing", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Positioned 2D/3D pattern pieces",
+      intended: "Stitched digital garment topology with defined edge-to-edge seam relationships",
+      userItems: [
+        { title: "Seam assembly preview", desc: "Virtual seam assembly preview", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Virtual stitch tension preview", desc: "3D seam tension visualization", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Sewn 3D assembly", desc: "Assembled garment with visible seams and construction details", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Stitch configuration specification", desc: "Stitch configuration sheet", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Seam-pair map and diagnostics", desc: "Seam pairings, direction and length mismatch; independently review", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Sewing construction plan", desc: "Sequence, stitches, seam allowances and reinforcement details", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Construction / stitch specification", desc: "Construction and stitch specification sheet", badge: "NOT AVAILABLE", kind: "na", upload: "Upload spec PDF" }
+      ]
+    },
+    {
+      num: 5, title: "Fabric & Physics Assignment", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Fabric specifications (GSM, stretch, bend, shear) and textures or shaders",
+      intended: "Material-assigned pieces with physical drape properties and UV-mapped visuals",
+      userItems: [
+        { title: "3D fabric simulation preview", desc: "Material-assigned garment preview", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fabric and material visualization", desc: "Material and texture preview", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fabric composition and care", desc: "Material and color summary, care guidance and simulation limitations", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Physical test evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await", upload: "Upload evidence PDF" },
+        { title: "Physical evidence record", desc: "Enter actual observations only. Values are unverified and do not approve or release a product.", badge: "AWAITING EVIDENCE", kind: "await", evidenceForm: "fabric" }
+      ],
+      tailorItems: [
+        { title: "Fabric physics specification", desc: "Recorded fabric parameters", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Material properties and test references", desc: "Measured or estimated properties, swatches and test report references", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Bill of materials · GSM, fiber and yarn", desc: "Material and yarn specification", badge: "NOT AVAILABLE", kind: "na", upload: "Upload BOM (.csv or .xlsx)" },
+        { title: "Physical test evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await", upload: "Upload evidence PDF" },
+        { title: "Physical evidence record", desc: "Enter actual observations only. Values are unverified and do not approve or release a product.", badge: "AWAITING EVIDENCE", kind: "await", evidenceForm: "fabric" }
+      ]
+    },
+    {
+      num: 6, title: "Simulation & Draping", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Sewn pieces, fabric physics, and avatar collision mesh",
+      intended: "Gravity-simulated 3D garment mesh draped on the avatar",
+      ops: [
+        { name: "Fit outfit on avatar", badge: "skipped", desc: "not part of this run" },
+        { name: "Bake the walk cloth", badge: "skipped", desc: "not part of this run" }
+      ],
+      userItems: [
+        { title: "Fitted garment", desc: "Fitted garment model", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Front orthographic view", desc: "Fitted GLB not recorded.", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Static 360° turntable", desc: "Fitted GLB not recorded.", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fitted garment-only mesh", desc: "Fitted GLB not recorded.", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Drape and view review", desc: "Fitted GLB not recorded.", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Pattern master panels", desc: "Pattern panel file", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Knit gauge specification", desc: "Knit gauge specification sheet", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Yarn allocation", desc: "Yarn and tension data", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Factory marker layout", desc: "Factory marker layout file", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Simulation settings and diagnostics", desc: "Inputs, version, solver and collision diagnostics, warnings and retry history", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Simulation cache", desc: "Available simulation mesh and cache; review before reuse", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 7, title: "Layering & Internal Structure", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Draped garment and interlining, bonding, or topstitch rules",
+      intended: "Structured garment with applicable stiffness, padding, pleats, and seam details",
+      userItems: [
+        { title: "Layering and facing visualization", desc: "3D internal-layer preview", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Layer and structure preview", desc: "Applicable lining, interlining, padding and pleat views", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Interlining / topstitch specification", desc: "Interlining and topstitch specification", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Layer construction specification", desc: "Layer order, lining BOM, bonding, fusing, reinforcement and placement", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 8, title: "Trims & Hardware", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "3D trim assets such as buttons, zippers, snaps, drawcords, and graphic decals",
+      intended: "Detailed 3D garment with applicable attached hardware and graphics",
+      userItems: [
+        { title: "Trim placement render", desc: "Trim and hardware visualization", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Trim and graphics close-ups", desc: "Buttons, closures, labels and graphics with placement views", badge: "NOT AVAILABLE", kind: "na" }
+      ],
+      tailorItems: [
+        { title: "Trim and hardware placement sheet", desc: "Trim placement and hardware specification", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Trim and hardware BOM", desc: "Supplier, materials, dimensions, colors, placement and attachment method", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Trim safety and test records", desc: "Applicable test requirements and evidence for the product and destination", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    },
+    {
+      num: 9, title: "Fit & Stress Inspection", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Complete 3D garment and avatar poses or motion data",
+      intended: "Fit assessment with tension and clipping checks and adjustments where needed",
+      userItems: [
+        { title: "Fit reconciliation report", desc: "Recorded fit and clearance measurements", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fit strain profile", desc: "Fit and stress visualization", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fit summary and review comments", desc: "Area-specific fit, size comparisons and recorded comments; simulation is not physical proof", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fit sample sign-off evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await" },
+        { title: "Fit review feedback", desc: "Self-reported, unverified information. Saving does not sign off or approve the garment.", badge: "AWAITING EVIDENCE", kind: "await", feedbackForm: "fit" }
+      ],
+      tailorItems: [
+        { title: "Fit reconciliation report", desc: "Recorded fit and clearance measurements", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fit sample review and corrections", desc: "Measured POM results and tolerances, sample comments and corrective-action history", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Fit sample sign-off evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await", upload: "Upload evidence PDF" },
+        { title: "Physical POM observations", desc: "Self-reported, unverified information. Saving does not sign off or approve the garment.", badge: "AWAITING EVIDENCE", kind: "await", pomForm: true }
+      ]
+    },
+    {
+      num: 10, title: "Colorways & Rendering", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Garment, alternate color palettes (Hex/RGB/Pantone), and lighting",
+      intended: "Colorway variants and studio images or turntables (e.g. .png, .mp4)",
+      userItems: [
+        { title: "Fit thumbnail", desc: "Garment render", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Style and colorway variations", desc: "Colorway variation data", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Color reference and limitations", desc: "Colorway information; screen colors may differ from physical material", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Lab dip evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await" }
+      ],
+      tailorItems: [
+        { title: "Colorway specification", desc: "Color and material references", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Colorway BOM and matching", desc: "Color standards, component matching and lab-dip references", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Colorfastness test report", desc: "Actual sample, method, results and agreed acceptance criteria", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Pantone / lab-dip colorway card", desc: "Colorway and lab-dip reference", badge: "NOT AVAILABLE", kind: "na", upload: "Upload spec PDF" },
+        { title: "Lab dip evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await", upload: "Upload evidence PDF" },
+        { title: "Physical evidence record", desc: "Enter actual observations only. Values are unverified and do not approve or release a product.", badge: "AWAITING EVIDENCE", kind: "await", evidenceForm: "colorway" }
+      ]
+    },
+    {
+      num: 11, title: "Export & Packaging", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Final garment, colorways, and pattern data",
+      intended: "Available previews, patterns, BOM and tech pack; production release requires independent review",
+      userItems: [
+        { title: "Fitted garment export", desc: "Interactive fitted garment model", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Product summary and care", desc: "Size, composition, care and product information where available", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Pre-production approval evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await" }
+      ],
+      tailorItems: [
+        { title: "Final pattern", desc: "Factory pattern file", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Production tech pack", desc: "Production specification document", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Bill of materials package", desc: "Bill of materials export", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Production release and change record", desc: "Authorized decisions, version history, sample and supporting evidence; a file alone is not approval", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Label and packaging specification", desc: "Artwork, labels, folding, packing and destination requirements", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Product traceability record", desc: "Product identity, material provenance and care or repair references; not a compliance certification", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Pre-production approval evidence", desc: "Physical evidence requires independent review; upload is not verification or approval.", badge: "AWAITING EVIDENCE", kind: "await", upload: "Upload evidence PDF" }
+      ]
+    },
+    {
+      num: 12, title: "Avatar Wrap Walk on Stage", subtitle: "No stage-specific activity recorded", status: "PENDING",
+      input: "Fitted garment and walk simulation",
+      intended: "Runway walk video and available drape checks",
+      op: { name: "Render the ramp-walk video", badge: "skipped", desc: "not part of this run" },
+      userItems: [
+        { title: "Runway review feedback", desc: "Recorded preview review and comments", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Runway walk preview", desc: "Generated runway walk video", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Runway review feedback", desc: "Self-reported, unverified information. Saving does not sign off or approve the garment.", badge: "AWAITING EVIDENCE", kind: "await", feedbackForm: "runway" }
+      ],
+      tailorItems: [
+        { title: "Runway drape QA", desc: "Runway drape QA report", badge: "NOT AVAILABLE", kind: "na" },
+        { title: "Runway simulation diagnostics", desc: "Available motion, bake, clipping and strain observations; review limitations", badge: "NOT AVAILABLE", kind: "na" }
+      ]
+    }
+  ];
+
+  const state = {
+    activeNav: "create",
+    createStep: 3,
+    avatars: [
+      { id: "avatar-89fb0b9ef0", label: "male, 160 cm — 25 years", gender: "male", height: 160, age: 25, chest: 94, waist: 80, hip: 96 },
+      { id: "avatar-5a2d9c114e", label: "female, 165 cm — 27 years", gender: "female", height: 165, age: 27, chest: 88, waist: 68, hip: 94 },
+      { id: "avatar-1f8e7b309c", label: "male, 178 cm — 31 years", gender: "male", height: 178, age: 31, chest: 100, waist: 86, hip: 99 }
+    ],
+    outfits: [
+      { id: "outfit-oxford-shirt", name: "Classic Oxford Shirt", category: "Top", fabric: "Cotton Poplin (125 GSM)", color: "#8ea8c3" },
+      { id: "outfit-linen-kurta", name: "Relaxed Linen Kurta", category: "Top", fabric: "Washed Linen (170 GSM)", color: "#f5f0e6" },
+      { id: "outfit-denim-jacket", name: "Structured Denim Jacket", category: "Outerwear", fabric: "Denim Twill (340 GSM)", color: "#1b2845" },
+      { id: "outfit-merino-crew", name: "Merino Crewneck Sweater", category: "Knitwear", fabric: "Merino Jersey (190 GSM)", color: "#2f4538" },
+      { id: "outfit-silk-blouse", name: "Draped Silk Blouse", category: "Top", fabric: "Silk Crepe de Chine (85 GSM)", color: "#d6a5a5" }
+    ],
+    selectedColour: "Forest green",
+    selectedFabric: "Garment's own fabric",
+    selectedOutfitId: "",
+    fitMode: "catalogue",
+    jobsViewMode: "compact",
+    deliverableView: "both",
+    selectedStage: 1,
+    selectedJobId: "avatar-89fb0b9ef0",
+    compactPipe: false,
+    jobs: [
+      { id: "agent-ca40b439d3", name: "agent_C", status: "DONE", progress: 100, time: "00:00:44", outfit: "Outfit not specified" },
+      { id: "agent-b307c12337", name: "agent_C", status: "DONE", progress: 100, time: "00:00:39", outfit: "Classic Oxford Shirt" },
+      { id: "agent-42bf44f855", name: "agent_C", status: "DONE", progress: 100, time: "00:00:51", outfit: "Merino Crewneck Sweater" }
+    ],
+    evidence: {
+      shrinkLen: "", shrinkWid: "", pilling: "", colorfast: "", seamStr: "", gsm: "", sampleLot: "", method: "", lab: "", recordedBy: "", notes: "", deltaE: "", pantone: ""
+    },
+    feedback: {
+      fitBy: "", fitNotes: "", runwayBy: "", runwayNotes: ""
+    },
+    pomRows: [{ point: "", measure: "", target: "", actual: "", tol: "" }],
+    outputsViewMode: "list",
+    compareSelectedIds: [],
+    outputAvatars: [
+      { id: "out-av-1", title: "Female avatar", newest: true, meta: "female · 25 years · 165 cm · 65 kg · chest 89.9 · waist 79.2 · hip 103.2" },
+      { id: "out-av-2", title: "Male avatar", newest: false, meta: "male · 25 years · 165 cm · 50 kg · chest 80.9 · waist 69.7 · hip 85.2" },
+      { id: "out-av-3", title: "Male avatar", newest: false, meta: "male · 25 years · 160 cm · 53 kg · chest 88.9 · waist 73.2 · hip 88.2" }
+    ],
+    fittedOutputs: [
+      { id: "out-fit-1", title: "Fitted outfit (Output 2)", meta: "22/01/1970, 01:10:08 · 5.8 MB · DONE", color: "#5f1d32" },
+      { id: "out-fit-2", title: "Fitted outfit (Output 2)", meta: "22/01/1970, 01:09:48 · 7.6 MB · DONE", color: "#c79a2b" },
+      { id: "out-fit-3", title: "Fitted outfit (Output 2)", meta: "22/01/1970, 01:09:47 · 6.8 MB · DONE", color: "#93a582" }
+    ],
+    assetScope: "generated",
+    assetCategory: "all",
+    assetSearch: "",
+    assetWave: "",
+    avatarAngle: 0.25,
+    uploadedFrontData: null,
+    uploadedBackData: null
+  };
+
+  function toast(msg, type = "") {
+    const stack = document.getElementById("toastStack");
+    const el = document.createElement("div");
+    el.className = "toast " + type;
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 220); }, 2800);
+  }
+
+  function copyText(text, label = "Copied to clipboard") {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(label, "success")).catch(() => fallbackCopy(text, label));
+    } else {
+      fallbackCopy(text, label);
+    }
+  }
+  function fallbackCopy(text, label) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); toast(label, "success"); } catch (e) { toast("Could not copy text", "warn"); }
+    ta.remove();
+  }
+
+  function openModal(title, htmlContent, copyPayload = null) {
+    document.getElementById("modalTitle").textContent = title;
+    document.getElementById("modalBody").innerHTML = htmlContent;
+    const secBtn = document.getElementById("modalSecondaryBtn");
+    if (copyPayload !== null) {
+      secBtn.style.display = "inline-flex";
+      secBtn.onclick = () => copyText(copyPayload, "Content copied");
+    } else {
+      secBtn.style.display = "none";
+    }
+    document.getElementById("appModal").classList.add("open");
+  }
+  function closeModal() { document.getElementById("appModal").classList.remove("open"); }
+  document.getElementById("modalCloseBtn").addEventListener("click", closeModal);
+  document.getElementById("modalOkBtn").addEventListener("click", closeModal);
+  document.getElementById("appModal").addEventListener("click", (e) => {
+    if (e.target.id === "appModal") closeModal();
+  });
+
+  function switchNav(view) {
+    state.activeNav = view;
+    document.querySelectorAll(".view-section").forEach(s => s.classList.toggle("active", s.id === "view-" + view));
+    document.querySelectorAll("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.nav === view));
+    if (view === "fit") renderFitControls();
+    if (view === "jobs") { renderJobsList(); renderPipeline(); }
+    if (view === "outputs") renderOutputs();
+    if (view === "assets") renderAssets();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  document.getElementById("bottomNav").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-nav]");
+    if (btn) switchNav(btn.dataset.nav);
+  });
+
+  // Create stepper
+  function setCreateStep(step) {
+    state.createStep = Number(step);
+    document.querySelectorAll(".step-tab").forEach(t => {
+      const active = Number(t.dataset.step) === state.createStep;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll(".create-pane").forEach(p => {
+      p.classList.toggle("active", Number(p.dataset.stepPane) === state.createStep);
+    });
+  }
+  document.querySelectorAll(".step-tab").forEach(t => t.addEventListener("click", () => setCreateStep(t.dataset.step)));
+
+  // File upload previews
+  function wireImagePreview(inputId, previewId, storeKey) {
+    document.getElementById(inputId).addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      const box = document.getElementById(previewId);
+      if (!file) { box.classList.remove("show"); box.innerHTML = ""; state[storeKey] = null; return; }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        state[storeKey] = ev.target.result;
+        box.innerHTML = `<img src="${ev.target.result}" alt="Preview"><span><strong>${escapeHtml(file.name)}</strong> (${(file.size / 1024).toFixed(1)} KB)</span>`;
+        box.classList.add("show");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  wireImagePreview("frontPhotoInput", "frontPhotoPreview", "uploadedFrontData");
+  wireImagePreview("backPhotoInput", "backPhotoPreview", "uploadedBackData");
+
+  document.getElementById("captureVideoInput").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    const box = document.getElementById("captureVideoPreview");
+    if (!file) { box.classList.remove("show"); box.innerHTML = ""; return; }
+    box.innerHTML = `<span>🎬 <strong>${escapeHtml(file.name)}</strong> (${(file.size / (1024 * 1024)).toFixed(2)} MB)</span>`;
+    box.classList.add("show");
+  });
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  function randomId(prefix) {
+    return prefix + "-" + Math.random().toString(16).slice(2, 12);
+  }
+
+  // Create workflow actions
+  document.getElementById("btnBuildAvatar").addEventListener("click", () => {
+    const gender = document.getElementById("avatarGender").value;
+    const height = Number(document.getElementById("avatarHeight").value) || 165;
+    const heightUnit = document.getElementById("avatarHeightUnit").value;
+    const weightVal = document.getElementById("avatarWeight").value.trim();
+    const weightUnit = document.getElementById("avatarWeightUnit").value;
+    const age = Number(document.getElementById("avatarAge").value) || 25;
+    const label = `${gender}, ${height} ${heightUnit} — ${age} years`;
+    const id = randomId("avatar");
+    const meta = `${gender} · ${age} years · ${height} ${heightUnit}` + (weightVal ? ` · ${weightVal} ${weightUnit}` : "");
+    state.avatars.unshift({ id, label, gender, height, age });
+    state.outputAvatars.unshift({ id, title: gender === "female" ? "Female avatar" : "Male avatar", newest: true, meta });
+    state.jobs.unshift({ id, name: "avatar_builder", status: "DONE", progress: 100, time: "00:00:44", outfit: "Outfit not specified" });
+    state.selectedJobId = id;
+    document.getElementById("baseStatusBox").textContent = "your avatar is ready";
+    toast(`Avatar built: ${label}`, "success");
+    switchNav("jobs");
+  });
+
+  document.getElementById("btnUploadVideo").addEventListener("click", () => {
+    const file = document.getElementById("captureVideoInput").files[0];
+    if (!file) { toast("Choose an MP4 or MOV video file first.", "warn"); return; }
+    const id = randomId("avatar");
+    state.jobs.unshift({ id, name: "agent_video", status: "DONE", progress: 100, time: "00:01:12", outfit: `360° scan: ${file.name}` });
+    state.selectedJobId = id;
+    toast(`Uploaded ${file.name} and queued measurement job`, "success");
+    switchNav("jobs");
+  });
+
+  document.getElementById("btnUploadGarment").addEventListener("click", () => {
+    const front = document.getElementById("frontPhotoInput").files[0];
+    const name = document.getElementById("garmentNameInput").value.trim();
+    if (!front) { toast("Front photo is required.", "warn"); return; }
+    const garmentTitle = name || front.name.replace(/\.[^.]+$/, "");
+    const id = randomId("outfit");
+    state.outfits.unshift({ id, name: garmentTitle, category: "Uploaded", fabric: "Garment's own fabric", color: "#365999", img: state.uploadedFrontData });
+    state.selectedOutfitId = id;
+    state.jobs.unshift({ id: randomId("agent"), name: "agent_garment", status: "DONE", progress: 100, time: "00:00:36", outfit: garmentTitle });
+    toast(`Garment "${garmentTitle}" added to catalogue`, "success");
+    switchNav("fit");
+  });
+
+  // Fit view
+  function renderSwatches() {
+    const grid = document.getElementById("colourSwatches");
+    grid.innerHTML = COLOURS.map(c => {
+      const active = state.selectedColour === c.name ? "active" : "";
+      const style = c.none ? "" : `background:${c.hex};`;
+      return `<button type="button" class="swatch ${c.none ? "swatch-none" : ""} ${active}" data-colour="${escapeHtml(c.name)}" title="${escapeHtml(c.name)}" aria-label="${escapeHtml(c.name)}">
+        <span class="swatch-inner" style="${style}"></span>
+      </button>`;
+    }).join("");
+    grid.querySelectorAll(".swatch").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.selectedColour = btn.dataset.colour;
+        renderSwatches();
+        updateAppearanceText();
+        renderOutfitPreview();
+      });
+    });
+  }
+
+  function updateAppearanceText() {
+    const fab = state.selectedFabric === "Garment's own fabric" ? "the garment's own fabric" : state.selectedFabric;
+    document.getElementById("appearanceSummary").textContent = `Fitting will use ${state.selectedColour} and ${fab}.`;
+  }
+
+  function renderFitControls() {
+    const avSel = document.getElementById("fitAvatarSelect");
+    avSel.innerHTML = state.avatars.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.label)}</option>`).join("");
+    document.getElementById("fitAvatarCount").textContent = `${state.avatars.length} avatar(s)`;
+
+    const query = document.getElementById("fitOutfitSearch").value.trim().toLowerCase();
+    const showAll = document.getElementById("showAllGarments").checked;
+    const list = state.outfits.filter(o => {
+      if (!showAll && state.fitMode === "catalogue" && o.category === "Uploaded" && !query) return true;
+      return !query || o.name.toLowerCase().includes(query) || o.category.toLowerCase().includes(query);
+    });
+    const outSel = document.getElementById("fitOutfitSelect");
+    outSel.innerHTML = `<option value="">-- pick an outfit (${list.length} available) --</option>` +
+      list.map(o => `<option value="${escapeHtml(o.id)}" ${o.id === state.selectedOutfitId ? "selected" : ""}>${escapeHtml(o.name)} (${escapeHtml(o.category)})</option>`).join("");
+
+    document.getElementById("fitOutfitStatus").textContent = list.length
+      ? `${list.length} outfit(s) loaded and ready.`
+      : "No matching outfits found.";
+    renderSwatches();
+    updateAppearanceText();
+    renderOutfitPreview();
+  }
+
+  function renderOutfitPreview() {
+    const box = document.getElementById("outfitPreviewBox");
+    const status = document.getElementById("fitStatusBox");
+    const outfit = state.outfits.find(o => o.id === state.selectedOutfitId);
+    if (!outfit) {
+      box.innerHTML = "choose an outfit — its picture appears here";
+      status.textContent = "pick an outfit";
+      return;
+    }
+    const chosenCol = COLOURS.find(c => c.name === state.selectedColour);
+    const swatchHex = (chosenCol && chosenCol.hex) ? chosenCol.hex : outfit.color;
+    if (outfit.img) {
+      box.innerHTML = `<img src="${outfit.img}" alt="${escapeHtml(outfit.name)}" style="max-height:110px;border-radius:10px;border:1px solid var(--border);"><strong style="color:var(--text-primary);">${escapeHtml(outfit.name)}</strong><span>${escapeHtml(state.selectedColour)} · ${escapeHtml(state.selectedFabric)}</span>`;
+    } else {
+      box.innerHTML = `<svg width="78" height="78" viewBox="0 0 80 80" aria-hidden="true">
+        <path d="M22 18 L34 12 L46 12 L58 18 L70 30 L60 40 L53 33 L53 68 L27 68 L27 33 L20 40 L10 30 Z" fill="${swatchHex}" stroke="rgba(15,23,42,0.18)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M34 12 Q40 22 46 12" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2"/>
+      </svg>
+      <strong style="color:var(--text-primary);">${escapeHtml(outfit.name)}</strong>
+      <span>${escapeHtml(outfit.category)} · ${escapeHtml(state.selectedColour)}</span>`;
+    }
+    status.textContent = `ready · ${outfit.name}`;
+  }
+
+  document.getElementById("fitOutfitSearch").addEventListener("input", renderFitControls);
+  document.getElementById("showAllGarments").addEventListener("change", renderFitControls);
+  document.getElementById("fitOutfitSelect").addEventListener("change", (e) => {
+    state.selectedOutfitId = e.target.value;
+    renderOutfitPreview();
+  });
+  document.getElementById("fabricSelect").addEventListener("change", (e) => {
+    state.selectedFabric = e.target.value;
+    updateAppearanceText();
+    renderOutfitPreview();
+  });
+  function updateComboStatus() {
+    const ids = ["comboInnerTop", "comboOuterTop", "comboInnerBottom", "comboOuterBottom"];
+    const picked = ids.map(id => document.getElementById(id).value).filter(Boolean);
+    document.getElementById("comboStatusText").textContent = picked.length
+      ? `${picked.length} garment(s) selected: ${picked.join(", ")}`
+      : "nothing added yet — choose a garment above";
+  }
+  ["comboInnerTop", "comboOuterTop", "comboInnerBottom", "comboOuterBottom"].forEach(id => {
+    document.getElementById(id).addEventListener("change", updateComboStatus);
+  });
+  document.getElementById("btnClearCombo").addEventListener("click", () => {
+    ["comboInnerTop", "comboOuterTop", "comboInnerBottom", "comboOuterBottom"].forEach(id => {
+      document.getElementById(id).value = "";
+    });
+    updateComboStatus();
+  });
+
+  document.getElementById("fitModeToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-mode]");
+    if (!btn) return;
+    state.fitMode = btn.dataset.mode;
+    document.querySelectorAll("#fitModeToggle button").forEach(b => b.classList.toggle("active", b === btn));
+    const isCombo = state.fitMode === "combo";
+    document.getElementById("cataloguePanel").style.display = isCombo ? "none" : "block";
+    document.getElementById("comboPanel").classList.toggle("open", isCombo);
+    if (!isCombo) renderFitControls();
+  });
+  document.getElementById("walkRefSelect").addEventListener("change", (e) => {
+    document.getElementById("walkRefCaption").textContent = e.target.value.replace(", reused", "") + " is cached — it will be reused";
+  });
+  document.getElementById("btnRunFit").addEventListener("click", () => {
+    const outfit = state.outfits.find(o => o.id === state.selectedOutfitId);
+    if (!outfit) { toast("Pick an outfit first before running FIT.", "warn"); return; }
+    const id = randomId("agent");
+    state.jobs.unshift({ id, name: "agent_C", status: "DONE", progress: 100, time: "00:00:44", outfit: `${outfit.name} (${state.selectedColour})` });
+    state.selectedJobId = id;
+    toast(`Fitting job ${id} completed`, "success");
+    switchNav("jobs");
+  });
+
+  // Jobs view
+  function renderJobsList() {
+    const listEl = document.getElementById("jobsList");
+    listEl.className = "jobs-list view-" + state.jobsViewMode;
+    if (!state.jobs.length) {
+      listEl.innerHTML = `<div class="subcard" style="text-align:center;color:var(--text-muted);">No jobs in queue. Create an avatar or run a virtual fit to populate jobs.</div>`;
+      return;
+    }
+    listEl.innerHTML = state.jobs.map(j => `
+      <div class="job-row ${j.id === state.selectedJobId ? "selected" : ""}">
+        <div class="job-info">
+          <div class="job-title">${escapeHtml(j.name)}</div>
+          <div class="job-id">${escapeHtml(j.id)}</div>
+        </div>
+        <div class="job-progress-wrap">
+          <div class="job-status-line" style="color:var(--text-primary);">
+            <span style="color:var(--success-dot);">●</span>
+            <span>${escapeHtml(j.status)}</span>
+            <span style="color:var(--text-secondary);font-weight:500;">done</span>
+          </div>
+          <div class="job-progress-bar"><div class="job-progress-fill" style="width:${j.progress}%"></div></div>
+        </div>
+        <div class="job-actions">
+          <button class="btn btn-secondary btn-sm" data-job-action="pipeline" data-job-id="${escapeHtml(j.id)}">Pipeline</button>
+          <button class="btn btn-secondary btn-sm" data-job-action="log" data-job-id="${escapeHtml(j.id)}">Log</button>
+          <button class="btn btn-danger btn-sm" data-job-action="delete" data-job-id="${escapeHtml(j.id)}">Delete</button>
+        </div>
+      </div>
+    `).join("");
+
+    listEl.querySelectorAll("button[data-job-action]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.jobId;
+        const job = state.jobs.find(x => x.id === id);
+        const action = btn.dataset.jobAction;
+        if (action === "pipeline" && job) {
+          state.selectedJobId = job.id;
+          document.getElementById("pipeJobId").textContent = job.id;
+          document.getElementById("pipeOutfitLabel").textContent = job.outfit || "Outfit not specified";
+          document.getElementById("pipeTotalTime").textContent = job.time || "00:00:44";
+          renderJobsList();
+          renderPipeline();
+          document.getElementById("pipelinePanel").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (action === "log" && job) {
+          const logText = `[00:00:00] job=${job.id} started\n[00:00:02] stage=01 Avatar & Sizing Setup\n[00:00:44] ${job.id}: passed in 44.3 s\n[00:00:44] status=COMPLETED`;
+          openModal(`Job Log — ${job.id}`, `<pre class="code-block">${escapeHtml(logText)}</pre>`, logText);
+        } else if (action === "delete") {
+          state.jobs = state.jobs.filter(x => x.id !== id);
+          if (state.selectedJobId === id) state.selectedJobId = state.jobs[0] ? state.jobs[0].id : "";
+          renderJobsList();
+          toast(`Deleted job ${id}`);
+        }
+      });
+    });
+  }
+
+  document.getElementById("jobsViewMode").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-jview]");
+    if (!btn) return;
+    state.jobsViewMode = btn.dataset.jview;
+    document.querySelectorAll("#jobsViewMode button").forEach(b => b.classList.toggle("active", b === btn));
+    renderJobsList();
+  });
+  document.getElementById("btnDeleteAllJobs").addEventListener("click", () => {
+    if (!state.jobs.length) { toast("No jobs to delete."); return; }
+    state.jobs = [];
+    renderJobsList();
+    toast("All completed jobs deleted");
+  });
+  document.getElementById("deliverableViewToggle").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-dview]");
+    if (!btn) return;
+    state.deliverableView = btn.dataset.dview;
+    document.querySelectorAll("#deliverableViewToggle button").forEach(b => b.classList.toggle("active", b === btn));
+    renderStageDetail();
+  });
+  document.getElementById("btnCopyLog").addEventListener("click", () => {
+    copyText("avatar-89fb0b9ef0: passed in 44.3 s\nstep 1 (Avatar): avatar-89fb0b9ef0: passed in 44.3 s", "Pipeline log copied");
+  });
+  document.getElementById("btnRefreshPipe").addEventListener("click", () => {
+    renderPipeline();
+    toast("Pipeline status refreshed", "success");
+  });
+  document.getElementById("btnCompactPipe").addEventListener("click", (e) => {
+    state.compactPipe = !state.compactPipe;
+    e.currentTarget.textContent = state.compactPipe ? "Expanded view" : "Compact view";
+    document.getElementById("pipelineGrid").style.gridTemplateColumns = state.compactPipe ? "1fr" : "";
+  });
+
+  function renderPipeline() {
+    const tl = document.getElementById("stageTimeline");
+    tl.innerHTML = STAGES.map(s => {
+      const isActive = s.num === state.selectedStage;
+      const isDone = s.status === "DONE";
+      return `<button type="button" class="stage-nav-item ${isActive ? "active" : ""} ${isDone ? "is-done" : ""}" data-stage="${s.num}">
+        <span class="stage-nav-left">
+          <span class="stage-circle">${String(s.num).padStart(2, "0")}</span>
+          <span class="stage-nav-name">${escapeHtml(s.title)}</span>
+        </span>
+        <span class="badge ${isDone ? "badge-done" : "badge-pending"}">${s.status}</span>
+      </button>`;
+    }).join("");
+    tl.querySelectorAll(".stage-nav-item").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.selectedStage = Number(btn.dataset.stage);
+        renderPipeline();
+      });
+    });
+    renderStageDetail();
+  }
+
+  function renderDelivCard(item, stageNum) {
+    const badgeCls = item.kind === "ready" ? "badge-ready" : item.kind === "generated" ? "badge-generated" : item.kind === "await" ? "badge-await" : "badge-na";
+    let extra = "";
+    if (item.viewport) {
+      extra += `<div class="avatar-viewport" id="avatarViewport"><canvas id="avatarCanvas"></canvas><span class="avatar-hint">Drag to rotate</span></div>`;
+    }
+    if (item.upload) {
+      extra += `<div style="margin-top:9px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-upload-btn="${escapeHtml(item.upload)}">${escapeHtml(item.upload)}</button>
+        <div class="helper-caption" style="margin:6px 0 0;">Stored with this job only; not verified or used by the fitting pipeline.</div>
+      </div>`;
+    }
+    if (item.evidenceForm === "fabric") {
+      extra += `<div class="evidence-form-grid">
+        <div><label>Shrinkage length (%)</label><input type="text" data-ev="shrinkLen" value="${escapeHtml(state.evidence.shrinkLen)}"></div>
+        <div><label>Shrinkage width (%)</label><input type="text" data-ev="shrinkWid" value="${escapeHtml(state.evidence.shrinkWid)}"></div>
+        <div><label>Pilling grade</label><input type="text" data-ev="pilling" value="${escapeHtml(state.evidence.pilling)}"></div>
+        <div><label>Colorfastness grade</label><input type="text" data-ev="colorfast" value="${escapeHtml(state.evidence.colorfast)}"></div>
+        <div><label>Seam strength (N)</label><input type="text" data-ev="seamStr" value="${escapeHtml(state.evidence.seamStr)}"></div>
+        <div><label>Measured GSM</label><input type="text" data-ev="gsm" value="${escapeHtml(state.evidence.gsm)}"></div>
+        <div><label>Sample / lot reference</label><input type="text" data-ev="sampleLot" value="${escapeHtml(state.evidence.sampleLot)}"></div>
+        <div><label>Method and edition</label><input type="text" data-ev="method" value="${escapeHtml(state.evidence.method)}"></div>
+        <div><label>Laboratory</label><input type="text" data-ev="lab" value="${escapeHtml(state.evidence.lab)}"></div>
+        <div><label>Recorded by (self-reported)</label><input type="text" data-ev="recordedBy" value="${escapeHtml(state.evidence.recordedBy)}"></div>
+        <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+          <div style="flex:1;min-width:160px;"><label>Notes / conditions</label><input type="text" data-ev="notes" value="${escapeHtml(state.evidence.notes)}"></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-save-ev="record">Save unverified record</button>
+        </div>
+      </div>`;
+    } else if (item.evidenceForm === "colorway") {
+      extra += `<div class="evidence-form-grid">
+        <div><label>Color difference (Delta E)</label><input type="text" data-ev="deltaE" value="${escapeHtml(state.evidence.deltaE)}"></div>
+        <div><label>Pantone reference</label><input type="text" data-ev="pantone" value="${escapeHtml(state.evidence.pantone)}"></div>
+        <div><label>Sample / lot reference</label><input type="text" data-ev="sampleLot" value="${escapeHtml(state.evidence.sampleLot)}"></div>
+        <div><label>Method and edition</label><input type="text" data-ev="method" value="${escapeHtml(state.evidence.method)}"></div>
+        <div><label>Laboratory</label><input type="text" data-ev="lab" value="${escapeHtml(state.evidence.lab)}"></div>
+        <div><label>Recorded by (self-reported)</label><input type="text" data-ev="recordedBy" value="${escapeHtml(state.evidence.recordedBy)}"></div>
+        <div style="grid-column:1 / -1;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+          <div style="flex:1;min-width:160px;"><label>Notes / conditions</label><input type="text" data-ev="notes" value="${escapeHtml(state.evidence.notes)}"></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-save-ev="record">Save unverified record</button>
+        </div>
+      </div>`;
+    }
+    if (item.feedbackForm) {
+      const prefix = item.feedbackForm;
+      extra += `<div class="evidence-form-grid">
+        <div><label>Recorded by (self-reported)</label><input type="text" data-fb="${prefix}By" value="${escapeHtml(state.feedback[prefix + "By"])}"></div>
+        <div><label>Notes / corrections</label><textarea rows="2" style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border-strong);font-size:12px;" data-fb="${prefix}Notes">${escapeHtml(state.feedback[prefix + "Notes"])}</textarea></div>
+      </div>
+      <div style="margin-top:8px;"><button type="button" class="btn btn-secondary btn-sm" data-save-ev="observations">Save unverified observations</button></div>`;
+    }
+    if (item.pomForm) {
+      extra += `<div class="evidence-form-grid">
+        <div><label>Sample reference</label><input type="text" placeholder="e.g. PP-01"></div>
+        <div><label>Recorded by (self-reported)</label><input type="text" placeholder="Name / role"></div>
+      </div>
+      <div id="pomRowsWrap">${state.pomRows.map((r, idx) => `<div class="pom-row">
+        <input type="text" placeholder="Point of" value="${escapeHtml(r.point)}" data-pom-idx="${idx}" data-pom-key="point">
+        <input type="text" placeholder="Measure" value="${escapeHtml(r.measure)}" data-pom-idx="${idx}" data-pom-key="measure">
+        <input type="text" placeholder="T" value="${escapeHtml(r.target)}" data-pom-idx="${idx}" data-pom-key="target">
+        <input type="text" placeholder="A" value="${escapeHtml(r.actual)}" data-pom-idx="${idx}" data-pom-key="actual">
+        <input type="text" placeholder="±" value="${escapeHtml(r.tol)}" data-pom-idx="${idx}" data-pom-key="tol">
+      </div>`).join("")}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" data-add-pom="1">Add point of measure</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-save-ev="observations">Save unverified observations</button>
+      </div>`;
+    }
+    const actionsHtml = item.actions ? `<div class="deliv-actions">${item.actions.map(a => `<button type="button" class="btn btn-secondary btn-sm" data-deliv-action="${escapeHtml(a)}" data-deliv-title="${escapeHtml(item.title)}" data-deliv-file="${escapeHtml(item.file || "")}" data-stage="${stageNum}">${escapeHtml(a)}</button>`).join("")}</div>` : "";
+    return `<div class="deliv-card">
+      <div class="deliv-card-top">
+        <div style="min-width:0;">
+          <div class="deliv-title">${escapeHtml(item.title)}</div>
+          ${item.file ? `<div class="deliv-file">${escapeHtml(item.file)}</div>` : ""}
+          ${item.desc ? `<p class="deliv-desc">${escapeHtml(item.desc)}</p>` : ""}
+        </div>
+        <span class="badge ${badgeCls}">${escapeHtml(item.badge)}</span>
+      </div>
+      ${extra}
+      ${actionsHtml}
+    </div>`;
+  }
+
+  function renderWorkbookCard(stageNum) {
+    return `<div class="deliv-card">
+      <div class="callout-warn" style="margin:0 0 10px;">
+        <strong>Draft — Not For Production</strong>
+        A workbook does not create missing deliverables or verify evidence.
+      </div>
+      <div class="deliv-card-top">
+        <div>
+          <div class="deliv-title">Stage evidence workbook</div>
+          <div class="deliv-file">stage-${stageNum}-workbook.html</div>
+          <p class="deliv-desc">Live source-backed snapshot with recorded data and missing work; download as a standalone HTML page.</p>
+        </div>
+        <span class="badge badge-pending">DRAFT</span>
+      </div>
+      <div class="deliv-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-workbook-open="${stageNum}">Open</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-workbook-dl="${stageNum}">Download</button>
+      </div>
+    </div>`;
+  }
+
+  function renderStageDetail() {
+    const stage = STAGES.find(s => s.num === state.selectedStage) || STAGES[0];
+    const showUser = state.deliverableView === "both" || state.deliverableView === "user";
+    const showTailor = state.deliverableView === "both" || state.deliverableView === "tailor";
+    const userCount = stage.userItems.filter(i => i.kind === "ready" || i.kind === "generated").length || 1;
+    const tailorCount = stage.tailorItems.filter(i => i.kind === "ready" || i.kind === "generated").length || 1;
+
+    const container = document.getElementById("stageDetailContainer");
+    container.innerHTML = `
+      <div class="stage-detail-head">
+        <div>
+          <p class="eyebrow" style="margin:0;color:var(--text-secondary);">Stage ${String(stage.num).padStart(2, "0")} / 12</p>
+          <h3 class="stage-detail-title">${escapeHtml(stage.title)}</h3>
+          <p class="stage-detail-sub">${escapeHtml(stage.subtitle)}</p>
+        </div>
+        <span class="badge ${stage.status === "DONE" ? "badge-done" : "badge-pending"}">${stage.status}</span>
+      </div>
+
+      <div class="subcard">
+        <div style="font-size:13.5px;font-weight:700;">Stage work-product inventory</div>
+        <p class="helper-caption" style="margin:3px 0 10px;">Recorded files and missing options only. This is not a replacement for missing deliverables or production approval.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnViewStageJson">View JSON</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnViewStageHtml">View HTML</button>
+        </div>
+      </div>
+
+      <div class="callout-warn">
+        <strong>Evidence &amp; Production Review</strong>
+        Options describe intended work products, not implemented capabilities. Observed means an operation was recorded, not that the entire stage is complete. Not recorded means no stage-specific telemetry was captured. An available file or simulation is not factory approval; verify physical samples and obtain authorized release before production.
+      </div>
+
+      ${stage.reviewNote ? `<div class="callout-warn"><strong>Review Required</strong>${escapeHtml(stage.reviewNote)}</div>` : ""}
+
+      <div class="deliverables-columns ${showUser && showTailor ? "" : "single-col"}">
+        ${showUser ? `<div class="deliv-col-card">
+          <div class="deliv-col-head"><span>User Preview Deliverables</span><span class="deliv-count">${userCount} items</span></div>
+          ${renderWorkbookCard(stage.num)}
+          ${stage.userItems.map(i => renderDelivCard(i, stage.num)).join("")}
+        </div>` : ""}
+        ${showTailor ? `<div class="deliv-col-card">
+          <div class="deliv-col-head"><span>Tailor / Factory Deliverables</span><span class="deliv-count">${tailorCount} items</span></div>
+          ${renderWorkbookCard(stage.num)}
+          ${stage.tailorItems.map(i => renderDelivCard(i, stage.num)).join("")}
+        </div>` : ""}
+      </div>
+
+      <div class="subcard" style="margin-top:14px;">
+        <div style="font-size:13.5px;font-weight:700;">Stage activity</div>
+        <div class="activity-grid">
+          <div><div style="font-weight:700;font-size:11.5px;margin-bottom:3px;">Input</div><div style="color:var(--text-secondary);">${escapeHtml(stage.input)}</div></div>
+          <div><div style="font-weight:700;font-size:11.5px;margin-bottom:3px;">Intended output</div><div style="color:var(--text-secondary);">${escapeHtml(stage.intended)}</div></div>
+        </div>
+        ${(stage.ops || (stage.op ? [stage.op] : [])).length ? (stage.ops || [stage.op]).map(op => `<div class="activity-op" style="margin-bottom:6px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><strong>${escapeHtml(op.name)}</strong><span class="badge ${op.badge === "done" ? "badge-done" : "badge-pending"}">${escapeHtml(op.badge)}</span></div>
+          <div style="color:var(--text-secondary);">${escapeHtml(op.desc)}</div>
+          ${op.files ? `<div style="color:var(--text-muted);font-family:var(--font-mono);font-size:11.5px;margin-top:3px;">${escapeHtml(op.files)}</div>` : ""}
+          ${op.log ? `<div style="color:#9b2c2c;font-family:var(--font-mono);font-size:11.5px;margin-top:3px;">${escapeHtml(op.log)}</div>` : ""}
+        </div>`).join("") : `<div class="helper-caption" style="margin:6px 0 0;">No related operations recorded.</div>`}
+        ${false ? `<div class="activity-op">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><strong>${escapeHtml(stage.op.name)}</strong><span class="badge ${stage.op.badge === "done" ? "badge-done" : "badge-pending"}">${escapeHtml(stage.op.badge)}</span></div>
+          <div style="color:var(--text-secondary);">${escapeHtml(stage.op.desc)}</div>
+          ${stage.op.files ? `<div style="color:var(--text-muted);font-family:var(--font-mono);font-size:11.5px;margin-top:3px;">${escapeHtml(stage.op.files)}</div>` : ""}
+          ${stage.op.log ? `<div style="color:#9b2c2c;font-family:var(--font-mono);font-size:11.5px;margin-top:3px;">${escapeHtml(stage.op.log)}</div>` : ""}
+        </div>` : `<div class="helper-caption" style="margin:6px 0 0;">No related operations recorded.</div>`}
+      </div>
+
+      <div class="subcard" style="margin-top:12px;">
+        <div style="font-size:13.5px;font-weight:700;">Job errors</div>
+        <div class="log-lines">avatar-89fb0b9ef0: passed in 44.3 s<br>step 1 (Avatar): avatar-89fb0b9ef0: passed in 44.3 s</div>
+      </div>
+
+      <details class="accordion" style="margin-top:12px;">
+        <summary>Diagnostics &amp; raw events</summary>
+        <div class="accordion-body">
+          <pre class="code-block" style="margin-top:6px;">${escapeHtml(JSON.stringify({ job_id: state.selectedJobId, stage: stage.num, title: stage.title, status: stage.status, recorded_at: "2027-01-01T18:54:00Z" }, null, 2))}</pre>
+        </div>
+      </details>
+    `;
+
+    // Wire buttons inside stage detail
+    document.getElementById("btnViewStageJson").addEventListener("click", () => {
+      const payload = JSON.stringify({
+        stage: stage.num,
+        title: stage.title,
+        status: stage.status,
+        user_deliverables: stage.userItems.map(i => ({ title: i.title, status: i.badge })),
+        tailor_deliverables: stage.tailorItems.map(i => ({ title: i.title, status: i.badge }))
+      }, null, 2);
+      openModal(`Stage ${stage.num} Inventory JSON`, `<pre class="code-block">${escapeHtml(payload)}</pre>`, payload);
+    });
+    document.getElementById("btnViewStageHtml").addEventListener("click", () => {
+      openModal(`Stage ${stage.num} Evidence Workbook`, `<div class="callout-warn" style="margin-top:0;"><strong>Draft — Not For Production</strong>Standalone snapshot for Stage ${stage.num}: ${escapeHtml(stage.title)} (${stage.status}).</div><p><strong>Input:</strong> ${escapeHtml(stage.input)}</p><p><strong>Intended Output:</strong> ${escapeHtml(stage.intended)}</p>`);
+    });
+    container.querySelectorAll("[data-workbook-open]").forEach(btn => btn.addEventListener("click", () => {
+      const n = btn.dataset.workbookOpen;
+      openModal(`stage-${n}-workbook.html`, `<div class="callout-warn" style="margin-top:0;"><strong>Draft — Not For Production</strong>Live source-backed snapshot with recorded data and missing work for Stage ${n}.</div><p>Recorded job: <code>${escapeHtml(state.selectedJobId)}</code></p><p>Stage status: <strong>${stage.status}</strong></p>`);
+    }));
+    container.querySelectorAll("[data-workbook-dl]").forEach(btn => btn.addEventListener("click", () => {
+      toast(`Prepared stage-${btn.dataset.workbookDl}-workbook.html for download`, "success");
+    }));
+    container.querySelectorAll("[data-deliv-action]").forEach(btn => btn.addEventListener("click", () => {
+      const act = btn.dataset.delivAction;
+      const title = btn.dataset.delivTitle;
+      const file = btn.dataset.delivFile;
+      if (act === "Copy link") copyText(`https://studio.local/artifacts/${file || title}`, "Asset link copied");
+      else if (act === "Download") toast(`Downloading ${file || title}...`, "success");
+      else {
+        const sample = file.includes("json")
+          ? JSON.stringify({ height_cm: 160, chest_cm: 94, waist_cm: 80, hip_cm: 96, source: "typed_measurements", confidence: "draft" }, null, 2)
+          : `Asset: ${title}\nFile: ${file}\nStatus: READY`;
+        openModal(`${title} — Preview`, `<pre class="code-block">${escapeHtml(sample)}</pre>`, sample);
+      }
+    }));
+    container.querySelectorAll("[data-upload-btn]").forEach(btn => btn.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.onchange = () => {
+        if (inp.files[0]) toast(`Attached "${inp.files[0].name}" (unverified draft)`, "success");
+      };
+      inp.click();
+    }));
+    container.querySelectorAll("input[data-ev]").forEach(inp => inp.addEventListener("input", () => {
+      state.evidence[inp.dataset.ev] = inp.value;
+    }));
+    container.querySelectorAll("[data-fb]").forEach(inp => inp.addEventListener("input", () => {
+      state.feedback[inp.dataset.fb] = inp.value;
+    }));
+    container.querySelectorAll("[data-pom-idx]").forEach(inp => inp.addEventListener("input", () => {
+      state.pomRows[Number(inp.dataset.pomIdx)][inp.dataset.pomKey] = inp.value;
+    }));
+    container.querySelectorAll("[data-add-pom]").forEach(btn => btn.addEventListener("click", () => {
+      state.pomRows.push({ point: "", measure: "", target: "", actual: "", tol: "" });
+      renderStageDetail();
+    }));
+    container.querySelectorAll("[data-save-ev]").forEach(btn => btn.addEventListener("click", () => {
+      toast(btn.dataset.saveEv === "observations" ? "Saved unverified observations locally" : "Saved unverified evidence record locally", "success");
+    }));
+
+    if (stage.num === 1 && showUser) initAvatarCanvas();
+  }
+
+  // Interactive draggable mannequin silhouette on Canvas for Stage 01
+  function initAvatarCanvas() {
+    const canvas = document.getElementById("avatarCanvas");
+    const viewport = document.getElementById("avatarViewport");
+    if (!canvas || !viewport) return;
+    const ctx = canvas.getContext("2d");
+
+    function draw() {
+      const rect = viewport.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(200, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(160, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2;
+      const rot = state.avatarAngle;
+      const scaleX = Math.max(0.55, Math.abs(Math.cos(rot)));
+      const sideOffset = Math.sin(rot) * 14;
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(30, 41, 59, 0.12)";
+      ctx.beginPath();
+      ctx.ellipse(cx, h - 18, 36 * scaleX + 12, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      const skin = "#dbc9b6";
+      const suit = "#949aa3";
+      const suitDark = "#787f89";
+
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.ellipse(cx, 38, 12, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Neck
+      ctx.fillRect(cx - 4.5, 49, 9, 9);
+
+      // Arms (A-pose)
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx - 18 * scaleX + sideOffset * 0.15, 65);
+      ctx.lineTo(cx - 42 * scaleX, 114);
+      ctx.moveTo(cx + 18 * scaleX - sideOffset * 0.15, 65);
+      ctx.lineTo(cx + 42 * scaleX, 114);
+      ctx.stroke();
+
+      // Legs
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.moveTo(cx - 11 * scaleX, 134);
+      ctx.lineTo(cx - 14 * scaleX, h - 22);
+      ctx.moveTo(cx + 11 * scaleX, 134);
+      ctx.lineTo(cx + 14 * scaleX, h - 22);
+      ctx.stroke();
+
+      // Torso (grey bodysuit)
+      const grad = ctx.createLinearGradient(cx - 24, 58, cx + 24, 140);
+      grad.addColorStop(0, suit);
+      grad.addColorStop(1, suitDark);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(cx - 20 * scaleX, 58);
+      ctx.lineTo(cx + 20 * scaleX, 58);
+      ctx.lineTo(cx + 24 * scaleX, 78);
+      ctx.lineTo(cx + 15 * scaleX, 108);
+      ctx.lineTo(cx + 19 * scaleX, 136);
+      ctx.lineTo(cx + 3 * scaleX, 142);
+      ctx.lineTo(cx - 3 * scaleX, 142);
+      ctx.lineTo(cx - 19 * scaleX, 136);
+      ctx.lineTo(cx - 15 * scaleX, 108);
+      ctx.lineTo(cx - 24 * scaleX, 78);
+      ctx.closePath();
+      ctx.fill();
+
+      // Short sleeves
+      ctx.fillStyle = suitDark;
+      ctx.beginPath();
+      ctx.moveTo(cx - 19 * scaleX, 59);
+      ctx.lineTo(cx - 32 * scaleX, 82);
+      ctx.lineTo(cx - 22 * scaleX, 87);
+      ctx.lineTo(cx - 14 * scaleX, 70);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + 19 * scaleX, 59);
+      ctx.lineTo(cx + 32 * scaleX, 82);
+      ctx.lineTo(cx + 22 * scaleX, 87);
+      ctx.lineTo(cx + 14 * scaleX, 70);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    draw();
+    let dragging = false;
+    let lastX = 0;
+    viewport.addEventListener("pointerdown", (e) => { dragging = true; lastX = e.clientX; viewport.setPointerCapture(e.pointerId); });
+    viewport.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      state.avatarAngle += (e.clientX - lastX) * 0.015;
+      lastX = e.clientX;
+      draw();
+    });
+    viewport.addEventListener("pointerup", () => { dragging = false; });
+    window.addEventListener("resize", draw);
+  }
+
+  function updateCompareBar() {
+    const count = state.compareSelectedIds.length;
+    document.getElementById("compareCountLabel").textContent = `${count} of 4 selected`;
+    document.getElementById("btnCompareSelected").disabled = count < 2;
+  }
+
+  function toggleCompareItem(id, checked) {
+    if (checked) {
+      if (state.compareSelectedIds.length >= 4) { toast("You can compare up to 4 models at once.", "warn"); renderOutputs(); return; }
+      if (!state.compareSelectedIds.includes(id)) state.compareSelectedIds.push(id);
+    } else {
+      state.compareSelectedIds = state.compareSelectedIds.filter(x => x !== id);
+    }
+    updateCompareBar();
+  }
+
+  function silhouetteSvg(color = "#9aa3b2", size = 34) {
+    return `<svg width="${size}" height="${Math.round(size * 1.45)}" viewBox="0 0 36 52" aria-hidden="true">
+      <circle cx="18" cy="9" r="5" fill="${color}"/>
+      <path d="M11 16 h14 l3 15 h-3 l-1-10 v24 h-4 v-14 h-4 v14 h-4 v-24 l-1 10 h-3 z" fill="${color}"/>
+    </svg>`;
+  }
+
+  function renderOutputs() {
+    updateCompareBar();
+    const avList = document.getElementById("outputsAvatarsList");
+    avList.innerHTML = state.outputAvatars.map(av => {
+      const checked = state.compareSelectedIds.includes(av.id) ? "checked" : "";
+      return `<div class="avatar-output-row">
+        <div class="output-thumb-sm">${silhouetteSvg("#b0b8c5", 28)}</div>
+        <div class="output-row-main">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14.5px;">${escapeHtml(av.title)}</strong>
+            ${av.newest ? `<span class="badge badge-generated" style="text-transform:lowercase;">newest</span>` : ""}
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(av.meta)}</div>
+          <div class="output-row-actions">
+            <button type="button" class="btn btn-ghost-blue btn-sm" data-out-action="view-body" data-id="${escapeHtml(av.id)}">View body (Output 1)</button>
+            <label class="compare-check"><input type="checkbox" data-compare-id="${escapeHtml(av.id)}" ${checked}><span>Compare</span></label>
+            <button type="button" class="btn btn-ghost-blue btn-sm" data-out-action="fit-avatar" data-id="${escapeHtml(av.id)}">Fit outfits on this avatar</button>
+            <button type="button" class="btn btn-danger btn-sm" data-out-action="del-avatar" data-id="${escapeHtml(av.id)}">Delete</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("") || `<div class="subcard" style="color:var(--text-muted);font-size:13px;">No saved avatars yet.</div>`;
+
+    const fitList = document.getElementById("outputsFittedList");
+    fitList.className = "fitted-outputs-grid " + state.outputsViewMode;
+    fitList.innerHTML = state.fittedOutputs.map(fo => {
+      const checked = state.compareSelectedIds.includes(fo.id) ? "checked" : "";
+      return `<div class="fitted-output-row" style="margin-bottom:0;">
+        <div class="output-thumb-xs" style="gap:2px;display:flex;align-items:center;justify-content:center;">
+          ${silhouetteSvg(fo.color, 15)}${silhouetteSvg(fo.color, 15)}
+        </div>
+        <div class="output-row-main">
+          <button type="button" style="background:none;border:none;padding:0;font-size:13.5px;font-weight:700;color:var(--accent);" data-out-action="preview-fit" data-id="${escapeHtml(fo.id)}">${escapeHtml(fo.title)}</button>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(fo.meta)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="compare-check"><input type="checkbox" data-compare-id="${escapeHtml(fo.id)}" ${checked}><span>Compare</span></label>
+          <button type="button" class="btn btn-ghost-blue btn-sm" data-out-action="dl-fit" data-id="${escapeHtml(fo.id)}">Download</button>
+          <button type="button" class="btn btn-danger btn-sm" data-out-action="del-fit" data-id="${escapeHtml(fo.id)}">Delete</button>
+        </div>
+      </div>`;
+    }).join("") || `<div class="subcard" style="color:var(--text-muted);font-size:13px;">No fitted outputs yet.</div>`;
+
+    document.querySelectorAll("#view-outputs input[data-compare-id]").forEach(chk => {
+      chk.addEventListener("change", () => toggleCompareItem(chk.dataset.compareId, chk.checked));
+    });
+    document.querySelectorAll("#view-outputs button[data-out-action]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.outAction;
+        const id = btn.dataset.id;
+        if (act === "view-body") {
+          const av = state.outputAvatars.find(a => a.id === id);
+          if (av) openModal(`${av.title} — Output 1`, `<p>${escapeHtml(av.meta)}</p><div style="display:grid;place-items:center;background:#f3f6fb;border-radius:12px;padding:24px;margin-top:10px;">${silhouetteSvg("#8d99ae", 74)}</div>`);
+        } else if (act === "fit-avatar") {
+          switchNav("fit");
+        } else if (act === "del-avatar") {
+          state.outputAvatars = state.outputAvatars.filter(a => a.id !== id);
+          state.compareSelectedIds = state.compareSelectedIds.filter(x => x !== id);
+          renderOutputs();
+          toast("Avatar deleted from outputs");
+        } else if (act === "preview-fit") {
+          const fo = state.fittedOutputs.find(f => f.id === id);
+          if (fo) openModal(fo.title, `<p>${escapeHtml(fo.meta)}</p><div style="display:flex;justify-content:center;gap:28px;background:#f3f6fb;border-radius:12px;padding:24px;margin-top:10px;">${silhouetteSvg(fo.color, 64)}${silhouetteSvg(fo.color, 64)}</div>`);
+        } else if (act === "dl-fit") {
+          toast(`Prepared ${id}.glb for download`, "success");
+        } else if (act === "del-fit") {
+          state.fittedOutputs = state.fittedOutputs.filter(f => f.id !== id);
+          state.compareSelectedIds = state.compareSelectedIds.filter(x => x !== id);
+          renderOutputs();
+          toast("Output deleted");
+        }
+      });
+    });
+  }
+
+  document.getElementById("outputsViewMode").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-oview]");
+    if (!btn) return;
+    state.outputsViewMode = btn.dataset.oview;
+    document.querySelectorAll("#outputsViewMode button").forEach(b => b.classList.toggle("active", b === btn));
+    renderOutputs();
+  });
+  document.getElementById("btnDeleteAllOutputs").addEventListener("click", () => {
+    state.fittedOutputs = [];
+    state.compareSelectedIds = state.compareSelectedIds.filter(id => state.outputAvatars.some(a => a.id === id));
+    renderOutputs();
+    toast("All fitted outputs deleted");
+  });
+  document.getElementById("btnCompareSelected").addEventListener("click", () => {
+    const all = [...state.outputAvatars, ...state.fittedOutputs];
+    const items = state.compareSelectedIds.map(id => all.find(x => x.id === id)).filter(Boolean);
+    openModal(`Compare ${items.length} 3D Models`, `<div class="compare-modal-grid">${items.map(it => `<div class="subcard" style="text-align:center;">
+      <div style="margin-bottom:8px;">${silhouetteSvg(it.color || "#8d99ae", 46)}</div>
+      <div style="font-weight:700;font-size:13px;">${escapeHtml(it.title)}</div>
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;">${escapeHtml(it.meta)}</div>
+    </div>`).join("")}</div>`);
+  });
+
+  function renderAssets() {
+    const grid = document.getElementById("assetsGrid");
+    const cat = state.assetCategory;
+    const q = state.assetSearch.trim().toLowerCase();
+    const scope = state.assetScope;
+
+    let items = scope === "generated"
+      ? state.outfits.filter(o => o.category === "Uploaded")
+      : state.outfits.slice();
+
+    if (cat !== "all") items = items.filter(o => o.category === cat);
+    if (q) items = items.filter(o => o.name.toLowerCase().includes(q) || o.fabric.toLowerCase().includes(q));
+
+    document.getElementById("assetsCountPill").textContent = `${items.length} ${items.length === 1 ? "outfit" : "outfits"}`;
+
+    if (!items.length) {
+      grid.innerHTML = `<div class="assets-empty">No generated outfits match these filters. Choose “All catalogue outfits” to browse designs.</div>`;
+      return;
+    }
+    grid.innerHTML = `<div class="grid-3">${items.map(o => `
+      <div class="card" style="padding:16px;">
+        <div class="asset-thumb" style="background:linear-gradient(135deg, #f8fafc 0%, #e7eef8 100%);">
+          ${o.img ? `<img src="${o.img}" alt="${escapeHtml(o.name)}" style="max-height:110px;border-radius:8px;">` : `<svg width="62" height="62" viewBox="0 0 80 80"><path d="M22 18 L34 12 L46 12 L58 18 L70 30 L60 40 L53 33 L53 68 L27 68 L27 33 L20 40 L10 30 Z" fill="${o.color}" stroke="rgba(15,23,42,0.16)" stroke-width="2"/></svg>`}
+        </div>
+        <div class="deliv-card-top">
+          <div>
+            <div class="deliv-title">${escapeHtml(o.name)}</div>
+            <div class="deliv-file">${escapeHtml(o.fabric)}</div>
+          </div>
+          <span class="badge badge-ready">${escapeHtml(o.category)}</span>
+        </div>
+        <div class="deliv-actions">
+          <button type="button" class="btn btn-ghost-blue btn-sm" data-use-outfit="${escapeHtml(o.id)}">Use in Fit</button>
+        </div>
+      </div>
+    `).join("")}</div>`;
+    grid.querySelectorAll("[data-use-outfit]").forEach(btn => btn.addEventListener("click", () => {
+      state.selectedOutfitId = btn.dataset.useOutfit;
+      switchNav("fit");
+    }));
+  }
+
+  document.getElementById("btnApplyAssetFilters").addEventListener("click", () => {
+    state.assetCategory = document.getElementById("assetCategoryFilter").value;
+    state.assetSearch = document.getElementById("assetSearchFilter").value;
+    state.assetWave = document.getElementById("assetWaveFilter").value;
+    state.assetScope = document.getElementById("assetScopeFilter").value;
+    renderAssets();
+  });
+  document.getElementById("assetScopeFilter").addEventListener("change", (e) => {
+    state.assetScope = e.target.value;
+    renderAssets();
+  });
+  document.getElementById("btnOpenExpandedAssets").addEventListener("click", () => {
+    state.assetScope = "all";
+    document.getElementById("assetScopeFilter").value = "all";
+    renderAssets();
+    toast("Showing all catalogue outfits", "success");
+  });
+
+  window.__openJob = (id) => { state.selectedJobId = id; switchNav("jobs"); };
+  window.__dlToast = (name) => toast(`Prepared ${name} for download`, "success");
+
+  const CUSTOM_EASE_FIELDS = [
+    { key: "height", label: "height", body: "160.0 cm", active: false },
+    { key: "weight", label: "weight", body: "53.0 cm", active: false },
+    { key: "neck", label: "neck", body: "34.8 cm", active: false },
+    { key: "shoulder_width", label: "shoulder width", body: "40.0 cm", active: false },
+    { key: "chest", label: "chest", body: "88.9 cm", active: true, val: "2" },
+    { key: "underbust", label: "underbust", body: "80.8 cm", active: false },
+    { key: "waist", label: "waist", body: "73.2 cm", active: true, val: "2" },
+    { key: "hip", label: "hip", body: "88.2 cm", active: true, val: "2" },
+    { key: "back_length", label: "back length", body: "41.4 cm", active: false },
+    { key: "sleeve", label: "sleeve", body: "54.6 cm", active: false },
+    { key: "upper_arm", label: "upper arm", body: "25.1 cm", active: true, val: "2" },
+    { key: "wrist", label: "wrist", body: "14.4 cm", active: false },
+    { key: "inseam", label: "inseam", body: "75.4 cm", active: false },
+    { key: "outseam", label: "outseam", body: "96.8 cm", active: false },
+    { key: "thigh", label: "thigh", body: "50.9 cm", active: true, val: "2" },
+    { key: "knee", label: "knee", body: "34.0 cm", active: false },
+    { key: "calf", label: "calf", body: "32.0 cm", active: true, val: "2" },
+    { key: "ankle", label: "ankle", body: "20.2 cm", active: false }
+  ];
+
+  function renderCustomEaseGrid() {
+    const grid = document.getElementById("customEaseGrid");
+    if (!grid) return;
+    grid.innerHTML = CUSTOM_EASE_FIELDS.map(f => `
+      <div class="ease-field ${f.active ? "" : "muted"}">
+        <label><strong>${escapeHtml(f.label)}</strong> body ${escapeHtml(f.body)}</label>
+        <input type="text" value="${f.active ? escapeHtml(f.val) : ""}" ${f.active ? "" : "disabled"} aria-label="${escapeHtml(f.label)} ease">
+        <div class="ease-note">${f.active ? "ease, cm" : "not used by the cut yet"}</div>
+      </div>
+    `).join("");
+  }
+
+  document.getElementById("sizeTierSelect").addEventListener("change", (e) => {
+    const panel = document.getElementById("customEasePanel");
+    const isCustom = e.target.value === "Custom-Tailored";
+    panel.classList.toggle("open", isCustom);
+    if (isCustom) renderCustomEaseGrid();
+  });
+
+  document.getElementById("rampWalkToggle").addEventListener("change", (e) => {
+    document.getElementById("walkDurationSelect").style.display = e.target.checked ? "block" : "none";
+  });
+
+  document.getElementById("btnResetAssetCache").addEventListener("click", () => {
+    toast("Asset cache reset requested (local preview)", "success");
+  });
+  document.getElementById("btnUpgradePlan").addEventListener("click", () => {
+    openModal("Upgrade", `<p style="margin:0;color:var(--text-secondary);">Plan upgrades are managed in your FitMe AI account.</p>`);
+  });
+
+  // Init
+  renderFitControls();
+  renderJobsList();
+  renderPipeline();
+})();
+</script>
+</body>
+</html>
