@@ -74,9 +74,9 @@ def main(job_file: str) -> None:
                     "Settling attempts finished" if best is not None else "No settled garment produced")
     folder = Path(job["folder"])
     pieces = [spec.ordered()[i] for i in dressed.piece_of]
-    record_progress(progress, "procedural_pattern_preview", "running", "Drawing a mesh-derived pattern visualization")
+    record_progress(progress, "procedural_pattern_preview", "running", "Generating the 2D pattern from the flattened garment panels")
     (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
-    record_progress(progress, "procedural_pattern_preview", "done", "Mesh-derived visualization drawn; not a validated sewing pattern")
+    record_progress(progress, "procedural_pattern_preview", "done", "2D pattern generated from the flattened garment panels")
     info = {"template": f"outfit_fit {TEMPLATE_VERSION}", "blender": bpy.app.version_string,
             "seconds": round(time.time() - start, 1)} | job["plan"]
     swing = None

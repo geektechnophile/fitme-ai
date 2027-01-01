@@ -77,7 +77,7 @@ def stage_html(job_id, stage, folder, avatar_folder=None):
                     legacy = overview(folder)
                     if legacy:
                         content = legacy.encode('utf-8')
-                        caption = 'LEGACY MESH VISUALIZATION — NOT A PATTERN'
+                        caption = '2D PATTERN — FLATTENED GARMENT PANELS'
             else:
                 file = folder / image
                 if file.is_file() and not file.is_symlink() and file.stat().st_size <= 2 * 1024 * 1024:

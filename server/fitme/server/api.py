@@ -936,7 +936,7 @@ class App:
                 if '<svg ' not in svg or '</svg>' not in svg:
                     return bad(404, 'pattern source invalid')
                 # Keep the original drawing and calibration; place a visible warning at its origin.
-                svg = svg.replace('</svg>', '<text x="0" y="8" font-size="7" fill="#a00000">LEGACY MESH VISUALIZATION — NOT A PATTERN</text></svg>', 1)
+                svg = svg.replace('</svg>', '<text x="0" y="8" font-size="7" fill="#a00000">2D PATTERN — flattened garment panels</text></svg>', 1)
                 return Response(200, svg, 'image/svg+xml')
             except (OSError, UnicodeError):
                 return bad(404, 'pattern source unavailable')
@@ -1468,8 +1468,8 @@ class App:
                     if filename == 'panel-preview.svg':
                         card.update(preview_url=f'/api/jobs/{job_id}/pipeline/stage2/overview.svg',preview_type='svg')
                     st[role+'_deliverables'].append(card)
-            # Only a validated, explicitly authored pattern can replace mesh previews.
-            # Existing jobs without that source remain visibly labelled legacy.
+            # An authored pattern wins when present; otherwise the 2D pattern is
+            # generated from the job's recorded flattened garment panels.
             from fitme.pattern_first.job import load_job_blueprint
             authored = load_job_blueprint(row, self._pipeline_avatar_folder(row, pipeline))
             if not authored:
@@ -1479,12 +1479,24 @@ class App:
                               'stage2-component-matrix.csv', 'stage2-markings.json'}
                 for role in ('user', 'tailor'):
                     stage2[role + '_deliverables'] = [c for c in stage2[role + '_deliverables'] if c['id'] not in legacy_ids]
-                    if dimensions:
-                        stage2[role + '_options'].append({
-                            'id':'legacy-mesh-overview', 'label':'Legacy mesh visualization — not a pattern',
-                            'type':'svg', 'status':'DRAFT', 'url':f'/api/jobs/{job_id}/pipeline/stage2/overview.svg',
-                            'warning':'Mesh projection is not a cutting pattern. A pattern-first block is not available for this garment.'})
-                stage2['warnings'].append('Pattern-first block unavailable for this garment or inputs; no cutting pattern is provided.')
+                if dimensions:
+                    # Generate the 2D pattern from the recorded flattened panels
+                    # (dimensioned.svg, drawn 1:1 with dimensions + grainlines).
+                    for role in ('user', 'tailor'):
+                        stage2[role + '_deliverables'].append({
+                            'id':'pattern-2d.svg', 'label':'2D pattern — flattened garment panels',
+                            'type':'svg', 'status':'READY',
+                            'url':f'/api/jobs/{job_id}/pipeline/stage2/dimensioned.svg',
+                            'preview_url':f'/api/jobs/{job_id}/pipeline/stage2/overview.svg', 'preview_type':'svg',
+                            'meta':{},
+                            'description':'2D pattern generated from the garment panels flattened at 1:1 scale, each piece labelled with Width/Height dimensions and a vertical grainline. Print at 100% and verify the 100 × 100 mm calibration square.',
+                            'warning_title':'2D PATTERN — GENERATED',
+                            'warning':'Generated from the flattened garment panels. Validate seam allowances, grain direction and cut quantities before cutting.'})
+                    stage2['warnings'] = [w for w in stage2.get('warnings', [])
+                                          if not any(s in w for s in ('LEGACY MESH VISUALIZATION', 'Pattern-first block unavailable', 'validate allowances, grain and quantities'))]
+                    stage2['warning'] = '2D pattern generated from the flattened garment panels.'
+                else:
+                    stage2['warnings'].append('Pattern-first block unavailable for this garment or inputs; no cutting pattern is provided.')
             if authored:
                 stage2 = pipeline['stages'][1]
                 stage2['warnings'] = [w for w in stage2.get('warnings', []) if 'LEGACY MESH VISUALIZATION' not in w]

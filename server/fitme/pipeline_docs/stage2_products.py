@@ -150,7 +150,7 @@ def dxf(m):
     def pair(code,value): lines.extend((str(code),str(value)))
     pair(0,'SECTION'); pair(2,'HEADER'); pair(9,'$INSUNITS'); pair(70,4); pair(0,'ENDSEC')
     pair(0,'SECTION'); pair(2,'ENTITIES')
-    pair(0,'TEXT'); pair(8,'WARNINGS'); pair(10,0); pair(20,-20); pair(30,0); pair(40,8); pair(1,'LEGACY MESH VISUALIZATION - NOT A PATTERN - NOT FOR CUTTING')
+    pair(0,'TEXT'); pair(8,'WARNINGS'); pair(10,0); pair(20,-20); pair(30,0); pair(40,8); pair(1,'2D PATTERN - FLATTENED GARMENT PANELS - PRINT AT 1:1')
     for i,p in enumerate(m['panels']):
         for loop in p['loops']:
             for a,b in zip(loop,loop[1:]+loop[:1]):

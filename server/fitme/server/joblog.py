@@ -50,6 +50,27 @@ def _blank_steps() -> list[dict]:
             for n in (1, 2, 3, 4, 5)]
 
 
+def _backend_log(folder: Path, events: list[dict]) -> list[dict]:
+    """The backend's own chronological record of the job: the agent's status
+    events (stage updates with details) merged with the pipeline operations
+    stream (pipeline_events.jsonl). Shown in the live log beside the UI steps
+    so exactly where a process stopped or failed can be pinpointed."""
+    from fitme.pipeline_events import OPERATIONS, read_all
+    rows = []
+    for e in events or []:
+        status = str(e.get("status") or "")
+        detail = str(e.get("detail") or "")
+        at = e.get("at")
+        rows.append({"at": at if isinstance(at, (int, float)) and not isinstance(at, bool) else None,
+                     "kind": "job", "status": status, "text": detail or status})
+    for op in read_all(folder / "pipeline_events.jsonl"):
+        label = OPERATIONS.get(op["operation"], (None, op["operation"]))[1]
+        rows.append({"at": op.get("at"), "kind": "operation", "status": op["status"],
+                     "text": f"{label} — {op['detail']}" if op["detail"] else f"{label} {op['status']}"})
+    rows.sort(key=lambda r: (r["at"] is None, r["at"] or 0))
+    return rows
+
+
 def _stage_map(agent_log: dict) -> dict[int, dict]:
     """The agent's own per-stage records, keyed by step number."""
     out = {}
@@ -527,4 +548,5 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
             "workflow": workflow or None, "status": status, "seconds": total, "timing": timing,
             "steps": steps, "stage_guide": stage_progress(steps, request, folder, status),
+            "backend_log": _backend_log(folder, events),
             "errors": row_errors, "recommendations": recommendations}

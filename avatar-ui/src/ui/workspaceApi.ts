@@ -198,6 +198,15 @@ export interface JobLogStep {
   [key: string]: unknown;
 }
 
+/** One line of the backend's own chronological record (job status events +
+ * pipeline operations), merged into the live log beside the UI steps. */
+export interface BackendLogEntry {
+  at?: number | null;
+  kind?: string;
+  status?: string;
+  text: string;
+}
+
 export interface JobLog {
   job_id: string;
   status: string;
@@ -205,6 +214,7 @@ export interface JobLog {
   template?: string;
   seconds?: number | null;
   steps?: JobLogStep[];
+  backend_log?: BackendLogEntry[];
   errors?: string[];
   recommendations?: string[];
   [key: string]: unknown;
@@ -221,6 +231,14 @@ export interface JobLogLine {
 
 const fmtSecs = (s: number | null | undefined): string =>
   typeof s === 'number' && Number.isFinite(s) ? ` (${s.toFixed(1)}s)` : '';
+
+const backendTone = (status: string | undefined): JobLogLine['tone'] => {
+  const s = String(status ?? '').toUpperCase();
+  if (s === 'FAILED') return 'err';
+  if (s === 'RUNNING') return 'run';
+  if (s === 'DONE' || s === 'COMPLETED') return 'ok';
+  return 'dim';
+};
 
 const stepTone = (status: string): JobLogLine['tone'] => {
   switch (status.toLowerCase()) {
@@ -268,6 +286,18 @@ export function jobLogLines(log: JobLog | null): JobLogLine[] {
         text: `    attempt ${a.attempt ?? '?'}: ${a.outcome ?? '?'}${fmtSecs(a.seconds)}${faults ? ` — ${faults}` : ''}`,
         tone: a.outcome === 'broke' || a.outcome === 'rejected' || a.outcome === 'failed' ? 'err'
           : a.outcome === 'needs_review' ? 'warn' : 'dim',
+      });
+    }
+  }
+  const backend = log.backend_log ?? [];
+  if (backend.length > 0) {
+    lines.push({ text: '', tone: 'plain' });
+    lines.push({ text: 'backend log:', tone: 'head' });
+    for (const e of backend) {
+      const clock = typeof e.at === 'number' ? `${new Date(e.at * 1000).toISOString().slice(11, 19)} ` : '';
+      lines.push({
+        text: `  ${clock}[${e.kind ?? 'event'}] ${e.text}`,
+        tone: backendTone(e.status),
       });
     }
   }

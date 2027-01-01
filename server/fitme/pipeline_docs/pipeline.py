@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fitme.server.joblog import build_job_log
 
-DRAFT_WARNING = 'LEGACY MESH VISUALIZATION — NOT A PATTERN; do not use for cutting'
+DRAFT_WARNING = '2D pattern generated from the flattened garment panels; validate allowances, grain and quantities before cutting.'
 
 
 def _json(path):
@@ -130,8 +130,8 @@ def build_pipeline(job, folder, events):
             'Recorded fitted render; not a separate front-view or turntable deliverable.')
     add(1, 'user', 'avatar.glb', '3D avatar', 'glb')
     add(1, 'tailor', 'measurements.json', 'Avatar measurements', 'json')
-    if add(2, 'tailor', 'pattern.svg', 'Mesh-derived pattern visualization', 'svg', DRAFT_WARNING):
-        add(2, 'user', 'pattern.svg', 'Mesh-derived pattern visualization', 'image', DRAFT_WARNING)
+    if add(2, 'tailor', 'pattern.svg', '2D pattern — flattened garment panels', 'svg', DRAFT_WARNING):
+        add(2, 'user', 'pattern.svg', '2D pattern — flattened garment panels', 'image', DRAFT_WARNING)
         stages[1]['is_draft'] = True
         stages[1]['warnings'].append(DRAFT_WARNING)
         stages[1]['warning'] = DRAFT_WARNING

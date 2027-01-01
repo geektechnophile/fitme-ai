@@ -297,7 +297,6 @@ function PipelinePanel() {
                 aria-pressed={viewMode === mode} aria-label={`${mode} view`} title={`${mode} view`}
                 onClick={() => changeView(mode)}><FitIcon name={VIEW_ICONS[mode]} /></button>)}
             </span>
-            <JobTimer row={selectedRow} />
             <LogButtons jobId={pipe.job_id} />
           </span>
         </div>
@@ -306,6 +305,7 @@ function PipelinePanel() {
           <div className="job-bar-fill" style={{ width: `${progress.percent}%` }} />
         </div>
         <p className="ws-dim">
+          <JobTimer row={selectedRow} />
           {progress.active
             ? `Stage ${progress.active.stage_number} of ${progress.total} — ${progress.active.name}${progress.active.activity_summary ? `: ${progress.active.activity_summary}` : ''}`
             : progress.terminal

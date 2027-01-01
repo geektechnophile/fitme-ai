@@ -88,7 +88,7 @@ def marker(folder):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.2f}mm" height="{length:.2f}mm" viewBox="0 0 {width:.2f} {length:.2f}">'
             '<title>Draft panel layout, not a factory marker</title><style>path{fill:#f5f2eb;fill-rule:evenodd;stroke:#333;stroke-width:1}text{font:12px sans-serif}</style>'
             f'<rect width="{width}" height="{length:.2f}" fill="white" stroke="#aaa"/>' + ''.join(parts) +
-            f'<text x="10" y="{length-3:.2f}">LEGACY MESH VISUALIZATION — NOT A PATTERN; {width/10:.0f} cm roll; outline area upper estimate {area_ratio:.1f}%; bounding-box occupancy {box_occupancy:.1f}%. Holes are not deducted; not actual fabric utilization. Quantities, allowances, grain, mirroring and defects not verified.</text></svg>')
+            f'<text x="10" y="{length-3:.2f}">2D PATTERN MARKER — flattened panel layout; {width/10:.0f} cm roll; outline area upper estimate {area_ratio:.1f}%; bounding-box occupancy {box_occupancy:.1f}%. Holes are not deducted; not actual fabric utilization. Quantities, allowances, grain, mirroring and defects not verified.</text></svg>')
 
 
 def knit_sheet(draft):

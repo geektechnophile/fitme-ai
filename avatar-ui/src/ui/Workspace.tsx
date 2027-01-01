@@ -370,12 +370,12 @@ function AvatarFitPanel() {
 }
 
 function WorkspaceInner({ s: _s }: { s: Session }) {
-  return <main className="workspace">
+  return <>
     <header className="ws-head">
       <h1>Avatar &amp; Fit</h1>
     </header>
     <AvatarFitPanel />
-  </main>;
+  </>;
 }
 
 export const Workspace = WorkspaceInner;

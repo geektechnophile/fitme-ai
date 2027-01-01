@@ -394,3 +394,30 @@ describe('pipelineLogLines (detailed stages 1-12 in the terminal)', () => {
     expect(pipelineLogLines(null)).toEqual([]);
   });
 });
+
+describe('jobLogLines backend log (UI steps + backend record in one terminal)', () => {
+  it('appends the chronological backend section with clock times and tones', () => {
+    const lines = jobLogLines({
+      job_id: 'j1', status: 'BROKE', steps: [],
+      backend_log: [
+        { at: 0, kind: 'operation', status: 'done', text: '2D pattern visualization — 2D pattern generated' },
+        { at: 3661, kind: 'operation', status: 'failed', text: 'Garment settling — No settled garment produced' },
+        { kind: 'job', status: 'RUNNING', text: 'fit_outfit starting' },
+      ],
+    });
+    const head = lines.find(l => l.text === 'backend log:');
+    expect(head?.tone).toBe('head');
+    const done = lines.find(l => l.text.includes('[operation] 2D pattern visualization'));
+    expect(done?.text).toContain('00:00:00');
+    expect(done?.tone).toBe('ok');
+    const failed = lines.find(l => l.text.includes('No settled garment'));
+    expect(failed?.text).toContain('01:01:01');
+    expect(failed?.tone).toBe('err');
+    const running = lines.find(l => l.text.includes('[job] fit_outfit starting'));
+    expect(running?.tone).toBe('run');
+  });
+  it('no backend section when the backend sent none', () => {
+    const lines = jobLogLines({ job_id: 'j1', status: 'DONE', steps: [] });
+    expect(lines.some(l => l.text === 'backend log:')).toBe(false);
+  });
+});

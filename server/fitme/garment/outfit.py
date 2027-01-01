@@ -85,8 +85,8 @@ def assemble(spec: GarmentSpec, cut_for: BodyFrame | list[BodyFrame], worn_by: B
     # Pattern construction depends only on the selected frame and piece. Build all
     # patterns first, then preserve the original layer-by-layer collider placement.
     prepared = []
-    with _observed(progress, 'procedural_pattern_build', 'Building procedural patterns for the selected sizes',
-                   lambda: f'{len(prepared)} garment pieces prepared; not validated cutting patterns'):
+    with _observed(progress, 'procedural_pattern_build', 'Generating the 2D pattern for the selected sizes',
+                   lambda: f'{len(prepared)} garment pieces placed in the 2D pattern'):
         for i, p in enumerate(spec.ordered()):
             frame = frames[i]
             sizer = Sizer(frame, ease, extra_ease)

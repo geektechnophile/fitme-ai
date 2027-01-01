@@ -10,8 +10,8 @@ from pathlib import Path
 
 # Only operations actually emitted by the fitting implementation are recognized.
 OPERATIONS = {
-    'procedural_pattern_build': ('pattern_drafting', 'Procedural pattern generation'),
-    'procedural_pattern_preview': ('pattern_drafting', 'Procedural pattern visualization'),
+    'procedural_pattern_build': ('pattern_drafting', '2D pattern generation'),
+    'procedural_pattern_preview': ('pattern_drafting', '2D pattern visualization'),
     'garment_placement': ('arrangement', 'Garment placement'),
     'sewing_topology_check': ('sewing', 'Sewing topology inspection'),
     'fabric_assignment': ('fabric_physics', 'Fabric selection'),
@@ -55,3 +55,32 @@ def read(path: str | Path) -> dict[str, dict]:
     except (OSError, UnicodeError):
         pass
     return latest
+
+def read_all(path: str | Path) -> list[dict]:
+    """Every valid observation in file order, timestamps kept.
+
+    Unlike read() (latest per operation, for stage status), history is preserved
+    so the backend log can replay the whole process and pinpoint the failure.
+    """
+    entries = []
+    try:
+        with Path(path).open(encoding='utf-8') as stream:
+            for line in stream:
+                if len(line) > 2048:
+                    continue
+                try:
+                    event = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                operation, status = event.get('operation'), event.get('status')
+                if not isinstance(operation, str) or operation not in OPERATIONS or status not in ('running', 'done', 'failed'):
+                    continue
+                at = event.get('at')
+                entries.append({'operation': operation, 'status': status,
+                                'detail': str(event.get('detail') or '')[:300],
+                                'at': at if isinstance(at, (int, float)) and not isinstance(at, bool) else None})
+    except (OSError, UnicodeError):
+        pass
+    return entries

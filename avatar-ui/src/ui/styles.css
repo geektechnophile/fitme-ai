@@ -33,7 +33,7 @@ input[role=switch]{appearance:none;width:50px;height:30px;border-radius:15px;bac
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.wait i{opacity:.8}}
 
 /* Phase 4 workspace (Library/Builder/Fitting/Pipeline) */
-.workspace{max-width:1100px;margin:0 auto;padding:1.2rem 1.5rem 3rem;color:#e6f2f8}
+.shell-main.area-core{max-width:1100px;margin:0 auto;padding:1.2rem 1.5rem 3rem;color:#e6f2f8}
 .ws-head{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-bottom:1rem}
 .ws-head h1{font-size:1.3rem;margin-right:auto}
 .ws-dim{color:#8fa8b8}
@@ -107,7 +107,7 @@ progress{accent-color:var(--neon)}
    Dock auto-sizes fluidly at every other size via the existing dock
    grid/media queries. */
 @media (max-width:520px) and (max-height:620px){
-  .workspace{padding:.8rem .8rem 2rem}
+  .shell-main.area-core{padding:.8rem .8rem 2rem}
   .ws-head h1{font-size:1rem}
   .dock{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,58fr) minmax(0,42fr)}
 }
@@ -361,3 +361,4 @@ dialog.confirm-dialog{width:min(440px,calc(100vw - 1.5rem))}
 .pipeline-job-compact-main[aria-pressed="true"]{background:linear-gradient(135deg,var(--neon),var(--blue));color:#04141c;border-radius:8px}
 .pipeline-job-compact-main[aria-pressed="true"] .ws-dim,.pipeline-job-compact-main[aria-pressed="true"] .job-age{color:rgba(4,20,28,.8)}
 .pipeline-jobs-foot{margin:.4rem 0}
+.ws-dim .job-timer{float:right;margin:.05rem 0 .35rem .6rem}

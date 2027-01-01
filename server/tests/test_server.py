@@ -1107,12 +1107,15 @@ def test_enterprise_pipeline_endpoint_maps_real_files_without_fabrication(db, ro
     assert status == 200 and result['overall_status'] == 'COMPLETED'
     assert len(result['stages']) == 12
     assert result['stages'][1]['is_draft'] is True
-    assert 'not validated for cutting' in result['stages'][1]['warnings'][0]
-    assert result['stages'][1]['tailor_deliverables'][0]['id'] == 'pattern.svg'
-    assert result['stages'][5]['user_deliverables'][0]['id'] == 'output2.glb'
-    assert result['stages'][8]['user_deliverables'][0]['id'] == 'fit_reconciliation_report.json'
-    assert result['stages'][9]['user_deliverables'][0]['id'] == 'thumbnail.jpg'
-    assert result['stages'][11]['user_deliverables'][0]['id'] == 'output3.mp4'
+    assert '2D pattern generated' in result['stages'][1]['warnings'][0]
+    # the recorded pattern.svg surfaces as the generated 2D pattern, not the raw file
+    assert all(c['id'] != 'pattern.svg' for c in result['stages'][1]['tailor_deliverables'])
+    def _ids(stage, role='user_deliverables'):
+        return {c['id'] for c in result['stages'][stage][role] if 'id' in c}
+    assert 'output2.glb' in _ids(5)
+    assert 'fit_reconciliation_report.json' in _ids(8)
+    assert 'thumbnail.jpg' in _ids(9)
+    assert 'output3.mp4' in _ids(11)
     assert not any(d['type'] == 'mtn' for d in result['stages'][11]['tailor_deliverables'])
     assert result['stages'][2]['status'] == 'NOT RECORDED'
     assert app.dispatch('POST', '/api/jobs/logjob0001/pipeline', {}, b'').status == 405
@@ -1704,3 +1707,58 @@ def test_pipeline_stages_carry_detailed_log_lines(db, root):
     assert all(isinstance(s.get('log'), list) for s in stages)
     fit_log = '\n'.join(stages[5]['log'])  # stage 6 carries the fit operation
     assert 'attempt 1' in fit_log and 'too tight at the chest' in fit_log
+
+def _write_pattern_svg(folder):
+    (folder / "pattern.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<text font-weight="bold">00 shirt</text>'
+        '<path d="M0 0 L120 0 L120 180 L0 180 Z"/>'
+        '<text>front</text></svg>')
+
+
+def test_pipeline_stage2_generates_2d_pattern_from_panels(db, root):
+    """Stage 2 (2D Pattern Drafting) generates the 2D pattern from the recorded
+    flattened panels as a READY deliverable — no 'unavailable' warning."""
+    _fake_c_job(root, db)
+    _write_pattern_svg(root.job("logjob0001"))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, pipe = _get(app, "/api/jobs/logjob0001/pipeline")
+    assert status == 200
+    stage2 = pipe["stages"][1]
+    cards = {c["id"]: c for c in stage2["user_deliverables"] if "id" in c}
+    assert cards["pattern-2d.svg"]["label"].startswith("2D pattern")
+    assert cards["pattern-2d.svg"]["status"] == "READY"
+    assert cards["pattern-2d.svg"]["url"].endswith("/pipeline/stage2/dimensioned.svg")
+    tailor = {c["id"]: c for c in stage2["tailor_deliverables"] if "id" in c}
+    assert "pattern-2d.svg" in tailor
+    warnings = " ".join(stage2.get("warnings") or [])
+    assert "LEGACY" not in warnings and "unavailable" not in warnings
+    r = app.dispatch("GET", "/api/jobs/logjob0001/pipeline/stage2/dimensioned.svg", {}, b"")
+    body = r.body.decode() if isinstance(r.body, (bytes, bytearray)) else str(r.body)
+    assert r.status == 200 and "2D PATTERN" in body and "LEGACY" not in body
+    assert "Grainline shown" in body and "Width 120.00 mm" in body
+
+
+def test_joblog_includes_chronological_backend_log(db, root):
+    """The live log carries the backend's own record (job status events +
+    pipeline operations) merged chronologically beside the UI steps, so the
+    exact failure point is pinpointable."""
+    _fake_c_job(root, db)
+    db.add_event("logjob0001", "RUNNING", "fit_outfit starting")
+    (root.job("logjob0001") / "pipeline_events.jsonl").write_text(
+        json.dumps({"operation": "procedural_pattern_preview", "status": "done",
+                    "detail": "2D pattern generated", "at": 100.0}) + "\n"
+        + json.dumps({"operation": "garment_settle", "status": "failed",
+                      "detail": "No settled garment produced", "at": 200.0}) + "\n")
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/logjob0001/log")
+    assert status == 200
+    rows = log["backend_log"]
+    kinds = [r["kind"] for r in rows]
+    assert "job" in kinds and "operation" in kinds
+    ats = [r["at"] for r in rows if r["at"] is not None]
+    assert ats == sorted(ats)
+    failed = [r for r in rows if r["status"] == "failed"]
+    assert failed and "No settled garment" in failed[0]["text"]
+    assert any("fit_outfit starting" in r["text"] for r in rows if r["kind"] == "job")
+    assert any("2D pattern generated" in r["text"] for r in rows)
