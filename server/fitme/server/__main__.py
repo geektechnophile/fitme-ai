@@ -171,6 +171,23 @@ def main(argv: list[str]) -> int:
             log_event("fitme-ai", "edna.avatar.serving",
                       port=int(os.environ.get("EDNA_AVATAR_PORT", "8765")))
 
+    # Split-topology event bridge: when jobs execute in another process
+    # (--no-queue API), tail jobs.db onto the /v1 bus so /v1/events stays
+    # complete. FITME_EVENT_BRIDGE=0/1 overrides the auto default.
+    bridge = None
+    _bridge_env = os.environ.get("FITME_EVENT_BRIDGE", "").strip().lower()
+    if _bridge_env in ("1", "true", "yes") or (_bridge_env == "" and queue is None):
+        try:
+            from fitme.server.eventbridge import JobsDbBridge
+            from fitme.server.eventbus import get_bus
+
+            bridge = JobsDbBridge(db.jobs_path, get_bus()).start()
+            print(f"fitme: jobs.db event bridge tailing {db.jobs_path} onto /v1/events",
+                  flush=True)
+        except Exception as e:  # the bridge is observability; never block boot
+            print(f"fitme: event bridge unavailable ({type(e).__name__}: {e})", flush=True)
+            bridge = None
+
     server = make_server(App(db, root, queue), args.host, args.port)
     log_event("fitme-ai", "server.start", host=args.host, port=args.port)
     print(f"fitme server on http://{args.host}:{args.port} — "
@@ -180,6 +197,8 @@ def main(argv: list[str]) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if bridge is not None:
+            bridge.stop()
         if queue:
             queue.stop()
         server.server_close()

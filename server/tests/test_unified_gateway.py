@@ -405,3 +405,67 @@ def test_avatar_server_publishes_conversation_events():
     assert len(events) == 1
     assert events[0].session_id == "edna-9"
     assert events[0].type is EventType.CONVERSATION_SPEECH
+
+
+# ---------------------------------------------------------------- gateway auth
+
+def test_v1_gateway_token_auth(app, monkeypatch):
+    application, graph, bus, _ = app
+    monkeypatch.setenv("FITME_GATEWAY_TOKEN", "s3cret")
+
+    assert application.dispatch("GET", "/v1/events", {}, b"").status == 401
+    assert application.dispatch("GET", "/v1/events", {"token": "wrong"}, b"").status == 401
+    ok_events = application.dispatch("GET", "/v1/events", {"token": "s3cret"}, b"")
+    assert ok_events.status == 200
+    ok_events.body.close()
+
+    created = application.dispatch(
+        "POST", "/v1/agent/runs", {}, json.dumps({"tool": "test.gated"}).encode())
+    assert created.status == 401                     # writes need the token too
+    created = application.dispatch(
+        "POST", "/v1/agent/runs", {}, json.dumps({"tool": "test.gated"}).encode(),
+        headers={"Authorization": "Bearer s3cret"})
+    assert created.status == 202
+    run_id = json.loads(_body(created))["run"]["run_id"]
+
+    got = application.dispatch("GET", f"/v1/agent/runs/{run_id}", {}, b"",
+                               headers={"x-fitme-token": "s3cret"})
+    assert got.status == 200
+    decided = application.dispatch(
+        "POST", f"/v1/agent/runs/{run_id}/decision", {},
+        json.dumps({"approved": False}).encode(),
+        headers={"Authorization": "Bearer wrong"})
+    assert decided.status == 401
+    # non-/v1 surface is untouched by the gateway token
+    assert application.dispatch("GET", "/api/health", {}, b"").status == 200
+
+
+def test_v1_open_when_no_token_configured(app, monkeypatch):
+    application, _, _, _ = app
+    monkeypatch.delenv("FITME_GATEWAY_TOKEN", raising=False)
+    events = application.dispatch("GET", "/v1/events", {}, b"")
+    assert events.status == 200
+    events.body.close()
+
+
+# ---------------------------------------------------------------- jobs.db bridge
+
+def test_jobsdb_bridge_tails_new_events_only(tmp_path):
+    from fitme.server.db import Database
+    from fitme.server.eventbridge import JobsDbBridge
+
+    db = Database(tmp_path / "app.db")
+    db.submit_job("bj1", "agent_C", {}, str(tmp_path / "bj1"))
+    db.add_event("bj1", "RUNNING", "stage fit_outfit attempt 1")
+
+    bus2 = EventBus()
+    bridge = JobsDbBridge(db.jobs_path, bus2)
+    assert bridge.tick() == 0                        # starts at max seq: no replay storm
+    db.add_event("bj1", "RESULT", "stage fit_outfit attempt 1 fitted — clean")
+    db.add_event("bj1", "DONE", "")
+    assert bridge.tick() == 2
+    events = bus2.snapshot(types={"pipeline.*"})
+    assert [e.payload["status"] for e in events] == ["RESULT", "DONE"]
+    assert events[0].stage == "fit_outfit" and events[0].job_id == "bj1"
+    assert events[0].type is EventType.PIPELINE_STAGE
+    bridge.stop()

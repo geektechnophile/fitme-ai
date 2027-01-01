@@ -41,6 +41,7 @@ recorded subfolder), never elsewhere.
 
 from __future__ import annotations
 
+import hmac
 import html
 import importlib.util
 import uuid
@@ -163,7 +164,7 @@ class App:
     # ---- dispatch
 
     def dispatch(self, method: str, path: str, query: dict, body: bytes,
-                 host: str = "") -> Response:
+                 host: str = "", headers: dict | None = None) -> Response:
         try:
             # Serialize asset creation, job submission and reset, but leave ordinary
             # read-only status/health requests responsive during synchronous builds.
@@ -178,8 +179,8 @@ class App:
                     if (method == 'POST' and path.startswith('/api/gallery/') and path.endswith('/preview')
                             and generation != self._asset_generation):
                         return bad(409, 'Asset cache was reset; select the outfit again to rebuild its preview.')
-                    return self._dispatch(method, path, query, body, host)
-            return self._dispatch(method, path, query, body, host)
+                    return self._dispatch(method, path, query, body, host, headers)
+            return self._dispatch(method, path, query, body, host, headers)
         except ValueError as e:
             return bad(400, str(e))
 
@@ -221,7 +222,7 @@ class App:
         return self._edna_tool(body, "search_corpus", "query")
 
     def _dispatch(self, method: str, path: str, query: dict, body: bytes,
-                  host: str = "") -> Response:
+                  host: str = "", headers: dict | None = None) -> Response:
         if method == "GET" and path == "/page":
             # the outfit gallery (owner, 24 Dec): `/page?embed=1` is the Assets tab's copy.
             # DB-backed, so it stays API-side; everything else static is fitme.server.static.
@@ -229,6 +230,8 @@ class App:
         static = static_response(method, path, host)
         if static is not None:
             return static
+        if path.startswith("/v1/") and not self._v1_authorized(query, headers):
+            return bad(401, "unauthorized: gateway token required (FITME_GATEWAY_TOKEN)")
         if path == "/v1/events" and method == "GET":
             return self._v1_events(query)
         if path == "/v1/agent/runs" and method == "POST":
@@ -1695,6 +1698,27 @@ class App:
 
     # ---- unified /v1 gateway (docs/unified-architecture.md)
 
+    def _v1_authorized(self, query: dict, headers: dict | None) -> bool:
+        """Gateway token auth for the /v1 surface (events + agent runs).
+        Unset FITME_GATEWAY_TOKEN keeps the trusted-network localhost posture;
+        once set, every /v1 call must present it via Authorization: Bearer,
+        X-FitMe-Token, or (SSE-only, since EventSource cannot set headers)
+        the ?token= query parameter. Constant-time comparison."""
+        expected = os.environ.get("FITME_GATEWAY_TOKEN", "").strip()
+        if not expected:
+            return True
+        lowered = {str(k).lower(): v for k, v in (headers or {}).items()}
+        auth = str(lowered.get("authorization") or "")
+        presented = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        if not presented:
+            presented = str(lowered.get("x-fitme-token") or "")
+        if not presented:
+            token_q = query.get("token")
+            if isinstance(token_q, list):
+                token_q = token_q[0] if token_q else ""
+            presented = str(token_q or "")
+        return hmac.compare_digest(presented, expected)
+
     def _v1_enabled(self) -> bool:
         if self._graph_injected:
             return True
@@ -2216,7 +2240,8 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             else:
                 body = self.rfile.read(length) if length else b""
                 response = app.dispatch(method, unquote(url.path), query, body,
-                                        host=self.headers.get("Host", ""))
+                                        host=self.headers.get("Host", ""),
+                                        headers={k.lower(): v for k, v in self.headers.items()})
             self.send_response(response.status)
             self.send_header("Content-Type", response.ctype)
             _origin = self.headers.get("Origin", "")

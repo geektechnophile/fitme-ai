@@ -84,6 +84,15 @@ describe('connectUnifiedStream', () => {
     handle.close();
     expect(fake.closed).toBe(true);
   });
+  it('passes the configured url (e.g. with ?token=) to the factory', () => {
+    const urls: string[] = [];
+    const handle = connectUnifiedStream(new UnifiedStreamStore(), {
+      url: '/v1/events?token=abc',
+      createSource: url => { urls.push(url); return new FakeSource(); },
+    });
+    expect(urls).toEqual(['/v1/events?token=abc']);
+    handle.close();
+  });
   it('survives a throwing source factory (offline/dev)', () => {
     const store = new UnifiedStreamStore();
     const handle = connectUnifiedStream(store, {

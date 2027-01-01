@@ -19,7 +19,7 @@ export function Dock({ s }: { s: Session }) {
   useEffect(() => {
     if (!s.config.unifiedStream) return;
     const store = new UnifiedStreamStore();
-    const conn = connectUnifiedStream(store);
+    const conn = connectUnifiedStream(store, s.config.token ? { url: `/v1/events?token=${encodeURIComponent(s.config.token)}` } : {});
     const off = store.subscribe(ev => {
       const notice = pipelineNotice(ev) ?? renderReadyNotice(ev);
       if (notice) s.ctl.notify(notice.text, notice.kind);

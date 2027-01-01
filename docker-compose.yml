@@ -27,6 +27,11 @@ services:
       # (docs/unified-architecture.md). /v1/events SSE is always available;
       # agent runs are opt-in per deployment.
       - FITME_V1_AGENT=${FITME_V1_AGENT:-0}
+      # /v1 gateway token (empty = trusted-network posture). Set to require
+      # Bearer/X-FitMe-Token (or ?token= for SSE) on /v1/events + agent runs.
+      - FITME_GATEWAY_TOKEN=${FITME_GATEWAY_TOKEN:-}
+      # Jobs-db -> /v1 bus bridge: auto-on for the split --no-queue API.
+      - FITME_EVENT_BRIDGE=${FITME_EVENT_BRIDGE:-}
       - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
       - EDNA_TTS=${EDNA_TTS:-edge}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
