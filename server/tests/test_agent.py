@@ -623,6 +623,8 @@ def test_routing_picks_a_b_and_c():
     c = machine.build_workflow("C", {})
     assert [s.name for s in c.stages] == ["fit_outfit"]      # Output 2 only: bake is opt-in (2027-01-01)
     c = machine.build_workflow("C", {"walk_type": "confident"})
+    assert [s.name for s in c.stages] == ["fit_outfit"]      # type selects, never triggers
+    c = machine.build_workflow("C", {"bake": True})
     assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake"]
     c = machine.build_workflow("C", {"video": "yes"})
     assert [s.name for s in c.stages] == ["fit_outfit", "walk_bake", "walk_render"]

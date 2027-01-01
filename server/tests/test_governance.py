@@ -300,9 +300,11 @@ def test_agent_metrics_empty_root_is_safe(tmp_path):
 def test_walk_bake_is_opt_in_never_default():
     """2027-01-01 incident: a garment+avatar-only run (no walk opted in)
     auto-started the walk-cloth bake — 1502 frames on a 20-minute budget —
-    and the owner had to cancel it. Bake is now strictly opt-in: video,
-    an explicit walk style/type, or bake=True. fit_only still suppresses
-    the non-video opt-ins, and video still implies bake+render."""
+    and the owner had to cancel it. Bake is now strictly opt-in: video
+    or bake=True. walk_type/walk_style only SELECT which walk a bake
+    would use (the UI preselects them ambiently) and never trigger one.
+    fit_only still suppresses a bare bake opt-in, and video still
+    implies bake+render."""
     from fitme.agent.machine import _workflow_tools, build_workflow, wants_walk_bake
 
     base = {"avatar": "/data/avatars/a1", "outfit": "salwar-kameez"}
@@ -320,9 +322,16 @@ def test_walk_bake_is_opt_in_never_default():
         ["fit_outfit", "walk_bake", "walk_render"]
     assert _workflow_tools("C", {**base, "video": True}) == \
         ["garment.fit", "video.bake", "video.render"]
-    # explicit walk opt-ins bake without rendering
-    assert stages({**base, "walk_type": "confident"}) == ["fit_outfit", "walk_bake"]
+    # walk_type/walk_style merely select a walk; alone they never bake
+    # (the legacy UI preselects walk_type to match the avatar, and its
+    # payload also carries stage_id — the 2027-01-01 recurrence shape)
+    assert stages({**base, "walk_type": "confident"}) == ["fit_outfit"]
+    assert stages({**base, "walk_style": {"step": 0.42}}) == ["fit_outfit"]
+    assert stages({**base, "stage_id": "white_cyclorama",
+                   "walk_type": "ref_adult_female"}) == ["fit_outfit"]
+    assert wants_walk_bake({**base, "walk_type": "confident"}) is False
+    # bake=True is the explicit opt-in (bakes without rendering)
     assert stages({**base, "bake": True}) == ["fit_outfit", "walk_bake"]
-    # fit_only wins over the non-video opt-ins
-    assert stages({**base, "fit_only": True, "walk_type": "confident"}) == ["fit_outfit"]
+    # fit_only wins over a bare bake opt-in
+    assert stages({**base, "fit_only": True, "bake": True}) == ["fit_outfit"]
     assert _workflow_tools("C", {**base, "fit_only": True}) == ["garment.fit"]

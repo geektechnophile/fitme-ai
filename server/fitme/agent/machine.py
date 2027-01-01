@@ -664,8 +664,12 @@ def wants_walk_bake(request: dict) -> bool:
     simulation (20-minute budget, 1502 frames), so it must never run merely
     because a fit was requested — a garment+avatar selection with no walk
     opted in used to bake anyway and the owner had to cancel it. It runs
-    for a video request, an explicit walk style/type, or bake=True.
-    fit_only suppresses the non-video opt-ins; a video request still
+    for a video request or bake=True. walk_type/walk_style merely SELECT
+    which walk a bake would use when one is requested (the UI preselects
+    them ambiently -- its walk-type dropdown auto-matches the avatar --
+    and the fit-job endpoint injects one for video runs), so their mere
+    presence must never trigger a bake on its own.
+    fit_only suppresses a bare bake opt-in; a video request still
     needs the bake for its render even when fit_only was also sent
     (legacy rule, preserved). Single source of truth for build_workflow,
     _workflow_tools and the joblog's included-steps mirror."""
@@ -673,8 +677,7 @@ def wants_walk_bake(request: dict) -> bool:
         return True
     if request.get("fit_only"):
         return False
-    return bool(request.get("walk_type") or request.get("walk_style")
-                or request.get("bake"))
+    return bool(request.get("bake"))
 
 
 def build_workflow(name: str, request: dict) -> Workflow:

@@ -118,7 +118,7 @@ function BuilderPanel() {
 }
 
 function FittingPanel() {
-  const [form, setForm] = useState({ avatar: '', outfit: '', workflow: 'C', video: true });
+  const [form, setForm] = useState({ avatar: '', outfit: '', workflow: 'C', video: false });
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {

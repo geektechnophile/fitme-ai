@@ -293,6 +293,29 @@ def test_delete_artifacts_avatars_and_gallery(tmp_path):
     assert delete(app, "/api/gallery/ghost").status == 404
 
 
+def test_a_plain_fit_never_bakes_even_with_an_ambient_walk_type(world):
+    """2027-01-01 recurrence (agent-8df50949f5): a fit submitted with no
+    video opted in still baked. The legacy UI preselects walk_type to
+    match the avatar and always sends stage_id, so its payload carries
+    both with video=False — walk_type selects the walk, it must never
+    trigger the bake. Asserted through the real submit path."""
+    from fitme.agent.machine import build_workflow, wants_walk_bake
+
+    app, db, root, agent = world
+    avatar_folder = root.avatar("a")
+    avatar_folder.mkdir(parents=True, exist_ok=True)
+    (avatar_folder / "body.npz").write_bytes(b"body")  # a real avatar folder has its body
+    run = post(app, "/api/agent/run", json.dumps({
+        "workflow": "C", "avatar": str(avatar_folder), "outfit": "x",
+        "video": False, "stage_id": "white_cyclorama",
+        "walk_type": "adult_female"}).encode())
+    assert run.status == 202
+    assert agent.done.wait(5)
+    req = agent.requests[0]
+    assert wants_walk_bake(req) is False
+    assert [st.name for st in build_workflow("C", req).stages] == ["fit_outfit"]
+
+
 def test_a_fresh_walk_is_generated_not_reused(world):
     """`walk_fresh` (owner, 24 Dec): the Fit tab's default generates a new walk for the
     avatar instead of replaying the cached style — but the category's cloth profile and
