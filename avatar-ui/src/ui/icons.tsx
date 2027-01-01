@@ -110,6 +110,14 @@ const FIT_PATHS: Record<string, string[]> = {
     '<path d="M4 6.5h16M9.5 6V4.8A.8.8 0 0 1 10.3 4h3.4a.8.8 0 0 1 .8.8V6M6.5 6.5l1 13h9l1-13" />',
     '<path d="M10 10v6M14 10v6" />',
   ],
+  clock: [
+    '<circle cx="12" cy="12" r="8.5" />',
+    '<path d="M12 7.5V12l3 2" />',
+  ],
+  viewChips: [
+    '<rect x="3" y="9" width="7.5" height="6" rx="3" />',
+    '<rect x="13.5" y="9" width="7.5" height="6" rx="3" />',
+  ],
 };
 
 /** Stroke icons for the Avatar & Fit controls (sex, palettes, wear/walk,

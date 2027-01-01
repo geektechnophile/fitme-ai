@@ -298,7 +298,26 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             s["items"].append({"label": "output2.glb + fit report", "source": "created",
                                "seconds": secs})
             s["errors"] = [str(f) for f in fit_check.get("faults") or []]
-        if st or (template == "outfit_fit" and fit_check):
+        elif fit_check and fit_check.get("attempts"):
+            # Agent (graph) runs may leave no stage record for the fit; the
+            # fit's own check.json is the evidence. Read the used attempt
+            # (agent-3a5427c195 showed this step 'skipped' under a BROKE job
+            # while its swing test and fit plan were right there as items).
+            used = fit_check["attempts"][fit_check.get("used")
+                                           if fit_check.get("used") is not None else -1]
+            rows = used.get("finished") or used.get("simulated") or []
+            pen = sum(int(r.get("penetration_count", 0)) + int(r.get("layer_penetration_count", 0))
+                      for r in rows if isinstance(r, dict))
+            errs = [str(f) for f in (used.get("faults") or [])]
+            if pen:
+                errs.append(f"{pen} vertices are inside the skin or another layer")
+            s.update(status="failed" if errs else "done",
+                     seconds=fit_check.get("seconds"),
+                     detail="garment cut and settled on the avatar")
+            s["items"].append({"label": "output2.glb + fit report", "source": "created",
+                               "seconds": fit_check.get("seconds")})
+            s["errors"] = errs
+        if st or fit_check:
             s["items"].insert(0, {"label": "outfit pattern + sizes", "source": "cached",
                                   "seconds": None})
             s["items"].insert(0, {"label": "avatar body", "source": "cached", "seconds": None})

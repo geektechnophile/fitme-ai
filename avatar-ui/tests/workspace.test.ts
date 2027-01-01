@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -332,5 +332,65 @@ describe('delete helpers (jobs + avatars)', () => {
   it('a refused delete (live job) surfaces the server error text', async () => {
     stubFetch(() => jsonRes({ error: 'agent-x is still running — cancel it first' }, 409));
     await expect(deleteJob('agent-x')).rejects.toThrow('still running');
+  });
+});
+
+describe('formatDuration + jobStatusTone (live timer + job dots)', () => {
+  it('formats m:ss, rolling into h:mm:ss past an hour', () => {
+    expect(formatDuration(0)).toBe('0:00');
+    expect(formatDuration(7)).toBe('0:07');
+    expect(formatDuration(65)).toBe('1:05');
+    expect(formatDuration(3599)).toBe('59:59');
+    expect(formatDuration(3600)).toBe('1:00:00');
+    expect(formatDuration(3661)).toBe('1:01:01');
+    expect(formatDuration(-5)).toBe('0:00');
+  });
+  it('maps job statuses to tones', () => {
+    expect(jobStatusTone('RUNNING')).toBe('running');
+    expect(jobStatusTone('DONE')).toBe('done');
+    expect(jobStatusTone('COMPLETED')).toBe('done');
+    expect(jobStatusTone('BROKE')).toBe('failed');
+    expect(jobStatusTone('FAILED')).toBe('failed');
+    expect(jobStatusTone('NEEDS_REVIEW')).toBe('review');
+    expect(jobStatusTone('QUEUED')).toBe('pending');
+    expect(jobStatusTone(undefined)).toBe('pending');
+  });
+});
+
+describe('pipelineJobsView (job-list view types)', () => {
+  it('accepts the four known modes and defaults to chips', () => {
+    expect(pipelineJobsView('chips')).toBe('chips');
+    expect(pipelineJobsView('list')).toBe('list');
+    expect(pipelineJobsView('grid')).toBe('grid');
+    expect(pipelineJobsView('compact')).toBe('compact');
+    expect(pipelineJobsView(null)).toBe('chips');
+    expect(pipelineJobsView('kanban')).toBe('chips');
+  });
+});
+
+describe('pipelineLogLines (detailed stages 1-12 in the terminal)', () => {
+  it('tones stage headers by status and flags ! error lines', () => {
+    const lines = pipelineLogLines({
+      job_id: 'j1', overall_status: 'RUNNING',
+      stages: [
+        { stage_number: 2, name: 'Outfit', status: 'PENDING' },
+        { stage_number: 1, name: 'Avatar', status: 'DONE',
+          log: ['[1] Avatar — done (3.2s)', '    + body + measurements [cached]'] },
+        { stage_number: 6, name: 'Simulation & Draping', status: 'FAILED',
+          log: ['[3] Fit outfit on avatar — failed', '    ! 7 vertices are inside the skin'] },
+      ],
+    });
+    expect(lines[0]).toEqual({ text: 'stages 1-3', tone: 'head' });
+    const byText = (t: string) => lines.find(l => l.text === t)?.tone;
+    expect(byText('[1] Avatar — DONE')).toBe('ok');
+    expect(byText('[2] Outfit — PENDING')).toBe('dim');
+    expect(byText('[6] Simulation & Draping — FAILED')).toBe('err');
+    expect(byText('    ! 7 vertices are inside the skin')).toBe('err');
+    expect(byText('    + body + measurements [cached]')).toBe('dim');
+    // sorted 1..12 regardless of payload order
+    expect(lines[1].text).toContain('[1] Avatar');
+  });
+  it('a null view renders nothing', () => {
+    expect(pipelineLogLines(null)).toEqual([]);
   });
 });

@@ -55,11 +55,18 @@ def pre_render_fit_qc(check: dict, sim: dict | None = None) -> dict:
     exploded = [p.get("piece", "?") for p in pieces if p.get("exploded")]
     if check.get("exploded") and not exploded:
         exploded = [check.get("piece", "?")]
-    pen = sum(int(p.get("penetration_count", 0)) + int(p.get("layer_penetration_count", 0))
-              for p in pieces) or int(attempt.get("penetration_count", 0) or 0)
+    pen_sim = sum(int(p.get("penetration_count", 0)) + int(p.get("layer_penetration_count", 0))
+                  for p in pieces) or int(attempt.get("penetration_count", 0) or 0)
     finished = attempt.get("finished") or []
-    pen = max(pen, sum(int(p.get("penetration_count", 0)) +
-                       int(p.get("layer_penetration_count", 0)) for p in finished))
+    pen_fin = sum(int(p.get("penetration_count", 0)) +
+                  int(p.get("layer_penetration_count", 0)) for p in finished)
+    # The exported (finished) geometry is what ships: raw-simulation grazes
+    # that cleanup lifted clear must not fail an otherwise clean garment
+    # (agent-3a5427c195 broke on 7 raw points the finished mesh no longer
+    # had, after 190 s of retries). Checks without a finished report
+    # (exploded settles, walk-bake frame reports) are still judged on the
+    # simulated counts, so a poor simulation is never hidden there.
+    pen = pen_fin if finished else pen_sim
     faults = list(check.get("faults") or attempt.get("faults") or [])
     # fault strings are evidence too: walk bakes and garment settles speak in words
     if not exploded and any("explod" in f.lower() for f in faults):

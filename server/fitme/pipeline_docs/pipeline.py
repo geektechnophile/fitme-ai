@@ -19,6 +19,49 @@ def _json(path):
         return {}
 
 
+def _stage_log_lines(stage: dict) -> list[str]:
+    """Detailed per-stage log lines (the Pipeline tab + terminal popup).
+
+    Built from the stage's grouped job-log operations (step status, detail,
+    created/cached items, attempt history, errors), its warnings and the
+    Edna verdict — the fast "what happened at this stage" story. The
+    five-step summary alone hid real faults (agent-3a5427c195 called the
+    BROKE fit 'skipped'); these lines are the evidence behind stages 1-12.
+    """
+    lines: list[str] = []
+    for op in stage.get('operations') or []:
+        if not isinstance(op, dict):
+            continue
+        title = str(op.get('title') or 'operation')
+        status = str(op.get('status') or '')
+        head = f"[{op['n']}] {title} — {status}" if op.get('n') is not None else f"{title} — {status}"
+        secs = op.get('seconds')
+        if isinstance(secs, (int, float)) and not isinstance(secs, bool):
+            head += f" ({secs:.1f}s)"
+        lines.append(head)
+        if op.get('detail'):
+            lines.append(f"    {op['detail']}")
+        for item in op.get('items') or []:
+            if isinstance(item, dict):
+                src = f" [{item['source']}]" if item.get('source') else ""
+                lines.append(f"    + {item.get('label', '')}{src}")
+        for a in op.get('attempt_history') or []:
+            if isinstance(a, dict):
+                faults = '; '.join(str(f) for f in (a.get('faults') or []))
+                lines.append(f"    attempt {a.get('attempt', '?')}: {a.get('outcome', '?')}"
+                             + (f" — {faults}" if faults else ""))
+        for e in op.get('errors') or []:
+            lines.append(f"    ! {e}")
+    for w in stage.get('warnings') or []:
+        lines.append(f"    warning: {w}")
+    ev = stage.get('edna_validation') or {}
+    if isinstance(ev, dict) and ev.get('status') and ev.get('status') != 'NOT RECORDED':
+        lines.append(f"    edna: {ev['status']}" + (f" — {ev['detail']}" if ev.get('detail') else ""))
+    if not lines and stage.get('activity_summary'):
+        lines.append(str(stage['activity_summary']))
+    return lines
+
+
 def build_pipeline(job, folder, events):
     folder = Path(folder)
     log = build_job_log(job, folder, events)
@@ -348,6 +391,8 @@ def build_pipeline(job, folder, events):
                     stages[1]['warnings'].append(
                         f"pattern gate [{f.get('role')}/{f.get('check')}]: {f.get('message')}")
     avatar = job.get('avatar_id') or (Path(payload['avatar']).name if isinstance(payload.get('avatar'), str) else None)
+    for stage in stages:
+        stage['log'] = _stage_log_lines(stage)
     return {'job_id': jid, 'workflow': log.get('workflow'), 'outfit_id': job.get('outfit_id') or payload.get('outfit'),
             'outfit_name': payload.get('name'), 'avatar_id': avatar, 'overall_status': overall,
             'source_status': log['status'], 'timing': log['timing'], 'active_stage': active, 'stages': stages,

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { FitIcon } from './icons';
 import {
-  formatJobLogText, getJobLog, jobLogLines, jobProgress,
-  type JobLog,
+  formatJobLogText, getJobLog, getPipeline, jobLogLines, jobProgress, pipelineLogLines,
+  type JobLog, type JobLogLine, type PipelineView,
 } from './workspaceApi';
 
 /** Live job log, terminal-style: the "Live log" button opens a popup with a
  * terminal skin (traffic-light bar, monospace lines coloured by tone) that
- * polls GET /api/jobs/<id>/log while open and tails to the newest line;
- * "Copy log" puts the same plain-text log on the clipboard. Shared by the
- * Pipeline tab (selected job) and the Avatar & Fit live-progress panel. */
+ * polls GET /api/jobs/<id>/log while open — followed by the detailed
+ * stages 1–12 log from GET /api/jobs/<id>/pipeline — and tails to the
+ * newest line; "Copy log" puts the same plain text on the clipboard.
+ * Shared by the Pipeline tab (selected job) and Avatar & Fit progress. */
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -38,6 +39,7 @@ function JobLogDialog({ jobId, onClose }: { jobId: string; onClose: () => void }
   const bodyRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
   const [log, setLog] = useState<JobLog | null>(null);
+  const [pipe, setPipe] = useState<PipelineView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | undefined>(undefined);
@@ -64,12 +66,20 @@ function JobLogDialog({ jobId, onClose }: { jobId: string; onClose: () => void }
         if (!off) setErr(e instanceof Error ? e.message : String(e));
       });
     };
+    const loadPipe = () => {
+      getPipeline(jobId).then(v => { if (!off) setPipe(v); })
+        .catch(() => { /* stages section appears once available */ });
+    };
     load();
-    const iv = window.setInterval(load, 1500);
+    loadPipe();
+    const iv = window.setInterval(() => { load(); loadPipe(); }, 1500);
     return () => { off = true; window.clearInterval(iv); };
   }, [jobId]);
 
-  const lines = jobLogLines(log);
+  const lines: JobLogLine[] = [
+    ...jobLogLines(log),
+    ...(pipe ? [{ text: '', tone: 'plain' as const }, ...pipelineLogLines(pipe)] : []),
+  ];
   const live = log !== null && !jobProgress(log).terminal;
 
   useEffect(() => {
@@ -79,6 +89,7 @@ function JobLogDialog({ jobId, onClose }: { jobId: string; onClose: () => void }
 
   const copy = async () => {
     let text = log ? formatJobLogText(log) : '';
+    if (pipe) text += '\n' + pipelineLogLines(pipe).map(l => l.text).join('\n') + '\n';
     if (!text) {
       try { text = formatJobLogText(await getJobLog(jobId)); } catch { return; }
     }
@@ -132,8 +143,13 @@ export function LogButtons({ jobId }: { jobId: string }) {
 
   const copy = async () => {
     try {
-      const log = await getJobLog(jobId);
-      if (await copyText(formatJobLogText(log))) {
+      const [log, pipe] = await Promise.all([
+        getJobLog(jobId),
+        getPipeline(jobId).catch(() => null),
+      ]);
+      const text = formatJobLogText(log)
+        + (pipe ? '\n' + pipelineLogLines(pipe).map(l => l.text).join('\n') + '\n' : '');
+      if (await copyText(text)) {
         setCopied(true);
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setCopied(false), 1600);

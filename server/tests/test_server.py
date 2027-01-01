@@ -1670,3 +1670,37 @@ def test_enrich_outfit_spec_resolves_gallery_build_ids(db):
     req4 = {}
     enrich_outfit_spec(db, req4)
     assert req4 == {}
+
+def test_joblog_fit_step_reads_fit_check_without_stage_record(root):
+    """agent-3a5427c195: the five-step log called the fit 'skipped' under a
+    BROKE job; with no stage record, step 3 must read the fit's own check."""
+    from fitme.server.joblog import build_job_log
+    folder = root.job('agent-fitlog1')
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'check.json').write_text(json.dumps({
+        "seconds": 42.0, "used": 0,
+        "attempts": [{"simulated": [{"penetration_count": 7}],
+                      "finished": [{"penetration_count": 7, "layer_penetration_count": 0}],
+                      "faults": ["jacket: 7 points are up to 3.1 mm inside the skin"]}]}))
+    job = {"job_id": "agent-fitlog1", "template": "agent_C", "status": "BROKE",
+           "payload": {"workflow": "C", "avatar": "av-1", "outfit": "some-jacket"},
+           "created_at": 1000.0, "started_at": 1000.0, "finished_at": 1090.0,
+           "error": "7 vertices are inside the skin or another layer"}
+    log = build_job_log(job, folder, [])
+    step3 = log["steps"][2]
+    assert step3["status"] == "failed", step3
+    assert any("inside the skin" in e for e in step3["errors"])
+
+
+def test_pipeline_stages_carry_detailed_log_lines(db, root):
+    """Stages 1-12 carry detailed log lines (operations, attempts, warnings)
+    so a BROKE stage's story is readable without opening the job folder."""
+    _fake_c_job(root, db)
+    status, pipe = _get(App(db, root, preview_builder=lambda _i: None),
+                        '/api/jobs/logjob0001/pipeline')
+    assert status == 200
+    stages = pipe['stages']
+    assert len(stages) == 12
+    assert all(isinstance(s.get('log'), list) for s in stages)
+    fit_log = '\n'.join(stages[5]['log'])  # stage 6 carries the fit operation
+    assert 'attempt 1' in fit_log and 'too tight at the chest' in fit_log

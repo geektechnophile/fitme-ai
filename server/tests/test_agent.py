@@ -853,6 +853,73 @@ def test_fit_qc_checks_finished_geometry_and_unknown_faults():
     assert not verdict["passed"] and not verdict["repairable"]
 
 
+def test_pre_render_fit_qc_judges_finished_geometry_not_raw_simulation():
+    """agent-3a5427c195: cleanup lifted every raw penetration clear and the
+    swing test passed, yet QC broke the job on the raw simulated count.
+    The verdict follows the finished (exported) geometry when present."""
+    check = {"used": 0, "attempts": [{
+        "simulated": [{"piece": "jacket", "exploded": False, "penetration_count": 7,
+                       "layer_penetration_count": 0}],
+        "finished": [{"penetration_count": 0, "layer_penetration_count": 0}],
+        "faults": []}]}
+    v = qc.pre_render_fit_qc(check, {"collision_margin": 0.003})
+    assert v["passed"] and not v["repairable"], v
+    check["attempts"][0]["finished"] = [{"penetration_count": 3, "layer_penetration_count": 0}]
+    v = qc.pre_render_fit_qc(check, {"collision_margin": 0.003})
+    assert not v["passed"] and v["repairable"]
+    # no finished report (walk frames / exploded settle): raw still judges
+    raw_only = {"used": 0, "attempts": [{"simulated": [{"penetration_count": 5}], "faults": []}]}
+    assert not qc.pre_render_fit_qc(raw_only)["passed"]
+
+
+def test_tidy_lifts_deep_points_clear_of_the_skin():
+    """agent-3a5427c195: points buried deeper than the old -45mm band were
+    never lifted, so the finished mesh kept real penetrations. Deep points
+    now walk out in capped steps."""
+    import numpy as np
+
+    from fitme.garment.check import Checker
+    from fitme.garment.mesh import Cloth, vertex_normals
+
+    r, n_lat, n_lon = 0.5, 16, 24
+    verts = []
+    for i in range(n_lat + 1):
+        theta = np.pi * i / n_lat
+        for j in range(n_lon):
+            phi = 2 * np.pi * j / n_lon
+            verts.append([r * np.sin(theta) * np.cos(phi), r * np.sin(theta) * np.sin(phi),
+                          r * np.cos(theta)])
+    skin = np.array(verts)
+    faces = []
+    for i in range(n_lat):
+        for j in range(n_lon):
+            a, b = i * n_lon + j, i * n_lon + (j + 1) % n_lon
+            c, d = (i + 1) * n_lon + (j + 1) % n_lon, (i + 1) * n_lon + j
+            faces.append([a, b, c, d])  # quads, like Body.faces (vertex_normals is quad-only)
+    faces = np.array(faces)
+    if float(np.einsum("ij,ij->i", vertex_normals(skin, faces), skin).mean()) < 0:
+        faces = faces[:, ::-1].copy()
+
+    n = 5
+    xs = np.linspace(-0.08, 0.08, n)
+    pts = np.array([[x, y, 0.56] for y in xs for x in xs], dtype=float)
+    cfaces = []
+    for row in range(n - 1):
+        for col in range(n - 1):
+            a = row * n + col
+            cfaces.append([a, a + 1, a + n + 1, a + n])
+    cfaces = np.array(cfaces)
+    pts[2 * n + 2] = [0.0, 0.0, 0.452]  # centre buried ~48mm deep (old band was 45mm)
+    cloth = Cloth("patch", cfaces, np.zeros(len(cfaces), dtype=int), ["main"],
+                  np.zeros((len(cfaces), 4, 2)), pts.copy(), pts.copy(),
+                  np.zeros(len(pts)))
+    checker = Checker([cloth], faces, 1.7)
+    before = checker.measure([pts], skin)[0]
+    assert before["penetration_count"] >= 1, before
+    after = checker.measure(checker.tidy([pts], skin), skin)[0]
+    assert after["penetration_count"] == 0, after
+
+
 def test_failed_fit_never_reaches_bake_or_render(tmp_path):
     calls = []
     def fit(req):

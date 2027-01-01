@@ -166,24 +166,26 @@ class Checker:
 
         Shifts are smoothed over the neighbouring cloth so no spikes appear. Points squeezed
         between two parts of the body are left alone: there is no outside to move them to.
+        Deep points are lifted in capped steps over several passes, so even a point buried
+        centimetres deep comes out without one tearing jump (agent-3a5427c195).
         """
         k = self.stature / 1.7
         below = [(Surface(skin, self.faces), SKIN_GAP * k)]
         out = []
         for i, v in enumerate(layers):
             v = v.copy()
-            for _ in range(3):
+            for _ in range(5):
                 moved = False
                 for s, gap in below:
                     d, n = s.depth(v)
-                    hit = np.flatnonzero((d < gap) & (d > -0.045 * k))
+                    hit = np.flatnonzero((d < gap) & (d > -0.075 * k))
                     if len(hit):
                         hit = hit[~s.pinched(v[hit], n[hit], 0.010 * k)]
                     if not len(hit):
                         continue
                     moved = True
                     shift = np.zeros_like(v)
-                    shift[hit] = n[hit] * (gap - d[hit])[:, None]
+                    shift[hit] = n[hit] * np.minimum(gap - d[hit], 0.03 * k)[:, None]
                     soft = shift
                     for _ in range(3):
                         soft = 0.5 * soft + 0.5 * (self.lap[i] @ soft)

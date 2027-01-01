@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '../platform/session';
 import type { StudioTab } from '../core/viewRouting';
 import {
-  deleteAllJobs, deleteJob, getHealth, getPipeline, listJobs, PAGE_EMBED_URL, pipelineProgress, pipelineStageTone,
+  deleteAllJobs, deleteJob, formatDuration, getHealth, getPipeline, jobStatusTone, listJobs,
+  PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
-  type JobRow, type PipelineStage, type PipelineView, type PipelineViewMode,
+  type JobRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
 import { FitIcon } from './icons';
 import { LogButtons } from './JobLogPanel';
@@ -29,12 +30,43 @@ function StageDetail({ stage }: { stage: PipelineStage }) {
     {(stage.actual_inputs ?? []).length > 0 &&
       <p className="ws-dim">{(stage.actual_inputs ?? []).join(' · ')}</p>}
     {(stage.warnings ?? []).slice(0, 2).map((w, i) => <p key={i} className="pipeline-warning">{w}</p>)}
+    {(stage.log ?? []).length > 0 && <div className="pipeline-log">
+      {(stage.log ?? []).map((l, i) =>
+        <p key={i} className={l.trimStart().startsWith('!') ? 'pipeline-log-err' : undefined}>{l}</p>)}
+    </div>}
   </>;
 }
 
 const VIEW_ICONS: Record<PipelineViewMode, string> = {
   list: 'viewList', grid: 'viewGrid', timeline: 'viewTimeline', compact: 'viewCompact',
 };
+
+const JOBS_VIEW_ICONS: Record<PipelineJobsView, string> = {
+  chips: 'viewChips', list: 'viewList', grid: 'viewGrid', compact: 'viewCompact',
+};
+
+const JOB_TERMINAL = new Set(['DONE', 'BROKE', 'FAILED', 'COMPLETED', 'CANCELLED', 'REFUSED', 'NEEDS_REVIEW']);
+
+/** Live elapsed/total timer for the selected job, shown beside the log
+ * buttons: ticks every second while the job runs, freezes at its total
+ * when it finishes. Start = started_at when known, else created_at. */
+function JobTimer({ row }: { row: JobRow | null }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const jobId = row?.job_id ?? '';
+  const live = !!row && !JOB_TERMINAL.has(String(row.status ?? '').toUpperCase());
+  useEffect(() => {
+    if (!live) return;
+    const iv = window.setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => window.clearInterval(iv);
+  }, [live, jobId]);
+  if (!row) return null;
+  const start = typeof row.started_at === 'number' ? row.started_at : row.created_at;
+  if (typeof start !== 'number') return null;
+  const end = typeof row.finished_at === 'number' ? row.finished_at : now;
+  return <span className="job-timer" title={live ? 'Elapsed time' : 'Total time'}>
+    <FitIcon name="clock" /><span>{formatDuration(end - start)}</span>
+  </span>;
+}
 
 function PipelinePanel() {
   const [health, setHealth] = useState<Record<string, unknown> | null>(null);
@@ -56,6 +88,14 @@ function PipelinePanel() {
   const changeView = (mode: PipelineViewMode) => {
     setViewMode(mode);
     try { window.localStorage.setItem('fitme.pipelineView', mode); } catch { /* private mode */ }
+  };
+  const [jobsView, setJobsView] = useState<PipelineJobsView>(() => {
+    try { return pipelineJobsView(window.localStorage.getItem('fitme.pipelineJobsView')); }
+    catch { return 'chips'; }
+  });
+  const changeJobsView = (mode: PipelineJobsView) => {
+    setJobsView(mode);
+    try { window.localStorage.setItem('fitme.pipelineJobsView', mode); } catch { /* private mode */ }
   };
 
   const selectJob = (jobId: string) => {
@@ -144,6 +184,22 @@ function PipelinePanel() {
   const tlSel = stages.find(st => st.stage_number === tlStage) ?? progress.active ?? stages[0] ?? null;
   const queued = jobs?.filter(j => String(j.status ?? '').toUpperCase() === 'QUEUED').length;
   const running = jobs?.filter(j => String(j.status ?? '').toUpperCase() === 'RUNNING').length;
+  const selectedRow = jobs?.find(j => j.job_id === selectedId) ?? null;
+  const jobAge = (job: JobRow) => typeof job.created_at === 'number'
+    ? formatDuration(Math.max(0, Date.now() / 1000 - job.created_at)) : '';
+  const jobDelBtn = (job: JobRow) => <button type="button" className="pipeline-job-del"
+    aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
+    onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>;
+  const deleteAllBtn = <button type="button" className="pipeline-delete-all"
+    aria-label="Delete all jobs" title="Delete all jobs"
+    onClick={() => setConfirmAllJobs(true)}>
+    <FitIcon name="trash" /><span>Delete all jobs</span>
+  </button>;
+  const jobMainBtn = (job: JobRow, className: string, children: ReactNode) =>
+    <button type="button" className={className}
+      aria-pressed={selectedId === job.job_id}
+      aria-label={`Show stages for job ${job.job_id}`}
+      onClick={() => selectJob(job.job_id)}>{children}</button>;
   return <section aria-label="Studio pipeline">
     <h2 className="studio-title">Pipeline</h2>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
@@ -152,27 +208,77 @@ function PipelinePanel() {
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
     {jobs && jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
     {jobs && jobs.length > 0 && <>
-      <div className="pipeline-jobs" role="group" aria-label="Jobs">
+      <div className="pipeline-jobs-head">
+        <span className="ws-dim">Jobs ({jobs.length})</span>
+        <span className="pipeline-views" role="group" aria-label="Jobs list view type">
+          {PIPELINE_JOBS_VIEWS.map(mode => <button key={mode} type="button"
+            aria-pressed={jobsView === mode} aria-label={`${mode} view`} title={`${mode} view`}
+            onClick={() => changeJobsView(mode)}><FitIcon name={JOBS_VIEW_ICONS[mode]} /></button>)}
+        </span>
+      </div>
+      {jobsView === 'chips' && <div className="pipeline-jobs" role="group" aria-label="Jobs">
         {jobs.map(job => (
           <span className="pipeline-job-chip" key={job.job_id}>
-            <button type="button" className="pipeline-job-btn"
-              aria-pressed={selectedId === job.job_id}
-              aria-label={`Show stages for job ${job.job_id}`}
-              onClick={() => selectJob(job.job_id)}>
+            {jobMainBtn(job, 'pipeline-job-btn', <>
               <strong>{job.job_id}</strong>
               <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
-            </button>
-            <button type="button" className="pipeline-job-del"
-              aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
-              onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>
+            </>)}
+            {jobDelBtn(job)}
           </span>
         ))}
-        <button type="button" className="pipeline-delete-all"
-          aria-label="Delete all jobs" title="Delete all jobs"
-          onClick={() => setConfirmAllJobs(true)}>
-          <FitIcon name="trash" /><span>Delete all jobs</span>
-        </button>
-      </div>
+        {deleteAllBtn}
+      </div>}
+      {jobsView === 'list' && <>
+        <ol className="pipeline-jobs-list">
+          {jobs.map(job => (
+            <li key={job.job_id} className={`pipeline-job-row tone-${jobStatusTone(job.status)}`}>
+              {jobMainBtn(job, 'pipeline-job-row-main', <>
+                <span className="pipeline-job-dot" aria-hidden="true" />
+                <strong>{job.job_id}</strong>
+                <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
+                {jobAge(job) && <span className="job-age">{jobAge(job)}</span>}
+              </>)}
+              {jobDelBtn(job)}
+            </li>
+          ))}
+        </ol>
+        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
+      </>}
+      {jobsView === 'grid' && <>
+        <ol className="pipeline-jobs-grid">
+          {jobs.map(job => (
+            <li key={job.job_id}
+              className={`pipeline-job-card tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
+              {jobMainBtn(job, 'pipeline-job-card-main', <>
+                <span className="pipeline-card-top">
+                  <span className="pipeline-job-dot" aria-hidden="true" />
+                  <span className="pipeline-status">{job.status ?? '?'}</span>
+                </span>
+                <strong>{job.job_id}</strong>
+                <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
+              </>)}
+              {jobDelBtn(job)}
+            </li>
+          ))}
+        </ol>
+        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
+      </>}
+      {jobsView === 'compact' && <>
+        <ol className="pipeline-jobs-compact">
+          {jobs.map(job => (
+            <li key={job.job_id} className={`pipeline-job-compact-row tone-${jobStatusTone(job.status)}`}>
+              {jobMainBtn(job, 'pipeline-job-compact-main', <>
+                <span className="pipeline-job-dot" aria-hidden="true" />
+                <strong>{job.job_id}</strong>
+                <span className="ws-dim">{job.status ?? '?'}</span>
+                {jobAge(job) && <span className="job-age">{jobAge(job)}</span>}
+              </>)}
+              {jobDelBtn(job)}
+            </li>
+          ))}
+        </ol>
+        <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
+      </>}
       {deleteError && <p className="ws-error" role="alert">{deleteError}</p>}
       {pipeError && <p className="ws-error" role="alert">Stages unavailable: {pipeError}</p>}
       {!pipe && !pipeError && <p className="ws-dim">Loading stages 1–12…</p>}
@@ -191,6 +297,7 @@ function PipelinePanel() {
                 aria-pressed={viewMode === mode} aria-label={`${mode} view`} title={`${mode} view`}
                 onClick={() => changeView(mode)}><FitIcon name={VIEW_ICONS[mode]} /></button>)}
             </span>
+            <JobTimer row={selectedRow} />
             <LogButtons jobId={pipe.job_id} />
           </span>
         </div>

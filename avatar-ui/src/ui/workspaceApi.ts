@@ -25,6 +25,8 @@ export interface JobRow {
   template?: string;
   status?: string;
   created_at?: number;
+  started_at?: number | null;
+  finished_at?: number | null;
   [key: string]: unknown;
 }
 
@@ -284,6 +286,27 @@ export function formatJobLogText(log: JobLog | null): string {
   return jobLogLines(log).map(l => l.text).join('\n') + '\n';
 }
 
+/** The 12-stage breakdown as terminal lines (appended to the job-log popup):
+ * one header per stage toned by its status, then its detailed log lines
+ * (backend '! ' error lines render in the error tone). */
+export function pipelineLogLines(view: PipelineView | null): JobLogLine[] {
+  if (!view) return [];
+  const stages = [...(view.stages ?? [])].sort((a, b) => a.stage_number - b.stage_number);
+  const lines: JobLogLine[] = [{ text: `stages 1-${stages.length}`, tone: 'head' }];
+  for (const st of stages) {
+    const tone = pipelineStageTone(st.status);
+    lines.push({
+      text: `[${st.stage_number}] ${st.name} — ${st.status}`,
+      tone: tone === 'done' ? 'ok' : tone === 'running' ? 'run'
+        : tone === 'failed' ? 'err' : tone === 'review' ? 'warn' : 'dim',
+    });
+    for (const l of st.log ?? []) {
+      lines.push({ text: l, tone: l.trimStart().startsWith('!') ? 'err' : 'dim' });
+    }
+  }
+  return lines;
+}
+
 /** One stage of the 12-stage enterprise pipeline projection
  * (GET /api/jobs/<id>/pipeline): stage 1 is the avatar, 2–11 the outfit
  * production stages, 12 the avatar wrap walk. `activity_summary` carries
@@ -293,6 +316,8 @@ export interface PipelineStage {
   name: string;
   status: string;
   activity_summary?: string;
+  /** Detailed per-stage log lines (operations, attempts, warnings, Edna). */
+  log?: string[];
   input?: string;
   intended_output?: string;
   actual_inputs?: string[];
@@ -334,6 +359,37 @@ export function pipelineStageTone(status: string | undefined): string {
 /** How the 12 agent stages are drawn in the Pipeline tab: detailed
  * list, card grid, horizontal timeline rail, or one-line compact rows. */
 export type PipelineViewMode = 'list' | 'grid' | 'timeline' | 'compact';
+
+/** How the job list itself is drawn in the Pipeline tab. */
+export type PipelineJobsView = 'chips' | 'list' | 'grid' | 'compact';
+
+export const PIPELINE_JOBS_VIEWS: PipelineJobsView[] = ['chips', 'list', 'grid', 'compact'];
+
+/** Clamp any stored/raw value to a known PipelineJobsView (default chips). */
+export function pipelineJobsView(value: string | null | undefined): PipelineJobsView {
+  return (PIPELINE_JOBS_VIEWS as string[]).includes(value ?? '') ? value as PipelineJobsView : 'chips';
+}
+
+/** Duration as m:ss (or h:mm:ss past an hour), floored at zero. */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+
+/** Visual tone for a job-list status (dot on rows/cards). */
+export function jobStatusTone(status: string | undefined): string {
+  const s = String(status ?? '').toUpperCase();
+  if (s === 'RUNNING') return 'running';
+  if (['DONE', 'COMPLETED', 'SUCCESS'].includes(s)) return 'done';
+  if (['BROKE', 'FAILED', 'ERROR'].includes(s)) return 'failed';
+  if (s === 'NEEDS_REVIEW' || s === 'NEEDS REVIEW') return 'review';
+  return 'pending';
+}
 
 export const PIPELINE_VIEW_MODES: PipelineViewMode[] = ['list', 'grid', 'timeline', 'compact'];
 
