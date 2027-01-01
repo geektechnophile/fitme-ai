@@ -1,0 +1,24 @@
+# Dev-loop override (opt-in; merge explicitly, never the default `up`):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Builds the Dockerfile.server `dev` stage (prod deps + pytest) and
+# bind-mounts ./server over the baked source — Python edits then need only
+# a restart (seconds), never an image rebuild:
+#
+#   # edit server/fitme/... then:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml restart fitme
+#
+#   # run the test suite against the same bind-mounted source (~14s):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml exec fitme python -m pytest tests -q
+#
+# Frontend: build locally (`cd avatar-ui && npm ci && npm run build`) and
+# uncomment the dist mount — static files, not even a restart needed.
+# Rebuild the dev image only when pyproject.toml dependencies change.
+services:
+  fitme:
+    build:
+      target: dev
+    volumes:
+      - ./server:/app/server
+      # - ./avatar-ui/dist:/app/avatar-ui/dist:ro

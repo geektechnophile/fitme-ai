@@ -1,33 +1,65 @@
 # syntax=docker/dockerfile:1
 # Monolith image: HTTP API + job queue + agent threads in one process, with
-# Edna's brain consolidated in-process (fitme.edna — corpus tools run locally
-# with embedded local RAG by default; FITME_EDNA_MODE=remote falls back to the Edna
-# MCP service). See docs/architecture/unified-architecture.md.
+# Edna's brain consolidated in-process (fitme.edna — local SQLite RAG by
+# default). See docs/architecture/unified-architecture.md.
 #
-# BuildKit layering (2026-12-31): system packages, then the Python dependency
-# layer extracted from pyproject.toml, THEN the source — a one-line code edit
-# never re-downloads torch/bpy again, and apt/pip downloads sit in BuildKit
-# cache mounts. Runtime drops to the unprivileged `appuser` (entrypoint).
+# Build speed (2027-01-01): torch comes from the PyTorch CPU index. The PyPI
+# wheel drags in ~5 GB of CUDA wheels (cuda-toolkit, nvidia-cudnn/cublas/
+# cusolver, cuda-bindings) that this CPU deployment never loads — the code
+# only probes torch.cuda.is_available(). CPU torch took the cold build from
+# ~10 min / 12 GB to a couple of minutes / ~4 GB. Layers are ordered
+# system-packages → pinned deps → source behind BuildKit cache mounts, so a
+# code-only change rebuilds in seconds; day-to-day dev should use the `dev`
+# stage via docker-compose.dev.yml (bind-mounted source, no rebuild at all).
+# The ffmpeg binary ships inside the imageio-ffmpeg wheel, so no apt ffmpeg.
+#
+# Stages: ui-builder (SPA) → deps (apt + Python wheels) → dev (prod + test
+# extras; LAST-but-one so the default target stays production) → prod.
 FROM node:22-alpine AS ui-builder
 WORKDIR /build
 COPY avatar-ui/package.json avatar-ui/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
 COPY avatar-ui ./
 RUN npm run build
 
-FROM python:3.11.13-slim-bookworm@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1
+FROM python:3.11.13-slim-bookworm@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1 AS deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg tesseract-ocr
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 tesseract-ocr
 WORKDIR /app/server
 COPY server/pyproject.toml ./pyproject.toml
+# CPU torch first (its +cpu local version outranks the PyPI CUDA wheel when
+# both indexes are visible; torch is then filtered out of req.txt so pip
+# never "helpfully" reinstalls the CUDA build as a transitive pin).
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; reqs = p['dependencies'] + p['optional-dependencies']['edna']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
+    pip install --index-url https://download.pytorch.org/whl/cpu \
+                --extra-index-url https://pypi.org/simple \
+                "torch==2.16.0" \
+    && python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; reqs = [r for r in p['dependencies'] + p['optional-dependencies']['edna'] if not r.startswith('torch')]; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
     && pip install -r /tmp/req.txt
+
+FROM deps AS dev
+COPY server ./
+# Unified UI baked into the image (no bind-mount reliance in production):
+# dist at /app/avatar-ui/dist, upgrade bundle at /app/avatar-ui/upgrade.
+COPY --from=ui-builder /build/dist /app/avatar-ui/dist
+COPY avatar-ui/upgrade /app/avatar-ui/upgrade
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -e ".[test]"
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
+    && useradd --create-home --uid 10001 appuser \
+    && mkdir -p /data && chown appuser:appuser /data
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+EXPOSE 8080
+CMD ["python", "-m", "fitme.server", "--root", "/data", "--port", "8080"]
+
+FROM deps AS prod
 COPY server ./
 # Unified UI baked into the image (no bind-mount reliance in production):
 # dist at /app/avatar-ui/dist, upgrade bundle at /app/avatar-ui/upgrade.

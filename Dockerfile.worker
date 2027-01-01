@@ -1,14 +1,17 @@
 # syntax=docker/dockerfile:1
 # Blender worker image (decomposition Phase 4): everything heavy lives here and
 # ONLY here — bpy (the reason Python is pinned to 3.11), torch/anny/warp for the
-# body model, GL libraries and ffmpeg for headless rendering.
+# body model, GL libraries for headless rendering. ffmpeg comes from the
+# imageio-ffmpeg wheel (walk.py calls its bundled binary).
 #
 # The worker is process-per-job by design: one job.json in, telemetry.json +
 # artifacts out, exit code 0/1/2/3 (see fitme.worker). VRAM returns to the pool
 # when the process exits, so never add a long-lived server mode to this image.
 #
-# BuildKit (2026-12-31): dependency layer (extracted from pyproject.toml)
-# before source, apt/pip cache mounts. Runs as root ON PURPOSE: it writes job
+# Build speed (2027-01-01): CPU-only torch from the PyTorch index (see
+# Dockerfile.server — the PyPI wheel's ~5 GB of CUDA deps are never loaded by
+# this CPU stack). Dependency layer before source + pip cache mount, so
+# code-only rebuilds are seconds. Runs as root ON PURPOSE: it writes job
 # artifacts into host-shared folders owned by the invoking user — dropping
 # privileges here needs the Phase 6 volume-ownership migration first.
 FROM python:3.11.13-slim-bookworm@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1
@@ -18,11 +21,14 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 ffmpeg
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0
 WORKDIR /app/server
 COPY server/pyproject.toml ./pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python -c "import tomllib; reqs = tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
+    pip install --index-url https://download.pytorch.org/whl/cpu \
+                --extra-index-url https://pypi.org/simple \
+                "torch==2.16.0" \
+    && python -c "import tomllib; reqs = [r for r in tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies'] if not r.startswith('torch')]; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
     && pip install -r /tmp/req.txt
 COPY server ./
 RUN pip install --no-deps -e .

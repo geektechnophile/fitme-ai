@@ -3,6 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.server
+      target: prod
     ports:
       # Single gateway: ONE published port serves /v1/*, /v1/events (SSE),
       # /v1/ws/avatar (WS, proxied to the loopback avatar server).

@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1
 # Static web image (decomposition Phase 8, S1): the stdlib-only static server.
 # Multi-stage: a node builder compiles avatar-ui inside the build (no
-# prebuilt dist needed in the context), the slim runtime carries only
-# static.py + the built dist + the upgrade bundle. API-class paths
+# prebuilt dist needed in the context; npm downloads sit in a cache mount).
+# The slim runtime carries only static.py + the built dist + the upgrade bundle. API-class paths
 # (/api/*, /v1/*, /mcp, /audio/*) proxy to FITME_API_ORIGIN (the gateway).
 # Read-only at runtime, so it runs as the unprivileged `appuser` (2026-12-31).
 FROM node:22-alpine AS ui-builder
 WORKDIR /build
 COPY avatar-ui/package.json avatar-ui/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
 COPY avatar-ui ./
 RUN npm run build
 

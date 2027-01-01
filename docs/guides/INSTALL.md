@@ -148,6 +148,26 @@ the entry point. The graph orchestrator is the default agent engine —
 (`Authorization: Bearer`, `X-FitMe-Token`, or `?token=` for SSE); unset keeps
 the trusted-network posture. See `docs/architecture/unified-architecture.md`.
 
+### Docker: fast builds and the dev loop
+
+Images install **CPU-only torch** (PyPI's wheel pulls ~5 GB of CUDA packages
+this CPU stack never loads) and layer dependencies before source behind
+BuildKit cache mounts — a cold `docker compose up -d --build` takes ~2 min
+and produces a ~4 GB monolith; code-only rebuilds take seconds. **Never add
+`--no-cache`** except after changing pinned dependencies: it throws away the
+pip/npm/apt download caches and costs ~10 min. Reclaim disk occasionally
+with `docker buildx du` / `docker builder prune`.
+
+For day-to-day development, skip rebuilds entirely with the dev override
+(bind-mounted source; Python edits = container restart, tests run
+in-container against the same mount):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml restart fitme   # after editing server/fitme
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec fitme python -m pytest tests -q
+```
+
 ---
 
 ## 5. Browser end-to-end (the four journeys)
