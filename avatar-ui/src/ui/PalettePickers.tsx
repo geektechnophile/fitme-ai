@@ -1,19 +1,208 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FitIcon } from './icons';
 import {
   colorSpecs, filterGalleryByMaterial, GARMENT_CATEGORIES, garmentCategoryFor,
+  nearestPaletteColorId,
   type GalleryItem, type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 
-/** Fit palette popups: icon-only triggers (no visible label — the tooltip
- * and aria-label carry the meaning) opening popup windows in the Upgrade
- * picker dialog style, with honeycomb block animations (staggered cards
- * spreading in). The colour screen groups the enterprise colourways by
- * family with a live COLOR SPECS panel (HEX/RGB/CMYK/Lab); the garment
- * screen browses the wardrobe by category rail with a preview pane; the
- * garment-palette (material) screen lists the backend fabric chart with
- * live wardrobe counts. CSS: .palette-* / .color-* / .garment-* in
- * styles.css (built on dialog.picker-dialog). */
+const ModelViewer = lazy(() => import('../render/ModelViewer'));
+
+/** Fit picker screens (Upgrade-style popups, honeycomb card animations):
+ * - Colour screen: a fanned deck of colour-family cards + a specs card
+ *   (HEX/RGB/CMYK/Lab) with a hue wheel that snaps to the nearest
+ *   standard colourway the pipeline accepts.
+ * - Garment studio screen: dual-fan layout — colour fan (left), live 3D
+ *   stage (centre, tinted by the chosen colourway), garment category
+ *   fan (right). Hovering a card brings it forward; siblings arc away.
+ * - Material screen: backend fabric chart with live wardrobe counts.
+ * CSS: .fan-* / .fit-studio* / .specs-* in styles.css. */
+
+interface FanCardDef {
+  id: string;
+  title: string;
+  meta?: string;
+  content: ReactNode;
+}
+
+function FanDeck({ cards, activeId, onActivate, ariaLabel }: {
+  cards: FanCardDef[];
+  activeId: string;
+  onActivate: (id: string) => void;
+  ariaLabel: string;
+}) {
+  const activeIdx = Math.max(0, cards.findIndex(c => c.id === activeId));
+  return <div className="fan-deck" role="tablist" aria-label={ariaLabel}>
+    {cards.map((card, i) => {
+      const offset = i - activeIdx;
+      const dist = Math.abs(offset);
+      return <div key={card.id} role="tab" tabIndex={0} aria-selected={offset === 0}
+        aria-label={card.title}
+        className={`fan-card${offset === 0 ? ' active' : ''}`}
+        style={{
+          '--fan-rot': `${offset * 7}deg`,
+          '--fan-dx': `${offset * 58}px`,
+          '--fan-dy': `${dist * 16}px`,
+          '--fan-sc': `${1 - dist * 0.05}`,
+          zIndex: 100 - dist,
+          opacity: dist > 3 ? 0 : 1,
+          pointerEvents: dist > 3 ? 'none' : 'auto',
+        } as CSSProperties}
+        onMouseEnter={() => onActivate(card.id)}
+        onFocus={() => onActivate(card.id)}
+        onClick={() => onActivate(card.id)}>
+        <div className="fan-card-head"><span>{card.title}</span>{card.meta && <output>{card.meta}</output>}</div>
+        <div className="fan-card-body">{card.content}</div>
+      </div>;
+    })}
+  </div>;
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = s / 100;
+  const ln = l / 100;
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = sn * Math.min(ln, 1 - ln);
+  const f = (n: number) => ln - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const to = (v: number) => Math.round(255 * v).toString(16).padStart(2, '0');
+  return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
+}
+
+/** Hue wheel: drag to pick any shade; on release it snaps to the nearest
+ * standard palette colourway (by Lab distance) and selects it. */
+function ColorWheelSnap({ colors, onPick }: {
+  colors: PaletteColor[];
+  onPick: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const [light, setLight] = useState(50);
+  const [display, setDisplay] = useState<string | null>(null);
+  const pick = (cx: number, cy: number, commit: boolean) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = cx - (r.left + r.width / 2);
+    const dy = cy - (r.top + r.height / 2);
+    const sat = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+    const hue = ((Math.atan2(dy, dx) * 180 / Math.PI) + 360) % 360;
+    const hex = hslToHex(hue, sat * 100, light);
+    setDisplay(hex);
+    if (commit) {
+      const id = nearestPaletteColorId(hex, colors);
+      if (id) onPick(id);
+    }
+  };
+  return <div className="color-wheel-wrap">
+    <div ref={ref} className="color-wheel" tabIndex={0} role="slider"
+      aria-label="Colour wheel — release to snap to the nearest standard colourway"
+      onPointerDown={e => {
+        dragging.current = true;
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        pick(e.clientX, e.clientY, false);
+      }}
+      onPointerMove={e => { if (dragging.current) pick(e.clientX, e.clientY, false); }}
+      onPointerUp={e => { dragging.current = false; pick(e.clientX, e.clientY, true); }} />
+    <label className="color-wheel-light">Luminance
+      <input type="range" min={15} max={85} value={light} aria-label="Wheel luminance"
+        onChange={e => setLight(Number(e.target.value))} />
+    </label>
+    {display && <small className="color-wheel-hex">{display} → nearest standard colour</small>}
+  </div>;
+}
+
+interface ColourGroup { key: string; label: string; items: PaletteColor[] }
+
+function groupColors(colors: PaletteColor[]): ColourGroup[] {
+  const map = new Map<string, PaletteColor[]>();
+  for (const c of colors) {
+    const key = (c.family ?? '').trim() || '__all';
+    const arr = map.get(key) ?? [];
+    arr.push(c);
+    map.set(key, arr);
+  }
+  return [...map.entries()].map(([key, items]) => ({
+    key, label: key === '__all' ? 'Enterprise colourways' : key, items,
+  }));
+}
+
+function specsContent(preview: PaletteColor | null) {
+  const specs = preview ? colorSpecs(preview.hex) : null;
+  const pantone = preview && typeof (preview as { pantone?: unknown }).pantone === 'string'
+    ? String((preview as { pantone?: unknown }).pantone) : '';
+  if (!preview || !specs) {
+    return <p className="ws-dim">Hover or tap a colour to see its specifications.</p>;
+  }
+  return <>
+    <div className="specs-swatch" style={{ backgroundColor: preview.hex }} aria-hidden="true" />
+    <p className="specs-name">{preview.name}</p>
+    <dl className="specs-list">
+      <div className="specs-row"><dt>Hex</dt><dd>{specs.hex}</dd></div>
+      <div className="specs-row"><dt>RGB</dt><dd>{specs.rgb}</dd></div>
+      <div className="specs-row"><dt>CMYK</dt><dd>{specs.cmyk}</dd></div>
+      <div className="specs-row"><dt>Lab</dt><dd>{specs.lab}</dd></div>
+      {pantone && <div className="specs-row"><dt>Pantone</dt><dd>{pantone}</dd></div>}
+      {preview.family && <div className="specs-row"><dt>Family</dt><dd>{preview.family}</dd></div>}
+    </dl>
+  </>;
+}
+
+/** Left fan: garment-colour clear card + one card per colour family
+ * (+ optional specs/wheel card). Shared by the colour screen and the
+ * garment studio. */
+function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs, activeCard, onActivateCard }: {
+  colors: PaletteColor[];
+  value: string;
+  previewId: string | null;
+  onPreview: (id: string | null) => void;
+  onChoose: (id: string) => void;
+  includeSpecs: boolean;
+  activeCard: string;
+  onActivateCard: (id: string) => void;
+}) {
+  const groups = useMemo(() => groupColors(colors), [colors]);
+  const preview = colors.find(c => c.id === previewId) ?? colors.find(c => c.id === value) ?? null;
+  const cards: FanCardDef[] = [
+    {
+      id: '__clear', title: 'Garment colour', meta: 'keep',
+      content: <button type="button" className={`fan-clear${value ? '' : ' selected'}`}
+        aria-selected={!value}
+        onMouseEnter={() => onPreview(null)} onFocus={() => onPreview(null)}
+        onClick={() => onChoose('')}>
+        <span className="palette-swatch palette-swatch-clear" aria-hidden="true" />
+        <span className="palette-choice-name">Garment colour</span>
+        <small>keep the garment’s own colour</small>
+      </button>,
+    },
+    ...groups.map(group => ({
+      id: group.key, title: group.label, meta: String(group.items.length),
+      content: <div className="fan-swatches" role="listbox" aria-label={`${group.label} colourways`}>
+        {group.items.map((c, i) => (
+          <button key={c.id} type="button"
+            className={`fan-swatch${value === c.id ? ' selected' : ''}${preview?.id === c.id ? ' previewed' : ''}`}
+            aria-selected={value === c.id} style={{ animationDelay: `${i * 35}ms` }}
+            title={`${c.name} · ${c.hex}`}
+            onMouseEnter={() => onPreview(c.id)} onFocus={() => onPreview(c.id)}
+            onClick={() => onChoose(c.id)}>
+            <span className="palette-swatch" style={{ backgroundColor: c.hex }} aria-hidden="true" />
+            <span className="fan-swatch-name">{c.name}</span>
+          </button>
+        ))}
+      </div>,
+    })),
+  ];
+  if (includeSpecs) {
+    cards.push({
+      id: '__specs', title: 'Colour specs', meta: 'HEX·RGB',
+      content: <div className="fan-specs">
+        {specsContent(preview)}
+        <ColorWheelSnap colors={colors} onPick={id => { onPreview(id); onChoose(id); }} />
+      </div>,
+    });
+  }
+  return <FanDeck cards={cards} activeId={activeCard} onActivate={onActivateCard}
+    ariaLabel="Colour families" />;
+}
 
 export function ColorPalettePicker({ colors, value, onChange, loading }: {
   colors: PaletteColor[];
@@ -24,25 +213,14 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [activeCard, setActiveCard] = useState<string>('__clear');
   const selected = colors.find(c => c.id === value);
   const preview = colors.find(c => c.id === previewId) ?? selected ?? null;
-  const specs = preview ? colorSpecs(preview.hex) : null;
-  const pantone = preview && typeof (preview as { pantone?: unknown }).pantone === 'string'
-    ? String((preview as { pantone?: unknown }).pantone) : '';
-  const groups = useMemo(() => {
-    const map = new Map<string, PaletteColor[]>();
-    for (const c of colors) {
-      const key = (c.family ?? '').trim();
-      const arr = map.get(key) ?? [];
-      arr.push(c);
-      map.set(key, arr);
-    }
-    return [...map.entries()].map(([family, items]) => ({ family, items }));
-  }, [colors]);
   const open = () => {
     const dlg = dialogRef.current;
     if (dlg && !dlg.open && colors.length) {
       setPreviewId(value || null);
+      setActiveCard(value ? ((selected?.family ?? '').trim() || '__all') : '__clear');
       dlg.showModal();
     }
   };
@@ -61,50 +239,17 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
       <button type="button" className="picker-close" aria-label="Close"
         onClick={() => dialogRef.current?.close()}>×</button>
       <h2>Colour palette</h2>
-      <div className="color-screen">
-        <div className="color-groups">
-          <button type="button" className={`color-clear${value ? '' : ' selected'}`}
-            aria-selected={!value} onClick={() => choose('')}
-            onMouseEnter={() => setPreviewId(null)} onFocus={() => setPreviewId(null)}>
-            <span className="palette-swatch palette-swatch-clear" aria-hidden="true" />
-            <span className="palette-choice-name">Garment colour</span>
-            <small>keep the garment’s own colour</small>
-          </button>
-          {groups.map(group => <section key={group.family || '(all)'} className="color-group">
-            <h3>{group.family || 'Enterprise colourways'} <output>{group.items.length}</output></h3>
-            <div className="color-swatches" role="listbox"
-              aria-label={`${group.family || 'Enterprise'} colourways`}>
-              {group.items.map((c, i) => (
-                <button key={c.id} type="button"
-                  className={`color-tile${value === c.id ? ' selected' : ''}${preview?.id === c.id ? ' previewed' : ''}`}
-                  aria-selected={value === c.id} style={{ animationDelay: `${i * 40}ms` }}
-                  title={`${c.name} · ${c.hex}`}
-                  onMouseEnter={() => setPreviewId(c.id)} onFocus={() => setPreviewId(c.id)}
-                  onClick={() => choose(c.id)}>
-                  <span className="palette-swatch" style={{ backgroundColor: c.hex }} aria-hidden="true" />
-                  <span className="color-tile-name">{c.name}</span>
-                </button>
-              ))}
-            </div>
-          </section>)}
-          {!colors.length && <p className="picker-empty">No colours loaded — the palette service is unreachable right now.</p>}
-        </div>
+      <div className="color-screen2">
+        <ColourFan colors={colors} value={value} previewId={previewId}
+          onPreview={setPreviewId} onChoose={choose} includeSpecs={false}
+          activeCard={activeCard} onActivateCard={setActiveCard} />
         <aside className="specs-panel" aria-live="polite" aria-label="Colour specifications">
           <h3>Colour specs</h3>
-          {preview && specs ? <>
-            <div className="specs-swatch" style={{ backgroundColor: preview.hex }} aria-hidden="true" />
-            <p className="specs-name">{preview.name}</p>
-            <dl className="specs-list">
-              <div className="specs-row"><dt>Hex</dt><dd>{specs.hex}</dd></div>
-              <div className="specs-row"><dt>RGB</dt><dd>{specs.rgb}</dd></div>
-              <div className="specs-row"><dt>CMYK</dt><dd>{specs.cmyk}</dd></div>
-              <div className="specs-row"><dt>Lab</dt><dd>{specs.lab}</dd></div>
-              {pantone && <div className="specs-row"><dt>Pantone</dt><dd>{pantone}</dd></div>}
-              {preview.family && <div className="specs-row"><dt>Family</dt><dd>{preview.family}</dd></div>}
-            </dl>
-          </> : <p className="ws-dim">Hover or tap a colour to see its specifications.</p>}
+          {specsContent(preview)}
+          <ColorWheelSnap colors={colors} onPick={id => { setPreviewId(id); choose(id); }} />
         </aside>
       </div>
+      {!colors.length && <p className="picker-empty">No colours loaded — the palette service is unreachable right now.</p>}
     </dialog>
   </>;
 }
@@ -114,6 +259,7 @@ export interface GarmentTileItem {
   label: string;
   name: string;
   imageUrl?: string | null;
+  glbUrl?: string | null;
   category?: string;
   built?: boolean;
 }
@@ -125,11 +271,13 @@ function garmentInitials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-/** Wardrobe browser screen (Fit garment): category rail (Tops, Bottoms,
- * Outerwear …) + garment tile grid + live preview pane, in the reference
- * picker-screen style. The rail opens on the selected garment's category
- * and the highlighted rail entry follows the browse selection. */
-export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onChange, emptyText, disabled, triggerIcon }: {
+/** Fit garment studio screen (dual-fan reference pattern): colour fan on
+ * the left, garment category fan on the right, live 3D stage in the
+ * centre — the selected garment's GLB tinted by the chosen colourway, or
+ * its preview image when no 3D model is recorded. Picking a garment or
+ * colour updates the stage immediately; Done (or the stage's Select
+ * button) confirms and closes. */
+export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onChange, emptyText, disabled, triggerIcon, colors = [], colorValue = '', onColorChange }: {
   ariaLabel?: string;
   items: GarmentTileItem[];
   value: string;
@@ -137,11 +285,16 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   emptyText: string;
   disabled?: boolean;
   triggerIcon?: ReactNode;
+  colors?: PaletteColor[];
+  colorValue?: string;
+  onColorChange?: (value: string) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [activeCat, setActiveCat] = useState<string>('All');
+  const [activeColourCard, setActiveColourCard] = useState<string>('__specs');
   const [previewValue, setPreviewValue] = useState<string | null>(null);
+  const [previewColorId, setPreviewColorId] = useState<string | null>(null);
   const [imgOk, setImgOk] = useState(false);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -153,87 +306,111 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   }, [items]);
   const cats = GARMENT_CATEGORIES.filter(c => counts.has(c));
   const selectedItem = items.find(i => i.value === value);
-  const visible = activeCat === 'All' ? items : items.filter(i => garmentCategoryFor(i) === activeCat);
-  const previewItem = items.find(i => i.value === previewValue) ?? selectedItem ?? visible[0] ?? null;
+  const previewItem = items.find(i => i.value === previewValue) ?? selectedItem ?? items[0] ?? null;
+  const selectedColour = colors.find(c => c.id === colorValue) ?? null;
+  const previewColour = colors.find(c => c.id === previewColorId) ?? selectedColour;
+  const stageTint = previewColour?.hex ?? null;
   useEffect(() => { setImgOk(false); }, [previewItem?.value, previewItem?.imageUrl]);
   const open = () => {
     const dlg = dialogRef.current;
     if (!dlg || dlg.open || items.length === 0) return;
     setActiveCat(selectedItem ? garmentCategoryFor(selectedItem) : 'All');
     setPreviewValue(value || null);
+    setPreviewColorId(colorValue || null);
+    setActiveColourCard(selectedColour
+      ? ((selectedColour.family ?? '').trim() || '__all') : '__specs');
     dlg.showModal();
   };
-  const choose = (v: string) => { onChange(v); dialogRef.current?.close(); };
+  const chooseGarment = (v: string) => { onChange(v); setPreviewValue(v); };
+  const chooseColour = (id: string) => { onColorChange?.(id); setPreviewColorId(id || null); };
+  const done = () => dialogRef.current?.close();
+  const garmentRows = (list: GarmentTileItem[]) => <div className="fan-rows">
+    {list.map(item => (
+      <button key={item.value} type="button"
+        className={`garment-row${value === item.value ? ' selected' : ''}${previewItem?.value === item.value ? ' previewed' : ''}`}
+        aria-selected={value === item.value} title={item.label}
+        onMouseEnter={() => setPreviewValue(item.value)}
+        onFocus={() => setPreviewValue(item.value)}
+        onClick={() => chooseGarment(item.value)}>
+        <span className="garment-row-thumb">
+          {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : garmentInitials(item.name)}
+        </span>
+        <span className="garment-row-name">{item.name}</span>
+        <output className={item.built ? '' : 'not-built'}>{item.built ? '3D' : '—'}</output>
+      </button>
+    ))}
+    {!list.length && <p className="picker-empty">{emptyText}</p>}
+  </div>;
+  const garmentCards: FanCardDef[] = [
+    { id: 'All', title: 'All garments', meta: String(items.length), content: garmentRows(items) },
+    ...cats.map(cat => ({
+      id: cat, title: cat, meta: String(counts.get(cat)),
+      content: garmentRows(items.filter(i => garmentCategoryFor(i) === cat)),
+    })),
+  ];
+  const stageImage = <div className="studio-stage-img">
+    {previewItem?.imageUrl && imgOk
+      ? <img src={previewItem.imageUrl} alt="" />
+      : <span className="studio-stage-initials" aria-hidden="true">
+          {previewItem ? garmentInitials(previewItem.name) : '—'}</span>}
+    {previewItem?.imageUrl && !imgOk && (
+      <img src={previewItem.imageUrl} alt="" className="picker-probe"
+        onLoad={() => setImgOk(true)} onError={() => setImgOk(false)} />)}
+  </div>;
   return <>
     <button ref={triggerRef} type="button"
       className={triggerIcon ? 'fit-icon-btn picker-icon-trigger' : 'picker-trigger'} aria-haspopup="dialog"
       aria-label={triggerIcon && selectedItem ? `${ariaLabel}: ${selectedItem.label}` : ariaLabel}
       aria-pressed={triggerIcon ? (selectedItem ? 'true' : 'false') : undefined}
       disabled={disabled || items.length === 0}
-      title={triggerIcon ? (selectedItem?.label ?? emptyText) : items.length ? 'Open garment browser' : emptyText}
+      title={triggerIcon ? (selectedItem?.label ?? emptyText) : items.length ? 'Open garment studio' : emptyText}
       onClick={open}>
       {triggerIcon ?? (selectedItem ? selectedItem.label : items.length ? 'Browse garments  ›' : emptyText)}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog garment-screen-dialog" aria-label={ariaLabel}
+    <dialog ref={dialogRef} className="picker-dialog fit-studio-dialog" aria-label={ariaLabel}
       onClose={() => triggerRef.current?.focus()}>
       <button type="button" className="picker-close" aria-label="Close"
         onClick={() => dialogRef.current?.close()}>×</button>
       <h2>{ariaLabel}</h2>
-      <div className="garment-screen">
-        <nav className="garment-rail" aria-label="Garment categories">
-          <button type="button" className={activeCat === 'All' ? 'active' : ''}
-            aria-pressed={activeCat === 'All'}
-            onClick={() => setActiveCat('All')}>
-            <span>All garments</span><output>{items.length}</output>
-          </button>
-          {cats.map(cat => (
-            <button key={cat} type="button" className={activeCat === cat ? 'active' : ''}
-              aria-pressed={activeCat === cat}
-              onClick={() => setActiveCat(cat)}>
-              <span>{cat}</span><output>{counts.get(cat)}</output>
-            </button>
-          ))}
-        </nav>
-        <div className="garment-tiles" role="listbox" aria-label="Garments">
-          {visible.map((item, i) => (
-            <button key={item.value} type="button"
-              className={`garment-tile${value === item.value ? ' selected' : ''}${previewItem?.value === item.value ? ' previewed' : ''}`}
-              aria-selected={value === item.value} style={{ animationDelay: `${i * 35}ms` }}
-              title={item.label}
-              onMouseEnter={() => setPreviewValue(item.value)}
-              onFocus={() => setPreviewValue(item.value)}
-              onClick={() => choose(item.value)}>
-              <span className="garment-tile-img">
-                {item.imageUrl
-                  ? <img src={item.imageUrl} alt="" loading="lazy"
-                      onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />
-                  : garmentInitials(item.name)}
-              </span>
-              <span className="garment-tile-name">{item.name}</span>
-              <small>{garmentCategoryFor(item)}{item.built ? '' : ' · not built'}</small>
-            </button>
-          ))}
-          {!visible.length && <p className="picker-empty">{emptyText}</p>}
-        </div>
-        <aside className="garment-preview" aria-live="polite" aria-label="Garment preview">
-          {previewItem ? <>
-            <div className="garment-preview-img">
-              {previewItem.imageUrl && imgOk
-                ? <img src={previewItem.imageUrl} alt="" />
-                : <span className="garment-preview-initials" aria-hidden="true">{garmentInitials(previewItem.name)}</span>}
-              {previewItem.imageUrl && !imgOk && (
-                <img src={previewItem.imageUrl} alt="" className="picker-probe"
-                  onLoad={() => setImgOk(true)} onError={() => setImgOk(false)} />)}
-            </div>
-            <p className="garment-preview-name">{previewItem.name}</p>
-            <small className="garment-preview-meta">
-              {garmentCategoryFor(previewItem)}{previewItem.category ? ` · ${previewItem.category}` : ''}
-              {previewItem.built ? ' · Built' : ' · Not built'}
+      <div className="fit-studio">
+        <section className="studio-col" aria-label="Colour and fabric">
+          <ColourFan colors={colors} value={colorValue} previewId={previewColorId}
+            onPreview={setPreviewColorId} onChoose={chooseColour} includeSpecs
+            activeCard={activeColourCard} onActivateCard={setActiveColourCard} />
+        </section>
+        <section className="studio-stage" aria-label="Garment stage">
+          <div className="studio-stage-view">
+            {previewItem?.glbUrl
+              ? <Suspense fallback={stageImage}>
+                  <ModelViewer url={previewItem.glbUrl} title={previewItem.name} tintHex={stageTint} />
+                </Suspense>
+              : stageImage}
+          </div>
+          <div className="studio-stage-meta">
+            <strong>{previewItem ? previewItem.name : 'No garment selected'}</strong>
+            <small>
+              {previewItem ? `${garmentCategoryFor(previewItem)}${previewItem.category ? ` · ${previewItem.category}` : ''}${previewItem.built ? ' · Built (3D)' : ' · Not built'}` : emptyText}
+              {` · Colour: ${previewColour ? `${previewColour.name} ${previewColour.hex}` : 'garment colour'}`}
             </small>
+          </div>
+          <div className="studio-stage-actions">
             <button type="button" className="picker-choose"
-              onClick={() => choose(previewItem.value)}>Select garment</button>
-          </> : <p className="ws-dim">No garment to preview.</p>}
-        </aside>
+              disabled={!previewItem}
+              onClick={() => { if (previewItem) { chooseGarment(previewItem.value); done(); } }}>
+              Select garment
+            </button>
+          </div>
+        </section>
+        <section className="studio-col" aria-label="Garment categories">
+          <FanDeck cards={garmentCards} activeId={activeCat} onActivate={setActiveCat}
+            ariaLabel="Garment categories" />
+        </section>
+      </div>
+      <div className="studio-foot">
+        <span className="studio-foot-summary">
+          Garment: {selectedItem ? selectedItem.label : '—'} · Colour: {selectedColour ? `${selectedColour.name} ${selectedColour.hex}` : 'garment colour'}
+        </span>
+        <button type="button" className="picker-choose" onClick={done}>Done</button>
       </div>
     </dialog>
   </>;

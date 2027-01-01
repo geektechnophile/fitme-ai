@@ -6,9 +6,23 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
  * loads any .glb, frames it, drag to spin, wheel to zoom. Plain three.js —
  * imported lazily by the caller so three stays out of the Workspace and
  * StudioView chunks (check-chunks). */
-export default function ModelViewer({ url, title }: { url: string; title?: string }) {
+export default function ModelViewer({ url, title, tintHex }: {
+  url: string; title?: string;
+  /** Optional colourway tint multiplied over the model's materials
+   * (null/undefined restores the model's own colours). */
+  tintHex?: string | null;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const matsRef = useRef<Array<{ mat: THREE.MeshStandardMaterial; orig: string }>>([]);
+  const tintRef = useRef<string | null>(tintHex ?? null);
+  tintRef.current = tintHex ?? null;
+
+  useEffect(() => {
+    for (const entry of matsRef.current) {
+      try { entry.mat.color.set(tintHex ?? entry.orig); } catch { /* material gone */ }
+    }
+  }, [tintHex]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -49,6 +63,19 @@ export default function ModelViewer({ url, title }: { url: string; title?: strin
     new GLTFLoader().load(url, gltf => {
       if (disposed) return;
       group.add(gltf.scene);
+      matsRef.current = [];
+      gltf.scene.traverse(obj => {
+        const mesh = obj as THREE.Mesh;
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+          const std = m as THREE.MeshStandardMaterial;
+          if (std && std.isMeshStandardMaterial) {
+            const orig = `#${std.color.getHexString()}`;
+            matsRef.current.push({ mat: std, orig });
+            try { std.color.set(tintRef.current ?? orig); } catch { /* keep original */ }
+          }
+        }
+      });
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());

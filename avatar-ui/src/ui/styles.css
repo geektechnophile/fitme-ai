@@ -545,25 +545,16 @@ button:active svg{transform:translateY(1px)}
   .modal-body .drape-grid img{height:26dvh}
 }
 
-/* Fit garment picker SCREENS (colour + garment): wide dialogs fitting the
-   viewport like the stage popups; colour groups by family with a live
-   specs panel, garment browser with category rail + preview pane. */
-.palette-screen-dialog,.garment-screen-dialog{max-height:calc(100dvh - 2rem);overflow-y:auto;overflow-x:hidden}
-.palette-screen-dialog{width:min(1040px,calc(100vw - 1.5rem))}
-.garment-screen-dialog{width:min(1080px,calc(100vw - 1.5rem))}
-.color-screen{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:1.1rem;margin-top:.6rem;min-width:0}
-.color-groups{display:flex;flex-direction:column;gap:.9rem;min-width:0}
-.color-clear{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.06);color:#f5f3ed;text-align:left;cursor:pointer}
-.color-clear.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
-.color-group h3{font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:.2rem 0 .5rem;display:flex;gap:.5rem;align-items:baseline}
-.color-group h3 output{color:var(--neon);font-size:.68rem}
-.color-swatches{display:flex;flex-wrap:wrap;gap:.5rem}
-.color-tile{display:flex;flex-direction:column;align-items:stretch;gap:.32rem;width:76px;padding:.42rem;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;animation:honeycomb-pop .45s cubic-bezier(.2,1.3,.35,1) both}
-.color-tile .palette-swatch{width:100%;height:32px;border-radius:7px}
-.color-tile.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 0 14px rgba(201,164,92,.35)}
-.color-tile.previewed{border-color:rgba(255,255,255,.55)}
-.color-tile-name{font-size:.68rem;line-height:1.15;text-align:left;overflow-wrap:anywhere}
-.specs-panel{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0}
+/* Fit garment picker SCREENS (colour fan + garment studio): wide dialogs
+   capped to the viewport (flex column; panes scroll internally — the page
+   never scrolls and nothing overflows the popup). Dual-fan reference
+   pattern: category/family cards fan around the active card; the studio
+   frames a live 3D stage between the colour fan and the garment fan. */
+dialog.picker-dialog.palette-screen-dialog,dialog.picker-dialog.fit-studio-dialog{max-height:calc(100dvh - 2rem);overflow:hidden;display:flex;flex-direction:column}
+.palette-screen-dialog{width:min(1020px,calc(100vw - 1.5rem))}
+.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
+.color-screen2{display:grid;grid-template-columns:304px minmax(0,1fr);gap:1rem;flex:1;min-height:0;margin-top:.4rem;min-width:0}
+.specs-panel{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0;overflow-y:auto;max-height:100%}
 .specs-panel h3{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:.1rem 0 .6rem}
 .specs-swatch{height:72px;border-radius:8px;border:1px solid rgba(255,255,255,.3)}
 .specs-name{font-weight:700;margin:.55rem 0 .3rem;overflow-wrap:anywhere}
@@ -571,35 +562,65 @@ button:active svg{transform:translateY(1px)}
 .specs-row{display:flex;justify-content:space-between;gap:.6rem;padding:.3rem 0;border-bottom:1px solid rgba(255,255,255,.09)}
 .specs-row dt{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);padding-top:.1rem}
 .specs-row dd{margin:0;font-family:var(--mono);font-size:.78rem;text-align:right;overflow-wrap:anywhere}
-.garment-screen{display:grid;grid-template-columns:196px minmax(0,1fr) 252px;gap:1rem;margin-top:.6rem;min-width:0}
-.garment-rail{display:flex;flex-direction:column;gap:.4rem;min-width:0}
-.garment-rail button{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.5rem .65rem;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.04);color:#f5f3ed;font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer}
-.garment-rail button output{color:var(--neon);font-size:.68rem}
-.garment-rail button.active{border-color:rgba(201,164,92,.75);background:rgba(201,164,92,.12);box-shadow:0 0 16px rgba(150,130,255,.35)}
-.garment-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:.6rem;align-content:start;max-height:58dvh;overflow-y:auto;padding-right:.2rem;min-width:0}
-.garment-tile{display:flex;flex-direction:column;gap:.3rem;padding:.45rem;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;text-align:left;animation:honeycomb-pop .45s cubic-bezier(.2,1.3,.35,1) both}
-.garment-tile.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 0 14px rgba(201,164,92,.35)}
-.garment-tile.previewed{border-color:rgba(255,255,255,.55)}
-.garment-tile-img{width:100%;height:86px;border-radius:8px;display:grid;place-items:center;background:rgba(255,243,228,.06);font-family:var(--display);font-size:1.3rem;color:var(--brass);overflow:hidden}
-.garment-tile-img img{width:100%;height:100%;object-fit:cover;display:block}
-.garment-tile-name{font-size:.8rem;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
-.garment-tile small{color:rgba(255,255,255,.65);font-size:.68rem;line-height:1.25}
-.garment-preview{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0}
-.garment-preview-img{height:210px;border-radius:10px;display:grid;place-items:center;background:rgba(255,243,228,.06);overflow:hidden;position:relative}
-.garment-preview-img img{width:100%;height:100%;object-fit:cover;display:block}
-.garment-preview-initials{font-family:var(--display);font-size:2.6rem;color:var(--brass)}
-.garment-preview-name{font-weight:700;margin:.6rem 0 .2rem;overflow-wrap:anywhere}
-.garment-preview-meta{color:var(--soft);font-size:.75rem;display:block;margin-bottom:.6rem;overflow-wrap:anywhere}
-@media (max-width:920px){
-  .garment-screen{grid-template-columns:180px minmax(0,1fr)}
-  .garment-preview{display:none}
+.fan-deck{position:relative;height:456px;min-width:0;width:100%}
+.fan-card{position:absolute;left:50%;top:4px;width:256px;height:424px;margin-left:-128px;transform-origin:50% 138%;transform:translateX(var(--fan-dx,0px)) rotate(var(--fan-rot,0deg)) translateY(var(--fan-dy,0px)) scale(var(--fan-sc,1));border:1px solid rgba(255,255,255,.18);border-radius:16px;background:linear-gradient(180deg,rgba(26,22,17,.97),rgba(13,11,9,.97));box-shadow:0 18px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;padding:.7rem .7rem .6rem;transition:transform .35s cubic-bezier(.2,.8,.3,1),box-shadow .35s,opacity .3s;overflow:hidden;cursor:pointer}
+.fan-card.active{border-color:rgba(201,164,92,.9);box-shadow:0 0 0 1px rgba(201,164,92,.55),0 0 28px rgba(150,130,255,.45),0 18px 40px rgba(0,0,0,.55);cursor:default}
+.fan-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#f5f3ed;margin-bottom:.55rem;flex:none}
+.fan-card-head output{color:var(--neon);font-size:.68rem}
+.fan-card-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.fan-swatches{display:flex;flex-wrap:wrap;gap:.5rem}
+.fan-swatch{display:flex;flex-direction:column;gap:.3rem;width:66px;padding:.4rem;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;animation:honeycomb-pop .45s cubic-bezier(.2,1.3,.35,1) both}
+.fan-swatch .palette-swatch{width:100%;height:30px;border-radius:7px}
+.fan-swatch.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
+.fan-swatch.previewed{border-color:rgba(255,255,255,.55)}
+.fan-swatch-name{font-size:.64rem;line-height:1.15;text-align:left;overflow-wrap:anywhere}
+.fan-clear{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;padding:.7rem;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;width:100%;text-align:left}
+.fan-clear.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
+.fan-clear .palette-swatch{width:52px;height:52px}
+.fan-clear small{color:rgba(255,255,255,.65);font-size:.72rem}
+.fan-rows{display:flex;flex-direction:column;gap:.4rem}
+.garment-row{display:flex;align-items:center;gap:.55rem;padding:.4rem .5rem;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.05);color:#f5f3ed;cursor:pointer;text-align:left;min-width:0;width:100%}
+.garment-row.selected{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
+.garment-row.previewed{border-color:rgba(255,255,255,.5)}
+.garment-row-thumb{width:44px;height:44px;flex:none;border-radius:8px;display:grid;place-items:center;background:rgba(255,243,228,.07);overflow:hidden;font-family:var(--display);color:var(--brass)}
+.garment-row-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.garment-row-name{flex:1;min-width:0;font-size:.8rem;font-weight:650;overflow-wrap:anywhere}
+.garment-row output{font-family:var(--mono);font-size:.62rem;color:var(--neon);flex:none}
+.garment-row output.not-built{color:var(--soft)}
+.color-wheel-wrap{display:flex;flex-direction:column;align-items:center;gap:.45rem;margin-top:.7rem}
+.color-wheel{width:96px;height:96px;border-radius:50%;border:2px solid rgba(255,255,255,.35);cursor:pointer;touch-action:none;background:radial-gradient(circle at center,#fff 0%,rgba(255,255,255,0) 58%),conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.color-wheel-light{display:flex;align-items:center;gap:.5rem;font-size:.72rem;color:var(--soft)}
+.color-wheel-light input{width:110px}
+.color-wheel-hex{font-family:var(--mono);font-size:.7rem;color:var(--soft)}
+.fit-studio{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;gap:.5rem;flex:1;min-height:0;margin-top:.4rem;min-width:0}
+.studio-col{min-width:0;min-height:0;display:flex}
+.studio-col .fan-deck{flex:1}
+.studio-stage{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid rgba(201,164,92,.35);border-radius:16px;background:rgba(12,10,8,.35);overflow:hidden}
+.studio-stage-view{flex:1;min-height:270px;position:relative}
+.studio-stage-view .model-viewer{height:100%}
+.studio-stage-img{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,243,228,.05);overflow:hidden}
+.studio-stage-img img{width:100%;height:100%;object-fit:cover;display:block}
+.studio-stage-initials{font-family:var(--display);font-size:3.4rem;color:var(--brass)}
+.studio-stage-meta{padding:.6rem .8rem .2rem;min-width:0}
+.studio-stage-meta strong{display:block;overflow-wrap:anywhere}
+.studio-stage-meta small{color:var(--soft);overflow-wrap:anywhere}
+.studio-stage-actions{display:flex;gap:.5rem;align-items:center;padding:.4rem .8rem .7rem;flex-wrap:wrap}
+.studio-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-top:.6rem;flex-wrap:wrap;flex:none}
+.studio-foot-summary{font-size:.82rem;color:var(--soft);overflow-wrap:anywhere;min-width:0}
+@media (max-width:1100px){
+  .fit-studio{grid-template-columns:262px minmax(0,1fr) 262px}
+  .fan-card{width:228px;height:404px;margin-left:-114px}
+  .fan-deck{height:436px}
 }
-@media (max-width:640px){
-  .color-screen,.garment-screen{grid-template-columns:minmax(0,1fr)}
-  .garment-rail{flex-direction:row;overflow-x:auto;padding-bottom:.3rem}
-  .garment-rail button{flex:none}
-  .garment-tiles{max-height:46dvh}
-  .specs-panel{order:2}
+@media (max-width:860px){
+  .fit-studio{grid-template-columns:minmax(0,1fr);overflow-y:auto;overflow-x:hidden}
+  .studio-stage{order:-1}
+  .studio-stage-view{min-height:300px;flex:none;height:300px}
+  .fan-deck{height:420px}
+  .fan-card{width:min(228px,74vw);margin-left:calc(min(228px,74vw) / -2)}
+  .color-screen2{grid-template-columns:minmax(0,1fr);overflow-y:auto}
+  .color-screen2 .specs-panel{overflow:visible;max-height:none}
 }
+
 .pattern-geometry{margin-top:.8rem;font-size:.85rem}
 .pattern-geometry-issue{margin:.25rem 0;color:#e8b4b8;overflow-wrap:anywhere}

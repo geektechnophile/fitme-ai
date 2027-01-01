@@ -762,6 +762,12 @@ export function buildFitPayload(args: {
 export const galleryThumbUrl = (item: GalleryItem): string | null =>
   item.thumbnail ? `/v1/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/${item.thumbnail}` : null;
 
+/** 3D outfit GLB for the gallery item, when the backend recorded one
+ * (preview === 'outfit.glb') — used by the Fit studio center stage. */
+export const galleryGlbUrl = (item: GalleryItem): string | null =>
+  item.preview === 'outfit.glb'
+    ? `/v1/gallery/${encodeURIComponent(item.outfit_id)}/artifacts/outfit.glb` : null;
+
 /** Reference-style garment categories for the Fit garment browser screen,
  * in display order. Keyword-matched from the garment's recorded
  * category/name — never invented beyond the recorded labels. */
@@ -828,4 +834,46 @@ export function colorSpecs(hex: string): ColorSpecs | null {
     cmyk: `${pct(conv(rn))}, ${pct(conv(gn))}, ${pct(conv(bn))}, ${pct(k)}`,
     lab: `${(116 * fY - 16).toFixed(1)}, ${(500 * (fX - fY)).toFixed(1)}, ${(200 * (fY - fZ)).toFixed(1)}`,
   };
+}
+
+/** Numeric colour helpers for the wheel snap-to-palette behaviour. */
+export function parseHexRgb(hex: string): { r: number; g: number; b: number } | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+export function labFromRgb(r: number, g: number, b: number): [number, number, number] {
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lr = lin(r);
+  const lg = lin(g);
+  const lb = lin(b);
+  const fx = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fX = fx((lr * 0.4124 + lg * 0.3576 + lb * 0.1805) / 0.95047);
+  const fY = fx(lr * 0.2126 + lg * 0.7152 + lb * 0.0722);
+  const fZ = fx((lr * 0.0193 + lg * 0.1192 + lb * 0.9505) / 1.08883);
+  return [116 * fY - 16, 500 * (fX - fY), 200 * (fY - fZ)];
+}
+
+/** Nearest palette colour to an arbitrary hex, by CIE-Lab distance
+ * (the colour-wheel snap: custom shades land on the nearest standard
+ * colourway the fitting pipeline accepts). */
+export function nearestPaletteColorId(hex: string, colors: PaletteColor[]): string | null {
+  const target = parseHexRgb(hex);
+  if (!target) return null;
+  const [tl, ta, tb] = labFromRgb(target.r, target.g, target.b);
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const c of colors) {
+    const p = parseHexRgb(c.hex);
+    if (!p) continue;
+    const [l, a, b] = labFromRgb(p.r, p.g, p.b);
+    const d = (l - tl) ** 2 + (a - ta) ** 2 + (b - tb) ** 2;
+    if (d < bestD) { bestD = d; best = c.id; }
+  }
+  return best;
 }

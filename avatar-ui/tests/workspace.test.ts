@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl, garmentCategoryFor, colorSpecs, GARMENT_CATEGORIES } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl, garmentCategoryFor, colorSpecs, GARMENT_CATEGORIES, parseHexRgb, nearestPaletteColorId, galleryGlbUrl } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -538,5 +538,28 @@ describe('colorSpecs (colour screen specs panel)', () => {
     expect(colorSpecs('#000000')!.cmyk).toBe('0%, 0%, 0%, 100%');
     expect(colorSpecs('#9CAF88')!.hex).toBe('#9caf88');
     expect(colorSpecs('not-a-colour')).toBeNull();
+  });
+});
+
+describe('nearestPaletteColorId (colour wheel snap)', () => {
+  const palette = [
+    { id: 'ink-navy', name: 'Ink navy', hex: '#1f2a44' },
+    { id: 'sky', name: 'Sky blue', hex: '#8fb8de' },
+    { id: 'jet-black', name: 'Jet black', hex: '#15151a' },
+    { id: 'ivory', name: 'Ivory', hex: '#f5f1e6' },
+    { id: 'sage', name: 'Sage', hex: '#9caf88' },
+  ];
+  it('parses hex and snaps to the nearest standard colourway', () => {
+    expect(parseHexRgb('#ff0000')).toEqual({ r: 255, g: 0, b: 0 });
+    expect(parseHexRgb('junk')).toBeNull();
+    expect(nearestPaletteColorId('#1c2742', palette)).toBe('ink-navy');
+    expect(nearestPaletteColorId('#f2ead8', palette)).toBe('ivory');
+    expect(nearestPaletteColorId('#93a983', palette)).toBe('sage');
+    expect(nearestPaletteColorId('#zzzzzz', palette)).toBeNull();
+  });
+  it('galleryGlbUrl only for recorded outfit.glb previews', () => {
+    expect(galleryGlbUrl({ outfit_id: 'tee-1', preview: 'outfit.glb' }))
+      .toBe('/v1/gallery/tee-1/artifacts/outfit.glb');
+    expect(galleryGlbUrl({ outfit_id: 'tee-1' })).toBeNull();
   });
 });

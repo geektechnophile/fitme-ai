@@ -4,7 +4,7 @@ import { useAppStore } from '../core/store';
 import { FitIcon } from './icons';
 import {
   avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, deleteAvatar, PERSON_RANGES,
-  filterGalleryByMaterial, filterGalleryForAvatar, galleryThumbUrl,
+  filterGalleryByMaterial, filterGalleryForAvatar, galleryGlbUrl, galleryThumbUrl,
   getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
@@ -226,6 +226,7 @@ function AvatarFitPanel() {
     name: item.name || item.outfit_id,
     category: item.category,
     built: Boolean(item.built),
+    glbUrl: galleryGlbUrl(item),
     imageUrl: galleryThumbUrl(item),
   }));
 
@@ -269,6 +270,7 @@ function AvatarFitPanel() {
           triggerIcon={<FitIcon name="user" />} />
         <GarmentPicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
+          colors={palette.data?.colors ?? []} colorValue={selColor} onColorChange={setSelColor}
           emptyText={selMaterial
             ? 'No garments in this material for this avatar yet.'
             : selectedAvatar
