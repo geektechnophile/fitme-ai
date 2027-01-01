@@ -1,21 +1,17 @@
-"""Edna MCP connector: fitme's persistent client to the Edna garment service.
-
-Implements the connector pattern from `~/ai-space/Edna/mcp_server/examples/
-edna_connector.py` (Phase 1 on the Edna side is already deployed: MCP server
-on port 8766, token in Edna's `.env`):
+"""Edna connector: fitme's in-process client to the vendored Edna service.
 
     edna = EdnaConnector()                            # once, at startup
-    edna.start()                                      # session + heartbeat task
+    edna.start()                                      # loop thread + heartbeat task
     async for text in edna.chat_stream(question, history): ...
     hits = await edna.call("search_corpus", {"query": "hoodie GSM", "top_k": 5})
 
-The connector runs `fitme.edna.EdnaService` in-process on its own
+The connector runs `fitme.edna.EdnaService` directly in-process on its own
 event-loop thread so the synchronous agent can use it without ceremony.
-(The former remote-MCP session machinery now lives in
-`fitme.agent.edna_remote` as an optional adapter.) A heartbeat task pings
-the corpus DB every `interval` seconds (default 30): it tracks health for
-`available()`; a transient failure clears the flag and the next call
-recovers on its own — the calling agent never restarts.
+There is no MCP transport in either direction: Edna is a library here,
+not a network service. A heartbeat task pings the corpus DB every
+`interval` seconds (default 30): it tracks health for `available()`; a
+transient failure clears the flag and the next call recovers on its own —
+the calling agent never restarts.
 
 How fitme uses it (availability is always optional — see fallback chain):
 
@@ -28,23 +24,13 @@ How fitme uses it (availability is always optional — see fallback chain):
   the faults; the answer is attached to `fashion_check.json` as `edna_advice`.
   It never changes the publish verdict.
 
-Configuration (`.env`, see `.env.example`): `SUPABASE_DB_URL`
-(in-process corpus), `EDNA_MCP_URL`
-(default `http://localhost:8766/mcp`; in Docker use
-`http://host.docker.internal:8766/mcp`), `EDNA_MCP_TOKEN`,
-`FITME_EDNA_ENABLED=1`, `SUPABASE_DB_URL`.
-
-Unified backend (2026-12-31, docs/architecture/unified-architecture.md): Edna's brain is
-vendored into fitme (`fitme.edna`) and internal paths call it
-in-process only — one transport to secure, patch and test. The remote
-MCP client survives as an optional adapter (`fitme.agent.edna_remote`,
-CLI --remote) for external interop checks. Dependencies are the
-optional `edna` extra (`mcp` for the adapter / MCP serving,
-`psycopg2-binary` for the corpus DB); BGE-M3
-embeddings are the opt-in `edna-embed` extra and degrade to keyword
-retrieval when absent. Without either, everything degrades to the
-existing Ollama/Rules advisor and nothing in generation blocks or fails
-because of it.
+Configuration (`.env`, see `.env.example`): `SUPABASE_DB_URL` (optional
+pgvector corpus; unset = embedded local SQLite RAG), `FITME_EDNA_ENABLED=1`.
+Dependencies are the optional `edna` extra (`psycopg2-binary` for the corpus
+DB, `websockets`/`edge-tts` for the avatar voice path); BGE-M3 embeddings
+are the opt-in `edna-embed` extra and degrade to keyword retrieval when
+absent. Without them, everything degrades to the existing Ollama/Rules
+advisor and nothing in generation blocks or fails because of it.
 
 CLI (the Phase 4 verification): `python -m fitme.agent.edna [--check]`
 prints health + tools; `--agent` opens interactive streamed chat;
@@ -65,43 +51,13 @@ from typing import Any, AsyncIterator, Callable
 
 from fitme.edna.log import log_event
 
-DEFAULT_URL = "http://localhost:8766/mcp"
-
-
 def edna_enabled() -> bool:
     return os.environ.get("FITME_EDNA_ENABLED", "").strip().lower() in ("1", "true", "yes")
-
-
-def edna_url() -> str:
-    return (os.environ.get("EDNA_MCP_URL") or os.environ.get("FITME_EDNA_URL") or DEFAULT_URL).strip()
-
-
-def edna_token() -> str:
-    return (os.environ.get("EDNA_MCP_TOKEN") or os.environ.get("FITME_EDNA_TOKEN") or "").strip()
 
 
 
 class EdnaUnavailable(RuntimeError):
     """Edna could not be reached (or the call failed after one reconnect)."""
-
-
-def _parse_result(result) -> Any:
-    """MCP tool result → python value: structured content wins, then JSON text."""
-    structured = getattr(result, "structuredContent", None)
-    if structured is not None:
-        return structured
-    texts = []
-    for block in getattr(result, "content", []) or []:
-        text = getattr(block, "text", None)
-        if isinstance(text, str):
-            texts.append(text)
-    if not texts:
-        return None
-    joined = "\n".join(texts)
-    try:
-        return json.loads(joined)
-    except (ValueError, TypeError):
-        return joined
 
 
 def _as_text(value) -> str:
@@ -117,22 +73,18 @@ def _as_text(value) -> str:
 
 class EdnaConnector:
     """In-process Edna client (unified backend): same public interface the
-    remote-MCP era had — start / call / chat_stream / tools / health /
+    interface — start / call / chat_stream / tools / health /
     ping / heartbeat_loop / available / wait_healthy plus the synchronous
     bridges — so advisors, the stage validator and fashion advice are
     untouched. Calls run `fitme.edna.EdnaService` on this connector's own
     loop thread (blocking corpus/Ollama work on worker threads, bounded by
     the same per-call timeouts); backend failures surface as
-    EdnaUnavailable. Remote MCP wire interop lives in
-    `fitme.agent.edna_remote` (CLI --remote); internal paths never use it
-    (unification: one transport to secure, patch and test)."""
+    EdnaUnavailable. There is no remote mode: one transport (direct
+    in-process calls) to secure, patch and test.."""
 
     mode = "inprocess"
 
-    def __init__(self, url: str | None = None, token: str | None = None,
-                 service=None):
-        self.url = (url or edna_url()).rstrip("/")
-        self.token = token if token is not None else edna_token()
+    def __init__(self, service=None):
         self._service = service
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -189,11 +141,11 @@ class EdnaConnector:
         started = time.time()
         try:
             info = await asyncio.to_thread(self._svc().health)
-            return {"ok": True, "mode": "inprocess", "url": self.url,
+            return {"ok": True, "mode": "inprocess",
                     "tools": info["tools"], "tool_count": len(info["tools"]),
                     "ms": round((time.time() - started) * 1000)}
         except Exception as e:
-            return {"ok": False, "mode": "inprocess", "url": self.url,
+            return {"ok": False, "mode": "inprocess",
                     "error": f"{type(e).__name__}: {e}"}
 
     async def ping(self) -> None:
@@ -259,7 +211,7 @@ class EdnaConnector:
         except TimeoutError:
             self._healthy.clear()
             raise EdnaUnavailable(
-                f"timed out after {timeout}s waiting for Edna at {self.url}") from None
+                f"timed out after {timeout}s waiting for Edna") from None
         except Exception as e:
             self._healthy.clear()
             if isinstance(e, EdnaUnavailable):
@@ -414,30 +366,13 @@ def fashion_advice(report: dict, connector: EdnaConnector | None = None) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fitme.agent.edna",
-                                description="Talk to Edna (in-process by default; --remote for an external MCP deployment).")
+                                description="Talk to Edna (in-process).")
     p.add_argument("--check", action="store_true", help="print health + tools and stop (default action)")
     p.add_argument("--agent", action="store_true", help="interactive streamed chat; one question per line, Ctrl-D to exit")
     p.add_argument("--call", nargs=2, metavar=("TOOL", "JSON"), help="one direct tool call, e.g. --call search_corpus '{\"query\": \"hoodie GSM\", \"top_k\": 5}'")
-    p.add_argument("--remote", action="store_true",
-                   help="use the remote MCP adapter instead of the in-process service")
-    p.add_argument("--url", help="MCP URL override, remote mode only (default: EDNA_MCP_URL or http://localhost:8766/mcp)")
     p.add_argument("--timeout", type=float, default=30.0, help="per-call timeout seconds")
     a = p.parse_args(argv)
-    if a.remote and not (a.url or os.environ.get("EDNA_MCP_URL")
-                         or os.environ.get("FITME_EDNA_URL")):
-        print("error: --remote requires an explicit MCP URL (--url or "
-              "EDNA_MCP_URL); refusing to guess (no silent fallback to "
-              "in-process)", file=sys.stderr)
-        return 2
-    if a.remote and not edna_token():
-        print("warning: no EDNA_MCP_TOKEN configured; proceeding without "
-              "bearer auth (trusted-network mode only)", file=sys.stderr)
-    if a.remote:
-        from fitme.agent.edna_remote import RemoteEdnaConnector
-
-        connector = RemoteEdnaConnector(url=a.url)
-    else:
-        connector = get_connector()
+    connector = get_connector()
     connector.start()
     try:
         if a.call:
@@ -456,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.agent:
             history: list = []
-            print(f"edna chat — {connector.url} (Ctrl-D to exit)", file=sys.stderr)
+            print("edna chat — in-process (Ctrl-D to exit)", file=sys.stderr)
             for line in sys.stdin:
                 question = line.strip()
                 if not question:

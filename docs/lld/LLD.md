@@ -11,7 +11,7 @@ System design: [HLD](../hld/HLD.md). Route/process inventory:
 |---|---|---|
 | `server/` | HTTP API, static serving, job queue, storage, event bus/gateway, diagnostics | `python -m fitme.server [--probe\|--seed-gallery\|--jobs-only\|--no-queue\|--port]` |
 | `agent/` | Graph orchestrator, legacy machine/orchestrator, QC, advisors, slot gate, episodic memory, stage validation, fashion gate | `machine.serve()`, `GraphOrchestrator`, CLI `python -m fitme.agent …` |
-| `edna/` | EdnaService, RAG agent, registry, avatar WS server, MCP serving, visuals | `python -m fitme.edna.avatar_server` (standalone parity), MCP thread |
+| `edna/` | EdnaService, RAG agent, registry, avatar WS server, visuals | `python -m fitme.edna.avatar_server` (standalone parity) |
 | `contracts/` | Canonical event envelope/adapters; typed tool specs/registry | `fitme.contracts.events`, `fitme.contracts.tools` |
 | `video/ photo/ body/ garment/ blender/` | Media pipelines and Blender templates (worker subprocesses) | `python -m fitme.video`, `.photo`, `.body.service`, `fitme.worker job.json` |
 | `pipeline_docs/` | Enterprise stage 1–12 documents/projections for `/page` | derived artifacts + evidence records |
@@ -25,7 +25,7 @@ and `avatar-ui/` (React 19 + Vite + Three.js; Dock/Watch + PLM workspace).
 ## 2. Server process modes (`fitme/server/__main__.py`)
 
 - **Merged (default)**: HTTP + FIFO queue + agent engine + (opt-in) avatar WS
-  and MCP threads; boot wires the unified Edna registry connection onto
+  thread; boot wires the unified Edna registry connection onto
   `app.db` and migrates a legacy `registry.sqlite3` once (sha256,
   `INSERT OR IGNORE`).
 - **`--probe`**: pre-flight bpy/eevee/ffmpeg/cuda/GPU-memory report.
@@ -169,7 +169,7 @@ deterministically; Edna advice advisory-only (`FITME_EDNA_ADVISORY=1`).
 
 ## 6. Edna subsystem (`fitme/edna/`)
 
-- **`EdnaService`** six MCP-shaped tools: `ask_edna` (persona + retrieved
+- **`EdnaService`** six typed tools: `ask_edna` (persona + retrieved
   context → shared Ollama gateway), `search_corpus` (embed → pgvector,
   cross-language widening, `word_similarity` trigram fallback),
   `analyze_image` (VLM+OCR+CLIP grounding), `ingestion_status` (unified
@@ -190,8 +190,6 @@ deterministically; Edna advice advisory-only (`FITME_EDNA_ADVISORY=1`).
   `replyEnd`, `emotion/gesture/posture`, `error`. Generation-counter
   cancellation; Edge TTS per sentence (`EDNA_TTS=off` → captions-only);
   standalone audio :8766 or embedded `/audio/`.
-- **MCP serving** (`edna/server.py`): streamable HTTP, Bearer
-  `EDNA_MCP_TOKEN`, lazy `mcp` import so the light API stays importable.
 - **Visuals** (`visuals.py`): VLM describe (visible-only + uncertainty),
   OCR, CLIP neighbours with scores; each step degrades independently.
 
@@ -250,9 +248,9 @@ absent) → persona prompt → shared Ollama gateway (circuit breaker 3→30 s) 
 grounded reply; voice adds per-sentence Edge TTS + word timings; image path
 runs VLM/OCR/CLIP evidence first (§6). Corpus/LLM down → honest 503/fallback.
 
-**F8 — MCP/external agents (FR-12).** External client → `/mcp` (gateway-proxied to loopback :8766) (Bearer) →
-same `EdnaService` tools in-process; remote adapter (`--remote`) is opt-in
-only, never a silent fallback.
+**F8 — Edna in-process only (FR-12).** All internal paths call `EdnaService`
+directly via `EdnaConnector` (own loop thread); there is no MCP server or
+client transport anywhere in the codebase.
 
 **F9 — Split-topology job (deployment).** Web → API (`--no-queue`) submits →
 `jobs.db` row → jobs runner executes (slot file leases) → `job_events`
@@ -262,14 +260,12 @@ the same rows. Merged topology skips the bridge (in-process publishes).
 **F10 — Offline avatar demo.** `config.backend=hardcoded` → canned replies,
 no server (dev/tests); production config is websocket via merged serving.
 
-### F11 — Single-gateway proxies (WS + MCP on one port)
+### F11 — Single-gateway proxy (WS on one port)
 
 Browser surfaces collapse onto the API port: `GET /v1/ws/avatar` (WebSocket
 upgrade) is relayed byte-for-byte to the loopback avatar server
-(`127.0.0.1:$EDNA_AVATAR_PORT`, path `/avatar`); `/mcp/*` is forwarded to
-the loopback MCP server (`127.0.0.1:$FITME_EDNA_MCP_PORT`, its Bearer check
-still applies end-to-end). Both intercepts run in the API handler before
-any body read (`_ws_proxy`/`_mcp_proxy` in `api.py`). `/v1/*` aliases
+(`127.0.0.1:$EDNA_AVATAR_PORT`, path `/avatar`). The intercept runs in
+the API handler before any body read (`_ws_proxy` in `api.py`). `/v1/*` aliases
 (`_V1_ALIASES`) rewrite to the legacy `/api/*` handlers after the gateway
 token gate; `/api/*` keeps working as a compat alias. Compose publishes
 only `${FITME_PORT:-18080}:8080`.
@@ -328,7 +324,7 @@ degrades to classical QC without weights), `photo` (classify/texture/validate),
 | Gateway/engine | `FITME_AGENT_ENGINE=graph` · `FITME_V1_AGENT=0` · `FITME_GATEWAY_TOKEN` (unset) · `FITME_EVENT_BRIDGE` (auto) · `FITME_MEMORY_STORE=sqlite` |
 | Edna core | `SUPABASE_DB_URL` · `FITME_EDNA_ENABLED=0` · `FITME_EDNA_ADVISORY` · `FITME_STAGE_VALIDATION=1` · `EDNA_RAG_K=6` |
 | LLM | `FITME_LLM_URL`/`OLLAMA_HOST` · `FITME_LLM_MODEL`/`OLLAMA_MODEL` · `FITME_LLM_CIRCUIT_*` |
-| MCP/avatar | `FITME_EDNA_SERVE_MCP=0` · `FITME_EDNA_MCP_PORT=8766` · `EDNA_MCP_TOKEN` · `FITME_AVATAR=0` · `FITME_AVATAR_UI` · `EDNA_AVATAR_PORT=8765` · `EDNA_TTS=edge` · `EDNA_VISION_MODEL=llava` |
+| Avatar | `FITME_AVATAR=0` · `FITME_AVATAR_UI` · `EDNA_AVATAR_PORT=8765` · `EDNA_TTS=edge` · `EDNA_VISION_MODEL=llava` |
 | Server/slots/weights | `FITME_PORT/API_PORT/WEB_PORT` · `EDNA_UI_ORIGINS` · `FITME_STATIC_ORIGIN` · `FITME_API_ORIGIN` · `FITME_SLOT_BACKEND`/`FITME_SLOT_LEASE_DIR` · `FITME_EEVEE/CYCLES`, `FITME_YOLO_POSE_WEIGHTS`, `FITME_SAM_WEIGHTS` |
 | Registry | `EDNA_REGISTRY_DB`/`FITME_EDNA_REGISTRY_DB` = legacy host-ingestion file mode only; default unified `app.db` |
 

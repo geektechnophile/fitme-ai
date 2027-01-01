@@ -31,7 +31,6 @@ without cloud accounts or per-seat SaaS fees.
 | Boutique/shop operator (primary user) | Build customer avatars, fit outfits, produce walk videos, manage the garment library; review agent holds/escalations |
 | Shopper/customer | Provide sizes/video/photos from a phone; view fitted results and walk videos |
 | Patternmaker/designer (reviewer) | Inspect pattern/fit evidence (`/page`, job artifacts); the experimental pattern lab is *not* production patternmaking (see §7) |
-| External AI agents | Consume Edna's six garment tools over MCP (`FITME_EDNA_SERVE_MCP=1`) |
 | Maintainer/host operator | Run, back up and troubleshoot one machine (runbook) |
 
 ## 3. Business objectives
@@ -43,7 +42,7 @@ without cloud accounts or per-seat SaaS fees.
    escalates to a human with evidence; deterministic checks, never an LLM,
    decide pass/fail.
 4. **Knowledge on tap** — grounded garment-construction answers (EN/TE) from
-   the shop's corpus, in the avatar UI and over HTTP/MCP.
+   the shop's corpus, in the avatar UI and over HTTP.
 5. **Zero recurring service cost** — local Ollama/Supabase optional; the
    system runs fully deterministic-rules-only when they are absent.
 
@@ -62,8 +61,8 @@ without cloud accounts or per-seat SaaS fees.
 | FR-09 | Human approval (HITL) before expensive/gated stages, resumable after restart | `POST /v1/agent/runs/<id>/decision`; persisted checkpoints; `/api/agent/run` submission counts as approval on the compat path |
 | FR-10 | Shop-floor UIs in ONE shell: FitMe Core (Library/Builder/Fitting), FitMe Studio (Pipeline/Brain/Upgrade/Page), Edna Dock/Watch — lazy routes, one store/stream/token; legacy `/app`, `/brain`, `/page`, `/upgrade` deep links redirect in | `avatar-ui/` `AppShell` (client/ retired 2026-12-30) |
 | FR-11 | Live progress & evidence for every job/run (SSE job events, canonical `/v1/events`, artifacts, `agent_log.json`, validation logs) | Job SSE + `/v1/events` (replay + live); universe: jobs.db bridge in split topology |
-| FR-12 | Machine consumption of Edna tools (ask/search/image/status/health) | MCP serving inside the single gateway at `/mcp` (`FITME_EDNA_SERVE_MCP=1`, Bearer token; loopback upstream :8766) |
-| FR-13 | Single-gateway deployment: one published port for REST + SSE + avatar WS + MCP; `/v1/*` canonical, `/api/*` compat alias | `_V1_ALIASES` + `/v1/ws/avatar` & `/mcp` proxies in `api.py`; compose publishes only `${FITME_PORT}:8080` |
+| FR-12 | Machine consumption of Edna tools (ask/search/image/status/health) | In-process typed calls only (`EdnaConnector` → `EdnaService`); no MCP transport in either direction |
+| FR-13 | Single-gateway deployment: one published port for REST + SSE + avatar WS; `/v1/*` canonical, `/api/*` compat alias | `_V1_ALIASES` + `/v1/ws/avatar` proxy in `api.py`; compose publishes only `${FITME_PORT}:8080` |
 | FR-14 | Hermetic/local-first operation: embedded SQLite corpus RAG by default (no host Supabase), optional Ollama profile (Q4_K_M, bounded ctx) and offline Piper TTS — no internet dependency | `fitme.edna.local_corpus` + `tools/ingest_corpus.py`; `FITME_RAG_STORE=supabase` = scale-out |
 | FR-15 | 8 GB VRAM safety: central VRAM lease broker before any GPU subprocess (LLM eviction + free-VRAM wait under a 7,400 MB usable budget); deterministic/Rules fallback path unchanged | `GpuLeaseManager` in `agent/slots.py`; `num_ctx` cap in `llm_client` |
 | FR-16 | Per-attempt quality evidence: geometric/QC checks + throughput telemetry (peak VRAM, wall-clock, retries, render profile) persisted per attempt and fed to episodic memory | `contracts/quality.py` in graph + legacy attempt records; `quality.jsonl` |
@@ -77,7 +76,7 @@ without cloud accounts or per-seat SaaS fees.
 | NFR-03 | **Deterministic authority** — QC/gates decide; LLMs only advise within clamped allowlists | `llm.pick()` Edna→Ollama→Rules; `decide()`/`clamp_fix()` bounds; a model can never turn failing QC into a pass |
 | NFR-04 | **Graceful degradation** — every optional dependency may be absent | Corpus/LLM/TTS/weights absent → honest `unavailable`/fallback states (503s name the missing piece; nothing is fabricated) |
 | NFR-05 | **Operability** — health/readiness/runtime probes, per-job telemetry + manifests, structured logs | `/api/health|ready|runtime`, worker `telemetry.json`/`manifest.json`, `X-Request-ID` tracing |
-| NFR-06 | **Trusted-network security posture** — no accounts/cloud; tokens where exposed | LAN-trusted by default; `/v1/*` optional `FITME_GATEWAY_TOKEN`; MCP/avatar Bearer tokens; CORS origin allowlist (`EDNA_UI_ORIGINS`) |
+| NFR-06 | **Trusted-network security posture** — no accounts/cloud; tokens where exposed | LAN-trusted by default; `/v1/*` optional `FITME_GATEWAY_TOKEN`; avatar Bearer token; CORS origin allowlist (`EDNA_UI_ORIGINS`) |
 
 ## 6. Constraints and assumptions
 
@@ -123,5 +122,5 @@ suites and avatar-ui vitest (see LLD §11).
 Each FR maps to HLD components and LLD modules/flows: FR-01/02 → body/video
 pipelines (LLD §8 flows F1–F2); FR-03/04 → library/photo (F3, F5); FR-05/06 →
 fitting/walk (F4); FR-07/09 → graph orchestrator + HITL (LLD §5, F6);
-FR-08/12 → Edna service/avatar/MCP (LLD §6, F7–F8); FR-10/11 → clients +
+FR-08/12 → Edna service/avatar (LLD §6, F7–F8); FR-10/11 → clients +
 event spine (LLD §4, §7).

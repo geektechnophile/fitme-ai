@@ -24,8 +24,7 @@ engine, memory, auth), `README.md` (quick start), `docs/operations/runbook.md`
 │  ├─ Agent engine ........ GraphOrchestrator A/B/C (typed tools, bounded repair,    │
 │  │                         HITL checkpoints; legacy engine via FITME_AGENT_ENGINE) │
 │  ├─ Edna in-process ..... EdnaService: RAG corpus, 6 tool contracts, visuals       │
-│  ├─ Avatar WS server .... :8765 (FITME_AVATAR=1) Edna persona conversation         │
-│  └─ MCP serving ......... :8766/mcp (FITME_EDNA_SERVE_MCP=1, optional)             │
+│  └─ Avatar WS server .... :8765 (FITME_AVATAR=1) Edna persona conversation         │
 │                                                                                     │
 │  External (host-side): Ollama :11434 · Supabase Postgres (local :54322 / cloud)     │
 └─────────────────────────────────────────────────────────────────────────────────────┘
@@ -57,7 +56,7 @@ Design invariants (kept through every refactor):
 |---|---|
 | `server/fitme/server/` | HTTP API, job queue, storage, diagnostics, static serving |
 | `server/fitme/agent/` | Agentic orchestration (machine, advisors, QC, stage validation, fashion gate, contracts, LLM gateway) |
-| `server/fitme/edna/` | Edna brain in-process: RAG service, MCP server, visuals pipeline, avatar WS server, structured logging |
+| `server/fitme/edna/` | Edna brain in-process: RAG service, visuals pipeline, avatar WS server, structured logging |
 | `server/fitme/{video,photo,body,garment,pattern_first,blender}/` | Media/garment pipeline workers and domain logic (subprocess-isolated) |
 | `server/fitme/pipeline_docs/` | Enterprise pipeline documents/projections (stages 1–12) |
 | `avatar-ui/` + `android/` | The single SPA shell (Core/Studio/Edna) at `/avatar/`; top-level `android/` WebView wrapper over the same build. The legacy `client/` tree retired 2026-12-30 (deep links redirect into the shell) |
@@ -69,7 +68,7 @@ Design invariants (kept through every refactor):
 
 | Process | Entrypoint | Role |
 |---|---|---|
-| fitme server (monolith) | `python -m fitme.server` (`server/__main__.py`) | HTTP API + FIFO job queue + agent engine (graph default); optional in-process MCP (`FITME_EDNA_SERVE_MCP=1`) and avatar WS (`FITME_AVATAR=1`) threads; jobs.db event bridge auto-on in split `--no-queue` mode |
+| fitme server (monolith) | `python -m fitme.server` (`server/__main__.py`) | HTTP API + FIFO job queue + agent engine (graph default); optional avatar WS (`FITME_AVATAR=1`) thread; jobs.db event bridge auto-on in split `--no-queue` mode |
 | Jobs-only runner | `python -m fitme.server --jobs-only` | Split topology: queue consumer only |
 | Static web server | `python -m fitme.server.static` | Slim `Dockerfile.web`: serves static trees, proxies `/api/*` to `FITME_API_ORIGIN` |
 | Headless worker | `python -m fitme.worker job.json` | One Blender job in → `telemetry.json` out; exit codes 0 pass / 1 broke / 2 refused / 3 needs-human; `--check`, `--probe` |
@@ -78,8 +77,7 @@ Design invariants (kept through every refactor):
 | Body service | `python -m fitme.body.service` | Body solve from measurements (torch/anny/warp, CPU) |
 | Garment service | `fitme.garment.service` | Pattern→mesh garment build (pattern_first lab + drape/finish) |
 | Avatar CLI | `fitme-avatar` (console script) / `fitme.avatar:main` | Avatar build tooling |
-| Agent CLI | `python -m fitme.agent.edna [--check|--agent|--call TOOL JSON] [--remote --url …]` | Edna connector checks/chat; in-process default, `--remote` = external MCP adapter |
-| Edna MCP serving | `fitme.edna.server` (in-process thread or standalone) | Streamable-HTTP MCP, Bearer via `EDNA_MCP_TOKEN`; port `FITME_EDNA_MCP_PORT` (8766) |
+| Agent CLI | `python -m fitme.agent.edna [--check|--agent|--call TOOL JSON]` | Edna connector checks/chat (in-process) |
 | Avatar server (standalone) | `python -m fitme.edna.avatar_server` | Dev parity mode: WS :8765 + audio :8766 (embedded mode needs no audio port) |
 | Split images | `Dockerfile.api/.jobs/.body/.web/.video/.worker` | Compose profiles `api/jobs/body/web/video` (+`worker` image) for the split topology |
 
@@ -88,7 +86,7 @@ Design invariants (kept through every refactor):
 All JSON; `X-Request-ID` echoed; CORS via `EDNA_UI_ORIGINS` (empty = allow-all).
 Trust posture: trusted network only on `/api/*`; `/v1/*` additionally honours
 `FITME_GATEWAY_TOKEN` (Bearer / `X-FitMe-Token` / `?token=` — 401 otherwise;
-unset = open). MCP serving keeps its own Bearer.
+unset = open).
 
 **Health & meta**
 | Route | Purpose |
@@ -216,8 +214,8 @@ breaker (3 failures → 30 s open → half-open probe; tunes via
 
 ## 6. Edna subsystem (`server/fitme/edna/`)
 
-**`EdnaService` — six tool contracts** (`service.py`; same names/shapes
-as Edna's MCP tools, also served over MCP):
+**`EdnaService` — six tool contracts** (`service.py`; ported from Edna's
+MCP server with the same names/shapes, called in-process only):
 
 | Tool | Operation | Notes |
 |---|---|---|
@@ -234,13 +232,10 @@ extra; absent → keyword path, honestly reported), pgvector +
 Jaccard never matched short-vs-long), language detect en/te,
 connect bounded `connect_timeout=5` with credential-free errors.
 
-**Transports** (`agent/edna.py`, `agent/edna_remote.py`):
+**Transport** (`agent/edna.py`):
 `EdnaConnector` is in-process only (own loop thread, heartbeat ping
-30 s up / 5 s retry down, cached health); remote MCP machinery is the
-optional `RemoteEdnaConnector` (CLI `--remote`, requires explicit URL —
-exit 2 without one, never silent fallback). MCP *serving*
-(`edna/server.py`, `FITME_EDNA_SERVE_MCP=1`) mirrors Edna's standalone
-service incl. Bearer auth.
+30 s up / 5 s retry down, cached health). There is no MCP transport in
+either direction — no serving module, no remote client.
 
 **Avatar backend** (`avatar_server.py`, merged topology): WebSocket v1 protocol —
 in: `hello/token, userText, userImage{image,text}, userSpeechStart,
@@ -301,16 +296,14 @@ face sprites), lip-sync, gestures/postures/motion library, PWA service worker.
 6. **Browse & inspect** — gallery, `/page` pipeline projection, job artifacts, diagnostics bundle.
 7. **Ask Edna (HTTP)** — `POST /api/edna/ask` (answer+sources) and `/api/edna/search` (raw chunks) for any client.
 8. **Talk to the avatar** — text/voice chat at `/avatar/`; spoken replies with word timings; image attach for garment/pattern questions with grounded answers.
-9. **MCP clients** — the six Edna tools over MCP (in-process serving or remote adapter) for external agents.
-10. **Offline avatar demo** — hardcoded backend replies with no server (dev/tests).
+9. **Offline avatar demo** — hardcoded backend replies with no server (dev/tests).
 
 ## 11. Configuration (environment)
 
 | Group | Variables (defaults) |
 |---|---|
-| Edna core | `SUPABASE_DB_URL` (unset = corpus unavailable→Rules) · `FITME_EDNA_ENABLED=0` · `FITME_EDNA_ADVISORY` · `FITME_STAGE_VALIDATION=1` · `EDNA_RAG_K=6` · `EDNA_MCP_STUB` |
+| Edna core | `SUPABASE_DB_URL` (unset = corpus unavailable→Rules) · `FITME_EDNA_ENABLED=0` · `FITME_EDNA_ADVISORY` · `FITME_STAGE_VALIDATION=1` · `EDNA_RAG_K=6` · `EDNA_STUB` |
 | LLM | `FITME_LLM_URL`/`OLLAMA_HOST` · `FITME_LLM_MODEL`/`OLLAMA_MODEL` · `FITME_LLM_CIRCUIT_THRESHOLD=3` · `FITME_LLM_CIRCUIT_COOLDOWN_S=30` |
-| MCP serving/remote | `FITME_EDNA_SERVE_MCP=0` · `FITME_EDNA_MCP_PORT=8766` · `EDNA_MCP_TOKEN` · `EDNA_MCP_URL`/`FITME_EDNA_URL` |
 | Avatar merged | `FITME_AVATAR=0` · `FITME_AVATAR_UI=/app/avatar-ui` · `EDNA_AVATAR_PORT=8765` · `EDNA_AVATAR_HOST` · `EDNA_AVATAR_TOKEN` · `EDNA_TTS=edge` · `EDNA_TTS_VOICE_EN/TE` · `EDNA_VISION_MODEL=llava` · `FITME_AVATAR_NAME` · `FITME_AVATAR_PUBLIC_HOST` · `FITME_AUDIO_DIR`/`EDNA_AUDIO_DIR` |
 | Vision/CLIP | `CORPUS_VISION_MODEL=openai/clip-vit-base-patch32` · `CORPUS_EMBED_DEVICE=cpu` |
 | Gateway/engine | `FITME_AGENT_ENGINE=graph` (or `machine` rollback) · `FITME_V1_AGENT=0` · `FITME_GATEWAY_TOKEN` (unset) · `FITME_EVENT_BRIDGE` (auto) · `FITME_MEMORY_STORE=sqlite` (or `pgvector`) |
@@ -335,7 +328,7 @@ Full annotated list: `.env.example` (root) + `avatar-ui/.env.example`.
 |---|---|---|
 | 18080→8080 | fitme app+API+avatar UI | `FITME_PORT` |
 | 8765 | Avatar WS (merged) | `EDNA_AVATAR_HOST_PORT`; in-container `EDNA_AVATAR_PORT` |
-| 8766 | MCP serving (`FITME_EDNA_MCP_PORT`) **or** standalone avatar audio (`EDNA_AUDIO_PORT`) | Embedded avatar doesn't need it (main handler serves `/audio/`) |
+| 8766 | Standalone avatar audio (`EDNA_AUDIO_PORT`, dev parity mode only) | Embedded avatar doesn't need it (main handler serves `/audio/`) |
 | 18081→8080 | fitme-api (profile `api`) | Light API image |
 | 18082→8080 | fitme-web (profile `web`) | Static + proxy image |
 | 11434 | Ollama (host or `ollama` service, loopback-bound) | Shared gateway endpoint |

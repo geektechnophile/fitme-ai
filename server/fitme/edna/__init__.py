@@ -7,8 +7,8 @@ the audit, the connector design and the boundary (the avatar
 voice/WebSocket pipeline and the offline ingestion CLI stay in the Edna
 deployment).
 
-Public surface: `EdnaService` (the six MCP tool contracts as typed calls).
-Importing this package is light: psycopg2 / sentence-transformers / mcp are
+Public surface: `EdnaService` (the six tool contracts as typed calls).
+Importing this package is light: psycopg2 / sentence-transformers are
 all imported lazily by the modules that need them.
 """
 

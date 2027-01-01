@@ -61,7 +61,7 @@ def test_migrate_legacy_file_once(tmp_path, unified_conn):
 
 
 def test_service_ingestion_status_reads_unified(unified_conn, monkeypatch):
-    monkeypatch.delenv("EDNA_MCP_STUB", raising=False)
+    monkeypatch.delenv("EDNA_STUB", raising=False)
     set_default_connection(unified_conn, label="app.db")
     reg = Registry()
     reg.upsert("f" * 64, "seam.jpg")

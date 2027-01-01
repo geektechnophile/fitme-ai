@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop everything scripts/start.sh started, in reverse order:
-#   fitme -> Edna -> ComfyUI
+#   fitme -> ComfyUI  (Edna runs in-process inside fitme; nothing to stop)
 # Default is `docker compose stop` (containers kept, volumes untouched).
 # --down additionally removes containers/networks (`docker compose down`,
 # volumes are STILL kept — data in fitme-data/ollama-data survives).
@@ -13,7 +13,6 @@ set -uo pipefail
 ROOT="${FITME_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RUN_DIR="$ROOT/.run"
 COMFY_PORT="${COMFY_PORT:-8188}"
-EDNA_DIR="${EDNA_DIR:-$HOME/ai-space/Edna}"
 STATUS=0
 
 DOWN=0; SKIP_COMFY=0; SKIP_EDNA=0; SKIP_FITME=0
@@ -46,15 +45,8 @@ stop_fitme() {
 
 stop_edna() {
   log "Edna"
-  [ "$SKIP_EDNA" = 1 ] && { echo "skipped (--skip-edna)"; return 0; }
-  local dir="$EDNA_DIR/avatar-ui"
-  [ -f "$dir/docker-compose.yml" ] || { echo "not found at $dir — skipped"; return 0; }
-  have docker || { warn "docker not found"; return 1; }
-  if [ "$DOWN" = 1 ]; then
-    ( cd "$dir" && docker compose down )
-  else
-    ( cd "$dir" && docker compose stop )
-  fi
+  # Edna runs in-process inside fitme — stopping fitme (above) stops it.
+  echo "in-process inside fitme — nothing separate to stop"
 }
 
 stop_comfy() {

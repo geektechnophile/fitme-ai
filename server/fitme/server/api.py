@@ -2276,14 +2276,11 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
             set_request_id(request_id)
             url = urlsplit(self.path)
-            # Single-gateway proxies (before any body read): avatar WS and
-            # MCP are reachable on this one origin/port (targets stay bound
-            # to loopback internally).
+            # Single-gateway proxy (before any body read): the avatar WS
+            # is reachable on this one origin/port (its upstream stays
+            # bound to loopback internally).
             if url.path == "/v1/ws/avatar" and "websocket" in (self.headers.get("Upgrade") or "").lower():
                 self._ws_proxy(url)
-                return
-            if url.path == "/mcp" or url.path.startswith("/mcp/"):
-                self._mcp_proxy(method, url)
                 return
             query = parse_qs(url.query)
             length = int(self.headers.get("Content-Length") or 0)
@@ -2392,50 +2389,6 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                     upstream.close()
                 except OSError:
                     pass
-
-        def _mcp_proxy(self, method: str, url) -> None:
-            """Forward /mcp/* to the loopback MCP server (single origin).
-            The MCP server's own Bearer check still applies end-to-end."""
-            import http.client
-
-            port = int(os.environ.get("FITME_EDNA_MCP_PORT") or "8766")
-            length = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(length) if length else b""
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=None)
-            headers = {k: v for k, v in self.headers.items()
-                       if k.lower() not in ("host", "content-length", "connection",
-                                            "keep-alive", "transfer-encoding")}
-            headers["Host"] = f"127.0.0.1:{port}"
-            if body:
-                headers["Content-Length"] = str(len(body))
-            try:
-                conn.request(method, self.path, body=body or None, headers=headers)
-                upstream = conn.getresponse()
-            except OSError as e:
-                payload = (json.dumps({"error": f"MCP upstream unavailable: {e}"}) + "\n").encode()
-                self.send_response(502)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                if method != "HEAD":
-                    self.wfile.write(payload)
-                return
-            self.send_response(upstream.status, upstream.reason)
-            for key, value in upstream.getheaders():
-                if key.lower() not in ("transfer-encoding", "connection", "keep-alive"):
-                    self.send_header(key, value)
-            self.end_headers()
-            try:
-                while True:
-                    chunk = upstream.read1(65536)
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError, OSError):
-                pass
-            finally:
-                conn.close()
 
         def do_OPTIONS(self):
             origin = self.headers.get("Origin", "")

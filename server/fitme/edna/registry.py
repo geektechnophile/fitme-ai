@@ -31,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # EDNA_REGISTRY_DB lets Docker point every consumer (one-off ingest
-# passes, --requeue-failed, MCP ingestion_status) at one shared file —
+# passes, --requeue-failed, the ingestion_status tool) at one shared file —
 # compose mounts the ingest-data volume there; without it each one-off
 # container would start with an empty, throwaway registry.
 DEFAULT_DB = Path(os.environ.get("EDNA_REGISTRY_DB") or HERE / "registry.sqlite3")

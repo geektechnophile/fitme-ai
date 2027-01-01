@@ -9,7 +9,7 @@
 > serves the built dist at `/avatar/` on the app port. The
 > Dockerfile/nginx.conf below remain as a legacy standalone
 > alternative only. Dev loop: `npm run dev` proxies everything to the single gateway
-> port (:8080) — `/v1/ws/avatar`, `/audio`, `/v1`, `/api`, `/mcp`
+> port (:8080) — `/v1/ws/avatar`, `/audio`, `/v1`, `/api`
 > backend with the avatar enabled (or at `python -m fitme.edna.avatar_server` standalone).
 
 # Edna avatar UI
@@ -60,7 +60,7 @@ FITME_AVATAR=1 SUPABASE_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/p
   python -m fitme.server --port 8080
 # standalone parity mode (loopback WS :8765 + audio :8766): python -m fitme.edna.avatar_server
 
-# terminal 2 — avatar UI dev server (proxies /v1/*, /audio, /mcp, /api to :8080)
+# terminal 2 — avatar UI dev server (proxies /v1/*, /audio, /api to :8080)
 cd avatar-ui
 npm install
 npm run dev          # http://localhost:5173

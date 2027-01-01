@@ -10,7 +10,7 @@ Two layers, exactly like the rest of the QC chain:
 * **Deterministic enterprise checks** (`deterministic_checks`): outcome/fault
   coherence and the artifacts the outcome claims (fitted GLB present, bake cache
   present, walk video present, avatar body present). Cheap, local, always run.
-* **Edna fashion-designer review**: the Edna MCP garment service is asked to judge
+* **Edna fashion-designer review**: the in-process Edna service is asked to judge
   the outcome summary against enterprise garment-construction standards
   (`validated` / `concerns` / `rejected`). It may *block* a pass — concerns or
   rejected downgrade a deterministic pass to needs-review — but it may never

@@ -10,7 +10,7 @@ Upgrade/Page screens; Three.js stays isolated in the Dock's Stage3D chunk.
 
 The module is stdlib-only so it can run three ways: embedded in the API
 process (`api.py` delegates here), as the standalone web server
-(`python -m fitme.server.static`, proxying `/api/*`, `/v1/*`, `/mcp`, `/page`
+(`python -m fitme.server.static`, proxying `/api/*`, `/v1/*`, `/page`
 and `/audio/*` to `FITME_API_ORIGIN`), and in the slim `Dockerfile.web`
 image (package inits + this file + the prebuilt avatar-ui dist).
 
@@ -345,7 +345,7 @@ def make_web_server(api_origin: str = "",
                     host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
     """Standalone static server: serves the avatar-ui dist (when
     FITME_AVATAR_UI points at it) + SPA redirects locally, and proxies the
-    API-class paths (/api/, /v1/, /mcp, /page, /audio/) byte-for-byte to
+    API-class paths (/api/, /v1/, /page, /audio/) byte-for-byte to
     `api_origin` (split topology; empty origin = 503 for those paths)."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -360,7 +360,7 @@ def make_web_server(api_origin: str = "",
             url = urlsplit(self.path)
             path = unquote(url.path)
             if (path.startswith("/api/") or path.startswith("/v1/")
-                    or path.startswith("/mcp") or path == "/page"
+                    or path == "/page"
                     or path.startswith("/audio/")):
                 if not api_origin:
                     payload = (json.dumps({"error": "this static server has no API upstream; "
@@ -415,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--api-origin", default=os.environ.get("FITME_API_ORIGIN", ""),
-                   help="API base URL for the /api+/v1+/mcp proxy, e.g. http://fitme-api:8080")
+                   help="API base URL for the /api+/v1 proxy, e.g. http://fitme-api:8080")
     a = p.parse_args(argv)
     if a.root and "FITME_AVATAR_UI" not in os.environ:
         root = Path(a.root)

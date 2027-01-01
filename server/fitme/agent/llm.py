@@ -177,8 +177,8 @@ class LLM:
 
 
 def pick() -> "LLM | Rules | object":
-    """The orchestrator's advisor, in precedence order: Edna (MCP garment
-    service, when FITME_EDNA_ENABLED=1 and reachable) → local Ollama model →
+    """The orchestrator's advisor, in precedence order: Edna (in-process
+    garment service, when FITME_EDNA_ENABLED=1 and reachable) → local Ollama model →
     deterministic rules. Edna is started once per process (persistent session
     + heartbeat); if it is down we fall through exactly as before, and the
     next run's pick() retries it — a restarted Edna is picked up without

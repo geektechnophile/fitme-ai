@@ -26,7 +26,7 @@ class FakeGate:
 
 
 class FakeConnector:
-    """The Edna MCP connector surface the validator uses, with canned answers."""
+    """The Edna connector surface the validator uses, with canned answers."""
 
     def __init__(self, answer=None, healthy=True, exc=None):
         self.answer = answer

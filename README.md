@@ -62,13 +62,11 @@ had an older build cached.
 | Canonical SSE event stream (always on) | `/v1/events` |
 | Graph runs + HITL decisions (on by default in the monolith) | `/v1/agent/runs` |
 | Avatar voice WebSocket (proxied, same port) | `/v1/ws/avatar` |
-| Edna MCP tools (opt-in external surface, proxied same port) | `/mcp` |
 | Health / readiness / runtime probes | `/api/health` · `/api/ready` · `/api/runtime` |
 
 Local defaults baked into `docker-compose.yml` (override any in `.env`):
 `FITME_AVATAR=1` · `FITME_V1_AGENT=1` · VRAM budget `7400` MB · LLM context `4096`.
-Edna MCP serving (`FITME_EDNA_SERVE_MCP`) stays **off** by default — internal RAG/advisor
-calls are direct in-process; enable it only for external MCP clients. Host port block `18080/18081/18082` so fitme never collides with your
+Edna runs in-process only (direct calls — no MCP transport). Host port block `18080/18081/18082` so fitme never collides with your
 other apps — override with `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT`.
 
 ### 🧪 Post-deploy smoke test (30 seconds)
@@ -101,10 +99,10 @@ docker compose --profile web --profile api --profile jobs up -d --build
 
 | Profile | Service | What it runs |
 | --- | --- | --- |
-| — (default) | `fitme` (18080) | **The monolith:** API + queue + agent + SPA + avatar WS + MCP, one port |
+| — (default) | `fitme` (18080) | **The monolith:** API + queue + agent + SPA + avatar WS, one port |
 | `api` | `fitme-api` (18081) | Light API (no bpy/torch); queues jobs for the runner |
 | `jobs` | `fitme-jobs` | `fitme.server --jobs-only` FIFO worker |
-| `web` | `fitme-web` (18082) | Static SPA server; proxies `/api`, `/v1`, `/mcp`, `/audio` to the gateway |
+| `web` | `fitme-web` (18082) | Static SPA server; proxies `/api`, `/v1`, `/audio` to the gateway |
 | `worker` | `fitme-worker` | Blender worker image (`fitme.worker --probe`) |
 | `body` | `fitme-body` | CPU body-builder image (no Blender) |
 | `video` | `fitme-video` | Video-intake image with ML extras |
@@ -139,13 +137,13 @@ docker compose --profile web --profile api --profile jobs up -d --build
 | `/app` · `/brain` · `/upgrade` · `/page` | Legacy surfaces → redirect into the SPA (`/upgrade/` still serves the particle bundle itself; `/page?embed=1` renders the gallery document the SPA iframes) |
 | `/v1/events` | Canonical SSE stream (pipeline, conversation, HITL) |
 | `/v1/agent/runs` | Graph runs + HITL decision API (`FITME_V1_AGENT=1`) |
-| `/v1/ws/avatar` · `/mcp` | Avatar WS (always proxied) + MCP (opt-in serving), one gateway port (internal upstreams stay loopback `:8765` / `:8766`) |
+| `/v1/ws/avatar` | Avatar WS relayed on the gateway port (upstream stays loopback `:8765`) |
 | `/api/*` | REST API (`/api/avatars`, `/api/gallery`, `/api/jobs`, `/api/agent/run`, `/api/uploads`, …) — `/v1/*` aliases mirror it |
 
 ```
  phone / browser ──►  http://<pc>:18080  ONE ORIGIN
                         ├─ /avatar/        the SPA (Core · Studio · Edna Dock)
-                        ├─ /v1/events      SSE · /v1/agent/runs · /v1/ws/avatar · /mcp
+                        ├─ /v1/events      SSE · /v1/agent/runs · /v1/ws/avatar
                         ├─ /api/*          REST + uploads (SHA-256 dedupe)
                         └─ workers         Blender (bpy) · body · video · photo · agent
                                            VRAM broker: one heavyweight at a time (7400 MB)
@@ -203,7 +201,6 @@ Cycles/OptiX, else Cycles/CPU) and lands in the telemetry.
 | --- | --- |
 | `FITME_PORT` / `FITME_API_PORT` / `FITME_WEB_PORT` | Host ports (default 18080/18081/18082) |
 | `FITME_AVATAR` · `FITME_V1_AGENT` | Monolith local defaults **1** (SPA+WS · agent runs API) |
-| `FITME_EDNA_SERVE_MCP` | **0** default — external MCP clients only; internal Edna RAG/advisor is direct in-process, no MCP hop |
 | `FITME_GATEWAY_TOKEN` | Require Bearer/`X-FitMe-Token`/`?token=` on `/v1/*` (empty = trusted-network) |
 | `FITME_LLM_URL` / `FITME_LLM_MODEL` | Advisor endpoint/model (Ollama default; `OLLAMA_*` honoured; Rules fallback) |
 | `FITME_LLM_NUM_CTX` · `FITME_VRAM_BUDGET_MB` | Bounded LLM ctx (4096) · VRAM broker cap (7400 MB) |
@@ -211,7 +208,7 @@ Cycles/OptiX, else Cycles/CPU) and lands in the telemetry.
 | `FITME_RAG_STORE` / `SUPABASE_DB_URL` | `local` embedded SQLite corpus (default) · `supabase` pgvector scale-out |
 | `FITME_MEMORY_STORE` | `sqlite` default · `pgvector` episodic memory |
 | `EDNA_TTS` | `edge` default · `piper` offline · `off` captions-only |
-| `EDNA_MCP_URL` / `EDNA_MCP_TOKEN` · `FITME_EDNA_ENABLED` | External Edna advisor interop |
+| `FITME_EDNA_ENABLED` · `FITME_EDNA_ADVISORY` | In-process Edna advisor / fashion-gate advice |
 | `FITME_SLOT_BACKEND=file` + `FITME_SLOT_LEASE_DIR` | Cross-process GPU leases (split profiles) |
 | `FITME_ACCESS_LOG=1` | Redacted access log (`?token=` stripped) |
 
@@ -224,7 +221,7 @@ copy-paste starter: [.env.example](.env.example).
 
 ```
 server/fitme/        Python package — server (API, queue, DB, static), agent (graph
-                     orchestrator, VRAM broker, memory), edna (local RAG, avatar, MCP),
+                     orchestrator, VRAM broker, memory), edna (local RAG, avatar),
                      contracts (events/quality/tools), body, garment, blender,
                      photo, video; pattern_first/ + pattern modules = quarantined pattern lab
 avatar-ui/           The single React SPA (Core/Studio/Edna Dock); upgrade/ = particle

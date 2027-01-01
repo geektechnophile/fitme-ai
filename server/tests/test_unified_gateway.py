@@ -476,5 +476,5 @@ def test_token_params_redacted_from_log_text():
 
     assert redact_token_params("GET /v1/events?token=abc123&since=4") == \
         "GET /v1/events?token=REDACTED&since=4"
-    assert redact_token_params("x /mcp?access_token=zzz y") == "x /mcp?access_token=REDACTED y"
+    assert redact_token_params("x /v1/events?access_token=zzz y") == "x /v1/events?access_token=REDACTED y"
     assert redact_token_params("clean line") == "clean line"

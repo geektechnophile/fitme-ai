@@ -1,13 +1,9 @@
-"""Consolidation: single-gateway live proxies — /mcp (HTTP forward) and
-/v1/ws/avatar (WebSocket upgrade relay) exercised over real sockets with
-fake loopback upstreams, exactly as browsers reach them on one port."""
+"""Consolidation: single-gateway live proxy — /v1/ws/avatar (WebSocket
+upgrade relay) exercised over a real socket with a fake loopback
+upstream, exactly as browsers reach it on one port."""
 
-import http.client
-import json
 import socket
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
 import pytest
 
 from fitme.server.api import App, make_server
@@ -25,49 +21,6 @@ def live(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server.server_address[1]
     server.shutdown()
-
-
-def _fake_mcp_upstream():
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
-        def do_GET(self):
-            body = json.dumps({"upstream": "mcp", "path": self.path}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    return srv
-
-
-def test_mcp_is_proxied_on_the_gateway_port(live, monkeypatch):
-    upstream = _fake_mcp_upstream()
-    monkeypatch.setenv("FITME_EDNA_MCP_PORT", str(upstream.server_address[1]))
-    try:
-        conn = http.client.HTTPConnection("127.0.0.1", live, timeout=10)
-        conn.request("GET", "/mcp/healthz")
-        resp = conn.getresponse()
-        body = json.loads(resp.read())
-        conn.close()
-        assert resp.status == 200 and body["upstream"] == "mcp"
-        assert body["path"] == "/mcp/healthz"
-    finally:
-        upstream.shutdown()
-
-
-def test_mcp_upstream_down_is_honest_502(live, monkeypatch):
-    monkeypatch.setenv("FITME_EDNA_MCP_PORT", "9")  # nothing listens on discard
-    conn = http.client.HTTPConnection("127.0.0.1", live, timeout=10)
-    conn.request("GET", "/mcp")
-    resp = conn.getresponse()
-    body = json.loads(resp.read())
-    conn.close()
-    assert resp.status == 502 and "MCP upstream unavailable" in body["error"]
 
 
 def test_ws_avatar_upgrade_is_relayed_verbatim(live, monkeypatch):

@@ -8,7 +8,7 @@ Reference inventory: [operations/complete-reference.md](../operations/complete-r
 ## 1. System context
 
 One backend process (default) serves two UIs — the FitMe fitting app and the
-Edna avatar — plus external MCP clients, over one canonical event stream.
+Edna avatar — over one canonical event stream.
 
 ```
 ┌──────────────────────────── one backend deployment ────────────────────────────┐
@@ -19,8 +19,7 @@ Edna avatar — plus external MCP clients, over one canonical event stream.
 │  ├─ Agent engine .... GraphOrchestrator A/B/C (typed tools, slot leases,      │
 │  │                     bounded self-repair, HITL checkpoints, episodic memory)│
 │  ├─ Edna in-process . EdnaService: corpus RAG, 6 tool contracts, visuals       │
-│  ├─ Avatar WS ....... loopback :8765, proxied at /v1/ws/avatar (gateway)      │
-│  └─ MCP serving ..... loopback :8766, proxied at /mcp (FITME_EDNA_SERVE_MCP=1) │
+│  └─ Avatar WS ....... loopback :8765, proxied at /v1/ws/avatar (gateway)      │
 │  External (host-side): Ollama :11434 · Supabase Postgres (corpus) · Edge TTS   │
 └────────────────────────────────────────────────────────────────────────────────┘
         ▲ HTTP/WS/SSE                        ▲ HTTP                 ▲ subprocess jobs
@@ -74,9 +73,9 @@ pass/fail authority; Edna validation may *hold* a pass; the advisor
 records every terminal run.
 
 **Edna (`server/fitme/edna/`)** — in-process corpus brain: `EdnaService`
-(six MCP-shaped tools), BGE-M3→pgvector RAG with trigram fallback, visuals
+(six typed tools), BGE-M3→pgvector RAG with trigram fallback, visuals
 pipeline (VLM/OCR/CLIP), avatar WebSocket server (v1 protocol, Edge TTS,
-generation-counter cancellation), MCP serving. The garment registry runs on
+generation-counter cancellation). The garment registry runs on
 the unified catalog DB (legacy `registry.sqlite3` migrated once; file mode
 remains only for host ingestion).
 
@@ -100,7 +99,7 @@ Edna registry, meta), `jobs.db` (jobs, `job_events` append-only seq,
   ≤2 clamped repairs → pass/escalate; episode committed every terminal path.
 - **Avatar build / fitting jobs** — queue → worker template → artifacts +
   telemetry/manifest → job SSE + `/v1` events.
-- **Edna Q&A** — UI/HTTP/MCP → retrieval (embed+pgvector, widening, trigram
+- **Edna Q&A** — UI/HTTP → retrieval (embed+pgvector, widening, trigram
   fallback) → persona prompt → shared Ollama gateway → grounded reply
   (voice: sentence TTS + word timings; image: VLM+OCR+CLIP evidence first).
 - **HITL runs** — gated tool pauses pre-attempt-1, checkpoint persists,
@@ -116,7 +115,7 @@ Edna registry, meta), `jobs.db` (jobs, `job_events` append-only seq,
 5. **Unified stores, retired sidecar files** — registry/checkpoints/episodes live on the app/jobs tiers; legacy files migrate once, idempotently.
 6. **Availability is optional everywhere** — Edna→Ollama→Rules fallback chain; missing weights/models/corpus degrade honestly and say so.
 7. **Fail-closed experimentation** — pattern lab quarantined behind a test-enforced boundary; unimplemented blocks raise, never infer.
-8. **Trusted-network security, token-gated edges** — `/v1` token auth, MCP/avatar Bearer tokens, CORS allowlist; no user accounts in v1 posture.
+8. **Trusted-network security, token-gated edges** — `/v1` token auth, avatar Bearer token, CORS allowlist; no user accounts in v1 posture.
 
 ## 6. Interfaces
 
@@ -125,5 +124,4 @@ Edna registry, meta), `jobs.db` (jobs, `job_events` append-only seq,
 | REST `/api/*` | Legacy-stable JSON (avatars, gallery, jobs+SSE, uploads, agent run, walks/stages/outputs, upgrade jobs, Edna ask/search, health/ready/runtime) |
 | `/v1/*` | SSE `/v1/events` (replay+live, type/job/session filters); graph runs API (start/status/decision) behind `FITME_V1_AGENT=1`; optional gateway token |
 | Avatar WS v1 | JSON envelope `{v,sessionId,seq,ts,type,payload}`; `hello/userText/userImage/userSpeech*/cancel/playback/clearData` ↔ `session/conversation/transcript/speech/replyEnd/emotion/gesture/posture/error` |
-| MCP | Six Edna tools over streamable HTTP :8766, Bearer `EDNA_MCP_TOKEN` |
 | Worker jobs | JSON spec (template + sections) → `telemetry.json` + `manifest.json`; exit 0 pass / 3 review / 2 refused / 1 broke |

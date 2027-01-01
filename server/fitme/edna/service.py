@@ -1,13 +1,12 @@
-"""The in-process Edna service: Edna's six MCP tool contracts as typed calls.
+"""The in-process Edna service: Edna's six tool contracts as typed calls.
 
 Ported from geektechnophile/Edna `mcp_server/edna_mcp_server.py` tool
-functions (same names, same result shapes) so fitme — and, optionally, the
-MCP server in `fitme.edna.server` — can call Edna without the network hop.
+functions (same names, same result shapes) so fitme calls Edna directly
+in-process — there is no MCP server or client anywhere in this codebase.
 
 Boundary (see docs/architecture/unified-architecture.md): `ingest_drive_pending` (the offline
 ingestion CLI in the Edna repo) is NOT vendored; in-process it raises
-EdnaBackendUnavailable with routing guidance, and remains available through
-the remote adapter (`fitme.agent.edna_remote`). `analyze_image` IS vendored
+EdnaBackendUnavailable with routing guidance. `analyze_image` IS vendored
 (fitme.edna.visuals, merged with the avatar backend).
 """
 
@@ -35,7 +34,7 @@ TOOL_DESCRIPTIONS = {
 
 
 def _stub() -> bool:
-    return os.environ.get("EDNA_MCP_STUB") == "1"
+    return os.environ.get("EDNA_STUB") == "1"
 
 
 def _rag_k() -> int:
@@ -109,7 +108,6 @@ class EdnaService:
             "ollama_host": rag_agent.ollama_host(),
             "ollama_model": rag_agent.ollama_model(),
             "embeddings": rag_agent.embeddings_available(),
-            "token_required": bool(os.environ.get("EDNA_MCP_TOKEN")),
         }
 
     def tools(self) -> list[dict]:
@@ -124,7 +122,7 @@ class EdnaService:
         if not question:
             raise ValueError("question is empty")
         if _stub():
-            return {"answer": "[stub] Edna MCP stub answer.", "lang": lang or "en",
+            return {"answer": "[stub] Edna stub answer.", "lang": lang or "en",
                     "sources": [], "retrieved": [], "stub": True}
         res = rag_agent.answer_question(
             question, lang=lang or None, k=_rag_k(),
@@ -191,7 +189,7 @@ class EdnaService:
         backend; individual vision steps degrade honestly when
         their backends are absent, the corpus answer still runs)."""
         if _stub():
-            return {"answer": "[stub] Edna MCP stub image analysis.",
+            return {"answer": "[stub] Edna stub image analysis.",
                     "lang": "en", "stub": True}
         import base64 as _b64
 
@@ -217,7 +215,7 @@ class EdnaService:
             "local CORPUS folders) and is not vendored into fitme. Use "
             "the remote adapter, or run the ingestion CLI in ~/ai-space/Edna.")
 
-    # -- dispatch used by the connector and the MCP server --------------------
+    # -- dispatch used by the connector --------------------
 
     def call_tool(self, tool: str, args: dict | None = None) -> dict:
         """Dispatch one tool contract, logging a component=edna line

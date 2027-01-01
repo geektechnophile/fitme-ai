@@ -120,29 +120,6 @@ def main(argv: list[str]) -> int:
         queue.start()
     from fitme.server.api import App, make_server
 
-    if os.environ.get("FITME_EDNA_SERVE_MCP", "").strip().lower() in ("1", "true", "yes"):
-        # Unified backend: serve Edna's MCP tools from this process
-        # (docs/architecture/unified-architecture.md) — same paths/token as Edna's
-        # standalone mcp service, so existing clients just repoint.
-        # NOTE: the mcp SDK imports lazily inside fitme.edna.server, so the
-        # try must cover the serve call itself, not just the import — light
-        # images (Dockerfile.api) lack the stack and must still boot HTTP.
-        try:
-            from fitme.edna.server import serve_mcp_thread
-
-            serve_mcp_thread(
-                host="0.0.0.0",
-                port=int(os.environ.get("FITME_EDNA_MCP_PORT", "8766")),
-                token=os.environ.get("EDNA_MCP_TOKEN", "").strip())
-        except ImportError as e:
-            print(f"fitme: FITME_EDNA_SERVE_MCP=1 but the MCP stack is not "
-                  f"installed ({e}); install the `edna` extra to serve it",
-                  flush=True)
-        else:
-            print("fitme: Edna MCP tools served in-process on :8766", flush=True)
-            log_event("fitme-ai", "edna.mcp.serving",
-                      port=int(os.environ.get("FITME_EDNA_MCP_PORT", "8766")))
-
     if os.environ.get("FITME_AVATAR", "").strip().lower() in ("1", "true", "yes"):
         # Merged topology: Edna's avatar WebSocket served by this
         # process against the in-process EdnaService — one backend
@@ -150,8 +127,7 @@ def main(argv: list[str]) -> int:
         # (websockets imports + socket bind happen inside
         # serve_avatar_thread), so a light image still boots HTTP.
         # No standalone audio server here: the main handler serves
-        # /audio/ from the same directory (and :8766 stays free for
-        # optional MCP serving).
+        # /audio/ from the same directory (no audio port needed).
         try:
             from fitme.edna.avatar_server import serve_avatar_thread
 

@@ -3,20 +3,17 @@ service, the connector's in-process mode, /healthz + /readyz, and the
 EDNA_UI_ORIGINS CORS allowlist.
 
 No network anywhere: the Supabase connection and BGE-M3/Ollama seams are
-faked, remote mode uses the same fake MCP session as test_edna_connector.
+faked. Edna is in-process only — there is no MCP transport to fake.
 
 Acceptance covered here: one e2e call through EdnaConnector -> EdnaService
-with zero outbound HTTP (in-process mode never builds an MCP session), the
-Edna tool result shapes preserved, health aliases, and CORS preflight.
+with zero outbound HTTP, the Edna tool result shapes preserved, health
+aliases, and CORS preflight.
 """
 
 import asyncio
 import http.client
 import json
 import threading
-from contextlib import asynccontextmanager
-from types import SimpleNamespace
-
 import pytest
 
 from fitme.agent import edna
@@ -90,8 +87,8 @@ def fake_service(conn=None, **kw):
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for var in ("SUPABASE_DB_URL", "FITME_EDNA_MODE", "FITME_EDNA_SERVE_MCP",
-                "EDNA_UI_ORIGINS", "EDNA_MCP_STUB", "EDNA_RAG_K"):
+    for var in ("SUPABASE_DB_URL", "FITME_EDNA_MODE",
+                "EDNA_UI_ORIGINS", "EDNA_STUB", "EDNA_RAG_K"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -204,43 +201,12 @@ def test_connector_inprocess_backend_failure_maps_to_unavailable(monkeypatch):
 
 def test_connector_is_inprocess_only_after_transport_split(monkeypatch):
     # Consolidation P1: internal paths are in-process only (one
-    # transport). FITME_EDNA_MODE no longer selects a remote client
-    # here — remote wire interop is the optional adapter
-    # (fitme.agent.edna_remote, CLI --remote).
+    # transport). FITME_EDNA_MODE never selects a remote client.
     assert edna.EdnaConnector().mode == "inprocess"
     monkeypatch.setenv("FITME_EDNA_MODE", "remote")
     assert edna.EdnaConnector().mode == "inprocess"
     monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://u:p@host/db")
     assert edna.EdnaConnector().mode == "inprocess"
-
-
-def test_remote_adapter_mode_unchanged_with_fake_session():
-    from fitme.agent.edna_remote import RemoteEdnaConnector
-
-    class FakeSession:
-        async def call_tool(self, name, args):
-            return SimpleNamespace(
-                content=[SimpleNamespace(text=json.dumps({"answer": "remote answer"}))],
-                structuredContent=None)
-
-        async def list_tools(self):
-            return SimpleNamespace(tools=[SimpleNamespace(name="ask_edna", description="ask")])
-
-        async def send_ping(self):
-            pass
-
-    @asynccontextmanager
-    async def open_session():
-        yield FakeSession()
-
-    conn = RemoteEdnaConnector(url="http://edna.test:8766/mcp", token="t",
-                              session_factory=lambda: open_session(), backoff_base=0)
-    assert conn.mode == "remote"
-    try:
-        out = conn.call_sync("ask_edna", {"question": "hi"}, timeout=15)
-        assert out == {"answer": "remote answer"}
-    finally:
-        conn.close()
 
 
 # -- HTTP surface: /healthz, /readyz, CORS --------------------------------------
@@ -335,18 +301,6 @@ def test_cors_legacy_allow_all_when_unset(app):
         server.server_close()
 
 
-# -- optional MCP serving --------------------------------------------------------
-
-def test_mcp_server_registers_the_six_edna_tools():
-    pytest.importorskip("mcp.server.fastmcp")
-    from fitme.edna.server import create_mcp
-
-    svc, _ = fake_service()
-    mcp = create_mcp(service=svc, host="127.0.0.1", port=0)
-    tools = asyncio.run(mcp.list_tools())
-    assert {t.name for t in tools} == set(TOOL_NAMES)
-
-
 # -- ported from Edna's tests/test_mcp_server.py ---------------------------------
 # Same assertions, seams adapted: Edna stubbed sys.modules `agent` /
 # `edna_avatar_server` / `registry`; here the service takes injected fakes.
@@ -362,7 +316,7 @@ def test_ported_edna_empty_questions_rejected():
 
 
 def test_ported_edna_stub_mode_needs_no_brain(monkeypatch):
-    monkeypatch.setenv("EDNA_MCP_STUB", "1")
+    monkeypatch.setenv("EDNA_STUB", "1")
     svc = EdnaService()  # no connect/embed/chat: stub must short-circuit all
     assert svc.ask("anything")["stub"] is True
     assert svc.search("anything")["stub"] is True
@@ -444,10 +398,8 @@ def test_http_request_id_echoed_and_generated(app):
 
 
 def test_subprocess_boot_smoke_unified_backend(tmp_path):
-    """Phase 4 gate: the unified backend boots standalone via __main__ — with
-    MCP serving requested but the SDK absent it warns and still serves
-    /healthz + /readyz (no import crash, no route collisions)."""
-    import importlib.util
+    """Phase 4 gate: the unified backend boots standalone via __main__ and
+    serves /healthz + /readyz (no import crash, no route collisions)."""
     import socket
     import subprocess
     import sys
@@ -460,7 +412,7 @@ def test_subprocess_boot_smoke_unified_backend(tmp_path):
     port = sock.getsockname()[1]
     sock.close()
     env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": server_root,
-           "FITME_EDNA_MODE": "inprocess", "FITME_EDNA_SERVE_MCP": "1",
+           "FITME_EDNA_MODE": "inprocess",
            "FITME_STAGE_VALIDATION": "0"}
     proc = subprocess.Popen(
         [sys.executable, "-m", "fitme.server", "--root", str(tmp_path / "data"),
@@ -493,9 +445,7 @@ def test_subprocess_boot_smoke_unified_backend(tmp_path):
     finally:
         proc.terminate()
         out, _ = proc.communicate(timeout=10)
-    if importlib.util.find_spec("mcp") is None:
-        assert "MCP stack is not installed" in out
-    # component-tagged startup lines reached stderr in both cases
+    # component-tagged startup lines reached stderr
     assert '"component": "fitme-ai"' in out and '"event": "server.start"' in out
 
 
@@ -742,21 +692,6 @@ def test_slow_db_fails_fast_and_logs_stay_clean(capsys):
         conn.close()
     assert elapsed < 1.5  # bounded by the call timeout, not the 2s DB hang
     assert "S3CRET" not in capsys.readouterr().err
-
-
-def test_remote_cli_requires_explicit_url():
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    server_root = str(Path(edna.__file__).resolve().parent.parent.parent)
-    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": server_root}
-    proc = subprocess.run(
-        [sys.executable, "-m", "fitme.agent.edna", "--remote", "--check"],
-        capture_output=True, text=True, env=env, timeout=60)
-    assert proc.returncode == 2
-    assert "--remote requires an explicit MCP URL" in proc.stderr
-    assert '"mode": "inprocess"' not in proc.stdout  # never silently fell back
 
 
 def test_edna_search_endpoint(app, monkeypatch):

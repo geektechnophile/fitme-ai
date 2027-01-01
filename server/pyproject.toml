@@ -34,13 +34,12 @@ test = ["pytest>=8"]
 # shrinks to the API/library set.
 worker = ["bpy==4.5.18"]
 # Edna garment service, consolidated in-process (fitme.agent.edna +
-# fitme.edna; docs/architecture/unified-architecture.md). Versions aligned with Edna's
-# mcp_server/requirements.txt: `mcp` drives remote mode and the optional
-# in-process MCP serving (FITME_EDNA_SERVE_MCP=1), `psycopg2-binary` reads
-# the Supabase corpus. The langchain adapters were dropped 2026-12-31:
-# no fitme code imports them (grep-verified in the consolidation audit).
-edna = ["mcp>=1.2,<2", "uvicorn>=0.30", "starlette>=0.37", "psycopg2-binary>=2.9",
-        "websockets>=12", "edge-tts>=7.0"]
+# fitme.edna; docs/architecture/unified-architecture.md). Edna is a library
+# here — no MCP server or client transports exist. `psycopg2-binary` reads
+# the optional Supabase corpus; `websockets`/`edge-tts` serve the avatar
+# voice path. The langchain adapters were dropped 2026-12-31: no fitme
+# code imports them (grep-verified in the consolidation audit).
+edna = ["psycopg2-binary>=2.9", "websockets>=12", "edge-tts>=7.0"]
 # Optional BGE-M3 embeddings for vector retrieval (~2 GB model download on
 # first use, cached under $HF_HOME). Without it, retrieval degrades to the
 # pg_trgm keyword path — reported honestly in edna_health, never silent.

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Start everything fitme needs on this machine, in dependency order:
 #   1. ComfyUI   (native process, auto-detected — skipped if not found)
-#   2. Edna      (remote MCP only — compose in ~/ai-space/Edna/avatar-ui;
-#                 skipped when FITME_EDNA_MODE resolves in-process)
+#   2. Edna      (in-process inside fitme — nothing separate to start)
 #   3. Ollama    (checked only; host install expected, --ollama starts the
 #                 compose `llm` profile service instead)
 #   4. fitme     (docker compose: monolith `fitme` by default, --split for
@@ -14,14 +13,13 @@
 # Usage:
 #   scripts/start.sh [--split] [--ollama] [--build]
 #                    [--skip-comfy] [--skip-edna] [--skip-fitme]
-# Env overrides: COMFY_DIR, COMFY_PORT (8188), COMFY_EXTRA_ARGS, EDNA_DIR,
-#                FITME_ROOT, FITME_EDNA_MODE, SUPABASE_DB_URL
+# Env overrides: COMFY_DIR, COMFY_PORT (8188), COMFY_EXTRA_ARGS,
+#                FITME_ROOT, SUPABASE_DB_URL
 set -uo pipefail
 
 ROOT="${FITME_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RUN_DIR="$ROOT/.run"; mkdir -p "$RUN_DIR"
 COMFY_PORT="${COMFY_PORT:-8188}"
-EDNA_DIR="${EDNA_DIR:-$HOME/ai-space/Edna}"
 STATUS=0
 
 BUILD=0; SPLIT=0; WITH_OLLAMA=0
@@ -93,26 +91,9 @@ start_comfy() {
 start_edna() {
   log "Edna"
   [ "$SKIP_EDNA" = 1 ] && { echo "skipped (--skip-edna)"; return 0; }
-  # Unified backend (docs/architecture/unified-architecture.md): Edna's brain runs inside
-  # fitme when FITME_EDNA_MODE=inprocess, or auto with SUPABASE_DB_URL set —
-  # no remote MCP service to start. (The avatar voice UI still lives in the
-  # Edna deployment; start it separately if you want the talking avatar.)
-  local mode="${FITME_EDNA_MODE:-auto}"
-  if [ "$mode" = "inprocess" ] \
-     || { [ "$mode" = "auto" ] && [ -n "${SUPABASE_DB_URL:-}" ]; }; then
-    echo "Edna unified in-process (FITME_EDNA_MODE=$mode) — no remote MCP service needed"
-    return 0
-  fi
-  local dir="$EDNA_DIR/avatar-ui"
-  [ -f "$dir/docker-compose.yml" ] || { echo "not found at $dir — skipped"; return 0; }
-  have docker || { warn "docker not found"; return 1; }
-  ( cd "$dir" && docker compose up -d ) || { warn "Edna compose up failed"; return 1; }
-  if wait_http "http://127.0.0.1:8766/mcp" 120 0; then
-    echo "Edna MCP up on :8766 (UI http://localhost:8090)"
-  else
-    warn "Edna MCP did not answer on :8766 within 120s — check: cd $dir && docker compose ps/logs"
-    return 1
-  fi
+  # Edna's brain is vendored into fitme and runs in-process — there is no
+  # external Edna service to start (docs/architecture/unified-architecture.md).
+  echo "Edna unified in-process inside fitme — no separate service needed"
 }
 
 check_ollama() {

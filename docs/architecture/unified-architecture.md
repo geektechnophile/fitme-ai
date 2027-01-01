@@ -158,10 +158,10 @@ Implemented and tested in the same change set as this note:
    it without forking the frontend.
 2. **Single gateway + local-first RAG** — one published port (`:8080`
    container / `${FITME_PORT:-18080}` host) serves `/v1/*`, `/v1/events`,
-   `/v1/ws/avatar` (raw WS proxy to the loopback avatar server) and
-   `/mcp` (proxy to the loopback MCP server). `/v1/*` aliases mirror the
-   legacy `/api/*` surface (`_V1_ALIASES` in `api.py`); `/api/*` remains
-   a compat alias. Browser-facing `:8765`/`:8766` are retired.
+   `/v1/ws/avatar` (raw WS proxy to the loopback avatar server).
+   `/v1/*` aliases mirror the legacy `/api/*` surface (`_V1_ALIASES` in
+   `api.py`); `/api/*` remains a compat alias. Browser-facing `:8765` is
+   retired; Edna is in-process only (no MCP transport in either direction).
    Default Internal RAG is the embedded SQLite corpus
    (`fitme.edna.local_corpus`, `/data/edna/corpus.db`, hybrid token+dense
    `hash128-v1` behind the existing `EdnaService` protocol); populate via

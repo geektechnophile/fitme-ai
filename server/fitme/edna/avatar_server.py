@@ -25,7 +25,7 @@ or embedded in the fitme process with FITME_AVATAR=1 (the default
 merged topology: one backend deployment serves both UIs). The
 `websockets` import is lazy inside serve_avatar_thread()/main() so
 light images without the stack still boot fitme (the __main__ guard
-covers the serve call, same as MCP serving).
+covers the serve call).
 """
 
 from __future__ import annotations
@@ -489,7 +489,7 @@ def serve_avatar_thread(host: str = "127.0.0.1", port: int = 8765,
 
     `websockets` imports HERE, synchronously, so a light image without
     the stack raises ImportError to the caller (fitme's __main__ guard
-    treats that like the MCP stack: log + continue serving HTTP). The
+    treats that as non-fatal: log + continue serving HTTP). The
     socket is pre-bound so port conflicts also raise synchronously
     (OSError). `audio_port=None` (embedded mode) skips the standalone
     audio server — fitme's main handler serves /audio/ itself.

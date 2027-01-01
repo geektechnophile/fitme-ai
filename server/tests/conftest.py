@@ -1,7 +1,7 @@
 """Suite-wide defaults.
 
 The Edna stage-validation gate stays OFF in unit tests by default: production
-resolves the live Edna MCP service per run, while existing tests fake
+resolves the live in-process Edna service per run, while existing tests fake
 stages/outcomes and must stay deterministic (and fast) on a machine where Edna
 is actually reachable. Tests for the gate itself inject a fake validator (see
 test_stage_validation.py), which bypasses this switch entirely.
