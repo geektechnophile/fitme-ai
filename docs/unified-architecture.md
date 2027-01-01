@@ -1,8 +1,8 @@
 # Unified architecture: one control plane, one event stream
 
-Status: **Phases 1–3 foundations landed** (backend). Phase 4 (absorbing
-`client/` into `avatar-ui/`) is scaffolded on the client side only.
-Everything below describes the code as of this change; "Remaining" is
+Status: **Phases 1–4 landed** (events gateway, typed tools, graph engine as
+the default execution path, dense hybrid memory, gateway auth, split-topo
+bus bridge, and the PLM workspace routes in `avatar-ui/`). "Remaining" is
 explicit so nothing here overstates the system.
 
 ## Target picture
@@ -11,21 +11,21 @@ explicit so nothing here overstates the system.
                         ┌─────────────────────────────────────────────┐
  avatar-ui (React SPA)  │  fitme backend (one process, merged topo)   │
   ├─ Dock / Watch (3D)  │                                             │
-  ├─ future routes:     │  HTTP API :8080 ── /api/* (legacy, stable)  │
-  │   Library, Builder, │                └─ /v1/events (SSE, canon.)  │
-  │   Fitting, PLM…     │  /v1/agent/runs ── GraphOrchestrator        │
+  ├─ PLM routes (lazy): │  HTTP API :8080 ── /api/* (legacy, stable)  │
+  │  Library, Builder,  │                └─ /v1/events (SSE, canon.)  │
+  │  Fitting, Pipeline  │  /v1/agent/runs ── GraphOrchestrator        │
   └─ unifiedStream.ts ──┼─► EventBus (canonical envelopes, in-proc)   │
         ▲               │     ▲ publish        ▲ publish              │
         └───────────────┘  avatar WS :8765   agent machine sink       │
                              (conversation.*) (pipeline.*, attempts)  │
                                         │
-              GraphOrchestrator: Planner → ToolRouter → Validator
-                                 → SelfRepair (bounded) → MemoryCommit
-                                 HITL interrupt = checkpoint + event
+             GraphOrchestrator: Planner → ToolRouter → Validator
+                                → SelfRepair (bounded) → MemoryCommit
+                                HITL interrupt = checkpoint + event
                                         │
-              tools (fitme.contracts.tools) ──► machine stage runners
-                                        │        (subprocess per stage)
-              stores (jobs.db tier, WAL): checkpoints · episodes
+             tools (fitme.contracts.tools) ──► machine stage runners
+             stores (jobs.db tier, WAL): checkpoints · episodes · edna_registry
+             split topo: JobsDbBridge tails job_events onto the bus
 ```
 
 ## What landed
@@ -41,27 +41,28 @@ observability-only and can never fail a producer.
 Thread-safe pub/sub with bounded history (replay on connect) and bounded
 per-subscriber queues (drop-oldest; a slow client never blocks a
 publisher). SSE endpoint accepts `?types=pipeline.*,hitl.*&job_id=&session_id=`.
-Always available (read-only, same trusted-network posture as the rest of
-the API). **Limitation, documented not faked:** the bus is process-local.
-Merged topology (default) shares one process, so the stream is complete;
-in the split topology the jobs runner is another process — `jobs.db` +
-per-job SSE remain authoritative there, and bus federation over the shared
-DB is a follow-up.
+**Split topology:** `fitme.server.eventbridge.JobsDbBridge` tails the
+jobs tier's append-only `job_events` table (seq cursor from current max —
+no replay storm; poll-based because SQLite has no LISTEN/NOTIFY) onto the
+bus, auto-enabled for `--no-queue` (split) APIs; `FITME_EVENT_BRIDGE`
+overrides. The merged topology publishes in-process and the bridge stays
+off.
 
 ### Typed tools — `fitme.contracts.tools`
-`ToolSpec{name, run, validate, repair, requires_approval, cost_class}`;
-`ToolRegistry.execute` never raises (handler exceptions → `ERROR` result
-with diagnostic). Default registry binds the existing machine stages:
+`ToolSpec{name, run, validate, repair, requires_approval, slots,
+cost_class}`; `ToolRegistry.execute` never raises (handler exceptions →
+`ERROR` result with diagnostic). Default registry binds the existing
+machine stages, with slot counts matching the legacy `SlotManager` pools:
 
-| Tool | Runner | Validator | Repair | Approval |
-|---|---|---|---|---|
-| `body.capture` | `run_video` | `qc_video` | — | — |
-| `photo.ingest` | `run_photo` | `qc_photo` | `apply_sim` | — |
-| `pattern.draft` | pattern-first block `build()` | document non-empty | — | — |
-| `garment.fit` | `run_fit` | `qc_fit` | `apply_sim` | — |
-| `video.bake` | `run_walk_bake_guarded` | `qc_walk_bake` | `apply_sim` | **yes** |
-| `video.render` | `run_walk_render_guarded` | `qc_walk_render` | `apply_render_repair` | **yes** |
-| `blender.render` | `run_walk(..., walk_render)` | `qc_walk_render` | `apply_render_repair` | **yes** |
+| Tool | Runner | Validator | Repair | Approval | Slots |
+|---|---|---|---|---|---|
+| `body.capture` | `run_video` | `qc_video` | — | — | (1,2,3) |
+| `photo.ingest` | `run_photo` | `qc_photo` | `apply_sim` | — | (4) |
+| `pattern.draft` | pattern-first block `build()` | document non-empty | — | — | — |
+| `garment.fit` | `run_fit` | `qc_fit` | `apply_sim` | — | (3) |
+| `video.bake` | `run_walk_bake_guarded` | `qc_walk_bake` | `apply_sim` | **yes** | (5) |
+| `video.render` | `run_walk_render_guarded` | `qc_walk_render` | `apply_render_repair` | **yes** | (6,7) |
+| `blender.render` | `run_walk(..., walk_render)` | `qc_walk_render` | `apply_render_repair` | **yes** | (6,7) |
 
 `pattern.draft` is fail-closed: an unimplemented block yields an honest
 `ERROR`, never an inferred pattern (same philosophy as the registry).
@@ -70,60 +71,106 @@ with diagnostic). Default registry binds the existing machine stages:
 Explicit deterministic graph, no new framework dependency:
 Planner (advisory episodic retrieval; hints are metadata, never injected
 into tool context) → ToolRouter → Validator (existing deterministic QC is
-the only pass/fail authority) → SelfRepair (tool's repair hook, bounded by
-`max_repairs=2` — the legacy machine's cap) → MemoryCommit (episode on
-every terminal path: passed / escalated / rejected).
+the only pass/fail authority, via `stage_validation.blocks_pass`) →
+SelfRepair (tool's repair hook, bounded by `max_repairs=2` — the legacy
+machine's cap) → MemoryCommit (episode on every terminal path: passed /
+escalated / rejected / cancelled).
 HITL: approval-gated tools pause before attempt 1; state persists in
 `orchestrator_checkpoints` (jobs tier), `hitl.decision_requested` is
 published, and `POST /v1/agent/runs/<id>/decision` resumes the exact run —
 including after a process restart (checkpoint is the state).
+Execution is slot-leased (with heartbeat), cancellable, sink progress is
+mirrored in legacy shape, and per-attempt records persist in run state.
 Runs execute on worker threads; heavy stages remain machine subprocesses
 (`machine._child`), so GPU/Blender work never sits on the HTTP/WS loops.
-Gate: `FITME_V1_AGENT=1` (default **0** → `503`); the legacy
-`/api/agent/run` path is untouched either way.
+Gate: `/v1/agent/runs` needs `FITME_V1_AGENT=1` or an injected graph.
+
+**Default engine:** `machine.serve()` now runs the graph
+(`_serve_graph`): custom `Workflow` stage runners bind as tools (host
+monkeypatch seams preserved), legacy `Orchestrator` is reused as the Edna
+validation helper, holds aggregate into the identical legacy report shape
+(gallery registration + torn→needs_review applied downstream in serve()),
+and `POST /api/agent/run` submission counts as HITL approval for the
+pre-approved walk stages. Rollback switch: `FITME_AGENT_ENGINE=machine`
+restores the legacy `Orchestrator.run` path verbatim. `/api/agent/run`
+remains the compatibility surface.
 
 ### Episodic memory — `fitme.agent.memory`
 One `episodes` table on the jobs connection (no new store to operate):
-tool, outcome, garment type, body key, faults, metrics, context.
-Retrieval is dependency-free token-overlap scoring + metadata filters,
-scores reported honestly. The dense-vector/pgvector adapter can slot
-behind the same `EpisodicMemory` protocol later; Edna's corpus RAG is
-unchanged and remains the semantic path.
+tool, outcome, garment type, body key, faults, metrics, context — plus a
+deterministic 128-dim hashed embedding per episode (word + char n-gram +
+numeric measurement features, md5-based → stable across processes).
+`retrieve()` scores hybrid: token overlap (0.45) × dense cosine (0.55),
+reporting `score_token`/`score_dense` per hit, so morphological variants
+("seams tearing" vs "seam tear") and similar measurement vectors rank
+without exact keywords. Old tables migrate in place (legacy rows score
+dense 0 honestly). `PgVectorEpisodicMemory` implements the same protocol
+on Postgres+pgvector (`FITME_MEMORY_STORE=pgvector` + `SUPABASE_DB_URL`,
+else loud fallback to SQLite) with cosine ranking in SQL.
+Edna's corpus RAG is unchanged and remains the semantic path there.
+
+### Edna registry — `fitme.edna.registry`
+`registry.sqlite3` retired from the runtime path: the registry now runs on
+the unified catalog DB (`Registry(conn=...)` or the boot-wired default,
+`set_default_connection` in `__main__`); a legacy file is migrated once by
+sha256 (idempotent `INSERT OR IGNORE`). Explicit `db_path` /
+`EDNA_REGISTRY_DB` keeps file mode for host-side ingestion; the Supabase
+mirror is retained.
+
+### Gateway auth — `FITME_GATEWAY_TOKEN`
+Unset = trusted-network posture (unchanged). When set, every `/v1` call
+requires `Authorization: Bearer …`, `X-FitMe-Token`, or `?token=` (SSE
+cannot set headers) — constant-time compare, `401` otherwise. The
+avatar-ui presents `config.token` on the stream URL.
 
 ### UI stream client — `avatar-ui/src/core/unifiedStream.ts`
 Canonical-event parser, ring-buffer store, `EventSource` connector
-(silent failure/retry by design), wired into `Dock` behind
-`config.json: unifiedStream` (shipped `true`): terminal pipeline
-transitions and `render.ready` surface as notices. This is the Phase 4
-seam workspace routes will subscribe to instead of polling.
+(silent failure/retry by design). The store is now a **singleton**
+(`ensureUnifiedStream`) shared by the Dock (notices) and the Workspace
+(live ticker) — one stream, one session, never two connections.
+Wired behind `config.json: unifiedStream` (shipped `true`).
+
+### PLM workspace — `avatar-ui/src/ui/Workspace.tsx`
+The `client/` PLM screens (Library, Avatar Builder, Fitting, Pipeline)
+ported as lazy React routes (`?view=library|builder|fitting|pipeline`,
+`resolveView` in `core/viewRouting.ts` preserves dock/watch defaults).
+The Workspace chunk carries **zero Three.js** (verified in the build
+output; `Stage3D` stays its own lazy chunk behind the Dock). Panels use
+`workspaceApi.ts` (same-origin `/api`: gallery + thumbnails, avatars,
+uploads, agent run, jobs, health) with honest loading/error/empty states.
 
 ## Remaining (explicit)
 
-1. **Phase 4 — absorb `client/`**: port PLM/Library/Builder/Fitting
-   screens into `avatar-ui/` as lazy routes over the unified store, one
-   build + one service worker, shared design tokens. Not started beyond
-   the stream client.
-2. **Retire `registry.sqlite3`**: Edna's garment registry still lives
-   there; retiring it needs `EdnaService` rewired onto the jobs-tier
-   store — deliberately not bundled into this change.
-3. **Graph cutover**: make `/v1/agent/runs` the default agent path once
-   parity with `/api/agent/run` workflows A/B/C is proven in staging.
-4. **Dense retrieval adapter** (pgvector or local vectors) behind
-   `EpisodicMemory`; hybrid BM25+dense when corpus-scale demands it.
-5. **Bus federation** for split topology (publish via shared DB tail or
-   Redis) so `/v1/events` is complete with separate api/jobs processes.
-6. **Auth**: inherited trusted-network posture; gateway authN/Z is its
-   own change when deployment exposure requires it.
+1. **Workspace depth**: the ported panels cover the `client/` surfaces at
+   API parity, but `plm-dashboard.js`/`brain.html` carry richer
+   brain/planning widgets not yet ported, and `client/` still ships as
+   the `/app` static UI until the workspace is proven in production.
+2. **Bus federation beyond one shared volume**: the bridge covers the
+   split-topology compose deployments (shared `jobs.db`); a multi-host
+   deployment would need a real broker (Redis/NATS) or Postgres
+   LISTEN/NOTIFY — not built.
+3. **AuthZ granularity**: gateway token is a single shared secret; per-user
+   roles/scopes are a later change if exposure demands it.
+4. **GPU unload watch + host deploy of these commits** remain unconfirmed
+   from this sandbox (Blender host env required).
 
 ## Verification
 
-- `server/tests/test_unified_gateway.py` (19 tests): envelope/adapters,
+- `server/tests/test_unified_gateway.py` (22 tests): envelope/adapters,
   bus fan-out/backpressure/replay, tool execution semantics, graph
   happy-path / bounded-repair / escalation / HITL / checkpoint-reopen /
-  planner-hints, HTTP lifecycle + disabled-by-default gate.
-- `avatar-ui/tests/unified-stream.test.ts` (8 tests): parsing, store,
-  notices, connector with fake source.
-- Existing suites: `test_api_light`, `test_contracts_*`, `test_db_split`,
-  `test_avatar_merge`, avatar-ui vitest — green. (Six `test_agent.py`
-  failures pre-exist on `main` in GPU-less environments — missing `bpy`
-  probe-dependent tests — verified identical before this change.)
+  planner-hints, HTTP lifecycle + disabled-by-default gate, gateway-token
+  auth matrix, jobs.db bridge tailing.
+- `server/tests/test_memory_dense.py` (7 tests): embedding determinism,
+  morphological/numeric similarity beyond keywords, schema migration,
+  pgvector SQL contract (fake DB-API), factory behaviour.
+- `server/tests/test_registry_unified.py` (5 tests): unified-conn CRUD,
+  default connection, idempotent legacy migration, service status.
+- `avatar-ui/tests/unified-stream.test.ts` (9) + `tests/workspace.test.ts`
+  (8): parsing/store/notices, view resolution, singleton store, API client.
+- Existing suites (`test_api_light`, `test_contracts_*`, `test_db_split`,
+  `test_avatar_merge`, avatar-ui vitest 59/59, production build) — green.
+  (Six `test_agent.py` failures pre-exist on `main` in GPU-less
+  environments — missing `bpy` probe-dependent tests — verified identical
+  before this change; several `test_server.py` string/env assertions are
+  likewise pre-existing.)
