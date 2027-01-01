@@ -83,6 +83,85 @@ def _status_of(stage: dict) -> str:
     return "done"
 
 
+def pattern_gate_report(folder: Path | str) -> dict | None:
+    """The fashion gate's report (fashion_check.json) for this job, if the
+    2D pattern gate ran: job root first, then one level of subfolders
+    (authored-pattern jobs keep it beside the outfit/avatar folder)."""
+    folder = Path(folder)
+    direct = _load(folder / "fashion_check.json")
+    if direct:
+        return direct
+    if folder.is_dir():
+        for sub in sorted(q for q in folder.iterdir() if q.is_dir()):
+            got = _load(sub / "fashion_check.json")
+            if got:
+                return got
+    return None
+
+
+def _pattern_gate_view(report: dict) -> dict:
+    """Plain-words stage-2 pattern-gate story for the copied log: items
+    (what happened), errors (what is wrong), recommendations (fix fast).
+    Mirrors fashion_designer.publish_gate incl. the Edna approval layer."""
+    items: list[dict] = []
+    errors: list[str] = []
+    recommendations: list[str] = []
+    if not isinstance(report, dict):
+        return {"items": items, "errors": errors, "recommendations": recommendations}
+    category = str(report.get("category") or "").strip()
+    prefix = f"2D pattern{f' ({category})' if category else ''} (stage 2)"
+    published = bool(report.get("published"))
+    gate_word = "published" if published else "held by the fashion-designer gate"
+    approval = report.get("edna_approval")
+    if not isinstance(approval, dict):
+        # Gate ran before stage-2 Edna approval existed (or wrote no record):
+        # say so honestly instead of implying Edna judged this pattern.
+        items.append({"label": f"{prefix}: deterministic gate {gate_word}; Edna approval "
+                               "not recorded (pre-approval gate run — re-run to record it)",
+                      "source": "cached", "seconds": None})
+        return {"items": items, "errors": errors, "recommendations": recommendations}
+    verdict = str(approval.get("verdict") or "unavailable")
+    summary = str(approval.get("summary") or "").strip()
+    faults = report.get("faults") or []
+    if verdict == "validated":
+        label = f"{prefix}: Edna approved this pattern"
+        if summary:
+            label += f" — {summary}"
+        items.append({"label": label + "; deterministic gate published",
+                      "source": "created", "seconds": None})
+    elif verdict == "skipped" and "FITME_PATTERN_EDNA_APPROVAL=0" in summary:
+        items.append({"label": f"{prefix}: Edna approval skipped "
+                               "(FITME_PATTERN_EDNA_APPROVAL=0); deterministic gate " + gate_word,
+                      "source": "cached", "seconds": None})
+    elif verdict == "skipped":
+        errors.append(f"{prefix} held by the deterministic fashion gate "
+                      f"({len(faults)} fault(s)):")
+        for f in faults[:5]:
+            if isinstance(f, dict):
+                errors.append(f"  [{f.get('role')}/{f.get('check')}] {f.get('message')}")
+        recommendations.append(
+            "Fast fix: correct the pattern faults above (full detail + guidance: "
+            "fashion_check.json in the job folder), then re-run — Edna approval "
+            "is requested automatically once the deterministic gate passes.")
+    elif verdict == "unavailable":
+        errors.append(f"{prefix}: Edna has NOT approved this pattern — "
+                      f"{summary or 'Edna unreachable'}")
+        recommendations.append(
+            "Fast fix: make Edna reachable — start/repair its LLM backend "
+            "(Ollama at FITME_LLM_URL; check /api/health and /api/runtime), then "
+            "re-run this job. Emergency bypass (deterministic checks only): set "
+            "FITME_PATTERN_EDNA_APPROVAL=0 and re-run. Evidence: fashion_check.json "
+            "-> edna_approval in the job folder.")
+    else:  # concerns / rejected
+        errors.append(f"{prefix}: Edna {verdict} this pattern"
+                      + (f" — {summary}" if summary else ""))
+        recommendations.append(
+            "Fast fix: revise the 2D pattern per Edna's summary above (every fault "
+            "with fix guidance: fashion_check.json in the job folder), then re-run "
+            "the gate/job — the pattern publishes only with Edna approval.")
+    return {"items": items, "errors": errors, "recommendations": recommendations}
+
+
 def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = None) -> dict:
     """The structured five-step log of one job. `job` is the jobs row (payload already
     parsed or still JSON), `folder` its folder, `events` its event stream."""
@@ -361,6 +440,23 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
             history.append(item)
         steps[number - 1]["attempt_history"] = history
 
+    # ---------------- 2D pattern gate (stage 2): fashion check + Edna approval
+    gate_view = {"items": [], "errors": [], "recommendations": []}
+    gate_report = pattern_gate_report(folder)
+    if gate_report:
+        gate_view = _pattern_gate_view(gate_report)
+        gate_step = steps[1] if 2 in included else steps[2] if 3 in included else None
+        if gate_step is not None:
+            gate_step["items"].extend(gate_view["items"])
+            for e in gate_view["errors"]:
+                if e not in gate_step["errors"]:
+                    gate_step["errors"].append(e)
+            if gate_view["errors"] and gate_step.get("status") in ("done", "cached"):
+                gate_step["status"] = "review"
+                if "2D pattern" not in str(gate_step.get("detail") or ""):
+                    gate_step["detail"] = (f"{gate_step.get('detail') or gate_step['title']}"
+                                           " — 2D pattern needs attention (see errors)")
+
     # ---------------- job-level errors
     if job.get("error"):
         row_errors.append(str(job["error"]))
@@ -407,6 +503,7 @@ def build_job_log(job: dict, folder: Path | str, events: list[dict] | None = Non
         recommendations.append(f"Missing module {module} (package {package}). In the server's "
                                "Python environment run `python -m pip install -e .`, restart "
                                "the server and submit a new job.")
+    recommendations.extend(gate_view["recommendations"])
 
     return {"schema_version": "1.0", "job_id": job.get("job_id"), "template": template,
             "workflow": workflow or None, "status": status, "seconds": total, "timing": timing,

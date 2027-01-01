@@ -323,6 +323,30 @@ def build_pipeline(job, folder, events):
         summaries = {}
     for stage in stages:
         stage['edna_validation'] = summaries.get(stage['stage_number']) or dict(NOT_RECORDED)
+    # Stage 2 pattern gate: authored-pattern jobs may produce no autonomous
+    # stage outcome (hence no edna_validation record) yet still carry the
+    # fashion gate's Edna approval in fashion_check.json — surface that
+    # approval (and any held faults) instead of a misleading NOT RECORDED.
+    try:
+        from fitme.server.joblog import pattern_gate_report
+
+        gate = pattern_gate_report(folder) or {}
+    except Exception:
+        gate = {}
+    if gate:
+        approval = gate.get('edna_approval') or {}
+        if (stages[1]['edna_validation'].get('machine_stage') is None
+                and approval.get('verdict') in ('validated', 'concerns', 'rejected')):
+            stages[1]['edna_validation'] = {
+                'status': str(approval['verdict']).upper(),
+                'detail': approval.get('summary') or '',
+                'machine_stage': 'fashion_gate', 'attempt': None, 'at': None,
+                'edna_called': bool(approval.get('called'))}
+        if not gate.get('published'):
+            for f in (gate.get('faults') or [])[:5]:
+                if isinstance(f, dict):
+                    stages[1]['warnings'].append(
+                        f"pattern gate [{f.get('role')}/{f.get('check')}]: {f.get('message')}")
     avatar = job.get('avatar_id') or (Path(payload['avatar']).name if isinstance(payload.get('avatar'), str) else None)
     return {'job_id': jid, 'workflow': log.get('workflow'), 'outfit_id': job.get('outfit_id') or payload.get('outfit'),
             'outfit_name': payload.get('name'), 'avatar_id': avatar, 'overall_status': overall,

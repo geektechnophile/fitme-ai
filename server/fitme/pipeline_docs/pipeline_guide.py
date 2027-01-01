@@ -109,7 +109,8 @@ def stage_progress(steps, request, folder, job_status=None):
             keyed[stage_key]['activity'] = {'title': title, **observed}
     # Only expose files actually present in this job, never predicted outputs.
     for name, indices in (('avatar.glb', (0, 10)), ('measurements.json', (0, 10)),
-                          ('pattern.svg', (1,)), ('fit_reconciliation_report.json', (8,)),
+                          ('pattern.svg', (1,)), ('fashion_check.json', (1,)),
+                          ('fit_reconciliation_report.json', (8,)),
                           ('output2.glb', (5, 10)), ('thumbnail.jpg', (9,)),
                           ('output3.mp4', (9, 10))):
         if (Path(folder) / name).is_file():

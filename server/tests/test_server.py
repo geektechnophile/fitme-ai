@@ -907,6 +907,91 @@ def test_job_log_tells_the_tear_story_in_plain_words(db, root):
     assert "walk swing tested — would tear at 01 Jacket" in text
 
 
+def _pattern_gate_log(db, root, report):
+    """A finished workflow-C job whose folder carries a fashion-gate report
+    (fashion_check.json), fetched through the real /log endpoint."""
+    _fake_c_job(root, db)
+    folder = root.job("logjob0001")
+    (folder / "fashion_check.json").write_text(json.dumps(report))
+    app = App(db, root, preview_builder=lambda _i: None)
+    status, log = _get(app, "/api/jobs/logjob0001/log")
+    assert status == 200
+    return folder, log
+
+
+def test_job_log_reports_edna_pattern_approval(db, root):
+    _, log = _pattern_gate_log(db, root, {
+        "outcome": "published", "published": True, "category": "shirt", "faults": [],
+        "edna_approval": {"pipeline_stage": 2, "called": True, "verdict": "validated",
+                          "summary": "geometry and measurements match this shirt", "ms": 900}})
+    step2 = log["steps"][1]
+    assert any("Edna approved this pattern" in i["label"] for i in step2["items"])
+    assert not any("2D pattern" in e for e in step2["errors"])
+    assert not any("PATTERN_EDNA" in r for r in log["recommendations"])
+    # the gate report is a stage-2 artifact in the pipeline guide too
+    assert "fashion_check.json" in log["stage_guide"][1]["artifacts"]
+
+
+def test_job_log_edna_unavailable_gives_the_fast_fix(db, root):
+    _, log = _pattern_gate_log(db, root, {
+        "outcome": "held", "published": False, "category": "shirt",
+        "faults": [{"role": "edna_approval", "check": "edna_approval_unavailable",
+                    "message": "Edna has not approved this 2D pattern", "guidance": "x"}],
+        "edna_approval": {"pipeline_stage": 2, "called": False, "verdict": "unavailable",
+                          "summary": "Edna fashion designer unreachable", "ms": 0}})
+    step2 = log["steps"][1]
+    assert step2["status"] == "review"
+    assert any("has NOT approved" in e for e in step2["errors"])
+    # reaches the copied log's top-level errors with its step prefix
+    assert any("step 2" in e and "NOT approved" in e for e in log["errors"])
+    recs = "\n".join(log["recommendations"])
+    assert "FITME_PATTERN_EDNA_APPROVAL=0" in recs and "FITME_LLM_URL" in recs
+
+
+def test_job_log_edna_concerns_quote_edna_and_point_at_the_evidence(db, root):
+    _, log = _pattern_gate_log(db, root, {
+        "outcome": "held", "published": False, "category": "shirt", "faults": [],
+        "edna_approval": {"pipeline_stage": 2, "called": True, "verdict": "concerns",
+                          "summary": "sleeve ease is at its upper edge", "ms": 800}})
+    assert any("Edna concerns this pattern" in e and "sleeve ease" in e
+               for e in log["steps"][1]["errors"])
+    assert any("fashion_check.json" in r for r in log["recommendations"])
+
+
+def test_job_log_deterministic_pattern_hold_lists_the_faults(db, root):
+    _, log = _pattern_gate_log(db, root, {
+        "outcome": "held", "published": False, "category": "shirt",
+        "faults": [{"role": "pattern_maker", "check": "seam_allowance",
+                    "message": "Front: seam allowance 2 mm is below the 6 mm cutting minimum",
+                    "guidance": "Give Front at least 10 mm seam allowance."}],
+        "edna_approval": {"pipeline_stage": 2, "called": False, "verdict": "skipped",
+                          "summary": "deterministic fashion gate held this pattern; "
+                                     "Edna approval not requested", "ms": 0}})
+    errors = log["steps"][1]["errors"]
+    assert any("pattern_maker/seam_allowance" in e and "seam allowance 2 mm" in e for e in errors)
+    assert any("fashion_check.json" in r for r in log["recommendations"])
+
+
+def test_job_log_legacy_pattern_gate_has_no_approval_to_claim(db, root):
+    _, log = _pattern_gate_log(db, root, {
+        "outcome": "published", "published": True, "category": "shirt", "faults": []})
+    assert any("not recorded" in i["label"] for i in log["steps"][1]["items"])
+
+
+def test_pipeline_projection_surfaces_the_pattern_gate_approval(db, root):
+    from fitme.pipeline_docs.pipeline import build_pipeline
+
+    folder, _ = _pattern_gate_log(db, root, {
+        "outcome": "published", "published": True, "category": "shirt", "faults": [],
+        "edna_approval": {"pipeline_stage": 2, "called": True, "verdict": "validated",
+                          "summary": "geometry and measurements match this shirt", "ms": 900}})
+    pipe = build_pipeline(db.job("logjob0001"), folder, [])
+    stage2 = pipe["stages"][1]
+    assert stage2["edna_validation"]["status"] == "VALIDATED"
+    assert stage2["edna_validation"]["machine_stage"] == "fashion_gate"
+    assert stage2["edna_validation"]["edna_called"] is True
+
+
 def test_job_log_includes_eleven_stage_guide_without_inventing_status(db, root):
     _fake_c_job(root, db)
     status, log = _get(App(db, root, preview_builder=lambda _i: None), '/api/jobs/logjob0001/log')
