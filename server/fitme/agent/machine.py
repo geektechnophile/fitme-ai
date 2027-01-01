@@ -295,6 +295,15 @@ def _fit_target(req: dict) -> tuple[str, str] | None:
         spec_file = Path(req["out"]) / "spec.json"
         spec_file.parent.mkdir(parents=True, exist_ok=True)
         spec_file.write_text(json.dumps(req["spec"]))
+        # Carry the authored pattern-first draft (when the outfit has one)
+        # into the fit job so stage 2 draws the sheet from validated source
+        # geometry rather than Blender-flattened panels.
+        if isinstance(req.get("pattern_first"), dict):
+            try:
+                (Path(req["out"]) / "pattern-first.json").write_text(
+                    json.dumps(req["pattern_first"]))
+            except Exception:
+                pass
         return "spec", str(spec_file)
     return None
 

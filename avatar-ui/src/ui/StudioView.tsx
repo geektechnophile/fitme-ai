@@ -489,6 +489,16 @@ function PatternArt({ url, alt }: { url: string; alt: string }) {
   return <img className="stage-art-img" src={url} alt={alt} onError={() => setFailed(true)} />;
 }
 
+interface PatternGeometryCheck {
+  check?: string; piece?: string; message?: string;
+}
+interface PatternGeometryValidation {
+  verdict?: string;
+  faults?: PatternGeometryCheck[];
+  warnings?: PatternGeometryCheck[];
+  pair_adjustments?: Array<{ pair?: string[]; area_diff_before_pct?: number; action?: string }>;
+}
+
 interface PatternPanelRow {
   index?: number; component?: string; panel?: string;
   width_mm?: number; height_mm?: number; total_outline_length_mm?: number;
@@ -497,14 +507,14 @@ interface PatternPanelRow {
 }
 
 function PatternDetails({ jobId }: { jobId: string }) {
-  const [doc, setDoc] = useState<{ panels?: PatternPanelRow[] } | null>(null);
+  const [doc, setDoc] = useState<{ panels?: PatternPanelRow[]; source?: string; regularized?: boolean; geometry_validation?: PatternGeometryValidation } | null>(null);
   const [failed, setFailed] = useState(false);
   const enc = encodeURIComponent(jobId);
   useEffect(() => {
     let off = false;
     fetch(`/api/jobs/${enc}/pipeline/stage2/measurements.json`, { headers: { Accept: 'application/json' } })
       .then(async r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then((v: { panels?: PatternPanelRow[] }) => { if (!off) setDoc(v); })
+      .then((v: { panels?: PatternPanelRow[]; source?: string; regularized?: boolean; geometry_validation?: PatternGeometryValidation }) => { if (!off) setDoc(v); })
       .catch(() => { if (!off) setFailed(true); });
     return () => { off = true; };
   }, [enc]);
@@ -525,6 +535,14 @@ function PatternDetails({ jobId }: { jobId: string }) {
         <td>{row.cut_quantity ?? '—'}×</td>
       </tr>)}</tbody>
     </table>}
+    {doc?.geometry_validation && <div className="pattern-geometry">
+      <h4 className="out-h">Geometric accuracy — {doc.geometry_validation.verdict}</h4>
+      {doc.source && <p className="ws-dim">Source: {doc.source}{doc.regularized ? ' (outlines regularized: simplified, smoothed, paired pieces symmetrized)' : ''}</p>}
+      {[...(doc.geometry_validation.faults ?? []), ...(doc.geometry_validation.warnings ?? [])].map((f, i) =>
+        <p key={i} className="pattern-geometry-issue">{f.message}</p>)}
+      {(doc.geometry_validation.pair_adjustments ?? []).map((adj, i) =>
+        <p key={`adj-${i}`} className="ws-dim">Pair {adj.pair?.join(' / ')}: {adj.action} (area differed {adj.area_diff_before_pct}% before).</p>)}
+    </div>}
     <ul className="pattern-checklist">
       <li>✓ Layout &amp; scale — pieces laid out side by side on a 1 cm grid at 1:1 true size (cm ruler along the top); verify the grid squares when printing.</li>
       <li>✓ Seam allowances — magenta border is the 0.8 cm cut/allowance line; dashed black is the stitch (seam) line (approximate offset; verify per fabric).</li>

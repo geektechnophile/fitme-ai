@@ -1,5 +1,5 @@
-"""Enterprise-style 2D pattern generated from the recorded flattened
-garment panels, drawn 1:1 on a landscape marker sheet.
+"""Enterprise-style 2D pattern generated from the authored pattern-first draft when present,
+else the recorded flattened garment panels, drawn 1:1 on a landscape marker sheet.
 
 Pieces are shelf-packed side by side on a 1 cm grid, each with a magenta
 seam-allowance border (cut line, 0.8 cm offset), the dashed stitch line
@@ -8,7 +8,10 @@ grainline arrow and a bold in-piece label with dimensions and cut
 quantity. A legend and title block (style, scale, unit, sheet, sizes,
 source hash) sit in the footer. Grading lines, fastening positions and
 pocket/pleat/dart details are not recorded in panel outlines and are
-never invented here — the sheet declares them not drawn.
+never invented here — the sheet declares them not drawn. Flattened
+outlines are regularized (simplified/smoothed, broadly-similar L/R pairs
+symmetrized) and geometrically validated; authored drafts are drawn
+as authored and validated structurally.
 """
 from __future__ import annotations
 import hashlib
@@ -18,6 +21,7 @@ import math
 from pathlib import Path
 
 from .stage6_products import _panels
+from .pattern_geometry import regularize_panels, validate_panels
 
 WARNING = '2D PATTERN — FLATTENED GARMENT PANELS'
 SEAM_ALLOWANCE_MM = 8.0  # 0.8 cm guide drawn around every piece (approximate offset)
@@ -70,38 +74,116 @@ def _offset_loop(loop, dist: float = SEAM_ALLOWANCE_MM) -> list[tuple[float, flo
     return out
 
 
-def measurements(folder, panels=None):
-    panels = panels if panels is not None else _panels(folder)
+def _draft_panels(folder):
+    """Panels from the authored pattern-first.json source draft, or None
+    when absent/invalid. Seamline curves are sampled exactly as the
+    pattern-first exporter samples them."""
+    path = Path(folder) / 'pattern-first.json'
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
+            return None
+        from fitme.pattern_first.validate import validate as _validate_doc
+        from fitme.pattern_first.export import _sample
+
+        doc = json.loads(path.read_text(encoding='utf-8'))
+        if _validate_doc(doc).get('status') != 'PASS':
+            return None
+        panels = []
+        for piece in doc.get('pieces') or []:
+            line = []
+            for edge in piece.get('seamline') or []:
+                line.extend(_sample(edge)[:-1])
+            if len(line) < 3:
+                continue
+            pts = [(float(x), float(y)) for x, y in line]
+            name = str(piece.get('name') or piece.get('id') or 'Piece')
+            grain = piece.get('grainline')
+            panels.append({'piece': name, 'panel_name': name, 'loops': [pts],
+                           'bounds': (min(q[0] for q in pts), min(q[1] for q in pts),
+                                      max(q[0] for q in pts), max(q[1] for q in pts)),
+                           'cut_quantity': piece.get('cut_qty') or 1,
+                           'seam_allowance_mm': piece.get('seam_allowance_mm'),
+                           'grainline_pts': grain if isinstance(grain, list) and len(grain) == 2 else None})
+        return panels or None
+    except Exception:
+        return None
+
+
+def _resolved_panels(folder, panels=None):
+    """(panels, source_label, source_file): the authored pattern-first
+    draft wins over flattened fit panels when present and valid."""
+    if panels is not None:
+        return panels, None, None
+    drafted = _draft_panels(folder)
+    if drafted:
+        return drafted, 'pattern-first.json (authored source draft)', 'pattern-first.json'
+    return _panels(folder), 'pattern.svg (flattened fit panels)', 'pattern.svg'
+
+
+def _draft_grainline_text(gpts) -> str:
+    try:
+        (ax, ay), (bx, by) = gpts
+        ang = abs(math.degrees(math.atan2(abs(by - ay), abs(bx - ax) or 1e-9)))
+    except Exception:
+        return 'vertical \u2014 warp (as laid)'
+    if abs(ang - 90) <= 5:
+        return 'vertical \u2014 warp (as drafted)'
+    if ang <= 5:
+        return 'horizontal \u2014 weft (as drafted)'
+    return f'drafted grainline {ang:.0f}\u00b0 from horizontal'
+
+
+def measurements(folder, panels=None, source_label=None, source_file=None):
+    if panels is None:
+        panels, source_label, source_file = _resolved_panels(folder)
     if not panels:
         return None
-    path = Path(folder) / 'pattern.svg'
+    drafted = source_file == 'pattern-first.json'
+    if drafted:
+        panels_r, adjustments = list(panels), []
+    else:
+        panels_r, adjustments = regularize_panels(panels)
+    path = Path(folder) / (source_file or 'pattern.svg')
     try:
         revision = hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
         return None
     rows = []
-    for n, p in enumerate(panels, 1):
+    for n, p in enumerate(panels_r, 1):
         x0, y0, x1, y1 = p['bounds']
         perimeter = sum(math.hypot(b[0]-a[0], b[1]-a[1])
                         for loop in p['loops'] for a,b in zip(loop, loop[1:]+loop[:1]))
+        gpts = p.get('grainline_pts')
         rows.append({'index': n, 'component': p['piece'], 'panel': p['panel_name'],
                      'width_mm': round(x1-x0, 2), 'height_mm': round(y1-y0, 2),
                      'total_outline_length_mm': round(perimeter, 2),
-                     'outline_count': len(p['loops']), 'cut_quantity': 1,
-                     'grainline': 'vertical \u2014 warp (as laid)',
+                     'outline_count': len(p['loops']),
+                     'cut_quantity': int(p.get('cut_quantity') or 1),
+                     'grainline': _draft_grainline_text(gpts) if gpts else 'vertical \u2014 warp (as laid)',
                      'notches': sum(len(_notch_points(loop)) for loop in p['loops']),
-                     'seam_allowance_mm': SEAM_ALLOWANCE_MM,
-                     'seam_allowance': SEAM_ALLOWANCE_MM})
-    return {'status':WARNING, 'source':'job/pattern.svg', 'source_sha256':revision,
-            'units':'mm', 'panels':rows,
-            'measurement_method':'Axis-aligned extents and sum of recorded polygon-loop lengths; extents are not POM or individual seam lengths.',
-            'limitations':['Generated by flattening the recorded garment panels; linked or connected topology can distort a piece outline.',
-                           'Validate seam allowances, grain direction, notches and cut quantities for your fabric before cutting.',
-                           'Measurements reflect coordinates rounded to 0.01 mm in the recorded SVG.',
-                           'The magenta border is an approximate 0.8 cm seam-allowance offset of the recorded outline (dashed stitch line); cut on the border only where your construction calls for that allowance, and verify it for your fabric.',
-                           'Grading lines, button/zipper positions and pocket/pleat/dart details are not recorded in the panel outlines; take them from the garment spec/construction sheet and mark them on the printed pattern.',
-                           'Check garment construction, size and a physical prototype before making an independently approved pattern.']}
-
+                     'seam_allowance_mm': float(p.get('seam_allowance_mm') or SEAM_ALLOWANCE_MM),
+                     'seam_allowance': float(p.get('seam_allowance_mm') or SEAM_ALLOWANCE_MM)})
+    limitations = [
+        ('Pieces are drawn from the authored pattern-first source draft (structurally validated); curves are sampled from the authored seamlines.'
+         if drafted else
+         'Generated by flattening the recorded garment panels; linked or connected topology can distort a piece outline.'),
+        'Validate seam allowances, grain direction, notches and cut quantities for your fabric before cutting.',
+        'Measurements reflect coordinates rounded to 0.01 mm in the recorded source.',
+        'The magenta border is an approximate 0.8 cm seam-allowance offset of the recorded outline (dashed stitch line); cut on the border only where your construction calls for that allowance, and verify it for your fabric.',
+        'Grading lines, button/zipper positions and pocket/pleat/dart details are not recorded in the panel outlines; take them from the garment spec/construction sheet and mark them on the printed pattern.',
+        'Check garment construction, size and a physical prototype before making an independently approved pattern.']
+    if not drafted:
+        limitations.append('Flattened outlines are regularized for this sheet (smoothed, simplified to 2.5 mm, broadly-similar L/R pairs symmetrized \u2014 see geometry_validation.pair_adjustments); the recorded source file remains canonical.')
+    method = 'Axis-aligned extents and sum of polygon-loop lengths; extents are not POM or individual seam lengths.'
+    if not drafted:
+        method += ' Outlines regularized as described in limitations before measuring.'
+    return {'status':WARNING, 'source':source_label or source_file or 'pattern.svg',
+            'source_file': source_file,
+            'source_sha256':revision, 'units':'mm', 'panels':rows,
+            'regularized': not drafted,
+            'geometry_validation': validate_panels(panels_r, adjustments),
+            'measurement_method':method,
+            'limitations':limitations}
 
 def _style_name(folder, panels):
     """Best available garment/style name for the title block (recorded only)."""
@@ -127,10 +209,12 @@ def svg(folder):
     triangles, a grainline arrow and a bold in-piece label. Legend and
     title block sit in the footer; grading/fastenings/pockets are NOT
     recorded in panel outlines and are declared as such, never invented."""
-    panels = _panels(folder)
-    doc = measurements(folder, panels) if panels else None
+    panels, source_label, source_file = _resolved_panels(folder)
+    doc = measurements(folder, panels, source_label, source_file) if panels else None
     if not doc or not panels:
         return None
+    if source_file != 'pattern-first.json':
+        panels, _adjustments = regularize_panels(panels)
     esc = lambda v: html.escape(str(v), quote=True)
     sa = SEAM_ALLOWANCE_MM
     style_name = _style_name(folder, panels).upper()
@@ -246,14 +330,32 @@ def svg(folder):
             label_svg.append(f'<text class="{cls}" x="{cx:.2f}" y="{yy:.2f}" '
                              f'font-size="{s:.1f}" text-anchor="middle">{esc(txt[:64])}</text>')
             yy += s * 0.45
-        gx_line = ox + w * 0.26
-        gy1, gy2 = oy + h * 0.06, oy + h * 0.94
         ah = max(5.0, fs * 0.4)
-        grain = (f'M {gx_line:.2f} {gy1:.2f} V {gy2:.2f} '
-                 f'M {gx_line - ah * 0.55:.2f} {gy1 + ah:.2f} L {gx_line:.2f} {gy1:.2f} '
-                 f'L {gx_line + ah * 0.55:.2f} {gy1 + ah:.2f} '
-                 f'M {gx_line - ah * 0.55:.2f} {gy2 - ah:.2f} L {gx_line:.2f} {gy2:.2f} '
-                 f'L {gx_line + ah * 0.55:.2f} {gy2 - ah:.2f}')
+        gpts = p.get('grainline_pts')
+        if gpts:
+            (gax, gay), (gbx, gby) = gpts
+            gdx, gdy = float(gbx) - float(gax), float(gby) - float(gay)
+            gdl = math.hypot(gdx, gdy) or 1.0
+            gdx, gdy = gdx / gdl, gdy / gdl
+            gcx = ox + (float(gax) + float(gbx)) / 2 - lo_x
+            gcy = oy + (float(gay) + float(gby)) / 2 - lo_y
+            ghalf = min(w, h) * 0.42
+            gx1, gy1 = gcx - gdx * ghalf, gcy - gdy * ghalf
+            gx2, gy2 = gcx + gdx * ghalf, gcy + gdy * ghalf
+            gpx, gpy = -gdy, gdx
+            grain = (f'M {gx1:.2f} {gy1:.2f} L {gx2:.2f} {gy2:.2f} '
+                     f'M {gx1 + gdx * ah + gpx * ah * 0.55:.2f} {gy1 + gdy * ah + gpy * ah * 0.55:.2f} L {gx1:.2f} {gy1:.2f} '
+                     f'L {gx1 + gdx * ah - gpx * ah * 0.55:.2f} {gy1 + gdy * ah - gpy * ah * 0.55:.2f} '
+                     f'M {gx2 - gdx * ah + gpx * ah * 0.55:.2f} {gy2 - gdy * ah + gpy * ah * 0.55:.2f} L {gx2:.2f} {gy2:.2f} '
+                     f'L {gx2 - gdx * ah - gpx * ah * 0.55:.2f} {gy2 - gdy * ah - gpy * ah * 0.55:.2f}')
+        else:
+            gx_line = ox + w * 0.26
+            gy1, gy2 = oy + h * 0.06, oy + h * 0.94
+            grain = (f'M {gx_line:.2f} {gy1:.2f} V {gy2:.2f} '
+                     f'M {gx_line - ah * 0.55:.2f} {gy1 + ah:.2f} L {gx_line:.2f} {gy1:.2f} '
+                     f'L {gx_line + ah * 0.55:.2f} {gy1 + ah:.2f} '
+                     f'M {gx_line - ah * 0.55:.2f} {gy2 - ah:.2f} L {gx_line:.2f} {gy2:.2f} '
+                     f'L {gx_line + ah * 0.55:.2f} {gy2 - ah:.2f}')
         parts.append(
             f'<g><title>{esc(name_txt)}</title>'
             + (f'<path class="allow" d="{" ".join(allow)}"/>' if allow else '')
@@ -315,7 +417,7 @@ def svg(folder):
         ('SHEET', '1 OF 1'),
         ('SEAM ALLOWANCE', '0.8 CM (8 MM)'),
         ('SIZES', 'BASE SIZE ONLY \u2014 NOT GRADED'),
-        ('SOURCE', f'SHA-256 {sha[:12]}' + ('\u2026' if len(sha) > 12 else '')),
+        ('SOURCE', f"{source_file} \u00b7 {sha[:10]}" + ('\u2026' if len(sha) > 10 else '')),
     ]
     tb = [f'<rect x="{tb_x:.0f}" y="{fy:.0f}" width="{tb_w:.0f}" height="{footer_h - 8:.0f}" class="box"/>']
     ty = fy + 10
@@ -372,10 +474,12 @@ def overview(folder):
     Every card is scaled independently to fit; only the separate 1:1 export
     is print-scale.
     """
-    panels = _panels(folder)
-    doc = measurements(folder, panels) if panels else None
+    panels, source_label, source_file = _resolved_panels(folder)
+    doc = measurements(folder, panels, source_label, source_file) if panels else None
     if not doc:
         return None
+    if source_file != 'pattern-first.json':
+        panels, _adjustments = regularize_panels(panels)
     esc = lambda v: html.escape(str(v), quote=True)
     width, card_width, card_height, gap, margin = 1280, 600, 490, 28, 26
     columns = 2

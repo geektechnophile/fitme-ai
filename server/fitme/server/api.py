@@ -137,6 +137,18 @@ def enrich_outfit_spec(db, request: dict) -> None:
     spec = clean(dict(row), "spec").get("spec")
     if spec:
         request["spec"] = spec
+    # Authored source draft rides along too (when the outfit folder has one):
+    # the fit job then draws its 2D pattern sheet from the validated draft
+    # instead of the Blender-flattened panels. Absent = flattened fallback.
+    try:
+        from pathlib import Path as _P
+
+        folder = _P(str(dict(row).get("folder") or ""))
+        draft_path = folder / "pattern-first.json"
+        if folder.is_dir() and draft_path.is_file() and draft_path.stat().st_size <= 4_000_000:
+            request["pattern_first"] = json.loads(draft_path.read_text(encoding="utf-8"))
+    except Exception:
+        pass
 
 
 # /v1 -> /api alias prefixes (single-gateway migration; auth gate above

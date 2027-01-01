@@ -601,3 +601,5 @@ button:active svg{transform:translateY(1px)}
   .garment-tiles{max-height:46dvh}
   .specs-panel{order:2}
 }
+.pattern-geometry{margin-top:.8rem;font-size:.85rem}
+.pattern-geometry-issue{margin:.25rem 0;color:#e8b4b8;overflow-wrap:anywhere}
