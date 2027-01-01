@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab, BOTTOM_NAV_ITEMS, bottomNavItems, bottomNavActiveId } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl, garmentCategoryFor, colorSpecs, GARMENT_CATEGORIES, parseHexRgb, nearestPaletteColorId, galleryGlbUrl } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, stageViewKind, outputMetaLine, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES, deleteJob, deleteAllJobs, deleteAvatar, formatDuration, jobStatusTone, pipelineJobsView, pipelineLogLines, formatBytes, formatOutputDate, avatarMetaLine, avatarTitle, avatarGlbUrl, garmentCategoryFor, colorSpecs, GARMENT_CATEGORIES, parseHexRgb, nearestPaletteColorId, galleryGlbUrl, DEFAULT_PALETTE_COLORS } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -561,5 +561,18 @@ describe('nearestPaletteColorId (colour wheel snap)', () => {
     expect(galleryGlbUrl({ outfit_id: 'tee-1', preview: 'outfit.glb' }))
       .toBe('/v1/gallery/tee-1/artifacts/outfit.glb');
     expect(galleryGlbUrl({ outfit_id: 'tee-1' })).toBeNull();
+  });
+});
+
+describe('DEFAULT_PALETTE_COLORS (colour fan always opens)', () => {
+  it('mirrors the backend catalogue colourways with unique ids and valid hex', () => {
+    expect(DEFAULT_PALETTE_COLORS.length).toBe(14);
+    expect(new Set(DEFAULT_PALETTE_COLORS.map(c => c.id)).size).toBe(14);
+    for (const c of DEFAULT_PALETTE_COLORS) {
+      expect(parseHexRgb(c.hex)).not.toBeNull();
+      expect(c.family).toBeTruthy();
+    }
+    expect(DEFAULT_PALETTE_COLORS.map(c => c.id)).toContain('ink-navy');
+    expect(DEFAULT_PALETTE_COLORS.map(c => c.id)).toContain('sage');
   });
 });

@@ -4,7 +4,7 @@ import { useAppStore } from '../core/store';
 import { FitIcon } from './icons';
 import {
   avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, deleteAvatar, PERSON_RANGES,
-  filterGalleryByMaterial, filterGalleryForAvatar, galleryGlbUrl, galleryThumbUrl,
+  DEFAULT_PALETTE_COLORS, filterGalleryByMaterial, filterGalleryForAvatar, galleryGlbUrl, galleryThumbUrl,
   getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
@@ -220,6 +220,7 @@ function AvatarFitPanel() {
     return { value: row.avatar_id, label: bits.join(' · '), imageUrl: avatarThumbUrl(row) };
   });
   const materials = palette.data?.fabrics?.length ? palette.data.fabrics : DEFAULT_GARMENT_MATERIALS;
+  const paletteColors = palette.data?.colors?.length ? palette.data.colors : DEFAULT_PALETTE_COLORS;
   const outfitItems = visibleOutfits.map(item => ({
     value: item.outfit_id,
     label: `${item.name || item.outfit_id}${item.category ? ` · ${item.category}` : ''}${item.built ? '' : ' · not built'}`,
@@ -270,13 +271,13 @@ function AvatarFitPanel() {
           triggerIcon={<FitIcon name="user" />} />
         <GarmentPicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
-          colors={palette.data?.colors ?? []} colorValue={selColor} onColorChange={setSelColor}
+          colors={paletteColors} colorValue={selColor} onColorChange={setSelColor}
           emptyText={selMaterial
             ? 'No garments in this material for this avatar yet.'
             : selectedAvatar
               ? 'No garments valid for this avatar (age/gender) yet.'
               : 'No garments in the wardrobe yet.'} />
-        <ColorPalettePicker colors={palette.data?.colors ?? []} value={selColor}
+        <ColorPalettePicker colors={paletteColors} value={selColor}
           onChange={setSelColor} loading={palette.loading} />
         <GarmentPalettePicker materials={materials} items={avatarValidOutfits}
           value={selMaterial} onChange={setSelMaterial} />

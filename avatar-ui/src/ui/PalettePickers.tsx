@@ -218,7 +218,7 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
   const preview = colors.find(c => c.id === previewId) ?? selected ?? null;
   const open = () => {
     const dlg = dialogRef.current;
-    if (dlg && !dlg.open && colors.length) {
+    if (dlg && !dlg.open) {
       setPreviewId(value || null);
       setActiveCard(value ? ((selected?.family ?? '').trim() || '__all') : '__clear');
       dlg.showModal();
@@ -229,7 +229,7 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
     <button ref={triggerRef} type="button" className="fit-icon-btn palette-trigger"
       aria-haspopup="dialog" aria-label={selected ? `Colour palette: ${selected.name}` : 'Choose colour palette'}
       title={loading ? 'Loading colour palette…' : selected ? `Colour: ${selected.name}` : 'Colour palette'}
-      aria-pressed={selected ? 'true' : 'false'} disabled={!colors.length} onClick={open}>
+      aria-pressed={selected ? 'true' : 'false'} onClick={open}>
       {selected
         ? <span className="palette-current-swatch" style={{ backgroundColor: selected.hex }} aria-hidden="true" />
         : <FitIcon name="palette" />}
@@ -249,7 +249,9 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
           <ColorWheelSnap colors={colors} onPick={id => { setPreviewId(id); choose(id); }} />
         </aside>
       </div>
-      {!colors.length && <p className="picker-empty">No colours loaded — the palette service is unreachable right now.</p>}
+      {!colors.length && <p className="picker-empty">{loading
+        ? 'Loading colours…'
+        : 'No colours loaded — the palette service is unreachable right now.'}</p>}
     </dialog>
   </>;
 }

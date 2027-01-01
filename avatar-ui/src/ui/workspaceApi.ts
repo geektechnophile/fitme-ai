@@ -657,6 +657,23 @@ export const DEFAULT_GARMENT_MATERIALS: GarmentMaterial[] = [
   { id: 'leather', name: 'Leather', fibre: 'full-grain or nappa leather', weight_gsm: '0.9–1.4 mm thick', drape: 'structured', use: 'jackets, skirts, belts' },
 ];
 
+export const DEFAULT_PALETTE_COLORS: PaletteColor[] = [
+  { id: 'ink-navy', name: 'Ink navy', hex: '#1f2a44', family: 'blue' },
+  { id: 'sky', name: 'Sky blue', hex: '#8fb8de', family: 'blue' },
+  { id: 'charcoal', name: 'Charcoal', hex: '#36454f', family: 'neutral' },
+  { id: 'slate-grey', name: 'Slate grey', hex: '#6b7685', family: 'neutral' },
+  { id: 'jet-black', name: 'Jet black', hex: '#15151a', family: 'neutral' },
+  { id: 'ivory', name: 'Ivory', hex: '#f5f1e6', family: 'neutral' },
+  { id: 'stone', name: 'Stone', hex: '#c9bfae', family: 'neutral' },
+  { id: 'camel', name: 'Camel', hex: '#c19a6b', family: 'warm' },
+  { id: 'mustard', name: 'Mustard', hex: '#d9a521', family: 'warm' },
+  { id: 'terracotta', name: 'Terracotta', hex: '#b5573b', family: 'warm' },
+  { id: 'blush', name: 'Blush', hex: '#e8b4b8', family: 'warm' },
+  { id: 'burgundy', name: 'Burgundy', hex: '#6d1f2f', family: 'red' },
+  { id: 'forest', name: 'Forest green', hex: '#2e4a3a', family: 'green' },
+  { id: 'sage', name: 'Sage', hex: '#9caf88', family: 'green' },
+];
+
 export const listPaletteCatalogue = async (): Promise<PaletteCatalogue> => {
   const data = await getJson<unknown>('/v1/palette');
   const obj = (data && typeof data === 'object' && !Array.isArray(data))

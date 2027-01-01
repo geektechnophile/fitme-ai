@@ -550,9 +550,10 @@ button:active svg{transform:translateY(1px)}
    never scrolls and nothing overflows the popup). Dual-fan reference
    pattern: category/family cards fan around the active card; the studio
    frames a live 3D stage between the colour fan and the garment fan. */
-dialog.picker-dialog.palette-screen-dialog,dialog.picker-dialog.fit-studio-dialog{max-height:calc(100dvh - 2rem);overflow:hidden;display:flex;flex-direction:column}
-.palette-screen-dialog{width:min(1020px,calc(100vw - 1.5rem))}
-.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
+dialog.picker-dialog.palette-screen-dialog:not([open]),dialog.picker-dialog.fit-studio-dialog:not([open]){display:none}
+dialog.picker-dialog.palette-screen-dialog[open],dialog.picker-dialog.fit-studio-dialog[open]{max-height:calc(100dvh - 2rem);overflow:hidden;display:flex;flex-direction:column}
+dialog.picker-dialog.palette-screen-dialog{width:min(1020px,calc(100vw - 1.5rem));height:min(620px,calc(100dvh - 2rem))}
+dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .color-screen2{display:grid;grid-template-columns:304px minmax(0,1fr);gap:1rem;flex:1;min-height:0;margin-top:.4rem;min-width:0}
 .specs-panel{border:1px solid rgba(201,164,92,.38);border-radius:12px;padding:.8rem;background:rgba(12,10,8,.38);align-self:start;min-width:0;overflow-y:auto;max-height:100%}
 .specs-panel h3{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin:.1rem 0 .6rem}
