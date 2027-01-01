@@ -30,7 +30,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 tesseract-ocr
+    libgl1 libice6 libsm6 libxfixes3 libxi6 libxrender1 libxkbcommon0 tesseract-ocr libcairo2
 WORKDIR /app/server
 COPY server/pyproject.toml ./pyproject.toml
 # CPU torch first (its +cpu local version outranks the PyPI CUDA wheel when

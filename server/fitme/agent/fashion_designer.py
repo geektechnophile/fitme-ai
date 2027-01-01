@@ -50,6 +50,7 @@ role table and ease ranges.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -758,6 +759,153 @@ def _hold_for_edna(report: dict, approval: dict) -> None:
     report["outcome"] = "held"
 
 
+
+SHEET_PRESENTATION_TIMEOUT_S = 90.0
+
+
+def sheet_presentation_required() -> bool:
+    """Edna vision review of the rendered pattern sheet (default on;
+    FITME_SHEET_PRESENTATION=0/false/no/off disables it). Unlike pattern
+    approval, an *unavailable* vision backend degrades to a recorded
+    warning instead of holding the pattern — only an actual
+    concerns/rejected verdict holds."""
+    return os.environ.get("FITME_SHEET_PRESENTATION", "1").strip().lower() not in (
+        "0", "false", "no", "off")
+
+
+def _sheet_svg_for(folder):
+    """The generated 1:1 pattern sheet for this job folder, or None."""
+    try:
+        from fitme.pipeline_docs.dimensioned_pattern import svg as _sheet_svg
+
+        return _sheet_svg(folder)
+    except Exception:
+        return None
+
+
+def _rasterize_sheet_png(svg_text: str, width: int = 1800) -> bytes | None:
+    """Rasterize the pattern sheet SVG for the vision check (lazy
+    cairosvg; None when the rasterizer/library is unavailable)."""
+    try:
+        import cairosvg
+
+        return cairosvg.svg2png(bytestring=svg_text.encode("utf-8"), output_width=width)
+    except Exception:
+        return None
+
+
+def _parse_sheet_verdict(text: str) -> tuple[str, str]:
+    """Edna's sheet-presentation answer -> validated|concerns|rejected|
+    unavailable. Only the explicit final VERDICT line counts — vision
+    prose (description/OCR) full of incidental words is never guessed."""
+    if not text:
+        return "unavailable", ""
+    matches = list(re.finditer(r"VERDICT:\s*(approved|concerns|rejected)", text, re.IGNORECASE))
+    if not matches:
+        return "unavailable", text.strip()[:300]
+    last = matches[-1]
+    word = last.group(1).lower()
+    verdict = "validated" if word == "approved" else word
+    tail = text[last.end():].strip(" \t\r\n\u2014\u2013-:.)")
+    return verdict, (tail[:300] or text.strip()[:300])
+
+
+def edna_sheet_presentation(folder, connector=None,
+                            timeout: float = SHEET_PRESENTATION_TIMEOUT_S) -> dict:
+    """Ask Edna (vision, analyze_image) to judge the RENDERED 2D pattern
+    sheet: side-by-side layout without overlap, readable in-piece labels,
+    magenta allowance border + dashed stitch line, grainlines/notches,
+    1 cm grid, legend and title block. This is the one stage-2 check that
+    looks at the actual drawing instead of a text summary. She may only
+    hold it further (concerns/rejected); unavailable vision degrades
+    honestly and never blocks. Never raises."""
+    record = {"pipeline_stage": 2, "called": False, "verdict": "unavailable",
+              "summary": "", "ms": 0}
+    started = time.time()
+
+    def done(**kw):
+        record.update(kw)
+        record["ms"] = int((time.time() - started) * 1000)
+        return record
+
+    if not folder:
+        return done(verdict="skipped",
+                    summary="no job folder \u2014 pattern sheet not recorded")
+    svg_text = _sheet_svg_for(folder)
+    if not svg_text:
+        return done(verdict="skipped",
+                    summary="no recorded panels in this folder \u2014 no pattern sheet to present")
+    png = _rasterize_sheet_png(svg_text)
+    if not png:
+        return done(summary="pattern sheet rasterizer unavailable (cairosvg/libcairo) \u2014 presentation not checked")
+    try:
+        conn = connector
+        if conn is None:
+            from fitme.agent.edna import get_connector
+
+            conn = get_connector()
+        reachable = bool(conn.available())
+        if not reachable:
+            try:
+                reachable = bool(conn.wait_healthy(timeout=3.0))
+            except Exception:
+                reachable = False
+    except Exception as e:
+        return done(summary=f"Edna unavailable: {type(e).__name__}: {e}")
+    if not reachable:
+        return done(summary="Edna fashion designer unreachable")
+    call = getattr(conn, "call_sync", None)
+    if not callable(call):
+        return done(summary="Edna connector has no analyze_image transport")
+    question = (
+        "You are Edna, the fashion designer, reviewing the PRESENTATION of a "
+        "generated enterprise 2D garment pattern sheet (pipeline stage 2). "
+        "Judge ONLY the drawing quality in this image: pieces laid side by "
+        "side without overlapping; every piece carries a readable bold label "
+        "inside it; a magenta seam-allowance border and a dashed stitch line "
+        "are visible; grainline arrows and notch marks are present; a 1 cm "
+        "grid covers the layout; a legend box and a title block (style, "
+        "scale, unit, sheet, seam allowance, sizes) are present and legible "
+        "in the footer; no text is clipped or overlapping. Overlapping pieces, "
+        "illegible labels, or a missing legend/title block must not be "
+        "approved.\n"
+        "End your answer with a final line exactly of the form "
+        "VERDICT: approved (or VERDICT: concerns, or VERDICT: rejected) "
+        "followed by one sentence of at most 40 words saying why.")
+    try:
+        result = call("analyze_image",
+                      {"image_base64": base64.b64encode(png).decode("ascii"),
+                       "mime": "image/png", "question": question},
+                      timeout=timeout)
+        text = result.get("answer", "") if isinstance(result, dict) else str(result or "")
+        verdict, summary = _parse_sheet_verdict(text if isinstance(text, str) else str(text or ""))
+    except Exception as e:
+        verdict, summary = "unavailable", f"{type(e).__name__}: {e}"
+    return done(called=True, verdict=verdict, summary=summary[:300])
+
+
+def _hold_for_sheet(report: dict, record: dict) -> None:
+    """Hold a deterministic+Edna-approved pattern whose SHEET presentation
+    Edna did not approve (role sheet_presentation, like edna_approval)."""
+    verdict = record.get("verdict") or "unavailable"
+    check = {"concerns": "sheet_presentation_concerns",
+             "rejected": "sheet_presentation_rejected"}.get(
+                 verdict, "sheet_presentation_unavailable")
+    message = (f"Edna fashion designer {verdict} this 2D pattern sheet presentation: "
+               f"{record.get('summary') or 'presentation standards not met'}")
+    guidance = ("Revise the pattern sheet (layout, labels, legend/title block) per "
+                "Edna's summary and re-run the gate; or set "
+                "FITME_SHEET_PRESENTATION=0 to skip the vision presentation check.")
+    fault = {"role": "sheet_presentation", "check": check,
+             "message": message, "guidance": guidance}
+    report.setdefault("sections", {}).setdefault(
+        "pattern_2d", {"faults": [], "warnings": []})["faults"].append(fault)
+    report.setdefault("faults", []).append(fault)
+    report.setdefault("guidance", []).append(guidance)
+    report["published"] = False
+    report["outcome"] = "held"
+
+
 def publish_gate(doc: dict, folder=None, avatar_folder=None, body_mm=None,
                  edna_connector=None) -> tuple[bool, dict]:
     """The publish decision: deterministic validation (cached in
@@ -779,7 +927,9 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None, body_mm=None,
                 terminal = (approval.get("verdict") in ("validated", "concerns", "rejected")
                             or (approval.get("verdict") == "skipped"
                                 and not cached.get("published")))
-                if terminal or not pattern_edna_required():
+                sheet_missing = (sheet_presentation_required()
+                                 and "sheet_presentation" not in cached)
+                if (terminal or not pattern_edna_required()) and not sheet_missing:
                     cached.setdefault(
                         "gate_verdict",
                         GateVerdict.VALIDATED.value if cached.get("published")
@@ -813,6 +963,36 @@ def publish_gate(doc: dict, folder=None, avatar_folder=None, body_mm=None,
         report["edna_approval"] = {
             "pipeline_stage": 2, "called": False, "verdict": "skipped",
             "summary": "deterministic fashion gate held this pattern; Edna approval not requested",
+            "ms": 0}
+    # Stage 2 sheet presentation (vision): Edna judges the RENDERED pattern
+    # sheet — the one check that sees the actual drawing. Only an actual
+    # concerns/rejected verdict holds; unavailable vision/raster degrades
+    # to a recorded warning and never blocks an otherwise-valid pattern.
+    if not sheet_presentation_required():
+        report["sheet_presentation"] = {
+            "pipeline_stage": 2, "called": False, "verdict": "skipped",
+            "summary": "FITME_SHEET_PRESENTATION=0 \u2014 vision sheet review disabled",
+            "ms": 0}
+    elif report.get("published"):
+        presentation = edna_sheet_presentation(folder, connector=edna_connector)
+        report["sheet_presentation"] = presentation
+        if presentation["verdict"] in ("concerns", "rejected"):
+            _hold_for_sheet(report, presentation)
+        elif presentation["verdict"] == "unavailable":
+            section = report.setdefault("sections", {}).setdefault(
+                "pattern_2d", {"faults": [], "warnings": []})
+            section.setdefault("warnings", []).append({
+                "role": "sheet_presentation",
+                "check": "sheet_presentation_unavailable",
+                "message": ("Pattern sheet presentation was not checked: "
+                            f"{presentation.get('summary') or 'unavailable'}"),
+                "guidance": ("Install/repair the vision backend (cairosvg + "
+                             "libcairo, Edna analyze_image reachable) to enable "
+                             "the sheet presentation check.")})
+    else:
+        report["sheet_presentation"] = {
+            "pipeline_stage": 2, "called": False, "verdict": "skipped",
+            "summary": "pattern already held; sheet presentation not requested",
             "ms": 0}
     # One gate vocabulary across the backend (P2): the fashion gate's
     # published/held maps onto the same GateVerdict as the stage gate.
@@ -874,6 +1054,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"warning: could not write {out}: {e}", file=sys.stderr)
     print(json.dumps({"outcome": report["outcome"], "published": report["published"],
                       "edna_approval": report.get("edna_approval"),
+                      "sheet_presentation": report.get("sheet_presentation"),
                       "faults": report["faults"], "warnings": report["warnings"],
                       "measurement_table": report["measurement_table"]}, indent=1, ensure_ascii=False))
     return 0 if report["published"] else 3

@@ -143,3 +143,122 @@ def test_cli_report_includes_edna_approval(tmp_path, monkeypatch):
     assert fd.main([str(path)]) == 0
     report = json.loads((tmp_path / "fashion_check.json").read_text(encoding="utf-8"))
     assert report["edna_approval"]["verdict"] == "validated"
+
+
+class SheetVisionEdna(FakeEdna):
+    """FakeEdna + vision transport: answers analyze_image with a fixed
+    sheet verdict, recording how often vision was consulted."""
+
+    def __init__(self, sheet_verdict="approved",
+                 sheet_summary="layout is clean; labels legible; legend present",
+                 sheet_error=None, **kw):
+        super().__init__(**kw)
+        self.sheet_verdict, self.sheet_summary = sheet_verdict, sheet_summary
+        self.sheet_error = sheet_error
+        self.vision_calls = 0
+        self.vision_questions = []
+
+    def call_sync(self, tool, args, timeout=120.0):
+        assert tool == "analyze_image"
+        self.vision_calls += 1
+        self.vision_questions.append(args.get("question", ""))
+        assert args.get("image_base64")  # a raster was actually sent
+        assert args.get("mime") == "image/png"
+        if self.sheet_error:
+            raise self.sheet_error
+        return {"answer": (f"The sheet shows side-by-side pieces on a grid. "
+                           f"VERDICT: {self.sheet_verdict} \u2014 {self.sheet_summary}"),
+                "lang": "en"}
+
+
+def _sheet_job_folder(tmp_path):
+    folder = tmp_path / "job"
+    folder.mkdir()
+    (folder / "pattern.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<text font-weight="bold">00 shirt</text>'
+        '<path d="M0 0 L120 0 L120 180 L0 180 Z"/><text>front</text>'
+        '<text font-weight="bold">00 shirt</text>'
+        '<path d="M200 0 L320 0 L320 180 L200 180 Z"/><text>back</text></svg>')
+    return folder
+
+
+@pytest.fixture()
+def _fake_png(monkeypatch):
+    monkeypatch.setattr(fd, "_rasterize_sheet_png",
+                        lambda svg_text, width=1800: b"\x89PNG\r\n\x1a\nfake")
+
+
+def test_sheet_presentation_approved_publishes(tmp_path, _fake_png):
+    edna = SheetVisionEdna()
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is True and report["published"] is True
+    pres = report["sheet_presentation"]
+    assert pres["pipeline_stage"] == 2 and pres["called"] is True
+    assert pres["verdict"] == "validated"
+    assert edna.vision_calls == 1
+    assert "VERDICT" in edna.vision_questions[0]
+
+
+def test_sheet_presentation_rejected_holds_pattern(tmp_path, _fake_png):
+    edna = SheetVisionEdna(sheet_verdict="rejected",
+                           sheet_summary="labels overlap the pocket piece")
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is False and report["published"] is False
+    assert report["outcome"] == "held"
+    assert report["sheet_presentation"]["verdict"] == "rejected"
+    fault = [f for f in report["faults"] if f["role"] == "sheet_presentation"][0]
+    assert fault["check"] == "sheet_presentation_rejected"
+    assert "overlap" in fault["message"]
+
+
+def test_sheet_presentation_concerns_hold_pattern(tmp_path, _fake_png):
+    edna = SheetVisionEdna(sheet_verdict="concerns",
+                           sheet_summary="title block text is small")
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is False
+    assert any(f["check"] == "sheet_presentation_concerns" for f in report["faults"])
+
+
+def test_sheet_presentation_unavailable_never_blocks(tmp_path, monkeypatch):
+    monkeypatch.setattr(fd, "_rasterize_sheet_png", lambda svg_text, width=1800: None)
+    edna = SheetVisionEdna()
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is True and report["published"] is True
+    pres = report["sheet_presentation"]
+    assert pres["verdict"] == "unavailable" and pres["called"] is False
+    assert edna.vision_calls == 0
+    warnings = report["sections"]["pattern_2d"]["warnings"]
+    assert any(w["role"] == "sheet_presentation" for w in warnings)
+
+
+def test_sheet_presentation_vision_error_never_blocks(tmp_path, _fake_png):
+    edna = SheetVisionEdna(sheet_error=RuntimeError("vision backend down"))
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is True and report["published"] is True
+    assert report["sheet_presentation"]["verdict"] == "unavailable"
+    assert "vision backend down" in report["sheet_presentation"]["summary"]
+
+
+def test_sheet_presentation_kill_switch_skips(tmp_path, _fake_png, monkeypatch):
+    monkeypatch.setenv("FITME_SHEET_PRESENTATION", "0")
+    edna = SheetVisionEdna()
+    allowed, report = fd.publish_gate(valid_doc(), _sheet_job_folder(tmp_path),
+                                      edna_connector=edna)
+    assert allowed is True
+    assert report["sheet_presentation"]["verdict"] == "skipped"
+    assert edna.vision_calls == 0
+
+
+def test_sheet_verdict_parsing_is_strict():
+    # incidental prose words never guess a verdict
+    assert fd._parse_sheet_verdict("The approved layout looks valid and meets standards")[0] == "unavailable"
+    verdict, summary = fd._parse_sheet_verdict("Description done.\nVERDICT: rejected \u2014 labels overlap")
+    assert verdict == "rejected" and "overlap" in summary
+    verdict, _ = fd._parse_sheet_verdict("first VERDICT: approved\nVERDICT: concerns \u2014 recheck")
+    assert verdict == "concerns"  # the final line wins
