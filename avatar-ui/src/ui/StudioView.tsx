@@ -6,7 +6,7 @@ import {
   avatarGlbUrl, avatarMetaLine, avatarThumbUrl, avatarTitle,
   deleteAllJobs, deleteAllOutputs, deleteAvatar, deleteJob, deleteOutputFile,
   formatBytes, formatDuration, formatOutputDate, getHealth, getPipeline, jobStatusTone, listAvatars, listJobs, listOutputs, outputMetaLine,
-  PAGE_EMBED_URL, pipelineJobsView, PIPELINE_JOBS_VIEWS, pipelineProgress, pipelineStageTone, stageViewKind,
+  PAGE_EMBED_URL, pipelineJobsView, pipelineProgress, pipelineStageTone, stageViewKind,
   type StageViewKind,
   pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
   type AvatarRow, type JobRow, type OutputRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
@@ -74,10 +74,6 @@ function StageDetail({ stage, onView }: {
 
 const VIEW_ICONS: Record<PipelineViewMode, string> = {
   list: 'viewList', grid: 'viewGrid', timeline: 'viewTimeline', compact: 'viewCompact',
-};
-
-const JOBS_VIEW_ICONS: Record<PipelineJobsView, string> = {
-  chips: 'viewChips', list: 'viewList', grid: 'viewGrid', compact: 'viewCompact',
 };
 
 const JOB_TERMINAL = new Set(['DONE', 'BROKE', 'FAILED', 'COMPLETED', 'CANCELLED', 'REFUSED', 'NEEDS_REVIEW']);
@@ -233,26 +229,33 @@ function PipelinePanel() {
     onClick={() => setConfirmAllJobs(true)}>
     <FitIcon name="trash" /><span>Delete all jobs</span>
   </button>;
+  /** Row progress for the Jobs list: the selected job's live pipeline
+   * percent; other terminal jobs read complete, the rest not started. */
+  const jobPercent = (job: JobRow) => selectedId === job.job_id && pipe ? progress.percent
+    : JOB_TERMINAL.has(String(job.status ?? '').toUpperCase()) ? 100 : 0;
   const jobMainBtn = (job: JobRow, className: string, children: ReactNode) =>
     <button type="button" className={className}
       aria-pressed={selectedId === job.job_id}
       aria-label={`Show stages for job ${job.job_id}`}
       onClick={() => selectJob(job.job_id)}>{children}</button>;
-  return <section aria-label="Studio stitch">
-    <h2 className="studio-title">Stitch</h2>
+  return <section aria-label="Studio jobs">
+    <h2 className="studio-title">Jobs</h2>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
     {jobs && <>
-      <div className="pipeline-jobs-head">
-        <span className="ws-dim">Jobs ({jobs.length})</span>
-        <span className="pipeline-views" role="group" aria-label="Jobs list view type">
-          {PIPELINE_JOBS_VIEWS.map(mode => <button key={mode} type="button"
-            aria-pressed={jobsView === mode} aria-label={`${mode} view`} title={`${mode} view`}
-            onClick={() => changeJobsView(mode)}><FitIcon name={JOBS_VIEW_ICONS[mode]} /></button>)}
+      <div className="jobs-toolbar">
+        <span className="ws-dim">View</span>
+        <span className="jobs-segmented" role="group" aria-label="Jobs list view type">
+          {([['compact', 'Compact'], ['grid', 'Cards'], ['list', 'List']] as const).map(([mode, label]) => <button key={mode} type="button"
+            aria-pressed={jobsView === mode} aria-label={`${label} view`} title={`${label} view`}
+            onClick={() => changeJobsView(mode)}>{label}</button>)}
         </span>
+        <span className="jobs-toolbar-spacer" />
+        {deleteAllBtn}
       </div>
+      <p className="ws-dim jobs-caption">Deleting jobs also deletes their job files. Running and queued jobs are kept.</p>
       {jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
       {jobsView === 'chips' && jobs.length > 0 && <div className="pipeline-jobs" role="group" aria-label="Jobs">
         {jobs.map(job => (
@@ -268,12 +271,16 @@ function PipelinePanel() {
       {jobsView === 'list' && jobs.length > 0 && <>
         <ol className="pipeline-jobs-list">
           {jobs.map(job => (
-            <li key={job.job_id} className={`pipeline-job-row tone-${jobStatusTone(job.status)}`}>
+            <li key={job.job_id} className={`pipeline-job-row tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
               {jobMainBtn(job, 'pipeline-job-row-main', <>
-                <span className="pipeline-job-dot" aria-hidden="true" />
-                <strong>{job.job_id}</strong>
-                <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
-                {jobAge(job) && <span className="job-age">{jobAge(job)}</span>}
+                <span className="job-info">
+                  <strong>{job.job_id}</strong>
+                  <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
+                </span>
+                <span className="job-progress-wrap">
+                  <span className="job-status-line"><span className="pipeline-job-dot" aria-hidden="true" />{job.status ?? '?'}{selectedId === job.job_id && pipe ? ` · ${progress.percent}%` : ''}</span>
+                  <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
+                </span>
               </>)}
               {jobDelBtn(job)}
             </li>
@@ -292,6 +299,7 @@ function PipelinePanel() {
                 </span>
                 <strong>{job.job_id}</strong>
                 <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
+                <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
               </>)}
               {jobDelBtn(job)}
             </li>
@@ -301,53 +309,74 @@ function PipelinePanel() {
       {jobsView === 'compact' && jobs.length > 0 && <>
         <ol className="pipeline-jobs-compact">
           {jobs.map(job => (
-            <li key={job.job_id} className={`pipeline-job-compact-row tone-${jobStatusTone(job.status)}`}>
+            <li key={job.job_id} className={`pipeline-job-compact-row tone-${jobStatusTone(job.status)}${selectedId === job.job_id ? ' is-selected' : ''}`}>
               {jobMainBtn(job, 'pipeline-job-compact-main', <>
-                <span className="pipeline-job-dot" aria-hidden="true" />
-                <strong>{job.job_id}</strong>
-                <span className="ws-dim">{job.status ?? '?'}</span>
-                {jobAge(job) && <span className="job-age">{jobAge(job)}</span>}
+                <span className="job-info">
+                  <strong>{job.job_id}</strong>
+                  <span className="ws-dim">{job.template ?? 'job'}{jobAge(job) ? ` · ${jobAge(job)}` : ''}</span>
+                </span>
+                <span className="job-progress-wrap">
+                  <span className="job-status-line"><span className="pipeline-job-dot" aria-hidden="true" />{job.status ?? '?'}{selectedId === job.job_id && pipe ? ` · ${progress.percent}%` : ''}</span>
+                  <span className="job-progress-bar" aria-hidden="true"><span className="job-progress-fill" style={{ width: `${jobPercent(job)}%` }} /></span>
+                </span>
               </>)}
               {jobDelBtn(job)}
             </li>
           ))}
         </ol>
       </>}
-      <div className="pipeline-jobs-foot">{deleteAllBtn}</div>
       {deleteError && <p className="ws-error" role="alert">{deleteError}</p>}
       {pipeError && <p className="ws-error" role="alert">Stages unavailable: {pipeError}</p>}
       {!pipe && !pipeError && jobs.length > 0 && <p className="ws-dim">Loading stages 1–12…</p>}
-      {pipe && <>
-        <div className="pipeline-head">
-          <strong>{pipe.job_id}</strong>
-          <span className="ws-dim">
-            {pipe.overall_status ?? pipe.source_status ?? ''}
-            {pipe.workflow ? ` · workflow ${pipe.workflow}` : ''}
-            {pipe.avatar_id ? ` · avatar ${pipe.avatar_id}` : ''}
-            {pipe.outfit_name || pipe.outfit_id ? ` · outfit ${pipe.outfit_name ?? pipe.outfit_id}` : ''}
-          </span>
-          <span className="pipeline-head-actions">
+      {pipe && <div className="pipeline-overview">
+        <div className="pipeline-overview-head">
+          <div className="pipeline-overview-title">
+            <span className="pipeline-eyebrow">Job Pipeline</span>
+            <span className="pipeline-title-row">
+              <h3>Pipeline overview</h3>
+              <span className="pipeline-job-id">{pipe.job_id}</span>
+            </span>
+            <span className="ws-dim">
+              {pipe.outfit_name || pipe.outfit_id || 'Outfit not specified'}
+              {pipe.workflow ? ` · workflow ${pipe.workflow}` : ''}
+              {pipe.avatar_id ? ` · avatar ${pipe.avatar_id}` : ''}
+            </span>
+          </div>
+          <div className="pipeline-meta">
+            <span className="pipeline-status-pill">JOB STATUS <strong className="pipeline-status">{pipe.overall_status ?? pipe.source_status ?? ''}</strong></span>
+            <span className="pipeline-time-pill">TOTAL TIME <JobTimer row={selectedRow} /> includes queue</span>
+            <button type="button" className="pipeline-meta-btn" onClick={() => refreshRef.current()}>Refresh</button>
+            <button type="button" className="pipeline-meta-btn" aria-pressed={viewMode === 'compact'}
+              onClick={() => changeView(viewMode === 'compact' ? 'timeline' : 'compact')}>
+              {viewMode === 'compact' ? 'Detailed view' : 'Compact view'}
+            </button>
             <span className="pipeline-views" role="group" aria-label="Stage view type">
               {PIPELINE_VIEW_MODES.map(mode => <button key={mode} type="button"
                 aria-pressed={viewMode === mode} aria-label={`${mode} view`} title={`${mode} view`}
                 onClick={() => changeView(mode)}><FitIcon name={VIEW_ICONS[mode]} /></button>)}
             </span>
             <LogButtons jobId={pipe.job_id} />
-          </span>
+          </div>
         </div>
         <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={progress.percent} aria-label="Pipeline stage progress">
           <div className="job-bar-fill" style={{ width: `${progress.percent}%` }} />
         </div>
-        <p className="ws-dim">
-          <JobTimer row={selectedRow} />
-          {progress.active
-            ? `Stage ${progress.active.stage_number} of ${progress.total} — ${progress.active.name}${progress.active.activity_summary ? `: ${progress.active.activity_summary}` : ''}`
-            : progress.terminal
-              ? `Finished — ${progress.done} of ${progress.total} stages observed`
-              : `Waiting for the first stage…`}
-          {progress.percent > 0 && !progress.active ? ` · ${progress.percent}%` : ''}
-        </p>
+        <div className="pipeline-status-banner">
+          <span className="status-orb" aria-hidden="true" />
+          <div>
+            <span className="pipeline-eyebrow">{`Pipeline Status · ${progress.active ? `Stage ${progress.active.stage_number} running` : 'No stage currently running'}`}</span>
+            <span className="pipeline-banner-title">Job status <span className="pipeline-status">{pipe.overall_status ?? pipe.source_status ?? ''}</span></span>
+            <p className="ws-dim">
+              {progress.active
+                ? `Stage ${progress.active.stage_number} of ${progress.total} — ${progress.active.name}${progress.active.activity_summary ? `: ${progress.active.activity_summary}` : ''}`
+                : progress.terminal
+                  ? `Finished — ${progress.done} of ${progress.total} stages observed`
+                  : `Waiting for the first stage…`}
+              {progress.percent > 0 && !progress.active ? ` · ${progress.percent}%` : ''}
+            </p>
+          </div>
+        </div>
         {viewMode === 'list' && <ol className="pipeline-stages">
           {stages.map(stage => {
             const tone = pipelineStageTone(stage.status);
@@ -382,6 +411,7 @@ function PipelinePanel() {
           })}
         </ol>}
         {viewMode === 'timeline' && <div className="pipeline-timeline">
+          <div className="pipeline-sidebar-head"><span>Pipeline Stages</span><span>{stages.length} Stages</span></div>
           <div className="pipeline-rail" role="group" aria-label="Pipeline stages timeline">
             {stages.map(stage => {
               const tone = pipelineStageTone(stage.status);
@@ -420,7 +450,7 @@ function PipelinePanel() {
         </ol>}
         {stagePopup && <StagePopup jobId={pipe.job_id} kind={stagePopup.kind}
           stage={stagePopup.stage} onClose={() => setStagePopup(null)} />}
-      </>}
+      </div>}
     </>}
     {confirmJobId && <ConfirmDialog title="Delete job"
       body={`Delete job ${confirmJobId} and its files? This cannot be undone.`}

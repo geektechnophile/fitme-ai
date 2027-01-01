@@ -625,3 +625,38 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 
 .pattern-geometry{margin-top:.8rem;font-size:.85rem}
 .pattern-geometry-issue{margin:.25rem 0;color:#e8b4b8;overflow-wrap:anywhere}
+
+/* Jobs tab: toolbar + segmented view switch, prototype job rows with
+   progress, pipeline overview head and status banner. */
+.jobs-toolbar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:.7rem 0 .3rem}
+.jobs-toolbar-spacer{flex:1}
+.jobs-segmented{display:inline-flex;gap:.25rem}
+.jobs-segmented button{padding:.35rem .8rem;min-height:36px;background:transparent;border:1px solid rgba(159,216,232,.35);border-radius:8px;color:#9fd8e8;font:inherit;font-size:.8rem;cursor:pointer}
+.jobs-segmented button:hover{background:#31405a}
+.jobs-segmented button[aria-pressed="true"]{background:linear-gradient(135deg,var(--neon),var(--blue));color:#04141c;border-color:transparent;font-weight:600}
+.jobs-caption{margin:.15rem 0 .7rem;font-size:.8rem}
+.job-info{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;min-width:150px;text-align:left}
+.job-progress-wrap{flex:1;min-width:170px;display:flex;flex-direction:column;gap:.3rem;text-align:left}
+.job-status-line{display:flex;align-items:center;gap:.4rem;font-size:.78rem;font-weight:600}
+.job-progress-bar{display:block;height:5px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
+.job-progress-fill{display:block;height:100%;background:linear-gradient(90deg,var(--neon),#3ecf8e);border-radius:999px;transition:width .4s ease}
+.pipeline-job-card-main .job-progress-bar{width:100%;margin-top:.35rem}
+.pipeline-overview{margin-top:1rem;border:1px solid rgba(201,164,92,.38);border-radius:var(--r);padding:1rem}
+.pipeline-overview-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.8rem;flex-wrap:wrap}
+.pipeline-overview-title{display:flex;flex-direction:column;gap:.15rem}
+.pipeline-eyebrow{font-family:var(--font-mono);font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.pipeline-title-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.pipeline-title-row h3{margin:0;font-size:1.15rem}
+.pipeline-job-id{font-family:var(--font-mono);font-size:.8rem;color:var(--soft)}
+.pipeline-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.8rem;color:var(--soft)}
+.pipeline-status-pill,.pipeline-time-pill{border:1px solid rgba(201,164,92,.4);border-radius:8px;padding:.3rem .6rem;display:inline-flex;gap:.35rem;align-items:center}
+.pipeline-time-pill{font-family:var(--font-mono)}
+.pipeline-meta-btn{padding:.35rem .7rem;min-height:36px;background:transparent;border:1px solid rgba(159,216,232,.35);border-radius:8px;color:#9fd8e8;font:inherit;font-size:.8rem;cursor:pointer}
+.pipeline-meta-btn:hover{background:#31405a}
+.pipeline-status-banner{display:flex;align-items:center;gap:.8rem;border:1px solid rgba(201,164,92,.3);border-radius:var(--r);padding:.7rem .9rem;margin:.8rem 0 .2rem;background:rgba(255,255,255,.03)}
+.status-orb{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.07);display:grid;place-items:center;flex-shrink:0}
+.status-orb::after{content:"";width:11px;height:11px;border-radius:50%;background:var(--soft)}
+.pipeline-banner-title{display:block;font-weight:700;margin-top:.15rem}
+.pipeline-status-banner p{margin:.15rem 0 0}
+.pipeline-sidebar-head{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:.66rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin-bottom:.6rem}
+.pipeline-job-row.is-selected,.pipeline-job-compact-row.is-selected{border-color:var(--blue)}

@@ -40,7 +40,7 @@ function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
 /** Headless job watcher (avatar build / fitting): polls the structured job
  * log every 1.5s and fires onDone at a terminal status, so builds/fits still
  * complete and refresh the lists — but renders nothing (the job-progress
- * panel was deleted from Avatar & Fit; live detail lives in the Stitch tab). */
+ * panel was deleted from Avatar & Fit; live detail lives in the Jobs tab). */
 function JobWatcher({ jobId, onDone }: {
   jobId: string; onDone?: (status: string) => void;
 }) {
@@ -57,7 +57,7 @@ function JobWatcher({ jobId, onDone }: {
           window.clearInterval(iv);
           doneRef.current?.(String(v.status ?? ''));
         }
-      }).catch(() => { /* keep polling; the Stitch tab shows the detail */ });
+      }).catch(() => { /* keep polling; the Jobs tab shows the detail */ });
     };
     load();
     const iv = window.setInterval(load, 1500);

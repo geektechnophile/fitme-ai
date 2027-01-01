@@ -536,9 +536,12 @@ export type PipelineJobsView = 'chips' | 'list' | 'grid' | 'compact';
 
 export const PIPELINE_JOBS_VIEWS: PipelineJobsView[] = ['chips', 'list', 'grid', 'compact'];
 
-/** Clamp any stored/raw value to a known PipelineJobsView (default chips). */
+/** Clamp any stored/raw value to a known PipelineJobsView. The Jobs tab
+ * offers Compact/Cards/List; the legacy 'chips' stored value migrates to
+ * 'compact', and unknown values default to 'compact'. */
 export function pipelineJobsView(value: string | null | undefined): PipelineJobsView {
-  return (PIPELINE_JOBS_VIEWS as string[]).includes(value ?? '') ? value as PipelineJobsView : 'chips';
+  if (value === 'list' || value === 'grid' || value === 'compact') return value;
+  return 'compact';
 }
 
 /** Duration as m:ss (or h:mm:ss past an hour), floored at zero. */
@@ -564,9 +567,10 @@ export function jobStatusTone(status: string | undefined): string {
 
 export const PIPELINE_VIEW_MODES: PipelineViewMode[] = ['list', 'grid', 'timeline', 'compact'];
 
-/** Clamp any stored/raw value to a known PipelineViewMode (default list). */
+/** Clamp any stored/raw value to a known PipelineViewMode. Default is the
+ * Jobs-tab sidebar timeline + stage detail layout. */
 export function pipelineViewMode(value: string | null | undefined): PipelineViewMode {
-  return (PIPELINE_VIEW_MODES as string[]).includes(value ?? '') ? value as PipelineViewMode : 'list';
+  return (PIPELINE_VIEW_MODES as string[]).includes(value ?? '') ? value as PipelineViewMode : 'timeline';
 }
 
 export interface PipelineProgressView {

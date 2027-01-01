@@ -266,9 +266,9 @@ describe('pipelineViewMode (stage view types)', () => {
     expect(pipelineViewMode('grid')).toBe('grid');
     expect(pipelineViewMode('timeline')).toBe('timeline');
     expect(pipelineViewMode('compact')).toBe('compact');
-    expect(pipelineViewMode(null)).toBe('list');
-    expect(pipelineViewMode(undefined)).toBe('list');
-    expect(pipelineViewMode('kanban')).toBe('list');
+    expect(pipelineViewMode(null)).toBe('timeline');
+    expect(pipelineViewMode(undefined)).toBe('timeline');
+    expect(pipelineViewMode('kanban')).toBe('timeline');
   });
 });
 
@@ -359,12 +359,12 @@ describe('formatDuration + jobStatusTone (live timer + job dots)', () => {
 
 describe('pipelineJobsView (job-list view types)', () => {
   it('accepts the four known modes and defaults to chips', () => {
-    expect(pipelineJobsView('chips')).toBe('chips');
+    expect(pipelineJobsView('chips')).toBe('compact'); // legacy stored value migrates
     expect(pipelineJobsView('list')).toBe('list');
     expect(pipelineJobsView('grid')).toBe('grid');
     expect(pipelineJobsView('compact')).toBe('compact');
-    expect(pipelineJobsView(null)).toBe('chips');
-    expect(pipelineJobsView('kanban')).toBe('chips');
+    expect(pipelineJobsView(null)).toBe('compact');
+    expect(pipelineJobsView('kanban')).toBe('compact');
   });
 });
 
@@ -433,8 +433,10 @@ describe('bottom navigation (fixed bar over internal SPA blocks)', () => {
     // internal routes only — tapping a nav item never loads a separate page
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'core')?.route).toEqual({ area: 'core', tab: 'avatarfit' });
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.route).toEqual({ area: 'studio', tab: 'pipeline' });
-    // the Pipeline tab is presented as Stitch; Outputs sits right after it
-    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.label).toBe('Stitch');
+    // the Pipeline tab is presented as Jobs; Outputs sits right after it
+    expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'pipeline')?.label).toBe('Jobs');
+    expect(resolveShell(new URLSearchParams('view=jobs'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
+    expect(resolveShell(new URLSearchParams('tab=jobs'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(BOTTOM_NAV_ITEMS.find(i => i.id === 'outputs')?.route).toEqual({ area: 'studio', tab: 'outputs' });
     expect(resolveShell(new URLSearchParams('view=outputs'), false)).toEqual({ area: 'studio', tab: 'outputs' });
   });
