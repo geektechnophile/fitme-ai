@@ -30,7 +30,8 @@ services:
       - EDNA_AVATAR_PORT=${EDNA_AVATAR_PORT:-8765}
       - EDNA_TTS=${EDNA_TTS:-edge}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
-      - FITME_EDNA_REGISTRY_DB=${FITME_EDNA_REGISTRY_DB:-/data/edna/registry.sqlite3}
+      # Edna corpus registry: unified onto app.db at boot (no sidecar file);
+      # set EDNA_REGISTRY_DB/host FITME_EDNA_REGISTRY_DB only for legacy host ingestion.
       - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
@@ -62,7 +63,8 @@ services:
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       - EDNA_UI_ORIGINS=${EDNA_UI_ORIGINS:-}
-      - FITME_EDNA_REGISTRY_DB=${FITME_EDNA_REGISTRY_DB:-/data/edna/registry.sqlite3}
+      # Edna corpus registry: unified onto app.db at boot (no sidecar file);
+      # set EDNA_REGISTRY_DB/host FITME_EDNA_REGISTRY_DB only for legacy host ingestion.
       - FITME_STAGE_VALIDATION=${FITME_STAGE_VALIDATION:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"

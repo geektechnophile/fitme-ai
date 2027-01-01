@@ -71,6 +71,26 @@ def main(argv: list[str]) -> int:
         return 0
 
     db = Database(root.root / "app.db")
+    # Registry retire: Edna's corpus registry lives on the unified catalog
+    # DB unless $EDNA_REGISTRY_DB explicitly selects legacy file mode (host
+    # ingestion tooling). Migrate any legacy file's rows once, by sha256.
+    if not os.environ.get("EDNA_REGISTRY_DB", "").strip():
+        try:
+            from fitme.edna.registry import DEFAULT_DB as _LEGACY_REGISTRY_DB
+            from fitme.edna.registry import migrate_legacy_file, set_default_connection
+
+            set_default_connection(db.conn, label=str(db.path))
+            for _candidate in (os.environ.get("FITME_EDNA_REGISTRY_DB", "").strip(),
+                               str(_LEGACY_REGISTRY_DB)):
+                if _candidate and Path(_candidate).is_file():
+                    _copied = migrate_legacy_file(_candidate, db.conn)
+                    if _copied:
+                        print(f"edna registry: migrated {_copied} row(s) from legacy "
+                              f"{_candidate} into the unified catalog DB", flush=True)
+                    break
+        except Exception as _e:  # wiring must never stop the server booting
+            print(f"fitme: unified registry wiring skipped ({type(_e).__name__}: {_e})",
+                  flush=True)
     # Repair avatar rows registered to job folders before the canonical
     # avatars/<id> layout (their body lives in avatars/ but the row did not
     # point there — later fits then chased a missing jobs/.../body.npz).
