@@ -17,6 +17,7 @@ back into a run (publishing must never break the publisher).
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from enum import Enum
@@ -148,3 +149,15 @@ def pipeline_attempt_event(attempt: dict[str, Any]) -> CanonicalEvent:
             "faults": attempt.get("faults") or [],
             "latency_ms": attempt.get("latency_ms"),
         })
+
+
+_TOKEN_PARAM_RE = re.compile(r"([?&](?:token|access_token|api_key)=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def redact_token_params(text: str) -> str:
+    """Scrub credential query params (`?token=…`) from a log line.
+
+    The gateway accepts `?token=` for SSE (EventSource cannot send headers),
+    so raw request paths must never reach access logs unredacted.
+    """
+    return _TOKEN_PARAM_RE.sub(r"\1REDACTED", str(text))

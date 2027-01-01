@@ -422,7 +422,7 @@ class GraphOrchestrator:
             run.attempt_records[-1]["quality"] = build_quality(
                 spec.name, verdict=result.verdict, outcome=result.output.get("outcome"),
                 faults=list(result.diagnostics), peak_vram_mb=_peak, wall_s=seconds,
-                retries=run.repairs,
+                retries=run.repairs, run_id=run.run_id,
                 has_evidence=bool(result.artifacts or result.output)).to_dict()
             run.transition("validator",
                            "passed" if result.passed else f"failed: {'; '.join(result.diagnostics)}")

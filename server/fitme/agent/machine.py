@@ -1122,6 +1122,7 @@ class Orchestrator:
                     faults=list(attempt_record["faults"]),
                     peak_vram_mb=(lease_entry or {}).get("vram_peak_mb"),
                     wall_s=last.get("seconds"), retries=attempt,
+                    run_id=(str(request.get("job_id")) if request.get("job_id") else None),
                     has_evidence=bool(last.get("check") or last.get("outputs_and_telemetry"))).to_dict()
                 _qfolder = request.get("out")
                 if _qfolder:

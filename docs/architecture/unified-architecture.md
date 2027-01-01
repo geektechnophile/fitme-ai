@@ -181,6 +181,33 @@ Implemented and tested in the same change set as this note:
    `quality.jsonl` evidence in the job folder, and bounded downshift
    (`samples` cap) of repairs when a stage nearly fills the card.
 
+## Engineering standards (2026-12-30)
+
+The cross-cutting standards this codebase is held to, and where each is
+enforced. (Consolidation items 1–3 above are the implementation of the
+first three rows' foundations.)
+
+| Standard | Enforcement |
+|---|---|
+| Route/bundle isolation (zero three.js in PLM chunks) | Lazy `Workspace`/`StudioView`; `tools/check-chunks.mjs` build guard (markers + 100 KB ceiling) |
+| One store, one SSE + one WS, single origin | Zustand `core/store.ts`; `unifiedStream` singleton; `/v1/ws/avatar` gateway relay |
+| GLB tiers + FPS degradation | `jinx-{low,medium,full}.glb`; `Stage3D` drops a tier after >5 s sustained <30 fps; DPR/shadow tiers follow |
+| Upload bandwidth | Client downscale ≤2048 px (`prepareUpload`); server SHA-256 content-addressed idempotent uploads |
+| Aggressive static caching | Hashed `/avatar/assets/*` immutable 1y; SW precache (`make-sw.mjs`) covers GLB tiers |
+| Graceful degradation | Panel loading/empty/error states; captions survive TTS/WebGL failure (session fallbacks, Stage guard) |
+| 7,400 MB VRAM ceiling, one heavy resident | `GpuLeaseManager` + slot serialization; LLM eviction (`keep_alive=0`) before GPU slots; CPU embedder/TTS/SQLite-WAL |
+| Deterministic control plane, bounded repair, HITL | `GraphOrchestrator`; QC authority; ≤2 repairs; `requires_approval` on bake/render tools (durable checkpoints) |
+| Local-first LLM gateway | Single `SharedLLMClient` via `FITME_LLM_URL` (env-only; code default loopback) |
+| Two-tier RAG (`EpisodicMemory`) | SQLite WAL + hash128 default; `FITME_MEMORY_STORE=pgvector` scale-out; corpus mirror in `local_corpus` |
+| Numerics discipline | `server/tools/gpu_smoke.py` (fp32 reductions, eps-safe norms, sqrt-LR, step schedulers, bf16 scaler-free); inference-only fp32 heavy models today |
+| Typed tool boundaries, fail-closed | `ToolRegistry.execute` never raises; pattern lab unimplemented blocks → explicit ERROR verdicts, no fabricated geometry |
+| Env-only config/secrets | `*_URL`/`FITME_*` env; gateway token constant-time; tokens redacted from access logs |
+| Schema versioning | Event envelope + quality records + job manifests carry `schema_version` |
+| Test pyramid | pytest + vitest + `gpu_smoke.py` GPU tier (exit 2 = skipped on CPU boxes) |
+| Observability | Quality records (`run_id`, `peak_vram_mb`, `duration_ms`, `retries`); structured Edna logs; redacted access log |
+| Compose: healthchecks, pinning, multi-stage | Digest-pinned bases; node ui-builder stages bake the SPA; no prod bind mounts for UI; `depends_on: service_healthy` web→api |
+| Scale-to-zero readiness | All durable state on `/data`; GPU work is bounded subprocesses/jobs, control plane is CPU-light |
+
 ## Remaining (explicit)
 
 1. **Workspace depth**: the Brain canvas and panel parity landed; the

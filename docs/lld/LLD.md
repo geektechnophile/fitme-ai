@@ -347,3 +347,39 @@ contract), `test_registry_unified.py`, `test_contracts_*`, `test_db_split.py`,
 avatar-ui vitest (unified-stream, workspace, routing). Six `test_agent.py`
 failures pre-exist in GPU-less environments (missing `bpy` probe) — verified
 identical on pristine code; host GPU verification is a runbook checklist item.
+
+## 12. Engineering-standards implementation notes (2026-12-30)
+
+- **Bundle isolation enforced at build**: `avatar-ui/tools/check-chunks.mjs`
+  runs last in `npm run build` and fails if a `Workspace-*`/`StudioView-*`
+  chunk contains Three.js markers or exceeds 100 KB (the real three
+  payload is ~600 KB+). `Stage3D` remains the only WebGL chunk.
+- **Upload discipline**: the SPA downscales picked images to ≤2048 px on
+  the long edge before upload (`prepareUpload`, best-effort canvas pass);
+  the server stores uploads content-addressed by SHA-256
+  (`<sha[:16]>-name`, `deduped:true` on identical re-upload).
+- **Static caching**: Vite-hashed `/avatar/assets/*` serve
+  `immutable, max-age=31536000`; `index.html`/`sw.js`/`config.json`
+  `no-cache`; stable GLB tiers rely on the service-worker precache.
+- **Numerics**: no training loops exist in-tree (heavy models are
+  inference-only, fp32, `no_grad` — e.g. `fitme.body.model`). The policy
+  for any future training code lives in `server/tools/gpu_smoke.py`:
+  fp32 geometric reductions, eps-safe norms, sqrt LR scaling
+  (`scaled_lr`), step-based schedulers, bf16 autocast **without**
+  GradScaler on Ada, `zero_grad(set_to_none=True)`. `gpu_smoke.py`
+  emits `{schema_version,status,device,final_loss,grad_norm,
+  peak_vram_mb,duration_ms}` and exits 0/1/2 (pass/fail/skipped).
+- **Observability**: opt-in access logging (`FITME_ACCESS_LOG=1`) always
+  redacts `?token=`/`access_token`/`api_key` params
+  (`contracts.events.redact_token_params`, stdlib-mirrored in
+  `static.py`). Quality records carry `run_id` + `duration_ms` beside
+  `peak_vram_mb`/`retries`/`wall_s`.
+- **Deployment**: base images pinned by version+digest
+  (`python:3.11.13-slim-bookworm@sha256:86adf8…`,
+  `ollama/ollama:0.40.11@sha256:dea72d…`, `node:22-alpine` builder);
+  `Dockerfile.server`/`Dockerfile.web` are multi-stage (node builds the
+  SPA in-image; compose needs no UI bind mounts). Healthchecks:
+  `/api/health` probe on `fitme`/`fitme-api`, `/avatar/` on `fitme-web`
+  (which `depends_on: fitme-api: service_healthy`), `ollama ps` on the
+  LLM profile. All durable state stays on `/data` (scale-to-zero ready:
+  CPU control plane + burst GPU jobs).

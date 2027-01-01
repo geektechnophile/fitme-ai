@@ -71,6 +71,10 @@ class LocalCorpusStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # SQLite WAL + busy-timeout, matching the catalog/jobs stores: safe
+        # under the split topology's concurrent readers on one volume.
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
         self._lock = threading.Lock()
         with self._lock:
             self._conn.executescript(

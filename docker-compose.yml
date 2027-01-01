@@ -29,8 +29,8 @@ services:
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
       # Merged avatar: active with FITME_AVATAR=1; UI dist at /avatar/
       - FITME_AVATAR=${FITME_AVATAR:-0}
-      - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
-      - FITME_UPGRADE_ROOT=${FITME_UPGRADE_ROOT:-/app/avatar-ui-upgrade}
+      - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui/dist}
+      - FITME_UPGRADE_ROOT=${FITME_UPGRADE_ROOT:-/app/avatar-ui/upgrade}
       # Unified /v1 agent gateway: graph orchestrator runs + HITL decisions
       # (docs/architecture/unified-architecture.md). /v1/events SSE is always available;
       # agent runs are opt-in per deployment.
@@ -54,13 +54,16 @@ services:
       - "host.docker.internal:host-gateway"  # Linux: reach host-side Edna/Ollama
     volumes:
       - fitme-data:/data           # avatars, gallery, jobs, app.db persist here
-      # Edna avatar UI dist (in-repo: cd avatar-ui && npm ci && npm run build);
-      # served by fitme at /avatar/ when FITME_AVATAR=1. Override EDNA_AVATAR_DIST
-      # to point at a dist built elsewhere.
-      - ${EDNA_AVATAR_DIST:-./avatar-ui/dist}:/app/avatar-ui:ro
-      # Upgrade bundle (avatar-ui/upgrade: prebuilt app + OBJ models), served
-      # at /upgrade/ and embedded by the SPA's Studio/Upgrade route.
-      - ${EDNA_UPGRADE_DIST:-./avatar-ui/upgrade}:/app/avatar-ui-upgrade:ro
+      # Unified UI (dist + upgrade bundle) is baked into the image by the
+      # ui-builder stage — no bind mounts in production. For dev iteration
+      # re-add mounts of a locally built dist over /app/avatar-ui/dist.$$
+    healthcheck:
+      # /api/health is ungated (the /v1 token gate would 401 here when set).
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
   # Split-image previews (Phase 4) — opt-in profiles, NOT the default topology.
   # The DB split (Phase 6) removed the old one-writer warning: catalog writes
   # go to app.db, job writes to jobs.db (WAL + busy_timeout), and multi-process
@@ -92,6 +95,13 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - fitme-data:/data
+    healthcheck:
+      # /api/health is ungated (the /v1 token gate would 401 here when set).
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
   # Split-topology jobs runner (Phase 6): owns execution, polls jobs.db.
   #   docker compose --profile api --profile jobs up -d
   fitme-jobs:
@@ -132,6 +142,15 @@ services:
       - "${FITME_WEB_PORT:-18082}:8080"
     environment:
       - FITME_API_ORIGIN=http://fitme-api:8080
+    depends_on:
+      fitme-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/avatar/', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
   fitme-video:
     build:
       context: .
@@ -156,7 +175,7 @@ services:
   #   docker compose --profile llm up -d
   # Pin the image digest in infra/weights.lock once first pulled.
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.11@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
     profiles: ["llm"]
     ports:
       - "127.0.0.1:11434:11434"
@@ -168,6 +187,12 @@ services:
       - OLLAMA_MAX_LOADED_MODELS=1
     volumes:
       - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "ps"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     # Hermetic LLM: pull the pinned Q4_K_M model once (network at pull time
     # only), then the stack runs fully offline:
     #   docker compose exec ollama ollama pull ${FITME_LLM_MODEL:-llama3.1:8b-instruct-q4_K_M}

@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -p tsconfig.core.json && tsc -p tsconfig.json && vite build && node tools/make-sw.mjs",
+    "build": "tsc -p tsconfig.core.json && tsc -p tsconfig.json && vite build && node tools/make-sw.mjs && node tools/check-chunks.mjs",
     "build:test": "VITE_DEV_PANEL=1 npm run build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
     "test": "vitest run",
-    "check:offline": "node tools/check-offline.mjs"
+    "check:offline": "node tools/check-offline.mjs",
+    "check:chunks": "node tools/check-chunks.mjs"
   },
   "dependencies": {
     "@fontsource-variable/familjen-grotesk": "^5.3.1",

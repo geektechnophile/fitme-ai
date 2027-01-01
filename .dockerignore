@@ -20,3 +20,5 @@ server/tests
 server/fitme/edna/registry.sqlite3
 .github
 *.log
+# UI dist is built inside the images (ui-builder stage); don't ship the host copy
+avatar-ui/dist

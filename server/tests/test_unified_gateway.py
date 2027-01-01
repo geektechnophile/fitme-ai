@@ -469,3 +469,12 @@ def test_jobsdb_bridge_tails_new_events_only(tmp_path):
     assert events[0].stage == "fit_outfit" and events[0].job_id == "bj1"
     assert events[0].type is EventType.PIPELINE_STAGE
     bridge.stop()
+
+
+def test_token_params_redacted_from_log_text():
+    from fitme.contracts.events import redact_token_params
+
+    assert redact_token_params("GET /v1/events?token=abc123&since=4") == \
+        "GET /v1/events?token=REDACTED&since=4"
+    assert redact_token_params("x /mcp?access_token=zzz y") == "x /mcp?access_token=REDACTED y"
+    assert redact_token_params("clean line") == "clean line"

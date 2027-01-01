@@ -124,17 +124,19 @@ hostname -I                             # e.g. 192.168.1.42 → http://192.168.1
 sudo ufw allow 8080/tcp
 ```
 
-Smoke-test from the PC itself: open `http://localhost:8080/app` — the FitMe screen appears
-and the status dot turns green. `http://localhost:8080/` redirects straight to `/app`.
+Smoke-test from the PC itself: open `http://localhost:8080/` — it redirects to the
+unified SPA at `/avatar/` (FitMe Core/Studio + Edna Dock; legacy `/app` deep links
+redirect into the shell as well).
 
 **Avatar UI + unified gateway (optional).** The Edna avatar UI lives in
 `avatar-ui/` (React/Vite); build it once and serve it from the same backend:
 
 ```bash
-cd avatar-ui && npm ci && npm run build && cd ..
+# (Docker builds the SPA in-image via the ui-builder stage; a manual
+#  `cd avatar-ui && npm ci && npm run build` is only needed for host runs)
 FITME_AVATAR=1 FITME_V1_AGENT=1 python -m fitme.server --root server --port 8080
 # avatar stage:  http://<host>:8080/avatar/          (3D Dock / Watch)
-# PLM workspace: http://<host>:8080/avatar/?view=library|builder|fitting|pipeline
+# FitMe Core/Studio: http://<host>:8080/avatar/?view=core&tab=library (legacy ?view= links still resolve)
 # canonical SSE: http://<host>:8080/v1/events        (always on)
 ```
 

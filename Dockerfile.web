@@ -1,12 +1,18 @@
 # syntax=docker/dockerfile:1
 # Static web image (decomposition Phase 8, S1): the stdlib-only static server.
-# It needs no dependencies at all — just the two package inits, static.py and
-# the unified avatar-ui dist (the single served SPA, at /avatar/) — so the
-# image stays tiny and starts instantly. /api/*, /v1/*, /mcp and /audio/* are
-# proxied to FITME_API_ORIGIN (the single gateway in docker-compose).
+# Multi-stage: a node builder compiles avatar-ui inside the build (no
+# prebuilt dist needed in the context), the slim runtime carries only
+# static.py + the built dist + the upgrade bundle. API-class paths
+# (/api/*, /v1/*, /mcp, /audio/*) proxy to FITME_API_ORIGIN (the gateway).
 # Read-only at runtime, so it runs as the unprivileged `appuser` (2026-12-31).
-# Build requires the avatar-ui dist: `npm run build` in avatar-ui/ first.
-FROM python:3.11-slim-bookworm
+FROM node:22-alpine AS ui-builder
+WORKDIR /build
+COPY avatar-ui/package.json avatar-ui/package-lock.json ./
+RUN npm ci
+COPY avatar-ui ./
+RUN npm run build
+
+FROM python:3.11.13-slim-bookworm@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 RUN useradd --create-home --uid 10001 appuser
@@ -14,7 +20,7 @@ WORKDIR /srv
 COPY server/fitme/__init__.py ./fitme/__init__.py
 COPY server/fitme/server/__init__.py ./fitme/server/__init__.py
 COPY server/fitme/server/static.py ./fitme/server/static.py
-COPY avatar-ui/dist ./avatar-ui/dist
+COPY --from=ui-builder /build/dist ./avatar-ui/dist
 COPY avatar-ui/upgrade ./avatar-ui/upgrade
 ENV PYTHONPATH=/srv
 USER appuser

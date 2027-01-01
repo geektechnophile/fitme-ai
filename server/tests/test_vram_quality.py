@@ -80,7 +80,15 @@ def test_quality_record_shape_and_checks():
     assert d["checks"] == {"qc_passed": True, "stage_completed": True,
                            "fault_free": True, "evidence_present": True}
     assert d["peak_vram_mb"] == 3000.0 and d["wall_s"] == 12.5 and d["retries"] == 1
+    assert d["duration_ms"] == 12500  # observability alias of wall_s
+    assert d["run_id"] is None
     assert d["profile"] == "final"
+
+
+def test_quality_run_id_threads_through():
+    d = build_quality("video.bake", verdict={"passed": True}, outcome="fitted",
+                      wall_s=2.0, run_id="run-abc").to_dict()
+    assert d["run_id"] == "run-abc" and d["duration_ms"] == 2000
 
 
 def test_quality_failed_attempt_is_honest():

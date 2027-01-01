@@ -85,11 +85,53 @@ export const createAvatar = (payload: Record<string, unknown>): Promise<Record<s
 export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
   postJson('/v1/agent/run', payload);
 
+/** Downscale gate (bandwidth discipline): uploads never exceed
+ * MAX_UPLOAD_DIM_PX on the long edge. Pure geometry helper (unit-tested
+ * without a DOM); the canvas pass below is best-effort — browsers/APIs
+ * without createImageBitmap upload the original file unchanged. */
+export const MAX_UPLOAD_DIM_PX = 2048;
+
+export function fitWithin(width: number, height: number, maxDim = MAX_UPLOAD_DIM_PX): { width: number; height: number } {
+  const longest = Math.max(width, height);
+  if (!(longest > 0) || longest <= maxDim) return { width, height };
+  const scale = maxDim / longest;
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+export async function prepareUpload(file: File): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  const g = globalThis as unknown as {
+    createImageBitmap?: (f: File) => Promise<{ width: number; height: number; close?: () => void }>;
+    document?: Document;
+  };
+  if (!g.createImageBitmap || !g.document) return file;
+  let bmp: { width: number; height: number; close?: () => void } | null = null;
+  try {
+    bmp = await g.createImageBitmap(file);
+    const { width, height } = fitWithin(bmp.width, bmp.height);
+    if (width === bmp.width && height === bmp.height) return file;
+    const canvas = g.document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const cx = canvas.getContext('2d');
+    if (!cx) return file;
+    cx.drawImage(bmp as unknown as CanvasImageSource, 0, 0, width, height);
+    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise<Blob | null>(resolve => { canvas.toBlob(resolve, type, 0.85); });
+    return blob ? new File([blob], file.name, { type }) : file;
+  } catch {
+    return file; // downscale is an optimisation, never a hard failure
+  } finally {
+    bmp?.close?.();
+  }
+}
+
 export const uploadFile = async (file: File): Promise<Record<string, unknown>> => {
-  const res = await fetch(`/v1/uploads?name=${encodeURIComponent(file.name)}`, {
+  const prepared = await prepareUpload(file);
+  const res = await fetch(`/v1/uploads?name=${encodeURIComponent(prepared.name)}`, {
     method: 'POST',
     headers: authHeaders(),
-    body: file,
+    body: prepared,
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} uploading ${file.name}`);
   return (await res.json()) as Record<string, unknown>;

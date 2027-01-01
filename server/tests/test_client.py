@@ -75,6 +75,20 @@ def test_the_client_screens_are_served(world):
     assert embed.status == 200 and "outfit gallery" in embed.body
 
 
+def test_upload_is_content_addressed_and_idempotent(world):
+    # Standards: content-hashed upload IDs — identical bytes dedupe instead
+    # of duplicating storage on retry; different bytes never collide.
+    app, *_ = world
+    body = b"\xff\xd8fake-jpeg-bytes"
+    first = json.loads(post(app, "/api/uploads", body, {"name": ["front photo.jpg"]}).body)
+    second = json.loads(post(app, "/api/uploads", body, {"name": ["front photo.jpg"]}).body)
+    assert first["sha256"] == second["sha256"] and len(first["sha256"]) == 64
+    assert first["upload"] == second["upload"] and second["deduped"] is True
+    assert first["deduped"] is False
+    other = json.loads(post(app, "/api/uploads", body + b"x", {"name": ["front photo.jpg"]}).body)
+    assert other["upload"] != first["upload"] and other["deduped"] is False
+
+
 def test_the_upload_and_agent_run_journey(world):
     app, db, root, agent = world
     up = post(app, "/api/uploads", b"\xff\xd8fake-jpeg-bytes", {"name": ["front photo.jpg"]})

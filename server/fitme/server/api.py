@@ -41,6 +41,7 @@ recorded subfolder), never elsewhere.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import html
 import importlib.util
@@ -1631,15 +1632,24 @@ class App:
     # ---- uploads and the agent (Sprint 10: what the thin client calls)
 
     def upload(self, query: dict, body: bytes) -> Response:
-        """Raw bytes (a capture video or garment photo) stored under `uploads/`."""
+        """Raw bytes (a capture video or garment photo) stored under `uploads/`.
+
+        Content-addressed (SHA-256 prefix): re-uploading identical bytes is
+        idempotent — the existing file is reused (`deduped: true`) instead
+        of duplicating gigabytes across retries on flaky shop Wi-Fi."""
         if not body:
             return bad(400, "send the file as the request body")
         name = Path(((query.get("name") or ["upload.bin"])[0])).name
         name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:80] or "upload.bin"
-        path = self.root.upload(f"{uuid.uuid4().hex[:8]}-{name}")
+        digest = hashlib.sha256(body).hexdigest()
+        path = self.root.upload(f"{digest[:16]}-{name}")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(body)
-        return Response(201, json.dumps({"upload": str(path), "bytes": len(body)}) + "\n")
+        deduped = path.is_file() and path.stat().st_size == len(body)
+        if not deduped:
+            path.write_bytes(body)
+        return Response(201, json.dumps(
+            {"upload": str(path), "bytes": len(body), "sha256": digest,
+             "deduped": deduped}) + "\n")
 
     def agent_run(self, body: bytes) -> Response:
         """Start one agent workflow run (A, B or C) as a tracked job."""
@@ -2255,8 +2265,12 @@ def _edna_ready() -> dict:
 
 def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # quiet
-            pass
+        def log_message(self, format, *args):  # quiet unless FITME_ACCESS_LOG=1
+            if os.environ.get("FITME_ACCESS_LOG"):
+                from fitme.contracts.events import redact_token_params
+
+                msg = (format % args) if args else str(format)
+                print(redact_token_params(msg), file=sys.stderr, flush=True)
 
         def _run(self, method: str):
             request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]

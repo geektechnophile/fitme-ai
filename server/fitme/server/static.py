@@ -226,7 +226,13 @@ def _avatar_response(path: str, host: str) -> Response | None:
                             "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
         return bad(404, "no such avatar asset")
     ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-    headers = {"Cache-Control": "no-cache"} if target.name in ("sw.js", "config.json")         else {"Cache-Control": "public, max-age=3600"}
+    if target.name in ("sw.js", "config.json"):
+        headers = {"Cache-Control": "no-cache"}
+    elif rel.startswith("assets/"):
+        # Vite content-hashed bundles: immutable — repeat loads cost ~0 bytes.
+        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    else:  # stable-named tiers (models/*.glb, faces.webp): SW precache governs freshness
+        headers = {"Cache-Control": "public, max-age=3600"}
     return Response(200, target.read_bytes(), ctype, headers)
 
 
@@ -343,8 +349,12 @@ def make_web_server(api_origin: str = "",
     `api_origin` (split topology; empty origin = 503 for those paths)."""
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # quiet
-            pass
+        def log_message(self, format, *args):  # quiet unless FITME_ACCESS_LOG=1
+            if os.environ.get("FITME_ACCESS_LOG"):
+                msg = (format % args) if args else str(format)
+                msg = re.sub(r"([?&](?:token|access_token|api_key)=)[^&\s'\"]+",
+                             r"\1REDACTED", msg, flags=re.IGNORECASE)
+                print(msg, file=sys.stderr, flush=True)
 
         def _run(self, method: str):
             url = urlsplit(self.path)

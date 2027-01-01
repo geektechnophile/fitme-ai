@@ -1,14 +1,21 @@
 # syntax=docker/dockerfile:1
 # Monolith image: HTTP API + job queue + agent threads in one process, with
 # Edna's brain consolidated in-process (fitme.edna — corpus tools run locally
-# when SUPABASE_DB_URL is set; FITME_EDNA_MODE=remote falls back to the Edna
+# with embedded local RAG by default; FITME_EDNA_MODE=remote falls back to the Edna
 # MCP service). See docs/architecture/unified-architecture.md.
 #
 # BuildKit layering (2026-12-31): system packages, then the Python dependency
 # layer extracted from pyproject.toml, THEN the source — a one-line code edit
 # never re-downloads torch/bpy again, and apt/pip downloads sit in BuildKit
 # cache mounts. Runtime drops to the unprivileged `appuser` (entrypoint).
-FROM python:3.11-slim-bookworm
+FROM node:22-alpine AS ui-builder
+WORKDIR /build
+COPY avatar-ui/package.json avatar-ui/package-lock.json ./
+RUN npm ci
+COPY avatar-ui ./
+RUN npm run build
+
+FROM python:3.11.13-slim-bookworm@sha256:86adf8dbadc3d6e82ee5dd2c74bec2e1c2467cdad47886280501df722372d2e1
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -22,6 +29,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     python -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb'))['project']; reqs = p['dependencies'] + p['optional-dependencies']['edna']; open('/tmp/req.txt', 'w').write('\n'.join(reqs))" \
     && pip install -r /tmp/req.txt
 COPY server ./
+# Unified UI baked into the image (no bind-mount reliance in production):
+# dist at /app/avatar-ui/dist, upgrade bundle at /app/avatar-ui/upgrade.
+COPY --from=ui-builder /build/dist /app/avatar-ui/dist
+COPY avatar-ui/upgrade /app/avatar-ui/upgrade
 RUN pip install --no-deps -e .
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \

@@ -38,17 +38,21 @@ class QualityRecord:
     wall_s: float | None = None
     retries: int = 0
     profile: str = "final"  # "final" | "preview" (downshifted for the 8 GB card)
+    run_id: str | None = None  # graph run / job id the attempt belongs to
     schema_version: str = QUALITY_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
+            "run_id": self.run_id,
             "stage": self.stage,
             "passed": bool(self.passed),
             "checks": dict(self.checks),
             "faults": list(self.faults),
             "peak_vram_mb": self.peak_vram_mb,
             "wall_s": self.wall_s,
+            "duration_ms": (int(round(self.wall_s * 1000))
+                            if self.wall_s is not None else None),
             "retries": int(self.retries),
             "profile": self.profile,
         }
@@ -85,7 +89,7 @@ def downshift_fix(fix: dict, peak_vram_mb: float | None,
 def build_quality(stage: str, *, verdict: dict | None, outcome: str | None,
                   faults: list[str] | None = None, peak_vram_mb: float | None = None,
                   wall_s: float | None = None, retries: int = 0,
-                  has_evidence: bool = True) -> QualityRecord:
+                  has_evidence: bool = True, run_id: str | None = None) -> QualityRecord:
     """Assemble the per-attempt quality record from verdict + lease peaks."""
     verdict = verdict or {}
     faults = list(faults or verdict.get("faults") or [])
@@ -104,4 +108,5 @@ def build_quality(stage: str, *, verdict: dict | None, outcome: str | None,
         wall_s=float(wall_s) if wall_s is not None else None,
         retries=int(retries),
         profile=suggest_profile(peak_vram_mb),
+        run_id=str(run_id) if run_id else None,
     )

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveView, resolveShell, shellUrl, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listGallery, listJobs, normalizeList, createAvatar } from '../src/ui/workspaceApi';
+import { listGallery, listJobs, normalizeList, createAvatar, fitWithin, prepareUpload } from '../src/ui/workspaceApi';
 
 describe('resolveView', () => {
   const q = (s: string) => new URLSearchParams(s);
@@ -107,5 +107,21 @@ describe('app store (one Zustand store)', () => {
     }
     expect(useAppStore.getState().events.length).toBeLessThanOrEqual(50);
     expect(useAppStore.getState().events.at(-1)?.id).toBe('59');
+  });
+});
+
+describe('upload downscale (bandwidth discipline)', () => {
+  it('fitWithin caps the long edge and preserves aspect', () => {
+    expect(fitWithin(4000, 2000)).toEqual({ width: 2048, height: 1024 });
+    expect(fitWithin(2000, 4000)).toEqual({ width: 1024, height: 2048 });
+    expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(0, 0)).toEqual({ width: 0, height: 0 });
+    expect(fitWithin(3000, 1000, 1500)).toEqual({ width: 1500, height: 500 });
+  });
+  it('prepareUpload passes non-images (and everything without DOM APIs) through', async () => {
+    const f = new File(['x'], 'capture.mp4', { type: 'video/mp4' });
+    await expect(prepareUpload(f)).resolves.toBe(f);
+    const img = new File(['x'], 'photo.jpg', { type: 'image/jpeg' });
+    await expect(prepareUpload(img)).resolves.toBe(img); // no createImageBitmap in node env
   });
 });
