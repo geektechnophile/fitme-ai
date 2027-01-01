@@ -34,7 +34,7 @@ Configuration (`.env`, see `.env.example`): `SUPABASE_DB_URL`
 `http://host.docker.internal:8766/mcp`), `EDNA_MCP_TOKEN`,
 `FITME_EDNA_ENABLED=1`, `SUPABASE_DB_URL`.
 
-Unified backend (2026-12-31, docs/edna-consolidation.md): Edna's brain is
+Unified backend (2026-12-31, docs/unified-architecture.md): Edna's brain is
 vendored into fitme (`fitme.edna`) and internal paths call it
 in-process only — one transport to secure, patch and test. The remote
 MCP client survives as an optional adapter (`fitme.agent.edna_remote`,
@@ -125,7 +125,7 @@ class EdnaConnector:
     the same per-call timeouts); backend failures surface as
     EdnaUnavailable. Remote MCP wire interop lives in
     `fitme.agent.edna_remote` (CLI --remote); internal paths never use it
-    (consolidation P1: one transport to secure, patch and test)."""
+    (unification: one transport to secure, patch and test)."""
 
     mode = "inprocess"
 

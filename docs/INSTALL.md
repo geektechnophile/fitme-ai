@@ -81,7 +81,7 @@ A desktop PC with a display does not need this.
 # place yolo11n-pose.pt in server/  (Ultralytics' CDN, or any trusted mirror)
 ```
 
-**Local LLM advisor** (Sprint 9's Slot 0; the agent runs fine on deterministic rules
+**Local LLM advisor** (Slot 0; the agent runs fine on deterministic rules
 without it):
 
 ```bash
@@ -125,14 +125,33 @@ sudo ufw allow 8080/tcp
 ```
 
 Smoke-test from the PC itself: open `http://localhost:8080/app` — the FitMe screen appears
-and the status dot turns green. `http://localhost:8080/` is the plain browse page.
+and the status dot turns green. `http://localhost:8080/` redirects straight to `/app`.
+
+**Avatar UI + unified gateway (optional).** The Edna avatar UI lives in
+`avatar-ui/` (React/Vite); build it once and serve it from the same backend:
+
+```bash
+cd avatar-ui && npm ci && npm run build && cd ..
+FITME_AVATAR=1 FITME_V1_AGENT=1 python -m fitme.server --root server --port 8080
+# avatar stage:  http://<host>:8080/avatar/          (3D Dock / Watch)
+# PLM workspace: http://<host>:8080/avatar/?view=library|builder|fitting|pipeline
+# canonical SSE: http://<host>:8080/v1/events        (always on)
+```
+
+`FITME_V1_AGENT=1` enables the graph runs API (`/v1/agent/runs` + HITL
+`/decision`); without it those routes answer 503 and `/api/agent/run` remains
+the entry point. The graph orchestrator is the default agent engine —
+`FITME_AGENT_ENGINE=machine` restores the legacy engine verbatim. When
+`FITME_GATEWAY_TOKEN` is set, every `/v1/*` call needs that token
+(`Authorization: Bearer`, `X-FitMe-Token`, or `?token=` for SSE); unset keeps
+the trusted-network posture. See `docs/unified-architecture.md`.
 
 ---
 
 ## 5. Browser end-to-end (the four journeys)
 
 Open `http://<pc>:8080/app` (desktop) or `http://<pc-ip>:8080/app` (phone browser).
-Six tabs at the bottom: **Base · Video · Outfit · Fit · Jobs · Outputs**.
+The bottom tabs walk the flow: **Base · Video · Outfit · Fit · Jobs · Outputs · Assets**.
 
 1. **Base → Output 1 (avatar).** Set height, unit, body base, age → *Build my avatar*.
    The result panel shows the avatar id and its artifacts (`avatar.glb`, `measurements.json`).
@@ -261,5 +280,6 @@ On first setup, tick these in order — each one exercises a whole pipeline:
 | A job sits `RUNNING` for minutes | one GPU job at a time is by design (NFR-01) — the Jobs tab shows which; heavy walk renders queue behind each other |
 | Video upload rejected | follow the on-screen guidance (blurry/exposure/framing) and recapture — bad clips never auto-retry |
 
-Support files: `docs/runbook.md` (operations, backup/retention, v1 sign-off),
-`docs/delivery_log.md` (what was built and the evidence).
+Support files: `docs/runbook.md` (operations, backup/retention, sign-off checklist),
+`docs/complete-reference.md` (every route, process and config knob) and
+`docs/unified-architecture.md` (event gateway, graph engine, memory, auth).

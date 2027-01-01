@@ -4,11 +4,11 @@ Ported from geektechnophile/Edna `mcp_server/edna_mcp_server.py` tool
 functions (same names, same result shapes) so fitme — and, optionally, the
 MCP server in `fitme.edna.server` — can call Edna without the network hop.
 
-Boundary (see docs/edna-consolidation.md): `ingest_drive_pending` (the offline
+Boundary (see docs/unified-architecture.md): `ingest_drive_pending` (the offline
 ingestion CLI in the Edna repo) is NOT vendored; in-process it raises
 EdnaBackendUnavailable with routing guidance, and remains available through
 the remote adapter (`fitme.agent.edna_remote`). `analyze_image` IS vendored
-(fitme.edna.visuals, merged with the avatar backend in §9).
+(fitme.edna.visuals, merged with the avatar backend).
 """
 
 from __future__ import annotations
@@ -177,7 +177,7 @@ class EdnaService:
                       question: str = "") -> dict:
         """Vision description + OCR + CLIP neighbours + corpus, grounded
         persona answer (fitme.edna.visuals — merged with the avatar
-        backend in §9; individual vision steps degrade honestly when
+        backend; individual vision steps degrade honestly when
         their backends are absent, the corpus answer still runs)."""
         if _stub():
             return {"answer": "[stub] Edna MCP stub image analysis.",

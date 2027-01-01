@@ -122,7 +122,7 @@ def main(argv: list[str]) -> int:
 
     if os.environ.get("FITME_EDNA_SERVE_MCP", "").strip().lower() in ("1", "true", "yes"):
         # Unified backend: serve Edna's MCP tools from this process
-        # (docs/edna-consolidation.md) — same paths/token as Edna's
+        # (docs/unified-architecture.md) — same paths/token as Edna's
         # standalone mcp service, so existing clients just repoint.
         # NOTE: the mcp SDK imports lazily inside fitme.edna.server, so the
         # try must cover the serve call itself, not just the import — light
@@ -144,7 +144,7 @@ def main(argv: list[str]) -> int:
                       port=int(os.environ.get("FITME_EDNA_MCP_PORT", "8766")))
 
     if os.environ.get("FITME_AVATAR", "").strip().lower() in ("1", "true", "yes"):
-        # Merged topology (§9): Edna's avatar WebSocket served by this
+        # Merged topology: Edna's avatar WebSocket served by this
         # process against the in-process EdnaService — one backend
         # deployment for both UIs. The try must cover the serve call
         # (websockets imports + socket bind happen inside

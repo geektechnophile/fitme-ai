@@ -1,4 +1,4 @@
-"""Shared contracts for the unified backend (duplication-consolidation P1/P2).
+"""Shared contracts for the unified backend (unification).
 
 One schema source for everything the LLM-side brains exchange with the
 deterministic core:

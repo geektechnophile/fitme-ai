@@ -1005,7 +1005,7 @@ class Orchestrator:
 
     def _emit_attempt_event(self, stage, attempt, report, verdict, record,
                             request, t0, qc_passed) -> None:
-        """One canonical AttemptEvent per attempt (consolidation P2): fan
+        """One canonical AttemptEvent per attempt (unification): fan
         out to the structured log always, and to edna_validation_log.jsonl
         (event embedded on the record) when a validation record exists.
         The EDNA_VALIDATION job events keep flowing from _validate_outcome.

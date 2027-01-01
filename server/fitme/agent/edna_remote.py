@@ -1,6 +1,6 @@
 """Remote MCP adapter for Edna (optional, external interop only).
 
-The pre-consolidation connector's remote machinery, isolated. Internal
+The legacy connector's remote machinery, isolated. Internal
 fitme paths (advisor, stage validator, fashion advice) use the in-process
 `fitme.agent.edna.EdnaConnector` exclusively — one transport to secure,
 patch and test. This adapter exists so the CLI can still talk to a

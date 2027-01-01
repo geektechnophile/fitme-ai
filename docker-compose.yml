@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile.server
     ports:
       - "${FITME_PORT:-18080}:8080"
-      # Edna avatar WebSocket (merged topology, §9; active with FITME_AVATAR=1)
+      # Edna avatar WebSocket (merged topology; active with FITME_AVATAR=1)
       - "${EDNA_AVATAR_HOST_PORT:-8765}:8765"
     environment:
       # Default: an Ollama running on the host. With the `llm` profile below,
@@ -20,7 +20,7 @@ services:
       - EDNA_MCP_TOKEN=${EDNA_MCP_TOKEN:-}
       - SUPABASE_DB_URL=${SUPABASE_DB_URL:-}
       - FITME_EDNA_SERVE_MCP=${FITME_EDNA_SERVE_MCP:-0}
-      # Merged avatar (§9): active with FITME_AVATAR=1; UI dist at /avatar/
+      # Merged avatar: active with FITME_AVATAR=1; UI dist at /avatar/
       - FITME_AVATAR=${FITME_AVATAR:-0}
       - FITME_AVATAR_UI=${FITME_AVATAR_UI:-/app/avatar-ui}
       # Unified /v1 agent gateway: graph orchestrator runs + HITL decisions

@@ -194,7 +194,7 @@ def _avatar_config(host: str) -> Response:
 
 
 def _avatar_response(path: str, host: str) -> Response | None:
-    """Serve the Edna avatar UI dist under /avatar/ (merged topology, §9).
+    """Serve the Edna avatar UI dist under /avatar/ (merged topology).
 
     None when FITME_AVATAR_UI is unset (route not ours). The dist is a
     Vite build with base './', so relative assets resolve under /avatar/.

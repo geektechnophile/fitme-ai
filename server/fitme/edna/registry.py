@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Vendored from geektechnophile/Edna ingestion/registry.py for the unified
-# fitme backend (2026-12-31); see docs/edna-consolidation.md.
+# fitme backend (2026-12-31); see docs/unified-architecture.md.
 """Processing-state registry keyed by SHA-256 content hash.
 
 Local backend: the unified fitme catalog DB (app.db) via an injected

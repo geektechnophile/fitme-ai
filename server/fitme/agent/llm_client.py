@@ -1,4 +1,4 @@
-"""The ONE Ollama gateway for the unified backend (consolidation P1).
+"""The ONE Ollama gateway for the unified backend (unification).
 
 Before: two divergent Ollama stacks — `agent/llm.py` (advisor, /api/generate,
 keep_alive=0, 30s) and `edna/rag_agent.py` (persona chat, /api/chat, 120s,

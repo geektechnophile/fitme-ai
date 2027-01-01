@@ -1,4 +1,4 @@
-"""Image evidence pipeline for the merged Edna avatar (consolidation §9).
+"""Image evidence pipeline for the merged Edna avatar (merged topology).
 
 Slim port of the upload-analysis half of Edna's `ingestion/visuals.py`
 (OCR + CLIP neighbours) plus the avatar server's two-stage answer

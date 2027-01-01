@@ -2,7 +2,7 @@
 # Monolith image: HTTP API + job queue + agent threads in one process, with
 # Edna's brain consolidated in-process (fitme.edna — corpus tools run locally
 # when SUPABASE_DB_URL is set; FITME_EDNA_MODE=remote falls back to the Edna
-# MCP service). See docs/edna-consolidation.md.
+# MCP service). See docs/unified-architecture.md.
 #
 # BuildKit layering (2026-12-31): system packages, then the Python dependency
 # layer extracted from pyproject.toml, THEN the source — a one-line code edit

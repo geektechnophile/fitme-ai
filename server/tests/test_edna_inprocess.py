@@ -1,4 +1,4 @@
-"""Unified Edna backend (docs/edna-consolidation.md): the vendored corpus
+"""Unified Edna backend (docs/unified-architecture.md): the vendored corpus
 service, the connector's in-process mode, /healthz + /readyz, and the
 EDNA_UI_ORIGINS CORS allowlist.
 
@@ -136,7 +136,7 @@ def test_service_search_keyword_fallback_without_embeddings():
 
 def test_service_unavailable_tools_and_unknown_tool():
     svc, _ = fake_service()
-    # analyze_image is vendored now (fitme.edna.visuals, §9) — covered by
+    # analyze_image is vendored now (fitme.edna.visuals) — covered by
     # test_service_analyze_image_tool in test_avatar_merge.py. Only the
     # offline ingestion CLI remains external.
     with pytest.raises(EdnaBackendUnavailable):

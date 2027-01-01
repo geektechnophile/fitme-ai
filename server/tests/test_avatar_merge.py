@@ -1,4 +1,4 @@
-"""Merged avatar topology (§9): Edna's avatar backend inside fitme.
+"""Merged avatar topology: Edna's avatar backend inside fitme.
 
 Covers the ported protocol helpers, the Connection state machine with
 an injected fake EdnaService, the visuals pipeline degradation paths,

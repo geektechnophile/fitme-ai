@@ -1,6 +1,6 @@
 # Connecting the real backend
 
-The UI talks to one interface, `AvatarBackend` in `src/core/protocol.ts`. `HardcodedBackend` implements it today; `WebSocketBackend` is ready for yours.
+The UI talks to one interface, `AvatarBackend` in `src/core/protocol.ts`. `HardcodedBackend` is the offline demo; `WebSocketBackend` talks to the fitme backend (`server/fitme/edna/avatar_server.py`, merged topology).
 
 ## Switch over
 Edit `public/config.json` (or `dist/config.json` after a build, no rebuild needed):
@@ -8,6 +8,8 @@ Edit `public/config.json` (or `dist/config.json` after a build, no rebuild neede
     { "backend": "websocket", "url": "ws://127.0.0.1:8765/avatar", "token": "…", "assistantName": "Jinx" }
 
 If your backend already uses other message names, translate them in `src/backend/WebSocketBackend.ts`. Nothing else has to change.
+
+fitme's merged serving generates `/avatar/config.json` dynamically (websocket URL + token from `EDNA_AVATAR_TOKEN`); the shipped `public/config.json` additionally sets `unifiedStream: true`, which makes the Dock/Workspace subscribe to the canonical `/v1/events` SSE stream (the configured token is presented there as `?token=`).
 
 ## Backend to UI
 Every message is JSON: `{ "v": 1, "sessionId": "abc", "seq": 12, "ts": 1766400000000, "type": …, "payload": … }`. `seq` rises by one per session. Late, repeated or malformed messages are dropped and logged.
@@ -44,10 +46,11 @@ Every message is JSON: `{ "v": 1, "sessionId": "abc", "seq": 12, "ts": 176640000
 |---|---|
 | `hello` | `token, lastSeq` (first message; check the token and the Origin header) |
 | `userText` | `text` |
+| `userImage` | `text`, `image: {mime, base64}` | attach-photo question; the browser downscales to a 1280px JPEG |
 | `userSpeechStart` | none |
 | `userSpeechEnd` | `durationMs`, optional `audio: {mime, base64}` |
 | `cancel` | `reason`: voice, button, keyboard. Stop the model and speech; send nothing more for that reply |
 | `playback` | `replyId, index, phase`: started or finished |
 | `clearData` | none |
 
-**Not decided:** who records the microphone. Today the browser only measures volume to show listening and detect pauses; it does not send audio. If your backend records the microphone itself, nothing is needed. If it expects audio from the UI, add a recorder in `src/platform/Microphone.ts` and pass it to `ctl.speechEnd(ms, audio)`.
+**Decided:** the browser sends no raw audio by default. `Microphone` measures volume only (listening UI + pause detection); speech-to-text runs in the browser via `SpeechRecognition` where available (Chrome/Edge, secure context) and arrives as `userText` (see `src/platform/WebSpeech.ts`). The optional `audio` on `userSpeechEnd` remains for backends that capture microphone audio themselves.

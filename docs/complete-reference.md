@@ -3,11 +3,12 @@
 One backend deployment (the `fitme` process) serving two UIs: the FitMe
 fitting app and the Edna avatar. This document inventories **every
 operation, both UIs, and the full backend** as built at HEAD
-(`d93db60` and later). Code is the source of truth; file paths are given
+(`dfd5225` and later). Code is the source of truth; file paths are given
 for each subsystem so anything here can be traced.
 
-Companion docs: `docs/edna-consolidation.md` (how Edna was merged into
-fitme, §1–10), `README.md` (quick start).
+Companion docs: `docs/unified-architecture.md` (event gateway, graph
+engine, memory, auth), `README.md` (quick start), `docs/runbook.md`
+(operations).
 
 ---
 
@@ -19,7 +20,9 @@ fitme, §1–10), `README.md` (quick start).
 │  fitme process (Dockerfile.server, monolith default)                                │
 │  ├─ HTTP API ............ :18080  (fitme UI /, API /api/*, Edna contract, static)  │
 │  ├─ Job queue ........... FIFO queue + worker subprocesses (Blender/CUDA isolation)│
-│  ├─ Agent threads ....... Orchestrator workflows A/B/C (advisor + QC + validator)  │
+│  ├─ /v1 gateway ......... GET /v1/events (canonical SSE) · /v1/agent/runs*         │
+│  ├─ Agent engine ........ GraphOrchestrator A/B/C (typed tools, bounded repair,    │
+│  │                         HITL checkpoints; legacy engine via FITME_AGENT_ENGINE) │
 │  ├─ Edna in-process ..... EdnaService: RAG corpus, 6 tool contracts, visuals       │
 │  ├─ Avatar WS server .... :8765 (FITME_AVATAR=1) Edna persona conversation         │
 │  └─ MCP serving ......... :8766/mcp (FITME_EDNA_SERVE_MCP=1, optional)             │
@@ -44,6 +47,9 @@ Design invariants (kept through every refactor):
   every shared-gateway call + explicit `unload()` hand-off + slot gate.
 - **Availability is optional everywhere**: Edna down → Ollama → Rules;
   validator down → deterministic verdict stands (recorded `unavailable`).
+- **One event spine**: pipeline/conversation/HITL flow as canonical `/v1`
+  envelopes (`fitme.contracts.events`); in split topology the API tails
+  `jobs.db` onto the bus (event bridge) so `/v1/events` stays complete.
 
 ## 2. Repository map
 
@@ -57,13 +63,13 @@ Design invariants (kept through every refactor):
 | `client/` | FitMe thin client (`/app`), `/brain` experiment, `/upgrade` prototype UI, `android/` WebView wrapper |
 | `avatar-ui/` | Edna avatar UI source (React/Vite/TS) — in-repo source of truth since §10 |
 | `docker-compose.yml`, `Dockerfile.*` (6) | Deployment (monolith default; split profiles) |
-| `docs/` | This reference + `edna-consolidation.md` |
+| `docs/` | This reference + `unified-architecture.md`, install/runbook, measurements, pattern-lab boundary, quality gates and reference audits |
 
 ## 3. Backend processes & entrypoints
 
 | Process | Entrypoint | Role |
 |---|---|---|
-| fitme server (monolith) | `python -m fitme.server` (`server/__main__.py`) | HTTP API + FIFO job queue + agent threads; optional in-process MCP (`FITME_EDNA_SERVE_MCP=1`) and avatar WS (`FITME_AVATAR=1`) threads |
+| fitme server (monolith) | `python -m fitme.server` (`server/__main__.py`) | HTTP API + FIFO job queue + agent engine (graph default); optional in-process MCP (`FITME_EDNA_SERVE_MCP=1`) and avatar WS (`FITME_AVATAR=1`) threads; jobs.db event bridge auto-on in split `--no-queue` mode |
 | Jobs-only runner | `python -m fitme.server --jobs-only` | Split topology: queue consumer only |
 | Static web server | `python -m fitme.server.static` | Slim `Dockerfile.web`: serves static trees, proxies `/api/*` to `FITME_API_ORIGIN` |
 | Headless worker | `python -m fitme.worker job.json` | One Blender job in → `telemetry.json` out; exit codes 0 pass / 1 broke / 2 refused / 3 needs-human; `--check`, `--probe` |
@@ -80,7 +86,9 @@ Design invariants (kept through every refactor):
 ## 4. HTTP API reference (`server/fitme/server/api.py`, `static.py`)
 
 All JSON; `X-Request-ID` echoed; CORS via `EDNA_UI_ORIGINS` (empty = allow-all).
-Trust posture: trusted network only, no auth (except optional MCP Bearer).
+Trust posture: trusted network only on `/api/*`; `/v1/*` additionally honours
+`FITME_GATEWAY_TOKEN` (Bearer / `X-FitMe-Token` / `?token=` — 401 otherwise;
+unset = open). MCP serving keeps its own Bearer.
 
 **Health & meta**
 | Route | Purpose |
@@ -108,6 +116,8 @@ Trust posture: trusted network only, no auth (except optional MCP Bearer).
 | Route | Purpose |
 |---|---|
 | `POST /api/agent/run` → 202 `{job_id}` | Start an autonomous agent run (workflows A/B/C, §5) |
+| `GET /v1/events` | Canonical SSE stream: replay + live (`?types=pipeline.*&job_id=&session_id=`); token via header or `?token=` |
+| `POST /v1/agent/runs`, `GET /v1/agent/runs/{id}`, `POST …/decision` | Graph runs + persisted HITL resume (503 unless `FITME_V1_AGENT=1`) |
 | `POST /api/upgrade/avatar-job`, `POST /api/upgrade/fit-job` | Standalone upgrade-prototype job submissions |
 | `GET /api/upgrade/walk-styles` | Available walk styles |
 | `GET /api/upgrade/diagnostics` | Diagnostics bundle (job/agent/Edna state) |
@@ -134,9 +144,14 @@ Trust posture: trusted network only, no auth (except optional MCP Bearer).
 
 ## 5. Agent orchestration (`server/fitme/agent/`)
 
-**Entry:** `POST /api/agent/run` → `Orchestrator.serve()` on agent threads
-(A/B/C pools), FIFO job queue feeds worker subprocesses; ≤3 attempts
-per stage (initial + ≤2 retries).
+**Entry:** `POST /api/agent/run` → `machine.serve()` runs the
+**GraphOrchestrator by default** on worker threads (slot-leased tool execution,
+≤3 attempts per stage = initial + ≤2 bounded repairs, HITL checkpoints +
+episodic-memory commits persisted on the jobs tier, cancelled as a terminal
+state). `FITME_AGENT_ENGINE=machine` restores the legacy `Orchestrator.run`
+path verbatim (rollback); `/api/agent/run` stays the compatibility surface —
+submission counts as HITL approval for the gated walk stages. Direct HITL
+surface: `/v1/agent/runs*` (§4).
 
 **Workflow routing** (`machine.route`): explicit `workflow` wins;
 else video-without-front/outfit → **A**, front/photo → **B**, else **C**.
@@ -167,6 +182,12 @@ Template strings in requests (e.g. `agent_C`) map to these jobs.
    distance_scale 0.6–1.5, exposure_ev −2..2, frame_span, samples 1–64).
    A model may never turn failing QC into a pass (that escalates).
 5. Retry with clamped fix (≤2) or escalate.
+
+Graph parity plumbing (serve flip): custom `Workflow` stage runners bind as
+typed tools (host monkeypatch seams preserved via `machine.run_*`); the legacy
+`Orchestrator` is reused as the Edna validation helper; outcomes aggregate
+into the identical legacy report shape (gallery registration and
+torn→`needs_review` applied downstream in `serve()`).
 
 **Fashion publish gate** (`fashion_designer.py`): deterministic lab
 checks (pattern `validate()` composition — grain/notch/allowance/
@@ -203,7 +224,7 @@ as Edna's MCP tools, also served over MCP):
 | `ask_edna` | Full RAG answer {answer, lang, sources, retrieved} | Persona system prompt (verbatim from Edna) + retrieved context → Ollama via shared gateway |
 | `search_corpus` | Retrieval only {results[]} | Embed + pgvector, cross-language widening, trigram/word-similarity fallback |
 | `analyze_image` | Image → grounded answer | VLM describe + OCR + CLIP neighbours + corpus (§7 visuals) |
-| `ingestion_status` | Registry counts + failed files | Local registry DB |
+| `ingestion_status` | Registry counts + failed files | Unified catalog DB (`app.db`); a legacy `registry.sqlite3` is migrated once by sha256 — file mode only via explicit `EDNA_REGISTRY_DB` (host ingestion) |
 | `edna_health` | Capability booleans (no secrets) | `supabase_configured`, embeddings, token_required… |
 | `ingest_drive_pending` | — | **Not vendored**: raises `EdnaBackendUnavailable` with routing guidance (offline CLI stays in Edna repo); use remote adapter |
 
@@ -221,7 +242,7 @@ exit 2 without one, never silent fallback). MCP *serving*
 (`edna/server.py`, `FITME_EDNA_SERVE_MCP=1`) mirrors Edna's standalone
 service incl. Bearer auth.
 
-**Avatar backend** (`avatar_server.py`, §9): WebSocket v1 protocol —
+**Avatar backend** (`avatar_server.py`, merged topology): WebSocket v1 protocol —
 in: `hello/token, userText, userImage{image,text}, userSpeechStart,
 userSpeechEnd, cancel, clearData, playback`; out: `session,
 conversation{state}, transcript, speech{segments+timings}, replyEnd,
@@ -263,9 +284,12 @@ face sprites), lip-sync, gestures/postures/motion library, PWA service worker.
 | Voice conversation | Microphone (`platform/Microphone`, WebSpeech STT) → `userText`; Edge-TTS or browser TTS playback; barge-in via `cancel` |
 | Image conversation | Attach image (+question) → `userImage` → visuals pipeline answer (OCR/CLIP/VLM evidence + grounding) |
 | Settings | `SettingsDialog`: assistant name, voice/TTS, motion, quality (low/med/full GLB), privacy/clear-data (`clearData`) |
+| PLM workspace | `?view=library|builder|fitting|pipeline` lazy routes (zero Three.js in that chunk): gallery search, avatar builder + upload, fitting submit, pipeline/jobs — over same-origin `/api` + the shared `/v1` stream |
+| Pipeline notices | Dock subscribes to `/v1/events` (`config.unifiedStream`) → notices on terminal pipeline transitions and `render.ready` |
+| Rotation | Click-drag only on the 3D stage (hold the button; hover never rotates) |
 | Backends | `websocket` (this backend via `config.json`) or `hardcoded` offline canned replies (dev/demo, no server) |
 | Dev panel | `VITE_DEV_PANEL=1` build flag: protocol/state inspector |
-| Dev loop | `npm run dev` (:5173) proxies `/avatar-ws`→ws :8765, `/audio`→:8766 against any merged/standalone avatar backend |
+| Dev loop | `npm run dev` (:5173) proxies `/avatar-ws`→ws :8765, `/audio`→:8766, `/v1`+`/api`→:8080 against any merged/standalone backend |
 
 ## 10. End-to-end operations (user-visible)
 
@@ -289,9 +313,10 @@ face sprites), lip-sync, gestures/postures/motion library, PWA service worker.
 | MCP serving/remote | `FITME_EDNA_SERVE_MCP=0` · `FITME_EDNA_MCP_PORT=8766` · `EDNA_MCP_TOKEN` · `EDNA_MCP_URL`/`FITME_EDNA_URL` |
 | Avatar merged | `FITME_AVATAR=0` · `FITME_AVATAR_UI=/app/avatar-ui` · `EDNA_AVATAR_PORT=8765` · `EDNA_AVATAR_HOST` · `EDNA_AVATAR_TOKEN` · `EDNA_TTS=edge` · `EDNA_TTS_VOICE_EN/TE` · `EDNA_VISION_MODEL=llava` · `FITME_AVATAR_NAME` · `FITME_AVATAR_PUBLIC_HOST` · `FITME_AUDIO_DIR`/`EDNA_AUDIO_DIR` |
 | Vision/CLIP | `CORPUS_VISION_MODEL=openai/clip-vit-base-patch32` · `CORPUS_EMBED_DEVICE=cpu` |
+| Gateway/engine | `FITME_AGENT_ENGINE=graph` (or `machine` rollback) · `FITME_V1_AGENT=0` · `FITME_GATEWAY_TOKEN` (unset) · `FITME_EVENT_BRIDGE` (auto) · `FITME_MEMORY_STORE=sqlite` (or `pgvector`) |
 | Server | `FITME_PORT=18080` · `FITME_API_PORT=18081` · `FITME_WEB_PORT=18082` · `EDNA_AVATAR_HOST_PORT=8765` · `FITME_STATIC_ORIGIN` · `FITME_API_ORIGIN` · `FITME_CLIENT_ROOT` · `EDNA_UI_ORIGINS` · `FITME_RUNTIME_CACHE_TTL` |
 | Slots/weights | `FITME_SLOT_BACKEND` · `FITME_SLOT_LEASE_DIR` · `FITME_EEVEE` · `FITME_CYCLES` · `FITME_NO_PREVIEW` · `FITME_YOLO_POSE_WEIGHTS` · `FITME_SAM_WEIGHTS` |
-| Registry | `EDNA_REGISTRY_DB` / `FITME_EDNA_REGISTRY_DB` (default `/data/edna/registry.sqlite3`) |
+| Registry | `EDNA_REGISTRY_DB` / `FITME_EDNA_REGISTRY_DB` — legacy host-ingestion file mode only; the runtime default is the unified catalog DB (boot-migrated once) |
 
 Full annotated list: `.env.example` (root) + `avatar-ui/.env.example`.
 
@@ -299,7 +324,7 @@ Full annotated list: `.env.example` (root) + `avatar-ui/.env.example`.
 
 | Location | Contents |
 |---|---|
-| `fitme-data` volume → `/data` | `app.db` (+`jobs.db` split topology), `avatars/<id>/` (incl. `body.npz`), `jobs/<id>/` (inputs, outputs, `agent_log.json`, `edna_validation_log.jsonl`, `fashion_check.json`, events), gallery/catalogue state, `edna/registry.sqlite3` |
+| `fitme-data` volume → `/data` | `app.db` (+`jobs.db` split topology), `avatars/<id>/` (incl. `body.npz`), `jobs/<id>/` (inputs, outputs, `agent_log.json`, `edna_validation_log.jsonl`, `fashion_check.json`, events), gallery/catalogue state, Edna registry tables (unified `app.db`), `orchestrator_checkpoints` + `episodes` (jobs tier) |
 | `ollama-data` volume | Pulled LLM/vision models |
 | Supabase Postgres | `garment_knowledge_documents` + `garment_knowledge_chunks` (vector+trgm), `garment_knowledge_visual_assets` (CLIP) — populated by the Edna *offline* loader (host step, not in this repo) |
 | Container tmp | Avatar TTS audio (`edna-tts/`, pruned to last 300) |
@@ -337,6 +362,9 @@ Full annotated list: `.env.example` (root) + `avatar-ui/.env.example`.
   (BuildKit deps layer CACHED), `/readyz` in all DB modes, dead-DB
   fail-fast (0.1 s), search+ask against local Supabase (31 docs /
   4,356 chunks), avatar UI live at `/avatar/` on the merged backend.
+- Unified programme (Phases 1–4): `test_unified_gateway.py` (22 tests),
+  `test_memory_dense.py` (7), `test_registry_unified.py` (5) green; avatar-ui
+  vitest 59/59 (incl. unified-stream + workspace suites); production build clean.
 - Still open: one observed GPU workflow stage under the
   `nvidia-smi`/`ollama ps` watch (unload + no-OOM) — the last Gap-4
   checklist item; cloud-corpus chunk loading (local DB already loaded).

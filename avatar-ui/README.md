@@ -1,6 +1,6 @@
 # Edna Avatar UI — now part of the fitme repo
 
-> **Merged topology (fitme §9):** this UI's source of truth is this
+> **Merged topology:** this UI's source of truth is this
 > repository (`avatar-ui/`). The backend it talks to is the fitme
 > process itself (`FITME_AVATAR=1`): the avatar WebSocket server
 > lives at `server/fitme/edna/avatar_server.py` (there is no
@@ -21,35 +21,31 @@ Supabase pgvector + Ollama, doc-09 persona), with captions and avatar
 gestures.
 
 This UI is imported from the [`JINX`](https://github.com/geektechnophile/JINX/tree/main/jinx-avatar-ui-new-version)
-project (`jinx-avatar-ui-new-version/`) and adapted to Edna: the backend is
-`server/edna_avatar_server.py` (same folder level as this README's `server/`),
-speaking the upstream v1 contract in [`docs/BACKEND_CONTRACT.md`](docs/BACKEND_CONTRACT.md).
+project (`jinx-avatar-ui-new-version/`) and adapted to Edna: the backend is `server/fitme/edna/avatar_server.py`
+inside the fitme process (merged topology), speaking the upstream v1
+contract in [`docs/BACKEND_CONTRACT.md`](docs/BACKEND_CONTRACT.md).
 
-## Run it with Docker (recommended)
+## Run it (merged topology — the default)
 
-UI build + nginx + Python server, containerised:
+The fitme backend serves the built UI at `/avatar/` and runs the avatar
+WebSocket brain itself (`FITME_AVATAR=1`; brain = `fitme.edna` in-process):
 
-    cd avatar-ui
-    cp .env.example .env      # edit SUPABASE_DB_URL / OLLAMA_* for your setup
-    docker compose up --build
+    cd avatar-ui && npm ci && npm run build
+    cd ../server
+    FITME_AVATAR=1 SUPABASE_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+      python -m fitme.server --port 8080
+    # open http://localhost:8080/avatar/
 
-Open <http://localhost:8090> (or `AVATAR_UI_PORT` from `.env`). Two services:
+Ollama (and optionally Supabase) stay on the host: run `ollama serve` with a
+model pulled. Backend knobs are documented in the root `.env.example` (and
+`avatar-ui/.env.example` lists the avatar-relevant subset). After UI changes,
+rebuild (`npm run build`) and hard-refresh (Ctrl+Shift+R) so the service
+worker picks up the new bundle.
 
-- **ui** — node builds the app (`npm ci && npm run build`), nginx serves
-  `dist/` and proxies `/avatar-ws` to the server with a 600s timeout
-  (CPU RAG answers are slow).
-- **server** — Python WebSocket backend (`avatar-ui/server/Dockerfile`,
-  CPU-only torch). Published on `127.0.0.1:8765` for debugging; the UI
-  itself only uses the nginx proxy.
-
-Ollama (and optionally Supabase) stay on the host: run `ollama serve` with
-a model pulled, and reach both via `host.docker.internal` as configured
-in `.env.example` (the local Supabase CLI publishes port 54322 on the
-host, so the example URL works as-is). After code changes,
-`docker compose up --build` rebuilds — layer caching keeps rebuilds
-fast unless dependencies changed. `docker compose down` stops everything.
-
-No Docker? The two-terminal route below runs the same pieces directly.
+Standalone alternative (static only): `cd avatar-ui && docker build .` builds
+the app and serves `dist/` with nginx, proxying `/avatar-ws` to a backend on
+the same Docker network. The old two-container compose setup is gone — the
+backend is the fitme process, not a separate server container.
 
 ## Run it (two terminals)
 
@@ -57,12 +53,14 @@ Prereqs: the RAG stack from the repo root README (chunks loaded into
 Supabase, Ollama running with a model pulled), Node 20+.
 
 ```bash
-# terminal 1 — Edna brain (WebSocket server, port 8765)
-pip install -r avatar-ui/server/requirements.txt
-SUPABASE_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
-  python avatar-ui/server/edna_avatar_server.py
+# terminal 1 — fitme backend with the avatar enabled (WS :8765 embedded)
+cd server
+pip install -e ".[edna]"     # corpus/voice deps (see server/pyproject.toml)
+FITME_AVATAR=1 SUPABASE_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+  python -m fitme.server --port 8080
+# standalone parity mode (WS :8765 + audio :8766): python -m fitme.edna.avatar_server
 
-# terminal 2 — avatar UI
+# terminal 2 — avatar UI dev server (proxies /avatar-ws, /audio, /v1, /api)
 cd avatar-ui
 npm install
 npm run dev          # http://localhost:5173
@@ -85,13 +83,17 @@ locally with the same proxy.
 |---|---|
 | `src/` | React + Vite + Three.js UI (upstream JINX code, lightly patched — see below) |
 | `public/models/`, `public/voice/` | 3D character models (full/medium/low) and the upstream demo voice clips |
-| `server/edna_avatar_server.py` | Python WebSocket backend implementing the v1 contract; answers via `rag/agent.py` |
-| `public/config.json` | Runtime config: `backend: websocket`, relative `url: /avatar-ws`, `assistantName: Edna`, optional `token` (set `EDNA_AVATAR_TOKEN` on the server to match) |
+| `server/fitme/edna/avatar_server.py` | Python WebSocket backend implementing the v1 contract; brain = in-process `fitme.edna` EdnaService (RAG + Ollama) |
+| `public/config.json` | Runtime config: `backend: websocket`, relative `url: /avatar-ws`, `assistantName: Edna`, optional `token` (set `EDNA_AVATAR_TOKEN` on the server to match), `unifiedStream: true` (Dock pipeline notices + workspace live ticker over `/v1/events`) |
 
 The browser never dials `127.0.0.1:8765` directly: it connects to the
 relative `/avatar-ws` URL on the page's own origin, and the Vite
 dev/preview proxy forwards it to the Python server. The same build
 therefore works on `localhost` and behind any hosted preview domain.
+
+The PLM workspace routes (`?view=library|builder|fitting|pipeline`) never
+load Three.js — the 3D stage stays a separate lazy chunk behind the Dock,
+and workspace panels share the same unified-stream store.
 
 Backend → UI messages: `session`, `conversation`, `transcript`, one
 `speech` segment per sentence (estimated word timings, empty visemes),
@@ -105,13 +107,18 @@ Edna-side patches to the imported UI (everything else is upstream):
 - `src/backend/WebSocketBackend.ts` — resolves site-relative URLs
   (`/avatar-ws`) against the page origin.
 - `vite.config.ts` — `/avatar-ws` → `ws://127.0.0.1:8765/avatar` proxy
-  for dev and preview servers.
+  for dev and preview servers (plus `/audio`, `/v1`, `/api`).
 - `src/core/controller.ts` — thinking timeout 20s → 180s (local RAG on
   CPU is slower than the upstream demo).
 - `src/platform/WebSpeech.ts` + `session.ts` — browser speech
   recognition: what the microphone hears is transcribed in Chrome/Edge
   and sent as `userText` (see Voice below).
-- `server/edna_avatar_server.py` — new: the Edna brain.
+- `server/fitme/edna/avatar_server.py` — the Edna brain, merged into the
+  fitme backend (no separate server copy to keep in sync).
+- `src/core/unifiedStream.ts` + Dock — canonical `/v1/events` notices;
+  `src/ui/Workspace.tsx` — PLM routes sharing the same stream store.
+- `src/render/Stage3D.tsx` — click-drag-only turntable rotation (hover
+  never rotates).
 
 ## Voice
 
@@ -175,7 +182,7 @@ itself is unreachable she says so.
 ## Development
 
     npm run dev        # development
-    npm test           # upstream vitest suite (32 tests)
+    npm test           # vitest suite (59 tests)
     npm run typecheck  # tsc, core + app
     npm run build      # production files in dist/
 
@@ -184,11 +191,12 @@ itself is unreachable she says so.
 | `/` | desktop or phone layout, chosen by size |
 | `/?view=watch` | watch layout |
 | `/devices.html` | phone and watch side by side |
-| `/?dev` | development rig panel (sliders, gestures, failure buttons) |
-| `/?flat` | flat-faces version when 3D is unavailable |
+| `/?view=dock` | 3D stage explicitly (desktop default) |
+| `/?view=library` (also `builder`, `fitting`, `pipeline`) | PLM workspace screens (lazy chunk, no Three.js) |
+| `/?dev` | development rig panel (sliders, gestures, failure buttons; needs the dev-panel build flag) |
 
-Python-side helpers (sentence segmentation, timings, fallback text) are
-unit-tested in the repo root: `python3 tests/test_avatar_server.py`.
+Python-side avatar tests live in `server/tests/` (`test_avatar_merge.py`,
+`test_avatar.py`, `test_avatar_async.py`; run from `server/`).
 
 The character rebuild assets (`tools/character/work`, `tools/motion/clips`,
 reference sheets) were not imported — the finished models in
@@ -197,37 +205,34 @@ reference sheets) were not imported — the finished models in
 
 ## Troubleshooting
 
-- **Docker: a different website answers on the UI port** — another
-  container (or a Windows-side app forwarded into WSL) already owns
-  that host port, so the browser never reaches our nginx (check the
-  ui container actually started: `docker compose ps`). Find the
-  squatter with `docker ps --filter publish=<port>` or
-  `ss -ltnp | grep :<port>`, then either stop it or set
-  `AVATAR_UI_PORT` in `.env` to a free port and
-  `docker compose up -d --force-recreate ui`. Default is 8090.
-- **Docker: `Bind for 0.0.0.0:8765 failed: port is already allocated`** — a
-  host-side `edna_avatar_server.py` from a non-Docker run (or a leftover
-  container) holds 8765. The server publishes **no** host port by
-  default (the UI uses the in-network nginx proxy), so after pulling
-  this state you can just `docker compose down && docker compose up`
-  without killing anything. If you uncomment the debug port mapping,
-  stop the host process first (`sudo fuser -k 8765/tcp`).
-- **Docker: nginx `host not found in upstream "server"`** — fixed by
-  resolving `server` per-request via Docker DNS in `nginx.conf`. If you
-  see it on an older image: `docker compose down`, pull/rebuild
-  (`docker compose up --build`), which also recreates any stale
-  container network attachments from a failed first run.
+- **Standalone nginx: `/avatar-ws` returns 502 / a different site answers
+  on the port** — the standalone image is a static front door only; the
+  backend must be reachable at the proxied host from the nginx container
+  (same Docker network). Prefer the merged topology (fitme serves
+  `/avatar/` itself). If another process owns your chosen host port,
+  pick a free one (`ss -ltnp | grep :<port>` finds the squatter).
+- **Port 8765 already allocated** — a leftover standalone avatar server
+  (`python -m fitme.edna.avatar_server`) or an old backend holds it.
+  In merged mode the WS server runs inside fitme on the API port's
+  process — stop the stray process (`sudo fuser -k 8765/tcp`) and start
+  `fitme.server` with `FITME_AVATAR=1` instead.
+- **Standalone nginx: `host not found in upstream`** — nginx resolves the
+  backend hostname per request via Docker DNS; a stale image or a
+  backend container on a different network causes this. Rebuild the
+  image (`docker build .`) and put backend + nginx on one network, or
+  use merged serving.
 - **New UI controls missing (e.g. no image-attach button)** — you're
-  looking at a stale bundle: rebuild the ui image (`git pull` then
-  `docker compose up --build`), then hard-refresh the page
-  (Ctrl+Shift+R) so the service worker picks up the new app. Verify
-  what the container actually serves with
-  `docker compose exec ui sh -c "grep -rl userImage /usr/share/nginx/html/assets"`
-  (no output = old image still running). Note the watch layout
-  (`≤260px` / `?view=watch`) has no composer by design — use the phone
-  or desktop layout for the microphone/attach controls.
-- **Status stuck on Offline/Connecting** — the Python server isn't
-  running, or the Vite proxy can't reach port 8765. Check terminal 1.
+  looking at a stale bundle: rebuild (`cd avatar-ui && npm run build`),
+  then hard-refresh the page (Ctrl+Shift+R) so the service worker picks
+  up the new app. Verify what was built with
+  `grep -rl userImage avatar-ui/dist/assets` (no output = old build).
+  Note the watch layout (`≤260px` / `?view=watch`) has no composer by
+  design — use the phone or desktop layout for the microphone/attach
+  controls.
+- **Status stuck on Offline/Connecting** — the backend isn't running with
+  the avatar enabled (`FITME_AVATAR=1`), or (in dev) the Vite proxy can't
+  reach WS :8765 / API :8080. Check terminal 1's log for the avatar WS
+  startup line.
 - **"SUPABASE_DB_URL is not set…" spoken by the avatar** — the server
   started but has no database URL in its environment; restart it with
   the variable set (see above).

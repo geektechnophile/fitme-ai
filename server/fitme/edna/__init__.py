@@ -2,7 +2,7 @@
 
 The garment-knowledge brain — corpus retrieval over Supabase pgvector plus
 the persona LLM turn — vendored into fitme so the agent calls Edna
-in-process instead of over the network. See docs/edna-consolidation.md for
+in-process instead of over the network. See docs/unified-architecture.md for
 the audit, the connector design and the boundary (the avatar
 voice/WebSocket pipeline and the offline ingestion CLI stay in the Edna
 deployment).

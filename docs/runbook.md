@@ -15,8 +15,10 @@ python -m fitme.server --probe      # pre-flight: bpy, eevee, ffmpeg, cuda, gpu 
 python -m fitme.server --port 8080  # serve; the thin client is at http://<host>:8080/app
 ```
 
-Browse page (test client): `/`. Thin mobile client: `/app`. REST contract: the docstring
-at the top of `fitme/server/api.py`.
+`/` redirects to `/app`. Thin mobile client: `/app`. Edna avatar UI: `/avatar/`
+(built `avatar-ui/dist` + `FITME_AVATAR=1`; PLM workspace at
+`/avatar/?view=library|builder|fitting|pipeline`). REST contract: the docstring
+at the top of `fitme/server/api.py`; system inventory: `docs/complete-reference.md`.
 
 ## 2. Model weights and the local LLM
 
@@ -45,9 +47,15 @@ The report (`<root>/jobs/profile-report.json`) gives peak VRAM/RAM per slot agai
 8192 MB ceiling. GPU numbers come from `nvidia-smi` (it sees the worker subprocesses).
 Re-run on the target PC after any driver or Blender change.
 
-## 4. What the agent does (Sprint 9)
+## 4. What the agent does (graph engine, default)
 
-`python -m fitme.agent run --workflow A|B|C …` (or `POST /api/agent/run` from the client):
+`python -m fitme.agent run --workflow A|B|C …` (or `POST /api/agent/run` from the client).
+Runs execute on the graph orchestrator (typed tools, slot leases, bounded
+self-repair, episodic memory); `POST /api/agent/run` submission counts as the
+HITL approval for gated walk stages. `FITME_AGENT_ENGINE=machine` restores the
+legacy `Orchestrator` path verbatim (rollback switch). For direct HITL control,
+set `FITME_V1_AGENT=1` and use `POST /v1/agent/runs` +
+`POST /v1/agent/runs/<id>/decision`.
 
 - **A** — 360° video → avatar (Slots 1–3). A rejected capture (blurry, dark, cut off)
   stops gracefully with recapture guidance — the same clip never retries.
@@ -57,7 +65,8 @@ Re-run on the target PC after any driver or Blender change.
   (Slot 5), walk render + stitch (Slots 6–7). Blanks/framing/exposure problems re-render
   only the affected cut with adjusted camera distance and exposure.
 
-**Hard cap: 2 automated retries per failing stage** (`--max-retries`). After that the
+**Hard cap: 2 automated repairs per failing stage** (attempts = repairs + 1;
+`--max-retries` on the legacy engine). After that the
 stage escalates into `agent_log.json` and the job ends `NEEDS_REVIEW` — a person looks,
 nothing loops, nothing crashes.
 
@@ -71,15 +80,16 @@ One data root (`<root>` = `server/` in development):
 | `gallery/` | catalogue + photo-built outfits (`outfit.json`, `outfit.glb`, `thumbnail.jpg`) | yes for `photo-*` folders; catalogue is regenerable | keep; a re-uploaded photo rebuilds in place (idempotent `photo_id`) |
 | `jobs/` | `job.json`, telemetry, outputs 1–4, `agent_log.json` | optional (logs) | retain 30 days, then prune folders whose jobs are terminal; keep `telemetry.json`/`agent_log.json` rows in `app.db` |
 | `uploads/` | staged capture videos and photos | no | prune to 7 days — they are inputs, already folded into the outputs |
-| `app.db` | users, avatars, outfits, jobs, events, telemetry | yes — small | keep forever |
+| `app.db` | users, avatars, outfits, catalogue, Edna registry (unified store) | yes — small | keep forever |
+| `jobs.db` | job queue + events, HITL checkpoints, episodic memory | yes — with `app.db` | keep forever |
 
-A backup is a copy of `app.db`, `avatars/` and `gallery/`:
+A backup is a copy of `app.db`, `jobs.db`, `avatars/` and `gallery/`:
 
 ```bash
-tar czf fitme-backup-$(date +%F).tar.gz server/app.db server/avatars server/gallery
+tar czf fitme-backup-$(date +%F).tar.gz server/app.db server/jobs.db server/avatars server/gallery
 ```
 
-## 6. The thin client (Sprint 10)
+## 6. The thin client
 
 `/app` is a mobile-first web client — one HTML file, one JS file, one CSS file. Screens:
 base confirmation, 360° capture upload, outfit photo upload (front + optional back),
@@ -108,6 +118,10 @@ Run these on the target PC before calling v1 done:
       bad framing → healed re-render; confirm `agent_log.json` escalation when a fault
       survives two retries
 - [ ] Backup script (§5) run once and restored on a second machine
+- [ ] (Optional) Avatar UI at `/avatar/` answers (text + voice); workspace
+      `?view=pipeline` lists jobs; `/v1/events` streams pipeline events
+- [ ] (Optional) With `FITME_V1_AGENT=1`: start a gated run via
+      `POST /v1/agent/runs`, approve it via `/decision`, confirm the episode lands
 - [ ] Open decisions closed: body-fitting stack, walk source, GPU model, catalogue age
       range (children), carry-over drapes (abaya, kaftan, patiala), real brand size
       charts, Expo vs Capacitor
@@ -123,4 +137,7 @@ Run these on the target PC before calling v1 done:
 | OOM on the card | run the profile (§3); if a single stage peaks above budget, lower `render_samples`/`pixels` or `cloth_substeps` in the request |
 | EEVEE exits 134 | driver issue; `auto` falls back to Cycles — check `--probe` (`FITME_CYCLES=1` forces Cycles, `FITME_EEVEE=1` forces EEVEE) |
 | EEVEE renders but the job is slow | check `--probe`'s `eevee_renderer`: llvmpipe/softpipe means EEVEE runs on the processor — `auto` rejects it and takes Cycles on OptiX/CUDA when the card offers one; `chosen` in the probe is what jobs will use |
+| `/v1/*` returns 401 | `FITME_GATEWAY_TOKEN` is set on the server — send `Authorization: Bearer <token>` / `X-FitMe-Token`, or `?token=` for SSE; unset the env to restore the trusted-network posture |
+| Split API: `/v1/events` misses pipeline events | the jobs.db bridge is off — it auto-enables under `--no-queue`; force with `FITME_EVENT_BRIDGE=1` and check the boot log line "jobs.db event bridge tailing …" |
+| Agent behaviour changed after upgrade | the graph engine is now default; `FITME_AGENT_ENGINE=machine` restores the legacy engine verbatim |
 | Walk render takes minutes per frame | `auto` should pick `cycles_cuda`/`cycles_optix`; if `chosen` is `cycles` the card is hidden from Blender — check `nvidia-smi`, and that nothing sets `CUDA_VISIBLE_DEVICES=-1` |

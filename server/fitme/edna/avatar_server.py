@@ -1,4 +1,4 @@
-"""Edna avatar backend, merged into the unified fitme backend (§9).
+"""Edna avatar backend, merged into the unified fitme backend (merged topology).
 
 Port of Edna's `avatar-ui/server/edna_avatar_server.py` with the brain
 calls replaced by fitme's in-process `EdnaService` + `fitme.edna.visuals`
