@@ -39,11 +39,11 @@ function initialRoute(): ShellRoute {
   try {
     const g = domGlobal();
     const loc = g.location;
-    if (!loc || !g.URLSearchParams) return { area: 'edna', tab: 'dock' };
+    if (!loc || !g.URLSearchParams) return { area: 'studio', tab: 'dock' };
     const small = isWatchViewport(loc.innerWidth || 9999, loc.innerHeight || 9999);
     return resolveShell(new g.URLSearchParams(loc.search), small);
   } catch {
-    return { area: 'edna', tab: 'dock' };
+    return { area: 'studio', tab: 'dock' };
   }
 }
 

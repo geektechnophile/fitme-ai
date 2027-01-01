@@ -5,8 +5,6 @@ import {
   CORE_TABS, STUDIO_TABS, isWatchViewport, type ShellArea, type ShellRoute,
 } from '../core/viewRouting';
 import { NavIcon } from './icons';
-import { Dock } from './Dock';
-import { Watch } from './Watch';
 
 // Core (PLM workspace) and Studio (migrated client/ surfaces) are lazy
 // routes — neither chunk imports the 3D stage (Three.js stays lazy inside
@@ -15,7 +13,7 @@ const Workspace = lazy(() => import('./Workspace'));
 const StudioView = lazy(() => import('./StudioView'));
 
 const NAV_LABELS: Record<string, string> = {
-  library: 'Library', builder: 'Builder', fitting: 'Fitting',
+  avatarfit: 'Avatar & Fit',
   pipeline: 'Pipeline', upgrade: 'Upgrade', page: 'Page',
   dock: 'Edna', watch: 'Watch',
 };
@@ -74,9 +72,14 @@ export function AppShell({ s }: { s: Session }) {
       setWatchSize(w);
       if (!w) return;
       const st = useAppStore.getState();
-      if (st.area === 'edna' && st.tab === 'dock') st.navigate({ area: 'edna', tab: 'watch' });
+      if (st.area === 'studio' && st.tab === 'dock') st.navigate({ area: 'studio', tab: 'watch' });
     };
     onResize();
+    { // deep-linking ?view=watch on a non-watch screen lands on the Dock
+      const st = useAppStore.getState();
+      if (!isWatchViewport(globalThis.innerWidth ?? 9999, globalThis.innerHeight ?? 9999)
+        && st.area === 'studio' && st.tab === 'watch') st.navigate({ area: 'studio', tab: 'dock' });
+    }
     globalThis.addEventListener?.('resize', onResize);
     return () => { globalThis.removeEventListener?.('resize', onResize); };
   }, []);
@@ -84,25 +87,21 @@ export function AppShell({ s }: { s: Session }) {
   let body: ReactNode;
   if (area === 'core') {
     body = <Suspense fallback={null}>
-      <Workspace s={s} tab={CORE_TABS.includes(tab as never) ? (tab as never) : 'library'}
+      <Workspace s={s} tab={CORE_TABS.includes(tab as never) ? (tab as never) : 'avatarfit'}
         onTabChange={t => navigate({ area: 'core', tab: t })} />
     </Suspense>;
-  } else if (area === 'studio') {
+  } else {
     body = <Suspense fallback={null}>
       <StudioView s={s} tab={STUDIO_TABS.includes(tab as never) ? (tab as never) : 'pipeline'} />
     </Suspense>;
-  } else if (tab === 'watch') {
-    body = <Watch s={s} />;
-  } else {
-    body = <Dock s={s} />;
   }
 
   return <div className={`shell${watchSize ? ' watch-size' : ''}`}>
     <nav className="navrail" aria-label="FitMe">
       <div className="nav-brand">FitMe</div>
       <NavSection area="core" label="Core" tabs={CORE_TABS} />
-      <NavSection area="studio" label="Studio" tabs={STUDIO_TABS} />
-      <NavSection area="edna" label="Edna" tabs={['dock', 'watch']} />
+      <NavSection area="studio" label="Studio"
+        tabs={STUDIO_TABS.filter(t => t !== 'watch' || watchSize)} />
       <LiveRail />
     </nav>
     <div className={`shell-main area-${area}`}>{body}</div>

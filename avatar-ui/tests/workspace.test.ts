@@ -1,29 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveView, resolveShell, shellUrl, isWatchViewport, isWorkspaceView, type WorkspaceTab } from '../src/core/viewRouting';
+import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listGallery, listJobs, normalizeList, createAvatar, fitWithin, jobProgress, prepareUpload } from '../src/ui/workspaceApi';
-
-describe('resolveView', () => {
-  const q = (s: string) => new URLSearchParams(s);
-  it('explicit views always win', () => {
-    expect(resolveView(q('view=watch'), false)).toBe('watch');
-    expect(resolveView(q('view=dock'), true)).toBe('dock');
-    expect(resolveView(q('view=library'), true)).toBe('library');
-    expect(resolveView(q('view=pipeline'), false)).toBe('pipeline');
-    expect(resolveView(q('view=workspace'), false)).toBe('library');
-  });
-  it('defaults preserve pre-workspace behaviour', () => {
-    expect(resolveView(q(''), false)).toBe('dock');
-    expect(resolveView(q(''), true)).toBe('watch');
-    expect(resolveView(q('view=bogus'), true)).toBe('watch');
-  });
-  it('isWorkspaceView guards the lazy route set', () => {
-    expect(isWorkspaceView('builder' as WorkspaceTab)).toBe(true);
-    expect(isWorkspaceView('dock')).toBe(false);
-    expect(isWorkspaceView(null)).toBe(false);
-  });
-});
+import { listAvatars, listGallery, listJobs, normalizeList, createAvatar, fitWithin, jobProgress, prepareUpload, avatarThumbUrl } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -62,35 +41,54 @@ describe('workspaceApi', () => {
     await expect(createAvatar({ sex: 'female', age: 25, height: 165 })).resolves.toEqual({ avatar_id: 'a1' });
     expect(JSON.parse(seenBody)).toMatchObject({ sex: 'female', age: 25, height: 165 });
   });
+  it('listAvatars unwraps /v1/avatars rows for the picker', async () => {
+    stubFetch(url => { expect(url).toContain('/v1/avatars'); return jsonRes([{ avatar_id: 'av-1', sex: 'female', artifacts: [] }]); });
+    await expect(listAvatars()).resolves.toEqual([{ avatar_id: 'av-1', sex: 'female', artifacts: [] }]);
+    stubFetch(() => jsonRes({ items: [{ avatar_id: 'av-2' }] }));
+    await expect(listAvatars()).resolves.toEqual([{ avatar_id: 'av-2' }]);
+  });
+  it('avatarThumbUrl prefers real preview artifacts, else None', () => {
+    expect(avatarThumbUrl({ avatar_id: 'av 1', artifacts: ['avatar.glb', 'face.png'] }))
+      .toBe('/api/avatars/av%201/artifacts/face.png');
+    expect(avatarThumbUrl({ avatar_id: 'av-2', artifacts: ['avatar.glb'] })).toBeNull();
+  });
 });
 
 describe('resolveShell (single-shell consolidation)', () => {
   const q = (s: string) => new URLSearchParams(s);
-  it('maps areas and tabs', () => {
-    // the Brain surface was removed: its links fall back to Studio/Pipeline
-    expect(resolveShell(q('view=studio&tab=brain'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
-    expect(resolveShell(q('view=studio'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
-    expect(resolveShell(q('view=core&tab=fitting'), false)).toEqual({ area: 'core', tab: 'fitting' });
-    expect(resolveShell(q('view=watch'), false)).toEqual({ area: 'edna', tab: 'watch' });
-    expect(resolveShell(q('view=edna&tab=watch'), false)).toEqual({ area: 'edna', tab: 'watch' });
+  it('Core holds only the merged Avatar & Fit tab; Edna lives under Studio', () => {
+    expect(resolveShell(q('view=core&tab=fitting'), false)).toEqual({ area: 'core', tab: 'avatarfit' });
+    expect(resolveShell(q('view=core'), false)).toEqual({ area: 'core', tab: 'avatarfit' });
+    expect(resolveShell(q('view=studio&tab=dock'), false)).toEqual({ area: 'studio', tab: 'dock' });
+    expect(resolveShell(q('view=edna'), false)).toEqual({ area: 'studio', tab: 'dock' });
+    expect(resolveShell(q('view=edna&tab=watch'), false)).toEqual({ area: 'studio', tab: 'watch' });
+    expect(resolveShell(q('view=watch'), false)).toEqual({ area: 'studio', tab: 'watch' });
+    expect(isCoreTab('avatarfit')).toBe(true);
+    expect(isCoreTab('library')).toBe(false);
+    expect(isCoreTab('fitting')).toBe(false);
+    expect(isStudioTab('dock')).toBe(true);
+    expect(isStudioTab('brain')).toBe(false);
   });
-  it('migrates legacy deep links', () => {
-    expect(resolveShell(q('view=library'), false)).toEqual({ area: 'core', tab: 'library' });
+  it('migrates legacy deep links (Library/Builder/Fitting → Avatar & Fit)', () => {
+    expect(resolveShell(q('view=library'), false)).toEqual({ area: 'core', tab: 'avatarfit' });
+    expect(resolveShell(q('view=builder'), false)).toEqual({ area: 'core', tab: 'avatarfit' });
+    expect(resolveShell(q('view=fitting'), false)).toEqual({ area: 'core', tab: 'avatarfit' });
     expect(resolveShell(q('view=pipeline'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(q('view=brain'), false)).toEqual({ area: 'studio', tab: 'pipeline' });
     expect(resolveShell(q('view=upgrade'), false)).toEqual({ area: 'studio', tab: 'upgrade' });
     expect(resolveShell(q('view=page'), false)).toEqual({ area: 'studio', tab: 'page' });
   });
-  it('defaults preserve pre-shell behaviour', () => {
-    expect(resolveShell(q(''), false)).toEqual({ area: 'edna', tab: 'dock' });
-    expect(resolveShell(q(''), true)).toEqual({ area: 'edna', tab: 'watch' });
-    expect(resolveShell(q('view=bogus'), true)).toEqual({ area: 'edna', tab: 'watch' });
+  it('defaults preserve pre-restructure behaviour inside Studio', () => {
+    expect(resolveShell(q(''), false)).toEqual({ area: 'studio', tab: 'dock' });
+    expect(resolveShell(q(''), true)).toEqual({ area: 'studio', tab: 'watch' });
+    expect(resolveShell(q('view=bogus'), true)).toEqual({ area: 'studio', tab: 'watch' });
   });
   it('shellUrl round-trips through resolveShell', () => {
     const url = shellUrl({ area: 'studio', tab: 'upgrade' });
     expect(url).toBe('?view=studio&tab=upgrade');
     expect(resolveShell(new URLSearchParams(url), false)).toEqual({ area: 'studio', tab: 'upgrade' });
-    expect(shellUrl({ area: 'edna', tab: 'dock' })).toBe('?view=dock');
+    expect(shellUrl({ area: 'studio', tab: 'dock' })).toBe('?view=studio&tab=dock');
+    expect(shellUrl({ area: 'core', tab: 'avatarfit' })).toBe('?view=core&tab=avatarfit');
   });
 });
 
@@ -99,7 +97,7 @@ describe('app store (one Zustand store)', () => {
     useAppStore.getState().navigate({ area: 'studio', tab: 'upgrade' });
     expect(useAppStore.getState().area).toBe('studio');
     expect(useAppStore.getState().tab).toBe('upgrade');
-    useAppStore.getState().navigate({ area: 'edna', tab: 'dock' });
+    useAppStore.getState().navigate({ area: 'studio', tab: 'dock' });
   });
   it('pushEvent keeps a bounded tail', () => {
     useAppStore.setState({ events: [] });

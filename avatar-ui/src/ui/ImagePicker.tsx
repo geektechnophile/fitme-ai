@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react';
+
+/** Upgrade-style item picker (ported from avatar-ui/upgrade image-picker.js):
+ * a trigger showing the current selection; open it for a popup dialog with
+ * the item image large, its name announced live, a `n / total` count,
+ * ‹ › buttons, a browse slider, touch-swipe on the picture, arrow keys,
+ * and a Select button. Items without a preview image fall back to an
+ * initials tile inside the same picture frame. Styling is the Upgrade
+ * bundle's picker CSS, copied exactly into styles.css (.picker-*). */
+
+export interface PickerItem {
+  value: string;
+  label: string;
+  imageUrl?: string | null;
+}
+
+function initials(label: string): string {
+  const words = label.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const first = words[0]?.[0] ?? '?';
+  const second = words[1]?.[0] ?? '';
+  return (first + second).toUpperCase();
+}
+
+export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled }: {
+  ariaLabel: string;
+  items: PickerItem[];
+  value: string;
+  onChange: (value: string) => void;
+  emptyText: string;
+  disabled?: boolean;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [index, setIndex] = useState(0);
+  const [imgOk, setImgOk] = useState(false);
+  const touchX = useRef<number | null>(null);
+
+  const selected = items.find(it => it.value === value);
+  const row = items[index];
+
+  useEffect(() => { setImgOk(false); }, [index, row?.imageUrl]);
+
+  const open = () => {
+    const dlg = dialogRef.current;
+    if (!dlg || dlg.open || items.length === 0) return;
+    setIndex(Math.max(0, items.findIndex(it => it.value === value)));
+    dlg.showModal();
+  };
+  const move = (i: number) => setIndex(Math.max(0, Math.min(items.length - 1, i)));
+
+  return <>
+    <button ref={triggerRef} type="button" className="picker-trigger" aria-haspopup="dialog"
+      aria-label={ariaLabel} disabled={disabled || items.length === 0}
+      title={items.length ? 'Open selection' : emptyText} onClick={open}>
+      {selected ? selected.label : items.length ? 'Browse and select  ›' : emptyText}
+    </button>
+    <dialog ref={dialogRef} className="picker-dialog" aria-label={ariaLabel}
+      onClose={() => triggerRef.current?.focus()}
+      onKeyDown={e => {
+        if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); move(index - 1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); move(index + 1); }
+      }}>
+      <button type="button" className="picker-close" aria-label="Close"
+        onClick={() => dialogRef.current?.close()}>×</button>
+      <h2>{ariaLabel}</h2>
+      {row ? <>
+        <div className={`picker-popup-image${row.imageUrl && imgOk ? '' : ' placeholder'}`}
+          onTouchStart={e => { touchX.current = e.touches[0]?.clientX ?? null; }}
+          onTouchEnd={e => {
+            const x = e.changedTouches[0]?.clientX;
+            if (touchX.current !== null && x !== undefined && Math.abs(x - touchX.current) > 45) {
+              move(index + (x < touchX.current ? 1 : -1));
+            }
+            touchX.current = null;
+          }}>
+          {row.imageUrl && imgOk
+            ? <img src={row.imageUrl} alt="" onError={() => setImgOk(false)} />
+            : <span className="picker-initials" aria-hidden="true">{initials(row.label)}</span>}
+          {row.imageUrl && !imgOk && (
+            <img src={row.imageUrl} alt="" className="picker-probe"
+              onLoad={() => setImgOk(true)} onError={() => setImgOk(false)} />)}
+        </div>
+        <p className="picker-popup-name" aria-live="polite">{row.label}</p>
+        <output className="picker-count">{index + 1} / {items.length}</output>
+        <div className="picker-controls">
+          <button type="button" aria-label="Previous item" disabled={index === 0}
+            onClick={() => move(index - 1)}>‹</button>
+          <input type="range" min="0" step="1" max={String(items.length - 1)} value={index}
+            aria-label="Browse items"
+            aria-valuetext={`${index + 1} of ${items.length}: ${row.label}`}
+            onChange={e => move(Number(e.target.value))} />
+          <button type="button" aria-label="Next item" disabled={index === items.length - 1}
+            onClick={() => move(index + 1)}>›</button>
+        </div>
+        <button type="button" className="picker-choose" onClick={() => {
+          onChange(row.value);
+          dialogRef.current?.close();
+        }}>Select</button>
+      </> : <p className="picker-empty">{emptyText}</p>}
+    </dialog>
+  </>;
+}

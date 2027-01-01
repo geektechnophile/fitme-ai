@@ -82,6 +82,31 @@ export const getHealth = (): Promise<Record<string, unknown>> => getJson('/v1/he
 export const createAvatar = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
   postJson('/v1/avatars', payload);
 
+/** One created avatar as the picker needs it (GET /v1/avatars rows carry
+ * the typed values, the fitted measurements and the artifact filenames). */
+export interface AvatarRow {
+  avatar_id: string;
+  sex?: string;
+  measurements?: Record<string, unknown>;
+  artifacts?: string[];
+  [key: string]: unknown;
+}
+
+export const listAvatars = async (): Promise<AvatarRow[]> =>
+  normalizeList<AvatarRow>(await getJson<unknown>('/v1/avatars'));
+
+/** Preview image for an avatar row when the build left one on disk
+ * (thumbnail/face previews), else null — the picker shows an initials
+ * tile instead of faking a picture. */
+export function avatarThumbUrl(row: AvatarRow): string | null {
+  for (const name of ['thumbnail.jpg', 'thumbnail.png', 'face.png', 'preview.jpg']) {
+    if ((row.artifacts ?? []).includes(name)) {
+      return `/api/avatars/${encodeURIComponent(row.avatar_id)}/artifacts/${name}`;
+    }
+  }
+  return null;
+}
+
 export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
   postJson('/v1/agent/run', payload);
 

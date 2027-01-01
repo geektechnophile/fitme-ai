@@ -4,23 +4,26 @@ import { useAppStore } from '../core/store';
 import { NavIcon } from './icons';
 import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
 import {
-  createAvatar, galleryThumbUrl, getHealth, getJobLog, jobProgress, listGallery, listJobs,
-  submitAgentRun, uploadFile, type GalleryItem, type JobLog, type JobRow,
+  avatarThumbUrl, createAvatar, galleryThumbUrl, getJobLog, jobProgress, listAvatars,
+  listGallery, submitAgentRun, uploadFile,
+  type AvatarRow, type GalleryItem, type JobLog,
 } from './workspaceApi';
+import { ImagePicker } from './ImagePicker';
 
-/** Phase 4 PLM workspace: Library / Builder / Fitting / Pipeline as routes
- * of the avatar SPA. This chunk never imports the 3D stage (Stage3D stays
- * lazy inside the Dock route), and every panel reads/writes through the
- * same-origin REST API plus the shared unified stream — Edna's stage and
- * the workspace are two views of one session, not two apps. */
+/** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
+ * (Library/Builder/Fitting merged). This chunk never imports the 3D
+ * stage (Stage3D stays lazy inside the Dock route of Studio), and every
+ * panel reads/writes through the same-origin REST API plus the shared
+ * unified stream — Edna's stage and the workspace are two views of one
+ * session, not two apps. */
 
 const TITLES: Record<WorkspaceTab, string> = {
-  library: 'Library', builder: 'Avatar Builder', fitting: 'Fitting', pipeline: 'Pipeline / PLM',
+  avatarfit: 'Avatar & Fit',
 };
 
-/** Core area panels (FitMe Core): Library / Builder / Fitting are owned by
- * the AppShell nav rail now (controlled `tab`); Pipeline lives in Studio.
- * The legacy `?view=<tab>` deep links still land here via resolveShell. */
+/** Core area panel (FitMe Core): the single Avatar & Fit tab — build an
+ * avatar, then fit a wardrobe garment onto a picked avatar, with the
+ * Upgrade-style popup pickers. Pipeline lives in Studio. */
 
 function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -50,29 +53,6 @@ function LiveTicker({ s }: { s: Session }) {
       {ev.type}{ev.stage ? ` · ${ev.stage}` : ''}{ev.job_id ? ` · ${ev.job_id}` : ''}
     </span>)}
   </div>;
-}
-
-function LibraryPanel() {
-  const [q, setQ] = useState('');
-  const { data, error, loading } = useRemote<GalleryItem[]>(() => listGallery(q), [q]);
-  return <section aria-label="Garment library">
-    <form className="ws-search" onSubmit={(e: FormEvent) => e.preventDefault()}>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search garments…" aria-label="Search garments" />
-    </form>
-    {loading && <p className="ws-dim">Loading library…</p>}
-    {error && <p className="ws-error" role="alert">Library unavailable: {error}</p>}
-    {data && data.length === 0 && <p className="ws-dim">No garments yet. Build one in Avatar Builder.</p>}
-    <div className="ws-grid">
-      {(data ?? []).map(item => {
-        const thumb = galleryThumbUrl(item);
-        return <article className="ws-card" key={item.outfit_id}>
-          {thumb && <img src={thumb} alt="" loading="lazy" />}
-          <h3>{item.name || item.outfit_id}</h3>
-          <p className="ws-dim">{item.category || 'garment'} · {item.built ? 'built' : 'not built'}</p>
-        </article>;
-      })}
-    </div>
-  </section>;
 }
 
 /** Live progress for one submitted job (avatar build / fitting): polls the
@@ -150,27 +130,58 @@ function JobProgress({ jobId, label, onDone }: {
   </div>;
 }
 
-function BuilderPanel() {
+function AvatarFitPanel() {
+  // --- build an avatar
   const [form, setForm] = useState({ sex: 'female', age: '25', height: '165', avatar_id: '' });
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [trackJob, setTrackJob] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [buildResult, setBuildResult] = useState<string | null>(null);
+  const [buildError, setBuildError] = useState<string | null>(null);
   const [uploadState, setUploadState] = useState<string | null>(null);
+  const [buildJob, setBuildJob] = useState<string | null>(null);
+  const [busyBuild, setBusyBuild] = useState(false);
+  const [builtId, setBuiltId] = useState('');
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }));
-  const submit = async (e: FormEvent) => {
+
+  // --- pickers: created avatars + wardrobe (Upgrade-style popup pickers)
+  const [avatarRows, setAvatarRows] = useState<AvatarRow[]>([]);
+  const [avatarsError, setAvatarsError] = useState<string | null>(null);
+  const [selAvatar, setSelAvatar] = useState('');
+  const [selOutfit, setSelOutfit] = useState('');
+  const gallery = useRemote<GalleryItem[]>(() => listGallery(''), []);
+  const loadAvatars = () => listAvatars()
+    .then(rows => { setAvatarRows(rows); setAvatarsError(null); })
+    .catch((e: unknown) => setAvatarsError(e instanceof Error ? e.message : String(e)));
+  useEffect(() => { void loadAvatars(); }, []);
+  useEffect(() => {
+    if (!selAvatar && avatarRows.length) setSelAvatar(avatarRows[0]!.avatar_id);
+  }, [avatarRows, selAvatar]);
+  useEffect(() => {
+    const items = gallery.data ?? [];
+    if (!selOutfit && items.length) {
+      setSelOutfit(items.find(i => i.built)?.outfit_id ?? items[0]!.outfit_id);
+    }
+  }, [gallery.data, selOutfit]);
+
+  // --- fit
+  const [fitForm, setFitForm] = useState({ workflow: 'C', video: false });
+  const [fitResult, setFitResult] = useState<string | null>(null);
+  const [fitError, setFitError] = useState<string | null>(null);
+  const [fitJob, setFitJob] = useState<string | null>(null);
+  const [busyFit, setBusyFit] = useState(false);
+
+  const buildSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null); setResult(null); setTrackJob(null); setBusy(true);
+    setBuildError(null); setBuildResult(null); setBuildJob(null); setBusyBuild(true); setBuiltId('');
     try {
       const out = await createAvatar({
         sex: form.sex, age: Number(form.age), height: Number(form.height),
         ...(form.avatar_id.trim() ? { avatar_id: form.avatar_id.trim() } : {}),
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
-      if (jobId) setTrackJob(jobId); else setBusy(false);
-      setResult(JSON.stringify(out, null, 1).slice(0, 600));
-    } catch (err) { setBusy(false); setError(err instanceof Error ? err.message : String(err)); }
+      setBuiltId(String((out as Record<string, unknown>).avatar_id ?? ''));
+      if (jobId) setBuildJob(jobId); else setBusyBuild(false);
+      setBuildResult(JSON.stringify(out, null, 1).slice(0, 600));
+    } catch (err) { setBusyBuild(false); setBuildError(err instanceof Error ? err.message : String(err)); }
   };
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -182,81 +193,90 @@ function BuilderPanel() {
     } catch (err) { setUploadState(`upload failed: ${err instanceof Error ? err.message : String(err)}`); }
     e.target.value = '';
   };
-  return <section aria-label="Avatar builder">
-    <form className="ws-form" onSubmit={submit}>
-      <label>Sex <select value={form.sex} onChange={set('sex')}><option value="female">female</option><option value="male">male</option></select></label>
-      <label>Age <input type="number" min="1" max="120" value={form.age} onChange={set('age')} required /></label>
-      <label>Height (cm) <input type="number" min="50" max="250" value={form.height} onChange={set('height')} required /></label>
-      <label>Avatar ID (optional) <input value={form.avatar_id} onChange={set('avatar_id')} placeholder="auto-generated when empty" /></label>
-      <button type="submit" disabled={busy}>{busy ? 'Building…' : 'Build avatar'}</button>
-    </form>
-    {trackJob && <JobProgress jobId={trackJob} label="Building avatar" onDone={() => setBusy(false)} />}
-    <label className="ws-upload">Capture/photo upload <input type="file" accept="image/*,video/*" onChange={onFile} /></label>
-    {uploadState && <p className="ws-dim">{uploadState}</p>}
-    {error && <p className="ws-error" role="alert">{error}</p>}
-    {result && <pre className="ws-result">{result}</pre>}
-  </section>;
-}
-
-function FittingPanel() {
-  const [form, setForm] = useState({ avatar: '', outfit: '', workflow: 'C', video: false });
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [trackJob, setTrackJob] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent) => {
+  const fitSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null); setResult(null); setTrackJob(null); setBusy(true);
+    setFitError(null); setFitResult(null); setFitJob(null); setBusyFit(true);
     try {
       const out = await submitAgentRun({
-        workflow: form.workflow, avatar: form.avatar.trim(), outfit: form.outfit.trim(),
-        ...(form.video ? { video: true } : {}),
+        workflow: fitForm.workflow, avatar: selAvatar,
+        ...(selOutfit ? { outfit: selOutfit } : {}),
+        ...(fitForm.video ? { video: true } : {}),
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
-      if (jobId) setTrackJob(jobId); else setBusy(false);
-      setResult(`job ${jobId} queued — live progress below.`);
-    } catch (err) { setBusy(false); setError(err instanceof Error ? err.message : String(err)); }
+      if (jobId) setFitJob(jobId); else setBusyFit(false);
+      setFitResult(`job ${jobId} queued — live progress below.`);
+    } catch (err) { setBusyFit(false); setFitError(err instanceof Error ? err.message : String(err)); }
   };
-  return <section aria-label="Fitting">
-    <form className="ws-form" onSubmit={submit}>
-      <label>Workflow <select value={form.workflow} onChange={e => setForm(f => ({ ...f, workflow: e.target.value }))}>
-        <option value="A">A — video → avatar</option><option value="B">B — photo → asset</option><option value="C">C — fit (+walk)</option>
-      </select></label>
-      <label>Avatar ID <input value={form.avatar} onChange={e => setForm(f => ({ ...f, avatar: e.target.value }))} required /></label>
-      <label>Outfit ID <input value={form.outfit} onChange={e => setForm(f => ({ ...f, outfit: e.target.value }))} /></label>
-      <label><input type="checkbox" checked={form.video} onChange={e => setForm(f => ({ ...f, video: e.target.checked }))} /> Render walk video</label>
-      <button type="submit" disabled={busy}>{busy ? 'Fitting…' : 'Run fitting'}</button>
-    </form>
-    {error && <p className="ws-error" role="alert">{error}</p>}
-    {result && <p className="ws-result-text" role="status">{result}</p>}
-    {trackJob && <JobProgress jobId={trackJob} label="Fitting garment" onDone={() => setBusy(false)} />}
-  </section>;
-}
 
-function PipelinePanel() {
-  const health = useRemote(() => getHealth());
-  const jobs = useRemote<JobRow[]>(() => listJobs());
-  return <section aria-label="Pipeline and jobs">
-    {health.error && <p className="ws-error" role="alert">API unavailable: {health.error}</p>}
-    {health.data && <p className="ws-dim">API {String(health.data.status ?? 'ok')}
-      {typeof health.data.queued === 'number' ? ` · queued ${health.data.queued}` : ''}
-      {typeof health.data.running === 'number' ? ` · running ${health.data.running}` : ''}</p>}
-    {jobs.loading && <p className="ws-dim">Loading jobs…</p>}
-    {jobs.error && <p className="ws-error" role="alert">Jobs unavailable: {jobs.error}</p>}
-    {jobs.data && jobs.data.length === 0 && <p className="ws-dim">No jobs yet — run a fitting first.</p>}
-    <ol className="ws-jobs">
-      {(jobs.data ?? []).map(job => <li key={job.job_id}>
-        <strong>{job.job_id}</strong> <span className="ws-dim">{job.template ?? 'job'} · {job.status ?? '?'}</span>
-      </li>)}
-    </ol>
-  </section>;
+  const avatarItems = avatarRows.map(row => {
+    const m = (row.measurements ?? {}) as Record<string, unknown>;
+    const bits = [row.avatar_id,
+      row.sex ?? (typeof m.sex === 'string' ? m.sex : ''),
+      m.height ? `${m.height}cm` : '', m.age ? `${m.age}y` : ''].filter(Boolean);
+    return { value: row.avatar_id, label: bits.join(' · '), imageUrl: avatarThumbUrl(row) };
+  });
+  const outfitItems = (gallery.data ?? []).map(item => ({
+    value: item.outfit_id,
+    label: `${item.name || item.outfit_id}${item.category ? ` · ${item.category}` : ''}${item.built ? '' : ' · not built'}`,
+    imageUrl: galleryThumbUrl(item),
+  }));
+
+  return <div className="avatarfit">
+    <section className="avatarfit-sec" aria-label="Build avatar">
+      <h2>Build avatar</h2>
+      <form className="ws-form" onSubmit={buildSubmit}>
+        <label>Sex <select value={form.sex} onChange={set('sex')}><option value="female">female</option><option value="male">male</option></select></label>
+        <label>Age <input type="number" min="1" max="120" value={form.age} onChange={set('age')} required /></label>
+        <label>Height (cm) <input type="number" min="50" max="250" value={form.height} onChange={set('height')} required /></label>
+        <label>Avatar ID (optional) <input value={form.avatar_id} onChange={set('avatar_id')} placeholder="auto-generated when empty" /></label>
+        <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
+      </form>
+      <label className="ws-upload">Capture/photo upload <input type="file" accept="image/*,video/*" onChange={onFile} /></label>
+      {uploadState && <p className="ws-dim">{uploadState}</p>}
+      {buildError && <p className="ws-error" role="alert">{buildError}</p>}
+      {buildJob && <JobProgress jobId={buildJob} label="Building avatar" onDone={() => {
+        setBusyBuild(false);
+        void loadAvatars();
+        if (builtId) setSelAvatar(builtId);
+      }} />}
+      {buildResult && <pre className="ws-result">{buildResult}</pre>}
+    </section>
+    <section className="avatarfit-sec" aria-label="Fit garment">
+      <h2>Fit garment</h2>
+      <div className="picker-field">
+        <span>Avatar</span>
+        <ImagePicker ariaLabel="Choose avatar" items={avatarItems} value={selAvatar}
+          onChange={setSelAvatar} emptyText="No saved avatars — create one first." />
+        {avatarsError && <p className="ws-error">Avatars unavailable: {avatarsError}</p>}
+        {!avatarRows.length && !avatarsError && <p className="ws-dim">No saved avatars yet — build one above and it will appear here.</p>}
+      </div>
+      <div className="picker-field">
+        <span>Wardrobe</span>
+        <ImagePicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
+          onChange={setSelOutfit} emptyText="No garments in the wardrobe yet." />
+        {gallery.loading && <p className="ws-dim">Loading wardrobe…</p>}
+        {gallery.error && <p className="ws-error">Wardrobe unavailable: {gallery.error}</p>}
+      </div>
+      <form className="ws-form" onSubmit={fitSubmit}>
+        <label>Workflow <select value={fitForm.workflow} onChange={e => setFitForm(f => ({ ...f, workflow: e.target.value }))}>
+          <option value="A">A — video → avatar</option><option value="B">B — photo → asset</option><option value="C">C — fit (+walk)</option>
+        </select></label>
+        <label><input type="checkbox" checked={fitForm.video} onChange={e => setFitForm(f => ({ ...f, video: e.target.checked }))} /> Render walk video</label>
+        <button type="submit" disabled={busyFit || !selAvatar}>{busyFit ? 'Fitting…' : 'Run fitting'}</button>
+      </form>
+      {!selAvatar && <p className="ws-dim">Build or pick an avatar first — fitting needs a body to dress.</p>}
+      {fitError && <p className="ws-error" role="alert">{fitError}</p>}
+      {fitResult && <p className="ws-result-text" role="status">{fitResult}</p>}
+      {fitJob && <JobProgress jobId={fitJob} label="Fitting garment" onDone={() => setBusyFit(false)} />}
+    </section>
+  </div>;
 }
 
 function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
   s: Session; initial?: WorkspaceTab; tab?: WorkspaceTab;
   onTabChange?: (tab: WorkspaceTab) => void;
 }) {
-  const [internalTab, setInternalTab] = useState<WorkspaceTab>(initial ?? 'library');
+  const [internalTab, setInternalTab] = useState<WorkspaceTab>(initial ?? 'avatarfit');
   const navigate = useAppStore(state => state.navigate);
   const tab = controlledTab ?? internalTab;
   const setTab = (next: WorkspaceTab) => { setInternalTab(next); onTabChange?.(next); };
@@ -265,14 +285,11 @@ function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
       <h1>{TITLES[tab]}</h1>
       <nav aria-label="Workspace">
         {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}><span className="nav-ic" aria-hidden="true"><NavIcon name={v} /></span><span>{TITLES[v]}</span></button>)}
-        <button type="button" className="ws-edna" onClick={() => navigate({ area: 'edna', tab: 'dock' })}>Edna stage</button>
+        <button type="button" className="ws-edna" onClick={() => navigate({ area: 'studio', tab: 'dock' })}>Edna stage</button>
       </nav>
       <LiveTicker s={s} />
     </header>
-    {tab === 'library' && <LibraryPanel />}
-    {tab === 'builder' && <BuilderPanel />}
-    {tab === 'fitting' && <FittingPanel />}
-    {tab === 'pipeline' && <PipelinePanel />}
+    {tab === 'avatarfit' && <AvatarFitPanel />}
   </main>;
 }
 

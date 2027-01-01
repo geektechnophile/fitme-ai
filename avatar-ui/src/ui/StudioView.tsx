@@ -5,6 +5,8 @@ import type { StudioTab } from '../core/viewRouting';
 import {
   getHealth, listJobs, PAGE_EMBED_URL, UPGRADE_FRAME_URL, type JobRow,
 } from './workspaceApi';
+import { Dock } from './Dock';
+import { Watch } from './Watch';
 
 /** FitMe Studio (consolidation): the migrated client/ surfaces as lazy
  * routes of the one SPA — Pipeline (health/jobs over /v1 + the shared live
@@ -49,7 +51,11 @@ function PipelinePanel() {
   </section>;
 }
 
-export function StudioView({ tab }: { s: Session; tab: StudioTab }) {
+export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
+  // Edna lives under Studio now: its Dock (and, on watch-sized screens
+  // only, the Watch face) render full-bleed without the studio padding.
+  if (tab === 'dock') return <Dock s={s} />;
+  if (tab === 'watch') return <Watch s={s} />;
   return <main className="studio">
     {tab === 'pipeline' && <PipelinePanel />}
     {tab === 'upgrade' && <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
