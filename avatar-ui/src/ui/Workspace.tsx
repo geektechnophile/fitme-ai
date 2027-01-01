@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
-import { FitIcon, NavIcon } from './icons';
-import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
+import { FitIcon } from './icons';
 import {
-  avatarThumbUrl, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS,
+  avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, PERSON_RANGES,
   filterGalleryByMaterial, filterGalleryForAvatar, galleryThumbUrl,
   getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
@@ -18,10 +17,6 @@ import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
  * stage (Stage3D stays lazy inside the Dock route of Studio); every panel
  * reads/writes through the same-origin REST API — job progress polls the
  * structured job log, and the shared unified stream feeds the Dock only. */
-
-const TITLES: Record<WorkspaceTab, string> = {
-  avatarfit: 'Avatar & Fit',
-};
 
 /** Core area panel (FitMe Core): the single Avatar & Fit tab — build an
  * avatar, then fit a wardrobe garment onto a picked avatar, with the
@@ -115,14 +110,15 @@ function JobProgress({ jobId, label, onDone }: {
 
 /** Progress-style numeric selector: a slider with a live readout (the
  * feedback is the number itself), replacing free-typed number inputs. */
-function SliderField({ label, value, min, max, unit, onChange }: {
+function SliderField({ label, value, min, max, unit, onChange, hint }: {
   label: string; value: number; min: number; max: number; unit: string;
-  onChange: (value: number) => void;
+  onChange: (value: number) => void; hint?: string;
 }) {
   return <label className="slider-field">
     <span className="slider-head"><span>{label}</span><output aria-live="polite">{value}{unit}</output></span>
     <input type="range" min={min} max={max} step="1" value={value} aria-label={label}
       aria-valuetext={`${value}${unit}`} onChange={e => onChange(Number(e.target.value))} />
+    {hint && <span className="slider-hint" role="note">{hint}</span>}
   </label>;
 }
 
@@ -134,12 +130,17 @@ function AvatarFitPanel() {
   const [buildJob, setBuildJob] = useState<string | null>(null);
   const [busyBuild, setBusyBuild] = useState(false);
   const [builtId, setBuiltId] = useState('');
-  // Sliders use the backend Person field ranges directly (age 0–80,
-  // height 45–230 cm, weight 2–300 kg). Moving one slider never touches
-  // another: an implausible combination is refused by the server with a
-  // plain message, shown under the form.
+  // Sliders use the backend Person ranges (age 0–80, height 45–230 cm;
+  // weight follows the server's BMI 9–75 band for the current height).
+  // Moving one slider never touches another value: a weight outside the
+  // band is flagged under its slider and refused by the server with a
+  // plain message if submitted anyway.
   const setNumber = (k: 'age' | 'height' | 'weight') => (value: number) =>
     setForm(f => ({ ...f, [k]: value }));
+  const weightBand = backendWeightBand(form.height);
+  const weightHint = form.weight < weightBand.min || form.weight > weightBand.max
+    ? `backend accepts ${weightBand.min}–${weightBand.max} kg at ${form.height} cm`
+    : undefined;
 
   // --- pickers: created avatars + wardrobe (Upgrade-style popup pickers)
   const [avatarRows, setAvatarRows] = useState<AvatarRow[]>([]);
@@ -248,9 +249,10 @@ function AvatarFitPanel() {
             </button>
           </div>
         </div>
-        <SliderField label="Age" value={form.age} min={0} max={80} unit="y" onChange={setNumber('age')} />
-        <SliderField label="Height" value={form.height} min={45} max={230} unit="cm" onChange={setNumber('height')} />
-        <SliderField label="Weight" value={form.weight} min={2} max={300} unit="kg" onChange={setNumber('weight')} />
+        <SliderField label="Age" value={form.age} min={PERSON_RANGES.age[0]} max={PERSON_RANGES.age[1]} unit="y" onChange={setNumber('age')} />
+        <SliderField label="Height" value={form.height} min={PERSON_RANGES.height[0]} max={PERSON_RANGES.height[1]} unit="cm" onChange={setNumber('height')} />
+        <SliderField label="Weight" value={form.weight} min={weightBand.min} max={weightBand.max} unit="kg"
+          hint={weightHint} onChange={setNumber('weight')} />
         <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
       </form>
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
@@ -324,21 +326,12 @@ function AvatarFitPanel() {
   </div>;
 }
 
-function WorkspaceInner({ s: _s, initial, tab: controlledTab, onTabChange }: {
-  s: Session; initial?: WorkspaceTab; tab?: WorkspaceTab;
-  onTabChange?: (tab: WorkspaceTab) => void;
-}) {
-  const [internalTab, setInternalTab] = useState<WorkspaceTab>(initial ?? 'avatarfit');
-  const tab = controlledTab ?? internalTab;
-  const setTab = (next: WorkspaceTab) => { setInternalTab(next); onTabChange?.(next); };
+function WorkspaceInner({ s: _s }: { s: Session }) {
   return <main className="workspace">
     <header className="ws-head">
-      <h1>{TITLES[tab]}</h1>
-      <nav aria-label="Workspace">
-        {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}><span className="nav-ic" aria-hidden="true"><NavIcon name={v} /></span><span>{TITLES[v]}</span></button>)}
-      </nav>
+      <h1>Avatar &amp; Fit</h1>
     </header>
-    {tab === 'avatarfit' && <AvatarFitPanel />}
+    <AvatarFitPanel />
   </main>;
 }
 

@@ -17,7 +17,7 @@ SERVER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SERVER))
 
 from fitme.server import EXIT_STATUS  # noqa: E402
-from fitme.server.api import App, make_server  # noqa: E402
+from fitme.server.api import App, enrich_outfit_spec, make_server  # noqa: E402
 from fitme.server.db import Database  # noqa: E402
 from fitme.server.gallery import scan_built, seed_catalogue  # noqa: E402
 from fitme.server.queue import JobQueue  # noqa: E402
@@ -1644,3 +1644,29 @@ def test_stage_five_material_outputs_and_unverified_evidence(db, root):
                if x['id'] == 'review_physical-tests.pdf')
     html = app.dispatch('GET', '/api/jobs/logjob0001/pipeline/stages/5/workbook.html', {}, b'')
     assert 'material-preview.glb' in html.body and 'industry_baseline_default' in html.body
+
+def test_enrich_outfit_spec_resolves_gallery_build_ids(db):
+    """A wardrobe pick sends the gallery/build id (entry+tier); the agent run
+    must carry the row's spec or the fit stage faults 'nothing to fit'."""
+    spec = {"name": "Trousers", "pieces": [{"name": "legs"}]}
+    db.upsert_outfit({"outfit_id": "young-adults-female-trousers-m", "name": "Trousers",
+                      "variant": "", "category": "bottom", "sex": "female",
+                      "age_group": "young_adults", "min_age": 20, "max_age": 40,
+                      "simulation_wave": 1, "default_fabric": "cotton",
+                      "view_coverage": "front_back", "built": 0, "status": "pending",
+                      "faults": [], "folder": None, "thumbnail": None, "preview": None,
+                      "pattern": None, "spec": spec})
+    req = {"outfit": "young-adults-female-trousers-m"}
+    enrich_outfit_spec(db, req)
+    assert req["spec"] == spec
+    # a client-supplied spec always wins
+    req2 = {"outfit": "young-adults-female-trousers-m", "spec": {"name": "Mine"}}
+    enrich_outfit_spec(db, req2)
+    assert req2["spec"] == {"name": "Mine"}
+    # a bare catalogue entry id or an unknown outfit: left for the fit stage
+    req3 = {"outfit": "young-adults-female-trousers"}
+    enrich_outfit_spec(db, req3)
+    assert "spec" not in req3
+    req4 = {}
+    enrich_outfit_spec(db, req4)
+    assert req4 == {}

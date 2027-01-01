@@ -115,6 +115,23 @@ export function avatarThumbUrl(row: AvatarRow): string | null {
   return null;
 }
 
+/** The backend Person ranges (server/fitme/avatar.py): sex male/female,
+ * age 0–80, height 45–230 cm, weight field 2–300 kg further limited by the
+ * BMI 9–75 validator — so the weight the server accepts depends on height. */
+export const PERSON_RANGES = {
+  age: [0, 80], height: [45, 230], weight: [2, 300], bmi: [9, 75],
+} as const;
+
+/** The weight band the backend accepts at a given height: the field range
+ * intersected with BMI 9–75, rounded to whole kilograms inside the band. */
+export function backendWeightBand(heightCm: number): { min: number; max: number } {
+  const h2 = (heightCm / 100) ** 2;
+  return {
+    min: Math.ceil(Math.max(PERSON_RANGES.weight[0], PERSON_RANGES.bmi[0] * h2)),
+    max: Math.floor(Math.min(PERSON_RANGES.weight[1], PERSON_RANGES.bmi[1] * h2)),
+  };
+}
+
 export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record<string, unknown>> =>
   postJson('/v1/agent/run', payload);
 

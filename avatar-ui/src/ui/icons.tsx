@@ -1,5 +1,5 @@
 /** Inline stroke icons for the shell nav (single set, currentColor).
- * Kept dependency-free: 24x24 grid, round caps, sized by CSS (.nav-ic svg). */
+ * Kept dependency-free: 24x24 grid, round caps, sized by CSS (.nav-ic-svg). */
 
 const PATHS: Record<string, string[]> = {
   library: [

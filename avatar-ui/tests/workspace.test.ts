@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode, backendWeightBand, PERSON_RANGES } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -269,5 +269,32 @@ describe('pipelineViewMode (stage view types)', () => {
     expect(pipelineViewMode(null)).toBe('list');
     expect(pipelineViewMode(undefined)).toBe('list');
     expect(pipelineViewMode('kanban')).toBe('list');
+  });
+});
+
+describe('backendWeightBand (Person BMI 9-75 at the current height)', () => {
+  it('mirrors the backend Person field ranges', () => {
+    expect(PERSON_RANGES.age).toEqual([0, 80]);
+    expect(PERSON_RANGES.height).toEqual([45, 230]);
+    expect(PERSON_RANGES.weight).toEqual([2, 300]);
+    expect(PERSON_RANGES.bmi).toEqual([9, 75]);
+  });
+  it('intersects BMI 9-75 with the 2-300 kg field range', () => {
+    expect(backendWeightBand(170)).toEqual({ min: 27, max: 216 }); // 9*2.89=26.01, 75*2.89=216.75
+    expect(backendWeightBand(165)).toEqual({ min: 25, max: 204 }); // 9*2.7225=24.5, 75*2.7225=204.19
+    expect(backendWeightBand(100)).toEqual({ min: 9, max: 75 });
+    expect(backendWeightBand(45)).toEqual({ min: 2, max: 15 });    // field floor wins below, BMI cap above
+    expect(backendWeightBand(230)).toEqual({ min: 48, max: 300 }); // 9*5.29=47.61, field cap wins above
+  });
+  it('every height in the slider range has a non-empty band inside 2-300', () => {
+    for (let h = 45; h <= 230; h++) {
+      const band = backendWeightBand(h);
+      expect(band.min).toBeLessThanOrEqual(band.max);
+      expect(band.min).toBeGreaterThanOrEqual(2);
+      expect(band.max).toBeLessThanOrEqual(300);
+      const bmiAt = (w: number) => w / (h / 100) ** 2;
+      expect(bmiAt(band.min)).toBeGreaterThanOrEqual(9);
+      expect(bmiAt(band.max)).toBeLessThanOrEqual(75);
+    }
   });
 });

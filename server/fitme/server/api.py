@@ -117,6 +117,28 @@ def clean(row: dict, *fields: str) -> dict:
     return out
 
 
+def enrich_outfit_spec(db, request: dict) -> None:
+    """A gallery outfit id rides along with its stored spec.
+
+    The wardrobe sends the gallery/build id (entry + variant + tier, e.g.
+    'young-adults-female-trousers-m'), which the catalogue lookup in the
+    fitting stage cannot resolve (no entry id starts with the longer build
+    id) — so an agent run naming a gallery outfit carries the row's spec
+    and the fit takes the spec path, exactly like upgrade_fit_job does. A
+    client-supplied spec always wins; an unknown outfit id is left alone
+    for the fit stage to resolve (catalogue entry id) or fault clearly.
+    """
+    outfit_id = request.get("outfit")
+    if not isinstance(outfit_id, str) or not outfit_id or request.get("spec"):
+        return
+    row = db.outfit(outfit_id)
+    if not row:
+        return
+    spec = clean(dict(row), "spec").get("spec")
+    if spec:
+        request["spec"] = spec
+
+
 # /v1 -> /api alias prefixes (single-gateway migration; auth gate above
 # applies to the /v1 spelling). Longest/leading segment wins by prefix+"/".
 _V1_ALIASES = (
@@ -1678,6 +1700,9 @@ class App:
                     self.root.root, self.db, request["avatar"]))
             except ValueError as e:
                 return bad(400, str(e))
+        # A gallery outfit id carries its stored spec (see enrich_outfit_spec):
+        # without it the fit stage finds neither a catalogue entry nor a spec.
+        enrich_outfit_spec(self.db, request)
         # Ramp walk assets: the request names a stage and/or a walk type; the resolved,
         # cached records ride along with the request so the walk job reuses them
         # instead of generating a stage or a walk again. `walk_fresh` is the owner's
