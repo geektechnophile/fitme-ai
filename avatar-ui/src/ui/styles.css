@@ -123,7 +123,7 @@ progress{accent-color:var(--neon)}
 
 /* --- merged Avatar & Fit tab --- */
 .avatarfit { padding: 22px; display: grid; gap: 18px; max-width: 980px; }
-.avatarfit-sec { border: 1px solid var(--glass-line); border-radius: 22px; padding: 18px; background: linear-gradient(160deg, var(--glass), transparent 75%); backdrop-filter: blur(18px) saturate(1.5); }
+.avatarfit-sec { border: 1px solid rgba(201,164,92,.38); border-radius: 22px; padding: 18px; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
 .avatarfit-sec h2 { margin: 4px 0 14px; font-family: var(--display); font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: #eafff8; }
 .picker-field { display: grid; gap: 6px; margin: 12px 0; }
 .picker-field > span { font-family: var(--mono); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--text-dim); }
@@ -465,6 +465,10 @@ body{background:radial-gradient(1000px 640px at 85% -10%,rgba(201,164,92,.14),tr
 .shell-main,.talk,.studio,.bottom-nav{text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 14px rgba(8,6,5,.55)}
 button{text-shadow:none}
 .talk,.ws-card,.ws-result,.avatarfit-sec,.out-compare-card,.out-avatar-card,.out-row,.out-card,.pipeline-stage,.pipeline-card,.pipeline-job-row,.pipeline-job-card,.pipeline-job-compact-row,.pipeline-timeline-detail,.pipeline-compact li,.caption,.notice,.notice.info,.attachchip,.dev,.job-progress,.bottom-nav{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-color:rgba(201,164,92,.38)}
+/* Avatar & Fit sections: fully transparent — no fill, no gradient,
+   no blur over the atelier backdrop (pinned !important so no earlier
+   panel rule can repaint them). */
+section.avatarfit-sec{background:transparent!important;background-image:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
 .caption,.notice{border:1px solid rgba(201,164,92,.38)}
 .bottom-nav{border-top:1px solid rgba(201,164,92,.38)}
 dialog{background:rgba(19,15,11,.94);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);box-shadow:var(--glass-shadow)}
