@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone, jobLogLines, formatJobLogText, pipelineViewMode } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -210,5 +210,64 @@ describe('pipelineProgress (live 1-12 stages)', () => {
     expect(pipelineStageTone('FAILED')).toBe('failed');
     expect(pipelineStageTone('NEEDS REVIEW')).toBe('review');
     expect(pipelineStageTone('NOT RECORDED')).toBe('pending');
+  });
+});
+
+describe('jobLogLines / formatJobLogText (terminal log + copy)', () => {
+  const log = {
+    job_id: 'agent-abc', status: 'BROKE', workflow: 'C', seconds: 42.5,
+    steps: [
+      { n: 1, title: 'Avatar', status: 'done', seconds: 3.2, detail: 'built from the 360° capture',
+        items: [{ label: 'avatar.glb + body.npz', source: 'created', seconds: 3.2 }] },
+      { n: 2, title: 'Outfit', status: 'cached',
+        items: [{ label: "gallery outfit 'tee' registered", source: 'cached' }] },
+      { n: 3, title: 'Fit outfit on avatar', status: 'failed',
+        attempt_history: [{ attempt: 1, outcome: 'broke', seconds: 5, faults: ['cloth exploded'] }] },
+      { n: 4, title: 'Bake the walk cloth', status: 'skipped', detail: 'not part of this run' },
+    ],
+    errors: ['step 3 (Fit outfit on avatar): cloth exploded'],
+    recommendations: ['Check the walk bake input.'],
+  };
+  it('renders header, steps, created/cached items, attempts and errors with tones', () => {
+    const lines = jobLogLines(log);
+    const text = lines.map(l => l.text).join('\n');
+    expect(text).toContain('job agent-abc · BROKE · workflow C (42.5s)');
+    expect(text).toContain('[1] Avatar — done (3.2s)');
+    expect(text).toContain('+ avatar.glb + body.npz [created] (3.2s)');
+    expect(text).toContain('[cached]');
+    expect(text).toContain('attempt 1: broke (5.0s) — cloth exploded');
+    expect(text).toContain('! step 3 (Fit outfit on avatar): cloth exploded');
+    expect(text).toContain('> Check the walk bake input.');
+    const byText = (t: string) => lines.find(l => l.text.includes(t))?.tone;
+    expect(byText('[1] Avatar')).toBe('ok');
+    expect(byText('[2] Outfit')).toBe('cache');
+    expect(byText('[3] Fit outfit')).toBe('err');
+    expect(byText('[4] Bake')).toBe('faint');
+    expect(byText('attempt 1')).toBe('err');
+    expect(lines[0].tone).toBe('head');
+  });
+  it('plain-text form is the newline join with a trailing newline', () => {
+    const text = formatJobLogText(log);
+    expect(text.endsWith('\n')).toBe(true);
+    expect(text.split('\n')[0]).toBe('job agent-abc · BROKE · workflow C (42.5s)');
+    // step errors appear once (aggregated), not duplicated inline
+    expect(text.match(/cloth exploded/g)).toHaveLength(2); // attempt line + errors block
+  });
+  it('a null log waits; a stepless log says so', () => {
+    expect(jobLogLines(null)).toEqual([{ text: '(waiting for the job log…)', tone: 'dim' }]);
+    const lines = jobLogLines({ job_id: 'j9', status: 'QUEUED', steps: [] });
+    expect(lines.map(l => l.text).join('\n')).toContain('(no steps recorded yet)');
+  });
+});
+
+describe('pipelineViewMode (stage view types)', () => {
+  it('accepts the four known modes and defaults to list', () => {
+    expect(pipelineViewMode('list')).toBe('list');
+    expect(pipelineViewMode('grid')).toBe('grid');
+    expect(pipelineViewMode('timeline')).toBe('timeline');
+    expect(pipelineViewMode('compact')).toBe('compact');
+    expect(pipelineViewMode(null)).toBe('list');
+    expect(pipelineViewMode(undefined)).toBe('list');
+    expect(pipelineViewMode('kanban')).toBe('list');
   });
 });

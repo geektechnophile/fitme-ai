@@ -77,6 +77,35 @@ const FIT_PATHS: Record<string, string[]> = {
     '<path d="M17.8 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z" />',
     '<path d="M5.5 16.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5.5-1.4z" />',
   ],
+  copy: [
+    '<rect x="9" y="9" width="11" height="11" rx="2" />',
+    '<path d="M5 15V6a2 2 0 0 1 2-2h9" />',
+  ],
+  terminal: [
+    '<rect x="3.5" y="5" width="17" height="14" rx="2.5" />',
+    '<path d="M7 9.5l3 2.5-3 2.5M12.5 15H17" />',
+  ],
+  viewList: [
+    '<path d="M8.5 6h12M8.5 12h12M8.5 18h12" />',
+    '<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />',
+    '<circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />',
+    '<circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />',
+  ],
+  viewGrid: [
+    '<rect x="4" y="4" width="7" height="7" rx="1.8" />',
+    '<rect x="13" y="4" width="7" height="7" rx="1.8" />',
+    '<rect x="4" y="13" width="7" height="7" rx="1.8" />',
+    '<rect x="13" y="13" width="7" height="7" rx="1.8" />',
+  ],
+  viewTimeline: [
+    '<path d="M3.5 12h17" />',
+    '<circle cx="6" cy="12" r="2.2" />',
+    '<circle cx="12" cy="12" r="2.2" />',
+    '<circle cx="18" cy="12" r="2.2" />',
+  ],
+  viewCompact: [
+    '<path d="M4 7h16M4 12h9M4 17h16" />',
+  ],
 };
 
 /** Stroke icons for the Avatar & Fit controls (sex, palettes, wear/walk,

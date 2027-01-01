@@ -120,6 +120,23 @@ export const submitAgentRun = (payload: Record<string, unknown>): Promise<Record
 
 /** One step of the structured job log (GET /api/jobs/<id>/log): the same
  * five-step story the Jobs tab copies, polled by the live-progress panels. */
+/** One created/cached artifact line inside a job-log step. */
+export interface JobLogItem {
+  label: string;
+  source?: string;
+  seconds?: number | null;
+  [key: string]: unknown;
+}
+
+/** One recorded attempt of a step (retained retry history). */
+export interface JobLogAttempt {
+  attempt?: number;
+  outcome?: string;
+  seconds?: number | null;
+  faults?: string[];
+  [key: string]: unknown;
+}
+
 export interface JobLogStep {
   n: number;
   key?: string;
@@ -127,19 +144,99 @@ export interface JobLogStep {
   status: string;
   detail?: string;
   seconds?: number | null;
+  items?: JobLogItem[];
+  errors?: string[];
+  attempt_history?: JobLogAttempt[];
   [key: string]: unknown;
 }
 
 export interface JobLog {
   job_id: string;
   status: string;
+  workflow?: string | null;
+  template?: string;
+  seconds?: number | null;
   steps?: JobLogStep[];
   errors?: string[];
+  recommendations?: string[];
   [key: string]: unknown;
 }
 
 export const getJobLog = (jobId: string): Promise<JobLog> =>
   getJson<JobLog>(`/api/jobs/${encodeURIComponent(jobId)}/log`);
+
+/** One terminal line of the live job-log popup, with a colour tone. */
+export interface JobLogLine {
+  text: string;
+  tone: 'head' | 'ok' | 'run' | 'err' | 'warn' | 'cache' | 'dim' | 'faint' | 'plain';
+}
+
+const fmtSecs = (s: number | null | undefined): string =>
+  typeof s === 'number' && Number.isFinite(s) ? ` (${s.toFixed(1)}s)` : '';
+
+const stepTone = (status: string): JobLogLine['tone'] => {
+  switch (status.toLowerCase()) {
+    case 'done': return 'ok';
+    case 'cached': return 'cache';
+    case 'running': return 'run';
+    case 'failed': return 'err';
+    case 'review': return 'warn';
+    case 'skipped': return 'faint';
+    case 'pending': return 'dim';
+    default: return 'plain';
+  }
+};
+
+/** Pure rendering of a job log as terminal lines: header, one block per
+ * step (status, detail, created/cached items, attempt history), then the
+ * aggregated errors and recommendations. Step errors are NOT repeated
+ * inline — the backend already aggregates them into `errors` prefixed
+ * with their step. */
+export function jobLogLines(log: JobLog | null): JobLogLine[] {
+  if (!log) return [{ text: '(waiting for the job log…)', tone: 'dim' }];
+  const lines: JobLogLine[] = [{
+    text: `job ${log.job_id} · ${log.status}`
+      + (log.workflow ? ` · workflow ${log.workflow}` : '')
+      + fmtSecs(log.seconds),
+    tone: 'head',
+  }];
+  const steps = log.steps ?? [];
+  if (steps.length === 0) lines.push({ text: '  (no steps recorded yet)', tone: 'dim' });
+  for (const st of steps) {
+    lines.push({
+      text: `[${st.n}] ${st.title} — ${st.status}${fmtSecs(st.seconds)}`,
+      tone: stepTone(st.status),
+    });
+    if (st.detail) lines.push({ text: `    ${st.detail}`, tone: 'dim' });
+    for (const item of st.items ?? []) {
+      lines.push({
+        text: `    + ${item.label}${item.source ? ` [${item.source}]` : ''}${fmtSecs(item.seconds)}`,
+        tone: item.source === 'cached' ? 'cache' : 'plain',
+      });
+    }
+    for (const a of st.attempt_history ?? []) {
+      const faults = (a.faults ?? []).join('; ');
+      lines.push({
+        text: `    attempt ${a.attempt ?? '?'}: ${a.outcome ?? '?'}${fmtSecs(a.seconds)}${faults ? ` — ${faults}` : ''}`,
+        tone: a.outcome === 'broke' || a.outcome === 'rejected' || a.outcome === 'failed' ? 'err'
+          : a.outcome === 'needs_review' ? 'warn' : 'dim',
+      });
+    }
+  }
+  const errors = log.errors ?? [];
+  if (errors.length > 0) {
+    lines.push({ text: '', tone: 'plain' });
+    lines.push({ text: 'errors:', tone: 'err' });
+    for (const e of errors) lines.push({ text: `  ! ${e}`, tone: 'err' });
+  }
+  for (const r of log.recommendations ?? []) lines.push({ text: `> ${r}`, tone: 'warn' });
+  return lines;
+}
+
+/** The plain-text form of the job log (what Copy log puts on the clipboard). */
+export function formatJobLogText(log: JobLog | null): string {
+  return jobLogLines(log).map(l => l.text).join('\n') + '\n';
+}
 
 /** One stage of the 12-stage enterprise pipeline projection
  * (GET /api/jobs/<id>/pipeline): stage 1 is the avatar, 2–11 the outfit
@@ -186,6 +283,17 @@ export function pipelineStageTone(status: string | undefined): string {
   if (s === 'FAILED') return 'failed';
   if (s === 'NEEDS REVIEW') return 'review';
   return 'pending';
+}
+
+/** How the 12 agent stages are drawn in the Pipeline tab: detailed
+ * list, card grid, horizontal timeline rail, or one-line compact rows. */
+export type PipelineViewMode = 'list' | 'grid' | 'timeline' | 'compact';
+
+export const PIPELINE_VIEW_MODES: PipelineViewMode[] = ['list', 'grid', 'timeline', 'compact'];
+
+/** Clamp any stored/raw value to a known PipelineViewMode (default list). */
+export function pipelineViewMode(value: string | null | undefined): PipelineViewMode {
+  return (PIPELINE_VIEW_MODES as string[]).includes(value ?? '') ? value as PipelineViewMode : 'list';
 }
 
 export interface PipelineProgressView {

@@ -1,20 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../platform/session';
-import { useAppStore } from '../core/store';
 import type { StudioTab } from '../core/viewRouting';
 import {
   getHealth, getPipeline, listJobs, PAGE_EMBED_URL, pipelineProgress, pipelineStageTone,
-  UPGRADE_FRAME_URL, type JobRow, type PipelineView,
+  pipelineViewMode, PIPELINE_VIEW_MODES, UPGRADE_FRAME_URL,
+  type JobRow, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
+import { FitIcon } from './icons';
+import { LogButtons } from './JobLogPanel';
 import { Dock } from './Dock';
 import { Watch } from './Watch';
 
 /** FitMe Studio (consolidation): the migrated client/ surfaces as lazy
  * routes of the one SPA — Pipeline (health/jobs over /v1, the live 1–12 stage
- * projection per job from /api/jobs/<id>/pipeline, + the shared stream), Upgrade (the prebuilt bundle from
+ * projection per job from /api/jobs/<id>/pipeline, with list/grid/timeline/
+ * compact stage views and a terminal job-log popup), Upgrade (the prebuilt bundle from
  * avatar-ui/upgrade, embedded at /upgrade/ — its /v1 calls ride the same
  * gateway), and Page (the server-rendered gallery document at
  * /page?embed=1). This chunk never imports the 3D Dock stage. */
+
+/** The full body of one pipeline stage (used by the list view and the
+ * timeline detail box): name, live activity, actual inputs, warnings. */
+function StageDetail({ stage }: { stage: PipelineStage }) {
+  return <>
+    <strong>{stage.name}</strong>
+    {stage.activity_summary && <p>{stage.activity_summary}</p>}
+    {(stage.actual_inputs ?? []).length > 0 &&
+      <p className="ws-dim">{(stage.actual_inputs ?? []).join(' · ')}</p>}
+    {(stage.warnings ?? []).slice(0, 2).map((w, i) => <p key={i} className="pipeline-warning">{w}</p>)}
+  </>;
+}
+
+const VIEW_ICONS: Record<PipelineViewMode, string> = {
+  list: 'viewList', grid: 'viewGrid', timeline: 'viewTimeline', compact: 'viewCompact',
+};
 
 function PipelinePanel() {
   const [health, setHealth] = useState<Record<string, unknown> | null>(null);
@@ -24,13 +43,22 @@ function PipelinePanel() {
   const [pipe, setPipe] = useState<PipelineView | null>(null);
   const [pipeError, setPipeError] = useState<string | null>(null);
   const selectedRef = useRef('');
-  const events = useAppStore(state => state.events);
+  const [viewMode, setViewMode] = useState<PipelineViewMode>(() => {
+    try { return pipelineViewMode(window.localStorage.getItem('fitme.pipelineView')); }
+    catch { return 'list'; }
+  });
+  const [tlStage, setTlStage] = useState<number | null>(null);
+  const changeView = (mode: PipelineViewMode) => {
+    setViewMode(mode);
+    try { window.localStorage.setItem('fitme.pipelineView', mode); } catch { /* private mode */ }
+  };
 
   const selectJob = (jobId: string) => {
     selectedRef.current = jobId;
     setSelectedId(jobId);
     setPipe(null);
     setPipeError(null);
+    setTlStage(null);
     if (jobId) {
       getPipeline(jobId)
         .then(v => { if (selectedRef.current === jobId) { setPipe(v); setPipeError(null); } })
@@ -79,9 +107,9 @@ function PipelinePanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const recent = events.slice(-4);
   const progress = pipelineProgress(pipe);
   const stages = [...(pipe?.stages ?? [])].sort((a, b) => a.stage_number - b.stage_number);
+  const tlSel = stages.find(st => st.stage_number === tlStage) ?? progress.active ?? stages[0] ?? null;
   const queued = jobs?.filter(j => String(j.status ?? '').toUpperCase() === 'QUEUED').length;
   const running = jobs?.filter(j => String(j.status ?? '').toUpperCase() === 'RUNNING').length;
   return <section aria-label="Studio pipeline">
@@ -90,13 +118,6 @@ function PipelinePanel() {
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
       {typeof running === 'number' && jobs?.length ? ` · running ${running}` : ''}</p>}
-    <div className="ws-ticker" aria-label="Live pipeline events">
-      <strong>Live</strong>
-      {recent.length === 0 && <span className="ws-dim">waiting for events…</span>}
-      {recent.map(ev => <span key={ev.id || `${ev.ts}-${ev.type}`} className="ws-tick">
-        {ev.type}{ev.stage ? ` · ${ev.stage}` : ''}{ev.job_id ? ` · ${ev.job_id}` : ''}
-      </span>)}
-    </div>
     {jobs && jobs.length === 0 && <p className="ws-dim">No jobs yet — run a fitting from FitMe Core first.</p>}
     {jobs && jobs.length > 0 && <>
       <div className="pipeline-jobs" role="group" aria-label="Jobs">
@@ -121,6 +142,14 @@ function PipelinePanel() {
             {pipe.avatar_id ? ` · avatar ${pipe.avatar_id}` : ''}
             {pipe.outfit_name || pipe.outfit_id ? ` · outfit ${pipe.outfit_name ?? pipe.outfit_id}` : ''}
           </span>
+          <span className="pipeline-head-actions">
+            <span className="pipeline-views" role="group" aria-label="Stage view type">
+              {PIPELINE_VIEW_MODES.map(mode => <button key={mode} type="button"
+                aria-pressed={viewMode === mode} aria-label={`${mode} view`} title={`${mode} view`}
+                onClick={() => changeView(mode)}><FitIcon name={VIEW_ICONS[mode]} /></button>)}
+            </span>
+            <LogButtons jobId={pipe.job_id} />
+          </span>
         </div>
         <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={progress.percent} aria-label="Pipeline stage progress">
@@ -134,7 +163,7 @@ function PipelinePanel() {
               : `Waiting for the first stage…`}
           {progress.percent > 0 && !progress.active ? ` · ${progress.percent}%` : ''}
         </p>
-        <ol className="pipeline-stages">
+        {viewMode === 'list' && <ol className="pipeline-stages">
           {stages.map(stage => {
             const tone = pipelineStageTone(stage.status);
             const isActive = progress.active?.stage_number === stage.stage_number;
@@ -142,16 +171,64 @@ function PipelinePanel() {
               aria-current={isActive ? 'step' : undefined}>
               <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
               <div className="pipeline-stage-body">
-                <strong>{stage.name}</strong>
-                {stage.activity_summary && <p>{stage.activity_summary}</p>}
-                {(stage.actual_inputs ?? []).length > 0 &&
-                  <p className="ws-dim">{(stage.actual_inputs ?? []).join(' · ')}</p>}
-                {(stage.warnings ?? []).slice(0, 2).map((w, i) => <p key={i} className="pipeline-warning">{w}</p>)}
+                <StageDetail stage={stage} />
               </div>
               <span className="pipeline-status">{stage.status}</span>
             </li>;
           })}
-        </ol>
+        </ol>}
+        {viewMode === 'grid' && <ol className="pipeline-grid">
+          {stages.map(stage => {
+            const tone = pipelineStageTone(stage.status);
+            const isActive = progress.active?.stage_number === stage.stage_number;
+            return <li key={stage.stage_number} className={`pipeline-card tone-${tone}`}
+              aria-current={isActive ? 'step' : undefined}>
+              <span className="pipeline-card-top">
+                <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
+                <span className="pipeline-status">{stage.status}</span>
+              </span>
+              <strong>{stage.name}</strong>
+              {stage.activity_summary && <p className="pipeline-card-act">{stage.activity_summary}</p>}
+              {(stage.warnings ?? []).length > 0 && <p className="pipeline-warning">{stage.warnings![0]}</p>}
+            </li>;
+          })}
+        </ol>}
+        {viewMode === 'timeline' && <div className="pipeline-timeline">
+          <div className="pipeline-rail" role="group" aria-label="Pipeline stages timeline">
+            {stages.map(stage => {
+              const tone = pipelineStageTone(stage.status);
+              const isActive = progress.active?.stage_number === stage.stage_number;
+              return <button key={stage.stage_number} type="button" className={`pipeline-node tone-${tone}`}
+                aria-pressed={tlSel?.stage_number === stage.stage_number}
+                aria-current={isActive ? 'step' : undefined}
+                aria-label={`Stage ${stage.stage_number}: ${stage.name} — ${stage.status}`}
+                title={`${stage.name} — ${stage.status}`}
+                onClick={() => setTlStage(stage.stage_number)}>
+                <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
+                <span className="pipeline-node-name" aria-hidden="true">{stage.name}</span>
+              </button>;
+            })}
+          </div>
+          {tlSel && <div className={`pipeline-timeline-detail tone-${pipelineStageTone(tlSel.status)}`}>
+            <div className="pipeline-stage-body">
+              <StageDetail stage={tlSel} />
+            </div>
+            <span className="pipeline-status">{tlSel.status}</span>
+          </div>}
+        </div>}
+        {viewMode === 'compact' && <ol className="pipeline-compact">
+          {stages.map(stage => {
+            const tone = pipelineStageTone(stage.status);
+            const isActive = progress.active?.stage_number === stage.stage_number;
+            return <li key={stage.stage_number} className={`tone-${tone}`}
+              aria-current={isActive ? 'step' : undefined}
+              title={stage.activity_summary || stage.name}>
+              <span className="pipeline-num" aria-hidden="true">{stage.stage_number}</span>
+              <span className="pipeline-compact-name">{stage.name}</span>
+              <span className="pipeline-status">{stage.status}</span>
+            </li>;
+          })}
+        </ol>}
         {(pipe.errors ?? []).slice(0, 4).map((e, i) => <p key={i} className="ws-error">{e}</p>)}
       </>}
     </>}

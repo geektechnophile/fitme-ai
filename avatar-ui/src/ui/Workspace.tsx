@@ -10,14 +10,14 @@ import {
   type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
+import { LogButtons } from './JobLogPanel';
 import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
  * (Library/Builder/Fitting merged). This chunk never imports the 3D
- * stage (Stage3D stays lazy inside the Dock route of Studio), and every
- * panel reads/writes through the same-origin REST API plus the shared
- * unified stream — Edna's stage and the workspace are two views of one
- * session, not two apps. */
+ * stage (Stage3D stays lazy inside the Dock route of Studio); every panel
+ * reads/writes through the same-origin REST API — job progress polls the
+ * structured job log, and the shared unified stream feeds the Dock only. */
 
 const TITLES: Record<WorkspaceTab, string> = {
   avatarfit: 'Avatar & Fit',
@@ -42,24 +42,8 @@ function useRemote<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading };
 }
 
-function LiveTicker({ s }: { s: Session }) {
-  // One store, one stream (consolidation): the ticker reads the shared
-  // Zustand tail instead of opening its own subscription.
-  const allEvents = useAppStore(state => state.events);
-  if (!s.config.unifiedStream) return null;
-  const events = allEvents.slice(-3);
-  return <div className="ws-ticker" aria-label="Live pipeline events">
-    <strong>Live</strong>
-    {events.length === 0 && <span className="ws-dim">waiting for events…</span>}
-    {events.map(ev => <span key={ev.id || `${ev.ts}-${ev.type}`} className="ws-tick">
-      {ev.type}{ev.stage ? ` · ${ev.stage}` : ''}{ev.job_id ? ` · ${ev.job_id}` : ''}
-    </span>)}
-  </div>;
-}
-
 /** Live progress for one submitted job (avatar build / fitting): polls the
- * structured job log every 1.5s and mirrors the shared SSE tail filtered to
- * this job, so the panel moves continuously instead of sitting static
+ * structured job log every 1.5s, so the panel moves continuously instead of sitting static
  * until the result lands. Stops polling itself at a terminal status. */
 function JobProgress({ jobId, label, onDone }: {
   jobId: string; label: string; onDone?: (status: string) => void;
@@ -67,7 +51,6 @@ function JobProgress({ jobId, label, onDone }: {
   const [log, setLog] = useState<JobLog | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const events = useAppStore(state => state.events);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
@@ -97,8 +80,6 @@ function JobProgress({ jobId, label, onDone }: {
   }, [jobId]);
 
   const view = jobProgress(log);
-  const mine = [...events].reverse().find(ev => ev.job_id === jobId);
-  const mineDetail = mine && typeof mine.payload?.detail === 'string' ? mine.payload.detail : '';
   const mmss = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   const terminalText: Record<string, string> = {
     DONE: 'Completed', BROKE: 'Stopped with errors — see below',
@@ -110,7 +91,7 @@ function JobProgress({ jobId, label, onDone }: {
       <span className={`job-spin${view.terminal ? ' done' : ''}`} aria-hidden="true" />
       <strong>{label}</strong>
       <span className="ws-dim">job {jobId} · {mmss}{view.terminal ? '' : ' · live'}</span>
-      {mine && !view.terminal && <span className="ws-dim">· {mine.type}{mine.stage ? ` · ${mine.stage}` : ''}{mineDetail ? ` — ${mineDetail}` : ''}</span>}
+      <LogButtons jobId={jobId} />
     </div>
     <div className="job-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={view.percent} aria-label={`${label} progress`}>
@@ -343,12 +324,11 @@ function AvatarFitPanel() {
   </div>;
 }
 
-function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
+function WorkspaceInner({ s: _s, initial, tab: controlledTab, onTabChange }: {
   s: Session; initial?: WorkspaceTab; tab?: WorkspaceTab;
   onTabChange?: (tab: WorkspaceTab) => void;
 }) {
   const [internalTab, setInternalTab] = useState<WorkspaceTab>(initial ?? 'avatarfit');
-  const navigate = useAppStore(state => state.navigate);
   const tab = controlledTab ?? internalTab;
   const setTab = (next: WorkspaceTab) => { setInternalTab(next); onTabChange?.(next); };
   return <main className="workspace">
@@ -356,9 +336,7 @@ function WorkspaceInner({ s, initial, tab: controlledTab, onTabChange }: {
       <h1>{TITLES[tab]}</h1>
       <nav aria-label="Workspace">
         {WORKSPACE_VIEWS.map(v => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}><span className="nav-ic" aria-hidden="true"><NavIcon name={v} /></span><span>{TITLES[v]}</span></button>)}
-        <button type="button" className="ws-edna" onClick={() => navigate({ area: 'studio', tab: 'dock' })}>Edna stage</button>
       </nav>
-      <LiveTicker s={s} />
     </header>
     {tab === 'avatarfit' && <AvatarFitPanel />}
   </main>;
