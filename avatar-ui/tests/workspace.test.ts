@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveShell, shellUrl, isWatchViewport, isCoreTab, isStudioTab } from '../src/core/viewRouting';
 import { useAppStore } from '../src/core/store';
 import { getUnifiedStore, ensureUnifiedStream } from '../src/core/unifiedStream';
-import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByPalette, getPipeline, pipelineProgress, pipelineStageTone } from '../src/ui/workspaceApi';
+import { listAvatars, listGallery, listJobs, listPalette, normalizeList, createAvatar, jobProgress, avatarThumbUrl, buildFitPayload, filterGalleryByMaterial, filterGalleryForAvatar, getPipeline, pipelineProgress, pipelineStageTone } from '../src/ui/workspaceApi';
 
 describe('unified store singleton', () => {
   it('Dock and Workspace share one store instance', () => {
@@ -120,11 +120,10 @@ describe('app store (one Zustand store)', () => {
 });
 
 describe('fit payload + garment palette (icon actions)', () => {
-  it('wear mode fits only (3D dressed avatar) and carries both palettes', () => {
-    expect(buildFitPayload({ avatar: 'av-1', outfit: 'dress-1', colorPaletteId: 'sage', garmentPaletteId: 'dresses', mode: 'wear' })).toEqual({
+  it('wear mode fits only (3D dressed avatar) and carries colour + material look', () => {
+    expect(buildFitPayload({ avatar: 'av-1', outfit: 'dress-1', colorPaletteId: 'sage', materialId: 'silk', mode: 'wear' })).toEqual({
       avatar: 'av-1', outfit: 'dress-1',
-      look: { palette_id: 'sage' },
-      garment_palette: 'dresses', garment_categories: ['dress', 'full_body'],
+      look: { palette_id: 'sage', fabric: 'silk' },
       fit_only: true,
     });
   });
@@ -134,15 +133,22 @@ describe('fit payload + garment palette (icon actions)', () => {
     expect(payload).not.toHaveProperty('workflow');
     expect(payload).not.toHaveProperty('look');
   });
-  it('garment palette filters the wardrobe by enterprise category', () => {
+  it('wardrobe shows only garments valid for the avatar age + gender (backend catalogue rules)', () => {
     const items = [
-      { outfit_id: 'dress-1', name: 'Maxi Dress', category: 'dress' },
-      { outfit_id: 'shirt-1', name: 'Dress Shirt', category: 'top' },
-      { outfit_id: 'saree-1', name: 'Silk Saree', category: 'ethnic' },
+      { outfit_id: 'dress-f', name: 'Maxi Dress', sex: 'female', min_age: 18, max_age: 80, default_fabric: 'silk' },
+      { outfit_id: 'shirt-f', name: 'Dress Shirt', sex: 'female', min_age: 18, max_age: 80, default_fabric: 'cotton' },
+      { outfit_id: 'suit-m', name: 'Business Suit', sex: 'male', min_age: 18, max_age: 80, default_fabric: 'wool' },
+      { outfit_id: 'kids-f', name: 'Party Frock', sex: 'female', min_age: 4, max_age: 12, default_fabric: 'cotton' },
+      { outfit_id: 'uni', name: 'Rain Jacket', sex: 'unisex', min_age: 0, max_age: 120, default_fabric: 'polyester' },
     ];
-    expect(filterGalleryByPalette(items, '')).toHaveLength(3);
-    expect(filterGalleryByPalette(items, 'dresses').map(i => i.outfit_id)).toEqual(['dress-1']);
-    expect(filterGalleryByPalette(items, 'ethnic').map(i => i.outfit_id)).toEqual(['saree-1']);
+    const adult = filterGalleryForAvatar(items, { sex: 'female', age: 25 }).map(i => i.outfit_id);
+    expect(adult).toEqual(['dress-f', 'shirt-f', 'uni']);
+    expect(filterGalleryForAvatar(items, { sex: 'male', age: 30 }).map(i => i.outfit_id)).toEqual(['suit-m', 'uni']);
+    expect(filterGalleryForAvatar(items, null)).toHaveLength(5);
+    // material palette then narrows the valid set by fabric
+    const valid = filterGalleryForAvatar(items, { sex: 'female', age: 25 });
+    expect(filterGalleryByMaterial(valid, 'silk').map(i => i.outfit_id)).toEqual(['dress-f']);
+    expect(filterGalleryByMaterial(valid, '')).toHaveLength(3);
   });
 });
 

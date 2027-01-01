@@ -4,9 +4,10 @@ import { useAppStore } from '../core/store';
 import { FitIcon, NavIcon } from './icons';
 import { WORKSPACE_VIEWS, type WorkspaceTab } from '../core/viewRouting';
 import {
-  avatarThumbUrl, buildFitPayload, createAvatar, filterGalleryByPalette, galleryThumbUrl,
-  getJobLog, jobProgress, listAvatars, listGallery, listPalette, submitAgentRun,
-  type AvatarRow, type FitMode, type GalleryItem, type JobLog, type PaletteColor,
+  avatarThumbUrl, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS,
+  filterGalleryByMaterial, filterGalleryForAvatar, galleryThumbUrl,
+  getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
+  type AvatarRow, type FitMode, type GalleryItem, type JobLog,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
 import { ColorPalettePicker, GarmentPalettePicker } from './PalettePickers';
@@ -146,27 +147,18 @@ function SliderField({ label, value, min, max, unit, onChange }: {
 
 function AvatarFitPanel() {
   // --- build an avatar
-  const [form, setForm] = useState({ sex: 'female', age: 25, height: 165, weight: 65, avatar_id: '' });
+  const [form, setForm] = useState({ sex: 'female', age: 25, height: 165, weight: 65 });
   const [buildResult, setBuildResult] = useState<string | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [buildJob, setBuildJob] = useState<string | null>(null);
   const [busyBuild, setBusyBuild] = useState(false);
   const [builtId, setBuiltId] = useState('');
-  const setText = (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm(f => ({ ...f, avatar_id: e.target.value }));
-  // Weight follows height inside the body's believable BMI band (the same
-  // 9–75 range the server validates), so the slider can never pick a
-  // combination the builder would refuse.
-  const bmiKg = (heightCm: number, bmi: number) => bmi * ((heightCm / 100) ** 2);
-  const weightMin = Math.max(2, Math.ceil(bmiKg(form.height, 9)));
-  const weightMax = Math.min(300, Math.floor(bmiKg(form.height, 75)));
+  // Sliders use the backend Person field ranges directly (age 0–80,
+  // height 45–230 cm, weight 2–300 kg). Moving one slider never touches
+  // another: an implausible combination is refused by the server with a
+  // plain message, shown under the form.
   const setNumber = (k: 'age' | 'height' | 'weight') => (value: number) =>
-    setForm(f => {
-      const next = { ...f, [k]: value };
-      const lo = Math.max(2, Math.ceil(bmiKg(next.height, 9)));
-      const hi = Math.min(300, Math.floor(bmiKg(next.height, 75)));
-      return { ...next, weight: Math.min(hi, Math.max(lo, next.weight)) };
-    });
+    setForm(f => ({ ...f, [k]: value }));
 
   // --- pickers: created avatars + wardrobe (Upgrade-style popup pickers)
   const [avatarRows, setAvatarRows] = useState<AvatarRow[]>([]);
@@ -174,9 +166,9 @@ function AvatarFitPanel() {
   const [selAvatar, setSelAvatar] = useState('');
   const [selOutfit, setSelOutfit] = useState('');
   const gallery = useRemote<GalleryItem[]>(() => listGallery(''), []);
-  const palette = useRemote<PaletteColor[]>(() => listPalette(), []);
+  const palette = useRemote(() => listPaletteCatalogue(), []);
   const [selColor, setSelColor] = useState('');
-  const [selGarmentPalette, setSelGarmentPalette] = useState('');
+  const [selMaterial, setSelMaterial] = useState('');
   const [fitMode, setFitMode] = useState<FitMode>('wear');
   const loadAvatars = () => listAvatars()
     .then(rows => { setAvatarRows(rows); setAvatarsError(null); })
@@ -185,14 +177,22 @@ function AvatarFitPanel() {
   useEffect(() => {
     if (!selAvatar && avatarRows.length) setSelAvatar(avatarRows[0]!.avatar_id);
   }, [avatarRows, selAvatar]);
-  const visibleOutfits = filterGalleryByPalette(gallery.data ?? [], selGarmentPalette);
+  const selectedAvatarRow = avatarRows.find(r => r.avatar_id === selAvatar) ?? null;
+  const selectedAvatar = selectedAvatarRow ? {
+    sex: selectedAvatarRow.sex
+      ?? (typeof selectedAvatarRow.measurements?.sex === 'string' ? selectedAvatarRow.measurements.sex : null),
+    age: selectedAvatarRow.age
+      ?? (selectedAvatarRow.measurements?.age as number | string | undefined),
+  } : null;
+  const avatarValidOutfits = filterGalleryForAvatar(gallery.data ?? [], selectedAvatar);
+  const visibleOutfits = filterGalleryByMaterial(avatarValidOutfits, selMaterial);
   useEffect(() => {
     if (!visibleOutfits.length) {
-      if (selGarmentPalette && selOutfit) setSelOutfit('');
+      if ((selMaterial || selectedAvatar) && selOutfit) setSelOutfit('');
     } else if (!visibleOutfits.some(i => i.outfit_id === selOutfit)) {
       setSelOutfit(visibleOutfits.find(i => i.built)?.outfit_id ?? visibleOutfits[0]!.outfit_id);
     }
-  }, [visibleOutfits, selGarmentPalette, selOutfit]);
+  }, [visibleOutfits, selMaterial, selectedAvatar, selOutfit]);
 
   // --- fit
   const [fitResult, setFitResult] = useState<string | null>(null);
@@ -201,6 +201,7 @@ function AvatarFitPanel() {
   const [busyFit, setBusyFit] = useState(false);
   const [fitOutcome, setFitOutcome] = useState('');
   const [lastFitMode, setLastFitMode] = useState<FitMode>('wear');
+  const navigate = useAppStore(state => state.navigate);
 
   const buildSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -208,7 +209,6 @@ function AvatarFitPanel() {
     try {
       const out = await createAvatar({
         sex: form.sex, age: form.age, height: form.height, weight: form.weight,
-        ...(form.avatar_id.trim() ? { avatar_id: form.avatar_id.trim() } : {}),
       });
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
       setBuiltId(String((out as Record<string, unknown>).avatar_id ?? ''));
@@ -223,13 +223,15 @@ function AvatarFitPanel() {
     try {
       const out = await submitAgentRun(buildFitPayload({
         avatar: selAvatar, outfit: selOutfit,
-        colorPaletteId: selColor, garmentPaletteId: selGarmentPalette, mode: fitMode,
+        colorPaletteId: selColor, materialId: selMaterial, mode: fitMode,
       }));
       const jobId = String((out as Record<string, unknown>).job_id ?? '');
       if (jobId) setFitJob(jobId); else setBusyFit(false);
       setFitResult(fitMode === 'walk'
-        ? `job ${jobId} queued — generating the 15-second ramp walk below.`
-        : `job ${jobId} queued — generating the dressed avatar (3D) below.`);
+        ? `job ${jobId} queued — generating the 15-second ramp walk.`
+        : `job ${jobId} queued — generating the dressed avatar (3D).`);
+      // Straight to the Pipeline tab to watch the 1–12 stages advance.
+      if (jobId) navigate({ area: 'studio', tab: 'pipeline' });
     } catch (err) { setBusyFit(false); setFitError(err instanceof Error ? err.message : String(err)); }
   };
 
@@ -241,6 +243,7 @@ function AvatarFitPanel() {
       m.age ? `${m.age}y` : ''].filter(Boolean);
     return { value: row.avatar_id, label: bits.join(' · '), imageUrl: avatarThumbUrl(row) };
   });
+  const materials = palette.data?.fabrics?.length ? palette.data.fabrics : DEFAULT_GARMENT_MATERIALS;
   const outfitItems = visibleOutfits.map(item => ({
     value: item.outfit_id,
     label: `${item.name || item.outfit_id}${item.category ? ` · ${item.category}` : ''}${item.built ? '' : ' · not built'}`,
@@ -266,8 +269,7 @@ function AvatarFitPanel() {
         </div>
         <SliderField label="Age" value={form.age} min={0} max={80} unit="y" onChange={setNumber('age')} />
         <SliderField label="Height" value={form.height} min={45} max={230} unit="cm" onChange={setNumber('height')} />
-        <SliderField label="Weight" value={form.weight} min={weightMin} max={weightMax} unit="kg" onChange={setNumber('weight')} />
-        <label>Avatar ID (optional) <input value={form.avatar_id} onChange={setText} placeholder="auto-generated when empty" /></label>
+        <SliderField label="Weight" value={form.weight} min={2} max={300} unit="kg" onChange={setNumber('weight')} />
         <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
       </form>
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
@@ -280,26 +282,21 @@ function AvatarFitPanel() {
     </section>
     <section className="avatarfit-sec" aria-label="Fit garment">
       <h2>Fit garment</h2>
-      <div className="picker-field">
-        <span>Avatar</span>
+      <form className="fit-line" onSubmit={fitSubmit}>
         <ImagePicker ariaLabel="Choose avatar" items={avatarItems} value={selAvatar}
-          onChange={setSelAvatar} emptyText="No saved avatars — create one first." />
-        {avatarsError && <p className="ws-error">Avatars unavailable: {avatarsError}</p>}
-        {!avatarRows.length && !avatarsError && <p className="ws-dim">No saved avatars yet — build one above and it will appear here.</p>}
-      </div>
-      <div className="picker-field">
-        <span>Wardrobe</span>
+          onChange={setSelAvatar} emptyText="No saved avatars — create one first."
+          triggerIcon={<FitIcon name="user" />} />
         <ImagePicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
-          onChange={setSelOutfit}
-          emptyText={selGarmentPalette ? 'No garments in this palette yet — choose another garment palette.' : 'No garments in the wardrobe yet.'} />
-        {gallery.loading && <p className="ws-dim">Loading wardrobe…</p>}
-        {gallery.error && <p className="ws-error">Wardrobe unavailable: {gallery.error}</p>}
-      </div>
-      <form className="fit-controls" onSubmit={fitSubmit}>
-        <ColorPalettePicker colors={palette.data ?? []} value={selColor}
+          onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
+          emptyText={selMaterial
+            ? 'No garments in this material for this avatar yet.'
+            : selectedAvatar
+              ? 'No garments valid for this avatar (age/gender) yet.'
+              : 'No garments in the wardrobe yet.'} />
+        <ColorPalettePicker colors={palette.data?.colors ?? []} value={selColor}
           onChange={setSelColor} loading={palette.loading} />
-        <GarmentPalettePicker items={gallery.data ?? []} value={selGarmentPalette}
-          onChange={setSelGarmentPalette} />
+        <GarmentPalettePicker materials={materials} items={avatarValidOutfits}
+          value={selMaterial} onChange={setSelMaterial} />
         <span className="fit-controls-sep" aria-hidden="true" />
         <button type="button" className="fit-icon-btn mode-btn" aria-pressed={fitMode === 'wear'}
           aria-label="Generate avatar wearing garment in 3D view"
@@ -320,7 +317,11 @@ function AvatarFitPanel() {
           <FitIcon name="generate" />
         </button>
       </form>
-      {palette.error && <p className="ws-dim">Colour palette unavailable: {palette.error}</p>}
+      {avatarsError && <p className="ws-error">Avatars unavailable: {avatarsError}</p>}
+      {!avatarRows.length && !avatarsError && <p className="ws-dim">No saved avatars yet — build one above and it will appear here.</p>}
+      {gallery.loading && <p className="ws-dim">Loading wardrobe…</p>}
+      {gallery.error && <p className="ws-error">Wardrobe unavailable: {gallery.error}</p>}
+      {palette.error && <p className="ws-dim">Palettes unavailable: {palette.error}</p>}
       {!selAvatar && <p className="ws-dim">Build or pick an avatar first — fitting needs a body to dress.</p>}
       {fitError && <p className="ws-error" role="alert">{fitError}</p>}
       {fitResult && <p className="ws-result-text" role="status">{fitResult}</p>}

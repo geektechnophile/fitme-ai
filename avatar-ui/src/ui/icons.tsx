@@ -52,6 +52,10 @@ const FIT_PATHS: Record<string, string[]> = {
     '<circle cx="15.8" cy="10.2" r="1.05" fill="currentColor" stroke="none" />',
     '<circle cx="7.7" cy="13.6" r="1.05" fill="currentColor" stroke="none" />',
   ],
+  user: [
+    '<circle cx="12" cy="8" r="3.6" />',
+    '<path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4" />',
+  ],
   shirt: [
     '<path d="M9 4.5 4 7l1.8 3.4L8 9.8V20h8V9.8l2.2.6L20 7l-5-2.5c-.4 1.4-1.5 2.2-3 2.2S9.4 5.9 9 4.5z" />',
   ],

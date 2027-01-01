@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Upgrade-style item picker (ported from avatar-ui/upgrade image-picker.js):
  * a trigger showing the current selection; open it for a popup dialog with
@@ -21,13 +21,16 @@ function initials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled }: {
+export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disabled, triggerIcon }: {
   ariaLabel: string;
   items: PickerItem[];
   value: string;
   onChange: (value: string) => void;
   emptyText: string;
   disabled?: boolean;
+  /** Icon-only trigger (Fit single-line toolbar); the popup itself is
+   * unchanged. The selected label moves into aria-label/title. */
+  triggerIcon?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,10 +52,14 @@ export function ImagePicker({ ariaLabel, items, value, onChange, emptyText, disa
   const move = (i: number) => setIndex(Math.max(0, Math.min(items.length - 1, i)));
 
   return <>
-    <button ref={triggerRef} type="button" className="picker-trigger" aria-haspopup="dialog"
-      aria-label={ariaLabel} disabled={disabled || items.length === 0}
-      title={items.length ? 'Open selection' : emptyText} onClick={open}>
-      {selected ? selected.label : items.length ? 'Browse and select  ›' : emptyText}
+    <button ref={triggerRef} type="button"
+      className={triggerIcon ? 'fit-icon-btn picker-icon-trigger' : 'picker-trigger'} aria-haspopup="dialog"
+      aria-label={triggerIcon ? (selected ? `${ariaLabel}: ${selected.label}` : ariaLabel) : ariaLabel}
+      aria-pressed={triggerIcon ? (selected ? 'true' : 'false') : undefined}
+      disabled={disabled || items.length === 0}
+      title={triggerIcon ? (selected?.label ?? emptyText) : items.length ? 'Open selection' : emptyText}
+      onClick={open}>
+      {triggerIcon ?? (selected ? selected.label : items.length ? 'Browse and select  ›' : emptyText)}
     </button>
     <dialog ref={dialogRef} className="picker-dialog" aria-label={ariaLabel}
       onClose={() => triggerRef.current?.focus()}

@@ -8,6 +8,13 @@ export interface GalleryItem {
   outfit_id: string;
   name?: string;
   category?: string;
+  sex?: string;
+  gender?: string;
+  age_group?: string;
+  min_age?: number;
+  max_age?: number;
+  default_fabric?: string;
+  fabric?: string;
   built?: number | boolean;
   thumbnail?: string | null;
   [key: string]: unknown;
@@ -87,6 +94,7 @@ export const createAvatar = (payload: Record<string, unknown>): Promise<Record<s
 export interface AvatarRow {
   avatar_id: string;
   sex?: string;
+  age?: number;
   measurements?: Record<string, unknown>;
   artifacts?: string[];
   [key: string]: unknown;
@@ -228,9 +236,9 @@ export function jobProgress(log: JobLog | null): JobProgressView {
   return { percent, current: current ?? steps[steps.length - 1] ?? null, included: steps.length, done, terminal };
 }
 
-/** The enterprise colour palette (GET /v1/palette): the server's standard
- * colourways, fetched so the Fit colour popup always shows the colours the
- * fitting pipeline itself accepts (look.palette_id). */
+/** The enterprise palette catalogue (GET /v1/palette): the server's standard
+ * colourways AND its fabric/material chart, fetched so the Fit popups always
+ * show exactly what the fitting pipeline accepts (look.palette_id / fabric). */
 export interface PaletteColor {
   id: string;
   name: string;
@@ -239,62 +247,112 @@ export interface PaletteColor {
   [key: string]: unknown;
 }
 
-export const listPalette = async (): Promise<PaletteColor[]> => {
+/** One garment material type from the backend fabric chart. */
+export interface GarmentMaterial {
+  id: string;
+  name: string;
+  fibre?: string;
+  weight_gsm?: string;
+  drape?: string;
+  stretch?: string;
+  care?: string;
+  use?: string;
+  [key: string]: unknown;
+}
+
+export interface PaletteCatalogue {
+  colors: PaletteColor[];
+  fabrics: GarmentMaterial[];
+}
+
+/** Fallback material list mirroring the backend fabric chart, used only if
+ * /v1/palette is unreachable so the garment palette popup still opens. */
+export const DEFAULT_GARMENT_MATERIALS: GarmentMaterial[] = [
+  { id: 'cotton', name: 'Cotton', fibre: '100% cotton', weight_gsm: '120–200', drape: 'crisp to soft', use: 'shirts, tees, casual trousers' },
+  { id: 'denim', name: 'Denim', fibre: 'cotton twill', weight_gsm: '310–420', drape: 'stiff, softens with wear', use: 'jeans, jackets' },
+  { id: 'wool', name: 'Wool', fibre: 'wool or wool blend', weight_gsm: '180–320', drape: 'soft, structured', use: 'suits, coats, knitwear' },
+  { id: 'silk', name: 'Silk', fibre: '100% silk or silk blend', weight_gsm: '45–110', drape: 'fluid, light', use: 'dresses, blouses, scarves' },
+  { id: 'linen', name: 'Linen', fibre: '100% linen', weight_gsm: '150–250', drape: 'crisp, relaxed', use: 'summer shirts, trousers' },
+  { id: 'jersey', name: 'Jersey', fibre: 'cotton or viscose knit', weight_gsm: '150–220', drape: 'soft, close to the body', use: 'tees, leggings, dresses' },
+  { id: 'fleece', name: 'Fleece', fibre: 'polyester fleece', weight_gsm: '200–400', drape: 'soft, full', use: 'sweatshirts, jackets' },
+  { id: 'polyester', name: 'Polyester', fibre: '100% polyester', weight_gsm: '70–150', drape: 'smooth, light', use: 'sportswear, light jackets' },
+  { id: 'leather', name: 'Leather', fibre: 'full-grain or nappa leather', weight_gsm: '0.9–1.4 mm thick', drape: 'structured', use: 'jackets, skirts, belts' },
+];
+
+export const listPaletteCatalogue = async (): Promise<PaletteCatalogue> => {
   const data = await getJson<unknown>('/v1/palette');
-  const rows: unknown[] = Array.isArray(data) ? data
-    : (data && typeof data === 'object' && Array.isArray((data as Record<string, unknown>).palette)
-      ? (data as Record<string, unknown>).palette as unknown[]
-      : normalizeList(data));
-  return rows.filter((r): r is PaletteColor =>
+  const obj = (data && typeof data === 'object' && !Array.isArray(data))
+    ? data as Record<string, unknown> : {};
+  const colorRows: unknown[] = Array.isArray(data) ? data
+    : Array.isArray(obj.palette) ? obj.palette : normalizeList(data);
+  const colors = colorRows.filter((r): r is PaletteColor =>
     !!r && typeof r === 'object'
     && typeof (r as PaletteColor).id === 'string'
     && typeof (r as PaletteColor).hex === 'string');
+  const fabricRows: unknown[] = Array.isArray(obj.fabrics) ? obj.fabrics : [];
+  const fabrics = fabricRows
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+    .map(r => ({
+      ...(r as GarmentMaterial),
+      id: String((r as GarmentMaterial).id ?? (r as Record<string, unknown>).fabric ?? ''),
+      name: String((r as GarmentMaterial).name ?? (r as Record<string, unknown>).fabric ?? ''),
+    }))
+    .filter(f => f.id !== '');
+  return { colors, fabrics };
 };
 
-/** Garment palettes: the fashion-enterprise category taxonomy the catalogue
- * itself uses (top / bottom / dress / ethnic / outerwear / activewear /
- * lounge / accessory). Picking one filters the wardrobe picker; the run
- * request carries the palette id + categories as fit metadata. */
-export interface GarmentPalette {
-  id: string;
-  name: string;
-  description: string;
-  categories: string[];
-  terms: string[];
+export const listPalette = async (): Promise<PaletteColor[]> =>
+  (await listPaletteCatalogue()).colors;
+
+/** Wardrobe validity for one avatar, mirroring the backend catalogue rules
+ * (Entry.gender male|female|unisex and Entry.min_age/max_age, which the
+ * gallery rows carry as sex/min_age/max_age): a garment is offered only
+ * when its gender matches the avatar (or is unisex/unspecified) and the
+ * avatar's age falls inside its age range. */
+export function garmentValidForAvatar(
+  item: GalleryItem,
+  avatar: { sex?: string | null; age?: number | string | null } | null | undefined,
+): boolean {
+  if (!avatar) return true;
+  const wantedSex = String(avatar.sex ?? '').trim().toLowerCase();
+  const itemSex = String(item.sex ?? item.gender ?? '').trim().toLowerCase();
+  if (wantedSex && itemSex && itemSex !== 'unisex' && itemSex !== wantedSex) return false;
+  const age = typeof avatar.age === 'number' ? avatar.age
+    : avatar.age != null && String(avatar.age).trim() !== '' ? Number(avatar.age) : NaN;
+  if (Number.isFinite(age)) {
+    const min = typeof item.min_age === 'number' ? item.min_age : NaN;
+    const max = typeof item.max_age === 'number' ? item.max_age : NaN;
+    if (Number.isFinite(min) && age < min) return false;
+    if (Number.isFinite(max) && age > max) return false;
+  }
+  return true;
 }
 
-export const GARMENT_PALETTES: GarmentPalette[] = [
-  { id: 'tops', name: 'Tops & Shirts', description: 'Shirts, tees, blouses, kurtis', categories: ['top'], terms: ['shirt', 'tee', 'top', 'blouse', 'kurti', 'kurta'] },
-  { id: 'bottoms', name: 'Bottoms & Skirts', description: 'Trousers, denim, skirts, shorts', categories: ['bottom'], terms: ['trouser', 'pants', 'skirt', 'shorts', 'jeans', 'denim', 'palazzo', 'leggings'] },
-  { id: 'dresses', name: 'Dresses & Gowns', description: 'Dresses, frocks, jumpsuits, gowns', categories: ['dress', 'full_body'], terms: ['dress', 'gown', 'frock', 'jumpsuit', 'romper'] },
-  { id: 'ethnic', name: 'Ethnic & Fusion', description: 'Saree, salwar, lehenga, sherwani', categories: ['ethnic'], terms: ['saree', 'salwar', 'lehenga', 'sherwani', 'dhoti', 'veshti', 'pavadai', 'anarkali'] },
-  { id: 'outerwear', name: 'Outerwear & Layering', description: 'Coats, jackets, blazers, trenches', categories: ['outerwear'], terms: ['coat', 'jacket', 'blazer', 'trench', 'overcoat', 'raincoat', 'windbreaker'] },
-  { id: 'activewear', name: 'Active & Athleisure', description: 'Gym sets, tracksuits, joggers', categories: ['activewear'], terms: ['active', 'gym', 'yoga', 'track', 'jogger', 'athleisure'] },
-  { id: 'loungewear', name: 'Lounge & Sleepwear', description: 'Pyjamas, nightwear, robes', categories: ['lounge'], terms: ['lounge', 'pyjama', 'night', 'robe', 'sleepsuit'] },
-  { id: 'accessories', name: 'Accessories & Drapes', description: 'Scarves, shawls, dupattas, belts', categories: ['accessory'], terms: ['accessory', 'scarf', 'shawl', 'dupatta', 'stole', 'belt'] },
-];
-
-export function garmentPaletteById(id: string): GarmentPalette | undefined {
-  return GARMENT_PALETTES.find(p => p.id === id);
+export function filterGalleryForAvatar(
+  items: GalleryItem[],
+  avatar: { sex?: string | null; age?: number | string | null } | null | undefined,
+): GalleryItem[] {
+  return items.filter(item => garmentValidForAvatar(item, avatar));
 }
 
-const KNOWN_GARMENT_CATEGORIES = new Set(GARMENT_PALETTES.flatMap(p => p.categories));
-
-export function garmentMatchesPalette(item: GalleryItem, palette: GarmentPalette): boolean {
-  const category = String(item.category ?? '');
-  // The catalogue's enterprise category is authoritative when present (so a
-  // "Dress Shirt" never lands in Dresses); name terms are only a fallback
-  // for uncategorised (e.g. photo-built) wardrobe rows.
-  if (KNOWN_GARMENT_CATEGORIES.has(category)) return palette.categories.includes(category);
-  const haystack = `${item.name ?? ''} ${category} ${item.outfit_id ?? ''}`.toLowerCase();
-  return palette.terms.some(t => haystack.includes(t));
+/** Does a wardrobe row use a given garment material (its default fabric, or
+ * any piece fabric in its spec)? '' matches everything. */
+export function garmentMatchesMaterial(item: GalleryItem, materialId: string): boolean {
+  if (!materialId) return true;
+  const wanted = materialId.toLowerCase();
+  const direct = String(item.default_fabric ?? item.fabric ?? '').toLowerCase();
+  if (direct === wanted) return true;
+  const spec = item.spec as { pieces?: unknown } | undefined;
+  if (spec && Array.isArray(spec.pieces)) {
+    return spec.pieces.some(piece =>
+      !!piece && typeof piece === 'object'
+      && String((piece as Record<string, unknown>).fabric ?? '').toLowerCase() === wanted);
+  }
+  return false;
 }
 
-/** Wardrobe items visible under a garment palette ('' = no filter). */
-export function filterGalleryByPalette(items: GalleryItem[], paletteId: string): GalleryItem[] {
-  if (!paletteId) return items;
-  const palette = garmentPaletteById(paletteId);
-  return palette ? items.filter(item => garmentMatchesPalette(item, palette)) : items;
+export function filterGalleryByMaterial(items: GalleryItem[], materialId: string): GalleryItem[] {
+  return items.filter(item => garmentMatchesMaterial(item, materialId));
 }
 
 export type FitMode = 'wear' | 'walk';
@@ -302,20 +360,23 @@ export type FitMode = 'wear' | 'walk';
 /** The agent-run request for the Fit icon actions. No workflow field: the
  * server routes avatar+outfit to the fit workflow itself. Wear = fit only
  * (the 3D dressed avatar, Output 2); Walk = fit + a 15-second ramp-walk
- * video (Output 3), via `video` + `seconds` which the walk bake consumes. */
+ * video (Output 3), via `video` + `seconds` which the walk bake consumes.
+ * The colour palette and garment material ride as `look` — the exact
+ * shape the backend's clean_look/apply_look validates and applies. */
 export function buildFitPayload(args: {
   avatar: string;
   outfit?: string;
   colorPaletteId?: string;
-  garmentPaletteId?: string;
+  materialId?: string;
   mode: FitMode;
 }): Record<string, unknown> {
-  const palette = args.garmentPaletteId ? garmentPaletteById(args.garmentPaletteId) : undefined;
+  const look: Record<string, string> = {};
+  if (args.colorPaletteId) look.palette_id = args.colorPaletteId;
+  if (args.materialId) look.fabric = args.materialId;
   return {
     avatar: args.avatar,
     ...(args.outfit ? { outfit: args.outfit } : {}),
-    ...(args.colorPaletteId ? { look: { palette_id: args.colorPaletteId } } : {}),
-    ...(palette ? { garment_palette: palette.id, garment_categories: [...palette.categories] } : {}),
+    ...(Object.keys(look).length ? { look } : {}),
     ...(args.mode === 'walk' ? { video: true, seconds: 15 } : { fit_only: true }),
   };
 }
