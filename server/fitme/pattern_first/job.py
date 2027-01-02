@@ -41,6 +41,33 @@ def load_blueprint(folder):
         return None
 
 
+def load_pattern_ir(folder):
+    # The job folder's verified pattern_ir.json: schema PASS + qc PASS +
+    # no Edna hold. Unverified or absent IR is never served as drafted.
+    try:
+        source = Path(folder) / 'pattern_ir.json'
+        if source.is_symlink() or not source.is_file() or source.stat().st_size > 4 * 1024 * 1024:
+            return None
+        doc = json.loads(source.read_text(encoding='utf-8'))
+        if not isinstance(doc, dict) or not isinstance(doc.get('pieces'), list):
+            return None
+        from .qc_pattern import is_verified
+        from .validate import validate
+        if not is_verified(doc) or validate(doc).get('status') != 'PASS':
+            return None
+        return doc
+    except Exception as exc:
+        logger.warning('pattern_ir.json unavailable: %s', exc)
+        return None
+
+
+def write_pattern_ir(folder, doc):
+    # Persist a drafted document as the folder's pattern_ir.json.
+    target = Path(folder) / 'pattern_ir.json'
+    target.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    return target
+
+
 def _report_for(folder, avatar_folder=None):
     """Avatar/job measurement report: job folder first, then the avatar folder."""
     for location in (folder, Path(avatar_folder) if avatar_folder else None):
@@ -152,6 +179,12 @@ def merge_docs(layers, garment_name):
         meta = doc.get('metadata') or {}
         rag_record = (doc.get('provenance') or {}).get('rag_agent') or {}
         layer_info.append({'label': label, 'fabric': (meta.get('fabric_map') or {}).get('main'),
+                           'parameters': {k: (doc.get('parameters') or {}).get(k) for k in
+                                          ('chest_ease_mm', 'scye_depth_extra_mm', 'sleeve_cap_ease_ratio',
+                                           'seam_allowance_mm', 'hem_allowance_mm', 'collar_overlap_mm',
+                                           'fabric_structure')},
+                           'qc_status': (doc.get('qc') or {}).get('status'),
+                           'stage_validation_status': (doc.get('stage_validation') or {}).get('status'),
                            'archetype_block': meta.get('archetype_block'),
                            'rag_validation': (rag_record.get('validation') or {}).get('status'),
                            'rag_chunks': [r.get('slug') for r in rag_record.get('retrieved') or []]})
@@ -179,6 +212,11 @@ def merge_docs(layers, garment_name):
         raise ValueError('merged pattern-first draft failed validation: ' + json.dumps(report, ensure_ascii=False))
     digest = hashlib.sha256(json.dumps([d.get('metadata', {}).get('revision_id') for _, d in layers]).encode()).hexdigest()[:12]
     merged['metadata']['revision_id'] = f'merged-{digest}'
+    if len(layers) == 1:
+        only = layers[0][1]
+        for key in ('construction', 'parameters', 'qc', 'stage_validation'):
+            if isinstance(only.get(key), dict):
+                merged[key] = only[key]
     return merged
 
 
@@ -394,6 +432,14 @@ def backfill_pattern_first(row, avatar_folder=None, db=None, rag=None):
         if not (draft.get('complete') and draft.get('spec_driven') and draft.get('merged')):
             return False
         target.write_text(json.dumps(draft['merged'], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        # The same verified document is the job's pattern_ir.json: every
+        # renderer (pattern.svg sheet, dimensioned, marker, DXF, PDF)
+        # reads the pattern from this single verified IR.
+        try:
+            (folder / 'pattern_ir.json').write_text(
+                json.dumps(draft['merged'], ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        except OSError as exc:
+            logger.warning('pattern_ir.json backfill unavailable: %s', exc)
         return True
     except Exception as exc:
         logger.warning('Pattern-first backfill unavailable: %s', exc)
@@ -407,6 +453,10 @@ def load_job_blueprint(row, avatar_folder=None, db=None, rag=None):
     existing = load_blueprint(folder)
     if existing:
         return existing
+    ir = load_pattern_ir(folder)
+    if ir is not None:
+        from .export import svg
+        return ir, svg(ir)
     # Never silently replace an invalid authored source or extrapolate to other garments.
     if (folder / 'pattern-first.json').exists():
         return None

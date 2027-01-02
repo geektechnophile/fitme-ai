@@ -22,7 +22,11 @@
     "seam_graph": {"type": "array", "items": {"$ref": "#/$defs/seam"}},
     "poms": {"type": "array", "items": {"$ref": "#/$defs/pom"}},
     "grade_rules": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "number"}}},
-    "provenance": {"type": "object"}
+    "provenance": {"type": "object"},
+    "construction": {"type": "object"},
+    "parameters": {"type": "object"},
+    "qc": {"type": "object"},
+    "stage_validation": {"type": "object"}
   },
   "$defs": {
     "point": {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number"}], "items": false, "minItems": 2, "maxItems": 2},

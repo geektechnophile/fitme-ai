@@ -65,6 +65,22 @@ def settle(spec: GarmentSpec, dressed: Dressed, sim: dict) -> tuple[Outfit | Non
                             "seen": seen, "faults": faults(outfit, seen)}
 
 
+def settle_attempts(spec: GarmentSpec, dressed: Dressed, sim: dict, max_retries: int):
+    """The retry loop shared by the garment templates. Returns (tries, best, sim_used)."""
+    sim = dict(sim)
+    tries, best = [], None
+    for _ in range(1 + min(max_retries, RETRIES)):
+        outfit, tried = settle(spec, dressed, sim)
+        tries.append(tried)
+        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
+            best = outfit, len(tries) - 1
+        if not tried["faults"]:
+            break
+        sim = {"cloth_substeps": round(sim["cloth_substeps"] * 1.5),
+               "collision_margin": round(sim["collision_margin"] * 1.3, 5)}
+    return tries, best, sim
+
+
 def attempt_rank(attempt: dict) -> tuple:
     """Prefer fewer fault types, then less penetration in the exported geometry."""
     rows = attempt.get("finished") or []
@@ -116,21 +132,34 @@ def main(job_file: str) -> None:
     start = time.time()
     spec = GarmentSpec.model_validate(job["spec"])
     frame = frame_for(Body.load(job["body"]))
-    dressed = assemble(spec, frame, frame)
-    sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
-    tries, best = [], None
-    for _ in range(1 + min(job["max_retries"], RETRIES)):
-        outfit, tried = settle(spec, dressed, sim)
-        tries.append(tried)
-        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
-            best = outfit, len(tries) - 1
-        if not tried["faults"]:
-            break
-        sim = {"cloth_substeps": round(sim["cloth_substeps"] * 1.5),
-               "collision_margin": round(sim["collision_margin"] * 1.3, 5)}
     folder = Path(job["folder"])
+    # Cloth is built from the verified pattern_ir.json when the folder has
+    # one; the procedural assemble() path is the explicit fallback.
+    from fitme.garment.ir_cloth import ir_dressed_for_spec
+    dressed, ir_doc, ir_used = None, None, False
+    try:
+        dressed, ir_doc, ir_used = ir_dressed_for_spec(spec, folder, frame, frame)
+    except Exception as exc:
+        print(f"IR cloth unavailable ({type(exc).__name__}: {exc}); using procedural panels", file=sys.stderr)
+        dressed, ir_doc, ir_used = None, None, False
+    if dressed is None:
+        dressed = assemble(spec, frame, frame)
+    sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
+    try:
+        tries, best, sim = settle_attempts(spec, dressed, sim, job["max_retries"])
+    except Exception:
+        if not ir_used:
+            raise
+        print("IR cloth failed to settle/finish; falling back to procedural panels", file=sys.stderr)
+        dressed = assemble(spec, frame, frame)
+        ir_used = False
+        tries, best, sim = settle_attempts(spec, dressed, sim, job["max_retries"])
     pieces = [spec.ordered()[i] for i in dressed.piece_of]
-    (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
+    if ir_used and ir_doc is not None:
+        from fitme.pattern_first.export import svg as ir_svg
+        (folder / "pattern.svg").write_text(ir_svg(ir_doc), encoding="utf-8")
+    else:
+        (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
     if best is not None:
         photograph(spec, best[0], folder, folder / "thumbnail.jpg", job["pixels"], job["samples"])
         export_preview(best[0], folder, folder / "outfit.glb")
@@ -138,6 +167,7 @@ def main(job_file: str) -> None:
                "finished_cm": {k: round(x * 100, 1) for k, x in c.dims.items() if isinstance(x, float)}}
               for p, c in zip(pieces, dressed.cloths, strict=True)]
     report = {"attempts": tries, "used": best[1] if best else None, "cloths": cloths,
+              "cloth_source": "pattern_ir.json (verified)" if ir_used else "procedural assemble",
               "seconds": round(time.time() - start, 1), "blender": bpy.app.version_string,
               "template": f"garment_validate {TEMPLATE_VERSION}"}
     Path(job["report"]).write_text(json.dumps(report))

@@ -61,9 +61,20 @@ def _panels(folder):
         return None
 
 
+def _ir_panels(folder):
+    # Panels from the folder's verified pattern_ir.json, or None.
+    try:
+        from fitme.pattern_first.job import load_pattern_ir
+        from .dimensioned_pattern import _panels_from_doc
+        doc = load_pattern_ir(folder)
+        return _panels_from_doc(doc) if doc else None
+    except Exception:
+        return None
+
+
 def marker(folder):
     """Conservative bounding-box shelf layout; no inferred cut quantity or seam allowance."""
-    panels = _panels(folder)
+    panels = _ir_panels(folder) or _panels(folder)
     if not panels: return None
     width, gap = 1500.0, 20.0
     x, y, shelf, used_box, used_area = gap, gap, 0.0, 0.0, 0.0

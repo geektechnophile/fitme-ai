@@ -153,6 +153,17 @@ def _panels_from_doc(doc, layer_label=None):
     return panels or None
 
 
+def _pattern_ir_panels(folder):
+    # Panels from the folder's verified pattern_ir.json (qc PASS, no
+    # Edna hold) - the single source every renderer draws from.
+    try:
+        from fitme.pattern_first.job import load_pattern_ir
+        doc = load_pattern_ir(folder)
+        return _panels_from_doc(doc) if doc else None
+    except Exception:
+        return None
+
+
 def _draft_panels(folder):
     """Panels from the authored pattern-first.json source draft, or None
     when absent/invalid."""
@@ -206,6 +217,9 @@ def _resolved_panels(folder, panels=None, generated=None):
     flattened fit panels."""
     if panels is not None:
         return panels, None, None
+    from_ir = _pattern_ir_panels(folder)
+    if from_ir:
+        return from_ir, 'pattern_ir.json (verified numbered draft)', 'pattern_ir.json'
     drafted = _draft_panels(folder)
     if drafted:
         return drafted, 'pattern-first.json (authored source draft)', 'pattern-first.json'

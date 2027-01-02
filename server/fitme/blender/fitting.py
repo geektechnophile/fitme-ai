@@ -21,7 +21,7 @@ import bpy  # isort: skip  (must load first: it provides bmesh and mathutils)
 
 from fitme.blender import TEMPLATE_VERSION
 from fitme.blender.common import reset
-from fitme.blender.garment import RETRIES, attempt_rank, objects, photograph, settle
+from fitme.blender.garment import RETRIES, attempt_rank, objects, photograph, settle, settle_attempts
 from fitme.body.model import Body
 from fitme.fitting import reconcile
 from fitme.pipeline_events import record as record_progress
@@ -48,9 +48,20 @@ def main(job_file: str) -> None:
     worn = frame_for(Body.load(job["body"]))
     frames = [frame_for(Body.load(p)) for p in job["cut"]]
     progress = job.get("pipeline_events")
-    dressed = assemble(spec, frames, worn, ease=job.get("ease"),
-                       extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
-                       progress=progress)
+    # Cloth is built from the verified pattern_ir.json when the folder has
+    # one; the procedural assemble() path is the explicit fallback.
+    from fitme.garment.ir_cloth import ir_dressed_for_spec
+    dressed, ir_doc, ir_used = None, None, False
+    try:
+        dressed, ir_doc, ir_used = ir_dressed_for_spec(
+            spec, Path(job["folder"]), frames[0] if frames else worn, worn)
+    except Exception as exc:
+        print(f"IR cloth unavailable ({type(exc).__name__}: {exc}); using procedural panels", file=sys.stderr)
+        dressed, ir_doc, ir_used = None, None, False
+    if dressed is None:
+        dressed = assemble(spec, frames, worn, ease=job.get("ease"),
+                           extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
+                           progress=progress)
     # Preserve the actual initial placement for future jobs; do not reconstruct it
     # from the settled mesh or claim these preconnected surfaces are unsewn panels.
     try:
@@ -60,24 +71,30 @@ def main(job_file: str) -> None:
         print(f"Placement snapshot unavailable: {type(exc).__name__}: {exc}", file=sys.stderr)
     record_progress(progress, "garment_settle", "running", "Settling the assembled procedural garment")
     sim = {"cloth_substeps": job["cloth_substeps"], "collision_margin": job["collision_margin"]}
-    tries, best = [], None
-    for _ in range(1 + min(job["max_retries"], RETRIES)):
-        outfit, tried = settle(spec, dressed, sim)
-        tries.append(tried)
-        if outfit is not None and (best is None or attempt_rank(tried) < attempt_rank(tries[best[1]])):
-            best = outfit, len(tries) - 1
-        if not tried["faults"]:
-            break
-        sim = {"cloth_substeps": round(sim["cloth_substeps"] * 1.5),
-               "collision_margin": round(sim["collision_margin"] * 1.3, 5)}
+    try:
+        tries, best, sim = settle_attempts(spec, dressed, sim, job["max_retries"])
+    except Exception:
+        if not ir_used:
+            raise
+        print("IR cloth failed to settle/finish; falling back to procedural panels", file=sys.stderr)
+        dressed = assemble(spec, frames, worn, ease=job.get("ease"),
+                           extra_ease=max(0.0, float(job.get("ease_boost_cm") or 0.0)) / 100.0,
+                           progress=progress)
+        ir_used = False
+        tries, best, sim = settle_attempts(spec, dressed, sim, job["max_retries"])
     record_progress(progress, "garment_settle", "done" if best is not None else "failed",
                     "Settling attempts finished" if best is not None else "No settled garment produced")
     folder = Path(job["folder"])
     pieces = [spec.ordered()[i] for i in dressed.piece_of]
     record_progress(progress, "procedural_pattern_preview", "running", "Generating the 2D pattern from the flattened garment panels")
-    (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
+    if ir_used and ir_doc is not None:
+        from fitme.pattern_first.export import svg as ir_svg
+        (folder / "pattern.svg").write_text(ir_svg(ir_doc), encoding="utf-8")
+    else:
+        (folder / "pattern.svg").write_text(draw(dressed.cloths, pieces, spec.name))
     record_progress(progress, "procedural_pattern_preview", "done", "2D pattern generated from the flattened garment panels")
     info = {"template": f"outfit_fit {TEMPLATE_VERSION}", "blender": bpy.app.version_string,
+            "cloth_source": "pattern_ir.json (verified)" if ir_used else "procedural assemble",
             "seconds": round(time.time() - start, 1)} | job["plan"]
     swing = None
     record_progress(progress, "fit_report", "running", "Preparing fit reconciliation")

@@ -214,27 +214,47 @@ def _edna_choose(piece, retrieved, connector=None):
 
 # ------------------------------------------------------------------ drafting
 
-def build_layer(piece, observed, params):
-    """Draft one spec layer with the deterministic block for its kind/name.
-    Raises ValueError when no block covers the layer or inputs are invalid."""
+def garment_type_of(piece):
+    """Numbered-block garment type for a spec layer, or None (no block)."""
     name = str(piece.get('name') or '').strip()
-    kind = str(piece.get('kind') or '')
     lowered = name.lower()
-    if kind == 'top' and lowered == 'shirt':
-        from .shirt import draft
-        return draft(observed, name or 'Shirt',
-                     ease_extra_mm=params['ease_extra_mm'], seam_allowance_mm=params['seam_allowance_mm'])
-    if kind == 'top' and any(word in lowered for word in OUTERWEAR_WORDS):
-        from .outerwear import draft
-        sleeve = piece.get('sleeve') if piece.get('sleeve') in ('long', 'none') else 'long'
-        return draft(observed, name, sleeve=sleeve, fabric=str(piece.get('fabric') or 'wool'),
-                     ease_extra_mm=params['ease_extra_mm'], seam_allowance_mm=params['seam_allowance_mm'])
-    if kind == 'top' and any(word in lowered for word in KNITWEAR_WORDS):
-        from .knitwear import draft
-        sleeve = piece.get('sleeve') if piece.get('sleeve') in ('long', 'none') else 'long'
-        return draft(observed, name, sleeve=sleeve, fabric=str(piece.get('fabric') or 'fleece'),
-                     ease_extra_mm=params['ease_extra_mm'], seam_allowance_mm=params['seam_allowance_mm'])
-    raise ValueError(f'no pattern-first block covers layer {name!r}')
+    if str(piece.get('kind') or '') != 'top':
+        return None
+    if lowered == 'shirt':
+        return 'shirt'
+    if any(word in lowered for word in OUTERWEAR_WORDS):
+        return 'jacket'
+    if any(word in lowered for word in KNITWEAR_WORDS):
+        return 'sweatshirt'
+    return None
+
+
+_FABRIC_BY_TYPE = {'shirt': 'cotton', 'jacket': 'wool', 'sweatshirt': 'fleece'}
+
+
+def build_layer(piece, observed, params):
+    """Draft one spec layer with the deterministic numbered engine.
+
+    ``params`` may be the legacy {ease_extra_mm, seam_allowance_mm} pair
+    or the full bounded parameter set; unspecified scalars fall back to
+    the (garment_type, fit, fabric_structure) table defaults and every
+    value is clamped inside the engine. Raises ValueError when no block
+    covers the layer or inputs are invalid."""
+    from .draft_engine import draft
+    from .params import PARAM_KEYS, table_defaults
+    garment_type = garment_type_of(piece)
+    if garment_type is None:
+        raise ValueError(f"no pattern-first block covers layer {piece.get('name')!r}")
+    name = str(piece.get('name') or '').strip()
+    fabric = str(piece.get('fabric') or _FABRIC_BY_TYPE[garment_type])
+    fit = str(piece.get('fit') or 'regular')
+    merged, _structure = table_defaults(garment_type, fit, fabric)
+    for key in PARAM_KEYS:
+        if isinstance((params or {}).get(key), (int, float)) and not isinstance((params or {}).get(key), bool):
+            merged[key] = float(params[key])
+    if 'chest_ease_mm' not in (params or {}) and isinstance((params or {}).get('ease_extra_mm'), (int, float)):
+        merged['chest_ease_mm'] = float(params['ease_extra_mm'])
+    return draft(observed, merged, name or 'Shirt', garment_type=garment_type, fabric=fabric)
 
 
 def _citation(retrieved, *words):
@@ -245,7 +265,7 @@ def _citation(retrieved, *words):
     return None
 
 
-def validate_against_knowledge(doc, report, fabric, retrieved):
+def validate_against_knowledge(doc, report, fabric, retrieved, params=None):
     """Knowledge-rule checks over a drafted document. Each check cites the
     retrieved chunk that supports the rule when one was found."""
     checks = []
@@ -266,8 +286,9 @@ def validate_against_knowledge(doc, report, fabric, retrieved):
                    'citation': _citation(retrieved, 'grainline', 'grain')})
     ratios = [(s.get('id'), s.get('ratio_a_over_b')) for s in report.get('seams') or []
               if str(s.get('id')).startswith('sleeve')]
-    ok = bool(ratios) and all(r is not None and 0.99 <= r <= 1.10 for _i, r in ratios)
-    checks.append({'rule': 'sleeve_cap_ease_ratio_1.00_1.10', 'ok': bool(ok),
+    ratio_lo, ratio_hi = ((params or {}).get('sleeve_cap_ease_range') or (0.99, 1.10))
+    ok = bool(ratios) and all(r is not None and ratio_lo <= r <= ratio_hi for _i, r in ratios)
+    checks.append({'rule': f'sleeve_cap_ease_ratio_{ratio_lo:.2f}_{ratio_hi:.2f}', 'ok': bool(ok),
                    'detail': f'sleeve seam ratios: {ratios}',
                    'citation': _citation(retrieved, 'sleeve cap', 'ease')})
     quantities = [int(p.get('cut_qty') or 0) for p in doc.get('pieces') or []]
@@ -286,25 +307,47 @@ def validate_against_knowledge(doc, report, fabric, retrieved):
 
 
 def draft_layer(piece, observed, *, retrieve_fn=None, connector=None, enabled=None):
-    """Draft one garment layer through the RAG agent loop.
+    """Draft one garment layer through the verified pattern-first loop:
 
-    Returns the validated pattern-first document with provenance recorded.
-    Raises ValueError when no block covers the layer or validation fails
-    (after one retry with safe defaults); callers fall back to flattened
-    panels for such layers and must not present them as drafted."""
+    corpus retrieval -> bounded scalar parameters (Edna chooses within
+    closed ranges when reachable, clamped) -> deterministic numbered
+    draft engine -> deterministic ``qc_pattern`` -> Edna stage validation
+    (post-check only; may hold for human review, never overrides QC).
+
+    Returns the verified pattern_ir document with QC + stage validation
+    recorded. Raises ValueError when no block covers the layer or QC /
+    knowledge validation fails (after one retry with table defaults);
+    callers fall back to flattened panels for such layers and must not
+    present them as drafted."""
+    from .params import retrieve_bounded_parameters, table_defaults
+    from .qc_pattern import qc_pattern, edna_stage_validation
     from .validate import validate
 
     if enabled is None:
         enabled = rag_enabled()
     name = str(piece.get('name') or 'Garment')
     fabric = str(piece.get('fabric') or 'cotton')
-    defaults = default_params(piece)
+    garment_type = garment_type_of(piece)
+    if garment_type is None:
+        raise ValueError(f'no pattern-first block covers layer {name!r}')
+    defaults, _structure = table_defaults(garment_type, str(piece.get('fit') or 'regular'), fabric)
+    citations_of = lambda rows: sorted({r.get('slug') for r in rows or [] if r.get('slug')})
     if not enabled:
-        return build_layer(piece, observed, {'ease_extra_mm': 0, 'seam_allowance_mm': 10})
+        doc = build_layer(piece, observed, {'ease_extra_mm': 0, 'seam_allowance_mm': 10})
+        qc = qc_pattern(doc)
+        if qc['status'] != 'PASS':
+            raise ValueError(f'pattern QC failed for {name}: '
+                             + json.dumps([c for c in qc["checks"] if c["status"] == "FAIL"], ensure_ascii=False))
+        doc['qc'] = qc
+        doc['stage_validation'] = edna_stage_validation(qc, citations_of([]))
+        return doc
     query = (f'{name} pattern block drafting ease seam allowance grainline notches '
              f'{fabric} fit {piece.get("fit") or "regular"} sleeve {piece.get("sleeve") or "long"} '
              f'validation sleeve cap ease')
     retrieved, note = retrieve(query, retrieve_fn=retrieve_fn)
+    eff_connector = connector
+    if eff_connector is None and retrieved and edna_enabled():
+        eff_connector = _edna_connector(None)
     record = {'enabled': True,
               'retrieved': [{'slug': r.get('slug'), 'heading': r.get('heading'),
                              'similarity': r.get('similarity')} for r in retrieved],
@@ -326,23 +369,25 @@ def draft_layer(piece, observed, *, retrieve_fn=None, connector=None, enabled=No
             record['retrieved'] = cached['retrieved']
             retrieved = cached.get('_rows') or retrieved
     if params is None:
-        chosen, edna_record = (None, record['edna'])
-        if retrieved:
-            chosen, edna_record = _edna_choose(piece, retrieved, connector=connector)
-        record['edna'] = edna_record
-        if chosen:
-            params = chosen
-            record['decisions'] = {**chosen, 'source': 'edna (RAG-selected, clamped)'}
-        else:
-            params = dict(defaults)
-            record['decisions'] = {**defaults, 'source': 'fit/fabric table (Edna unavailable)'}
+        params, precord = retrieve_bounded_parameters(
+            garment_type, str(piece.get('fit') or 'regular'), fabric,
+            retrieved=retrieved, connector=eff_connector if retrieved else None)
+        record['bounded_parameters'] = precord
+        record['edna'] = {'called': 'edna' in (precord.get('source') or ''),
+                          'verdict': 'consulted' if 'edna' in (precord.get('source') or '') else 'unavailable',
+                          'summary': precord.get('edna_summary', '')}
+        record['decisions'] = {**{k: params[k] for k in params if k in
+                                  ('chest_ease_mm', 'scye_depth_extra_mm', 'sleeve_cap_ease_ratio',
+                                   'seam_allowance_mm', 'hem_allowance_mm', 'collar_overlap_mm')},
+                               'source': precord.get('source')}
         if cache_key is not None:
             _decision_cache[cache_key] = {'params': dict(params), 'decisions': dict(record['decisions']),
                                           'edna': dict(record['edna']), 'retrieved': record['retrieved'],
                                           '_rows': retrieved}
     attempts = [(params, record['decisions'].get('source'))]
-    retry_params = {'ease_extra_mm': defaults['ease_extra_mm'], 'seam_allowance_mm': 10}
-    if retry_params != params:
+    retry_params, _ = table_defaults(garment_type, str(piece.get('fit') or 'regular'), fabric)
+    retry_params = {**retry_params, 'seam_allowance_mm': retry_params['seam_allowance_mm']}
+    if retry_params != {k: params.get(k) for k in retry_params}:
         attempts.append((retry_params, 'retry defaults'))
     last_error = None
     for attempt_no, (use_params, source) in enumerate(attempts, 1):
@@ -353,14 +398,27 @@ def draft_layer(piece, observed, *, retrieve_fn=None, connector=None, enabled=No
             last_error = exc
             continue
         report = validate(doc)
-        knowledge = validate_against_knowledge(doc, report, fabric, retrieved)
+        qc = qc_pattern(doc)
+        knowledge = validate_against_knowledge(doc, report, fabric, retrieved, params=use_params)
         record['validation'] = knowledge
-        if report.get('status') == 'PASS' and knowledge['status'] == 'PASS':
-            record['decisions'] = {**use_params, 'source': source}
+        record['qc'] = {'status': qc['status'],
+                        'checks': [{'id': c['id'], 'status': c['status']} for c in qc['checks']]}
+        if report.get('status') == 'PASS' and qc['status'] == 'PASS' and knowledge['status'] == 'PASS':
+            stage = edna_stage_validation(qc, citations_of(retrieved), connector=eff_connector)
+            doc['qc'] = qc
+            doc['stage_validation'] = stage
+            record['stage_validation'] = stage
+            record['parameters'] = doc.get('parameters') or {}
+            record['decisions'] = {**{k: use_params[k] for k in use_params
+                                       if k in ('chest_ease_mm', 'scye_depth_extra_mm', 'sleeve_cap_ease_ratio',
+                                                'seam_allowance_mm', 'hem_allowance_mm', 'collar_overlap_mm')},
+                                   'source': source}
             doc.setdefault('provenance', {})['rag_agent'] = record
             doc['provenance'].setdefault('assumptions', []).append(
-                'Drafted through the pattern-first RAG agent: corpus retrieval, bounded parameter '
-                'selection (Edna when reachable) and knowledge-rule validation recorded in provenance.rag_agent.')
+                'Drafted through the verified pattern-first loop: corpus retrieval, bounded '
+                'scalar parameters, deterministic numbered draft, qc_pattern, then Edna '
+                'stage validation (post-check only) — recorded in provenance.rag_agent.')
             return doc
-        last_error = ValueError(f"validation failed: pattern_first={report.get('status')} rag={knowledge['status']}")
+        last_error = ValueError(f"validation failed: pattern_first={report.get('status')} "
+                                f"qc={qc['status']} rag={knowledge['status']}")
     raise ValueError(f'RAG-agent drafting failed for {name}: {last_error}')
