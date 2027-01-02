@@ -1158,3 +1158,18 @@ dialog.picker-dialog.plm-dialog::backdrop{background:rgba(4,7,12,.72);backdrop-f
   .plm-stage{min-height:200px}
   .plm-stage-img{height:130px}
 }
+/* PLM library inline under Fit Garment: six icon cards in a responsive
+   grid (no popup page; picks commit immediately). */
+.plm-inline{margin-top:1rem;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(10,14,21,.55);padding:14px 14px 4px}
+.plm-inline-head{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.plm-inline-head h3{margin:0;font-size:.92rem;color:#eef3fa;letter-spacing:.03em}
+.plm-inline-head small{color:#8fa3bd;font-size:.74rem}
+.plm-inline-head .plm-search{margin-left:auto}
+.plm-btn.small{padding:.42rem .8rem;font-size:.74rem}
+.plm-panels-inline{display:grid;grid-template-columns:repeat(auto-fit,minmax(248px,1fr));overflow:visible;padding:16px 2px 12px}
+.plm-panels-inline .plm-panel{transform:none;min-height:0}
+.plm-panels-inline .plm-construction-grid{max-height:none;overflow:visible}
+.plm-panel-title{display:flex;align-items:center;gap:.55rem}
+.plm-card-ic{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:rgba(56,225,255,.1);border:1px solid rgba(56,225,255,.35);color:#7dd3fc;flex:none}
+.plm-card-ic svg{display:block}
+.plm-card-ic-wheel{background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);-webkit-mask:radial-gradient(circle,transparent 52%,#000 53%);mask:radial-gradient(circle,transparent 52%,#000 53%);border:0}
