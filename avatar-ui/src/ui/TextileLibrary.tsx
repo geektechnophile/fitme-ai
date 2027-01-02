@@ -5,13 +5,13 @@ import {
   type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 import { matchPhysicalColor } from './colorMatch';
-import { hexToHsl, hslToHex, textOn } from './PalettePickers';
+import { hexToHsl, hslToHex, textOn, PickerPopupShell } from './PalettePickers';
 
-/** Textile & Color Library for Fit Garment: five icon tabs in the
- * fit-line (PlmTabIcons) whose panels render directly under the form
- * (PlmTabPanels) — no plm-inline block, no popup page. Colour and
- * fabric picks commit to the Fit state immediately. Dyeing &
- * finishing is a preview preference only (no pipeline field yet). */
+/** Textile & Color Library for Fit Garment: five meaningful icons in
+ * the fit-line (PlmFitIcons); clicking one opens its popup in the
+ * shared picker template. Colour and fabric picks commit to the Fit
+ * state immediately. Dyeing & finishing is a preview preference only
+ * (no pipeline field yet). */
 
 type WeightClassId = 'sheer' | 'light' | 'medium' | 'heavy';
 
@@ -212,47 +212,24 @@ function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'fibre' | 'weave' | '
         <rect x="13" y="13" width="8" height="8" rx="2" opacity=".8" />
       </g>}
       {kind === 'fibre' && <g {...stroke}>
-        <path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" />
+        <circle cx="11" cy="12" r="6.5" /><path d="M5.6 9.8c3.4 2.1 7.4 2.1 10.8 0M6.2 15.4c2.9-1.9 6.9-1.9 9.8.3M16.8 16.8c1.4 1.9 3.3 2.4 4.9 1.4" />
       </g>}
       {kind === 'weave' && <g {...stroke}>
-        <rect x="4" y="4" width="16" height="16" rx="2" />
-        <path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" />
+        <circle cx="6.5" cy="6.5" r="2.6" /><circle cx="6.5" cy="17.5" r="2.6" /><path d="M8.7 8.1 19 16.9M8.7 15.9 19 7.1" />
       </g>}
       {kind === 'weight' && <g {...stroke}>
-        <path d="M8.5 5.5a3.5 3.5 0 0 1 7 0" /><rect x="4" y="10" width="16" height="9" rx="3.5" />
+        <path d="M4 4h16" /><path d="M5 9c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 13.6c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 18.2c2.3 3 4.7 3 7 0s4.7-3 7 0" />
       </g>}
       {kind === 'dye' && <g {...stroke}>
-        <path d="M12 3c3.4 4.1 5.8 7.1 5.8 10A5.8 5.8 0 0 1 6.2 13c0-2.9 2.4-5.9 5.8-10Z" />
+        <path d="M11 3.5c3.2 3.9 5.4 6.6 5.4 9.4a5.4 5.4 0 0 1-10.8 0c0-2.8 2.2-5.5 5.4-9.4Z" /><circle cx="17.8" cy="6.8" r="1.5" /><circle cx="19.6" cy="11" r="1.1" />
       </g>}
     </svg>
   </span>;
 }
 
-/** The five PLM library icons, rendered inside the Fit Garment fit-line
- * (avatar, garment, COLOR, FIBER, CONSTRUCTION, WEIGHT & DRAPE, DYEING,
- * then wear/walk/generate). Clicking an icon opens its panel below the
- * fit-line via PlmTabPanels. */
-export function PlmTabIcons({ activeSection, onSelect }: {
-  activeSection: string;
-  onSelect: (section: string) => void;
-}) {
-  const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
-    : activeSection === '04' ? 'construction'
-    : activeSection === '05' ? 'weight'
-    : activeSection === '06' ? 'dye' : 'color';
-  return <>{PLM_CARD_TABS.map(t => <button key={t.id} type="button"
-    className="fit-icon-btn plm-fit-tab"
-    aria-pressed={activeTab === t.id}
-    aria-label={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
-    title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
-    onClick={() => onSelect(t.section)}>
-    <CardIcon kind={t.icon} />
-  </button>)}</>;
-}
-
 /** The active PLM tab panel, rendered directly under the fit-line (the
  * former plm-inline block is gone). COLOR combines cards 01+02. */
-export function PlmTabPanels({ colors, materials, colorValue, fabricValue,
+function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   onColorChange, onFabricChange, loading, finishing, onFinishingChange,
   activeSection, onSelectSection }: {
   colors: PaletteColor[];
@@ -448,4 +425,65 @@ export function PlmTabPanels({ colors, materials, colorValue, fabricValue,
         : 'Preview only — the pipeline has no dyeing field yet.'}</p>
     </section>}
   </div>;
+}
+
+const PLM_TAB_META: Record<PlmCardTab, { title: string; sub: string }> = {
+  color: { title: 'Color', sub: '01 Pantone TCX/TPX · 02 Color Wheel & Specs' },
+  fibre: { title: 'Fiber Content', sub: 'Catalogue fibre for the selected fabric' },
+  construction: { title: 'Construction / Structure', sub: 'Weave for the selected material' },
+  weight: { title: 'Weight & Drape (GSM)', sub: 'Chart weight, drape and stiffness' },
+  dye: { title: 'Dyeing & Finishing', sub: 'Preview only — not sent to the pipeline yet' },
+};
+
+/** The five PLM icons in the fit-line (after avatar + garment, before
+ * wear/walk/generate). Clicking an icon opens its popup — the shared
+ * picker template filled with that tab's panel (COLOR combines 01+02). */
+export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
+  onColorChange, onFabricChange, loading, finishing, onFinishingChange }: {
+  colors: PaletteColor[];
+  materials: GarmentMaterial[];
+  colorValue: string;
+  fabricValue: string;
+  onColorChange: (id: string) => void;
+  onFabricChange: (id: string) => void;
+  loading?: boolean;
+  finishing: string;
+  onFinishingChange: (id: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const lastTrigger = useRef<HTMLButtonElement | null>(null);
+  const [openTab, setOpenTab] = useState<PlmCardTab>('color');
+  const [activeSection, setActiveSection] = useState('02');
+  const meta = PLM_TAB_META[openTab];
+  const tabIcon = PLM_CARD_TABS.find(t => t.id === openTab)?.icon ?? 'wheel';
+  const selectedColour = colors.find(c => c.id === colorValue) ?? null;
+  const selectedFabricRow = materials.find(m => m.id === fabricValue) ?? null;
+  const open = (id: PlmCardTab, section: string, el: HTMLButtonElement) => {
+    lastTrigger.current = el;
+    setOpenTab(id);
+    setActiveSection(section);
+    const dlg = dialogRef.current;
+    if (dlg && !dlg.open) dlg.showModal();
+  };
+  return <>
+    {PLM_CARD_TABS.map(t => <button key={t.id} type="button"
+      className="fit-icon-btn plm-fit-tab" aria-haspopup="dialog"
+      aria-pressed={openTab === t.id}
+      aria-label={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+      title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+      onClick={e => open(t.id, t.section, e.currentTarget)}>
+      <CardIcon kind={t.icon} />
+    </button>)}
+    <PickerPopupShell dialogRef={dialogRef} triggerRef={lastTrigger}
+      icon={<CardIcon kind={tabIcon} />} title={meta.title} sub={meta.sub}
+      ariaLabel={`Textile and color library — ${meta.title}`}
+      foot={<><span>Active: <strong>{selectedColour?.name ?? 'Garment colour'}</strong> · {selectedFabricRow?.name ?? 'Garment fabric'}</span>
+        <span>Picks apply instantly.</span></>}>
+      <PlmPanelBody colors={colors} materials={materials}
+        colorValue={colorValue} fabricValue={fabricValue}
+        onColorChange={onColorChange} onFabricChange={onFabricChange}
+        loading={loading} finishing={finishing} onFinishingChange={onFinishingChange}
+        activeSection={activeSection} onSelectSection={setActiveSection} />
+    </PickerPopupShell>
+  </>;
 }

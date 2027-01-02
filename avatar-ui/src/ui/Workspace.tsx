@@ -10,7 +10,7 @@ import {
 } from './workspaceApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AvatarFanPicker, GarmentPicker } from './PalettePickers';
-import { PlmTabIcons, PlmTabPanels } from './TextileLibrary';
+import { PlmFitIcons } from './TextileLibrary';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
  * (Library/Builder/Fitting merged). This chunk never imports the 3D
@@ -110,7 +110,6 @@ function AvatarFitPanel() {
   const [selColor, setSelColor] = useState('');
   const [selMaterial, setSelMaterial] = useState('');
   const [selFinishing, setSelFinishing] = useState('');
-  const [plmSection, setPlmSection] = useState('02');
   const [fitMode, setFitMode] = useState<FitMode>('wear');
   const loadAvatars = () => listAvatars()
     .then(rows => { setAvatarRows(rows); setAvatarsError(null); return rows; })
@@ -294,7 +293,10 @@ function AvatarFitPanel() {
             : selectedAvatar
               ? 'No garments valid for this avatar (age/gender) yet.'
               : 'No garments in the wardrobe yet.'} />
-        <PlmTabIcons activeSection={plmSection} onSelect={setPlmSection} />
+        <PlmFitIcons colors={paletteColors} materials={materials}
+          colorValue={selColor} fabricValue={selMaterial}
+          onColorChange={setSelColor} onFabricChange={setSelMaterial}
+          loading={palette.loading} finishing={selFinishing} onFinishingChange={setSelFinishing} />
         <span className="fit-controls-sep" aria-hidden="true" />
         <button type="button" className="fit-icon-btn mode-btn" aria-pressed={fitMode === 'wear'}
           aria-label="Generate avatar wearing garment in 3D view"
@@ -315,11 +317,6 @@ function AvatarFitPanel() {
           <FitIcon name="generate" />
         </button>
       </form>
-      <PlmTabPanels colors={paletteColors} materials={materials}
-        colorValue={selColor} fabricValue={selMaterial}
-        onColorChange={setSelColor} onFabricChange={setSelMaterial}
-        loading={palette.loading} finishing={selFinishing} onFinishingChange={setSelFinishing}
-        activeSection={plmSection} onSelectSection={setPlmSection} />
       {avatarsError && <p className="ws-error">Avatars unavailable: {avatarsError}</p>}
       {!avatarRows.length && !avatarsError && <p className="ws-dim">No saved avatars yet — build one above and it will appear here.</p>}
       {gallery.loading && <p className="ws-dim">Loading wardrobe…</p>}

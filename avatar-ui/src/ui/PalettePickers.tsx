@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { FitIcon } from './icons';
 import {
   colorSpecs, filterGalleryByMaterial, GARMENT_CATEGORIES, garmentCategoryFor,
@@ -163,13 +163,38 @@ function garmentInitials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-/** Fit garment studio screen (dual-fan reference pattern): colour fan on
- * the left, garment category fan on the right, live 3D stage in the
- * centre — the selected garment's GLB tinted by the chosen colourway, or
- * its preview image when no 3D model is recorded. Picking a garment or
- * colour updates the stage immediately; Done (or the stage's Select
- * button) confirms and closes. */
-export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onChange, emptyText, disabled, triggerIcon, colors = [], colorValue = '', onColorChange, matches, ednaSources }: {
+/** Shared popup template for every Fit Garment picker (avatar casting,
+ * garment lookbook, PLM library): same dark page-matched shell — icon
+ * chip header, close button, scrolling body, optional footer. */
+export function PickerPopupShell({ dialogRef, triggerRef, icon, title, sub, ariaLabel, children, foot }: {
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  icon: ReactNode;
+  title: string;
+  sub?: string;
+  ariaLabel: string;
+  children: ReactNode;
+  foot?: ReactNode;
+}) {
+  return <dialog ref={dialogRef} className="picker-dialog picker-popup-template" aria-label={ariaLabel}
+    onClose={() => triggerRef?.current?.focus()}
+    onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+    <header className="pp-head">
+      <span className="pp-icon" aria-hidden="true">{icon}</span>
+      <div className="pp-titles"><h2>{title}</h2>{sub && <small>{sub}</small>}</div>
+      <button type="button" className="picker-close pp-close" aria-label="Close"
+        onClick={() => dialogRef.current?.close()}>×</button>
+    </header>
+    <div className="pp-body">{children}</div>
+    {foot && <footer className="pp-foot">{foot}</footer>}
+  </dialog>;
+}
+
+/** Garment selection as a fashion lookbook (industry-standard wardrobe
+ * rail): Edna's picks for this model first when Edna matched any, then
+ * category filter chips and a grid of garment cards — photo, name,
+ * category and 3D-ready badge. Clicking a card selects it and closes. */
+export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onChange, emptyText, disabled, triggerIcon, matches, ednaSources }: {
   ariaLabel?: string;
   items: GarmentTileItem[];
   value: string;
@@ -181,15 +206,13 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   colorValue?: string;
   onColorChange?: (value: string) => void;
   /** Edna's wardrobe matches for the selected avatar (age + sex/gender
-   * asked to Edna/RAG): outfit values + why each matches. Shown as the
-   * fan's first card, "Edna's picks". */
+   * asked to Edna/RAG): outfit values + why each matches. */
   matches?: { value: string; reason?: string }[];
   ednaSources?: { slug: string; heading: string }[];
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [activeCat, setActiveCat] = useState<string>('All');
-  const [previewValue, setPreviewValue] = useState<string | null>(null);
+  const [catFilter, setCatFilter] = useState<string>('All');
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const it of items) {
@@ -200,103 +223,84 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   }, [items]);
   const cats = GARMENT_CATEGORIES.filter(c => counts.has(c));
   const selectedItem = items.find(i => i.value === value);
-  const previewItem = items.find(i => i.value === previewValue) ?? selectedItem ?? items[0] ?? null;
   const open = () => {
     const dlg = dialogRef.current;
     if (!dlg || dlg.open || items.length === 0) return;
-    setActiveCat(matches?.length ? '__edna'
-      : selectedItem ? garmentCategoryFor(selectedItem) : 'All');
-    setPreviewValue(value || null);
+    setCatFilter(selectedItem ? garmentCategoryFor(selectedItem) : 'All');
     dlg.showModal();
   };
-  const chooseGarment = (v: string) => { onChange(v); setPreviewValue(v); dialogRef.current?.close(); };
-  const garmentRows = (list: GarmentTileItem[]) => <div className="fan-rows">
-    {list.map(item => (
-      <button key={item.value} type="button"
-        className={`garment-row${value === item.value ? ' selected' : ''}${previewItem?.value === item.value ? ' previewed' : ''}`}
-        aria-selected={value === item.value} title={item.label}
-        onMouseEnter={() => setPreviewValue(item.value)}
-        onFocus={() => setPreviewValue(item.value)}
-        onClick={() => chooseGarment(item.value)}>
-        <span className="garment-row-thumb">
-          {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : garmentInitials(item.name)}
+  const chooseGarment = (v: string) => { onChange(v); dialogRef.current?.close(); };
+  const filtered = catFilter === 'All' ? items : items.filter(i => garmentCategoryFor(i) === catFilter);
+  const card = (item: GarmentTileItem, reason?: string) => (
+    <button key={item.value} type="button"
+      className={`look-card${value === item.value ? ' selected' : ''}`}
+      aria-pressed={value === item.value} title={item.label}
+      onClick={() => chooseGarment(item.value)}>
+      <span className="look-thumb">
+        {item.imageUrl
+          ? <img src={item.imageUrl} alt="" loading="lazy" />
+          : <span className="look-initials" aria-hidden="true">{garmentInitials(item.name)}</span>}
+      </span>
+      <span className="look-body">
+        <strong>{item.name}</strong>
+        <small>{item.category ?? garmentCategoryFor(item)}{reason ? ` · ${reason}` : ''}</small>
+        <span className="look-badges">
+          <span className={`look-badge${item.built ? ' built' : ' not-built'}`}>{item.built ? '3D ready' : 'Not built'}</span>
+          {value === item.value && <span className="look-badge sel">Selected</span>}
         </span>
-        <span className="garment-row-name">{item.name}</span>
-        <output className={item.built ? '' : 'not-built'}>{item.built ? '3D' : '—'}</output>
-      </button>
-    ))}
-    {!list.length && <p className="picker-empty">{emptyText}</p>}
-  </div>;
-  const ednaCard: FanCardDef | null = matches?.length ? {
-    id: '__edna', title: "Edna's picks", meta: String(matches.length),
-    content: <div className="fan-rows">
-      {matches.map(m => {
-        const item = items.find(i => i.value === m.value);
-        if (!item) return null;
-        return <button key={item.value} type="button"
-          className={`garment-row${value === item.value ? ' selected' : ''}${previewItem?.value === item.value ? ' previewed' : ''}`}
-          aria-selected={value === item.value} title={item.label}
-          onMouseEnter={() => setPreviewValue(item.value)}
-          onFocus={() => setPreviewValue(item.value)}
-          onClick={() => chooseGarment(item.value)}>
-          <span className="garment-row-thumb">
-            {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : garmentInitials(item.name)}
-          </span>
-          <span className="garment-row-text">
-            <span className="garment-row-name">{item.name}</span>
-            {m.reason && <small className="wardrobe-reason">{m.reason}</small>}
-          </span>
-          <output className={item.built ? '' : 'not-built'}>{item.built ? '3D' : '—'}</output>
-        </button>;
-      })}
-      {ednaSources?.length ? <p className="ws-dim wardrobe-edna-src">
-        Edna sources: {ednaSources.map(x => x.heading || x.slug).filter(Boolean).join(' · ')}
-      </p> : null}
-    </div>,
-  } : null;
-  const garmentCards: FanCardDef[] = [
-    ...(ednaCard ? [ednaCard] : []),
-    { id: 'All', title: 'All garments', meta: String(items.length), content: garmentRows(items) },
-    ...cats.map(cat => ({
-      id: cat, title: cat, meta: String(counts.get(cat)),
-      content: garmentRows(items.filter(i => garmentCategoryFor(i) === cat)),
-    })),
-  ];
+      </span>
+    </button>
+  );
+  const ednaItems = (matches ?? []).flatMap(m => {
+    const item = items.find(i => i.value === m.value);
+    return item ? [{ item, reason: m.reason }] : [];
+  });
   return <>
     <button ref={triggerRef} type="button"
       className={triggerIcon ? 'fit-icon-btn picker-icon-trigger' : 'picker-trigger'} aria-haspopup="dialog"
       aria-label={triggerIcon && selectedItem ? `${ariaLabel}: ${selectedItem.label}` : ariaLabel}
       aria-pressed={triggerIcon ? (selectedItem ? 'true' : 'false') : undefined}
       disabled={disabled || items.length === 0}
-      title={triggerIcon ? (selectedItem?.label ?? emptyText) : items.length ? 'Open garment studio' : emptyText}
+      title={triggerIcon ? (selectedItem?.label ?? emptyText) : items.length ? 'Open wardrobe lookbook' : emptyText}
       onClick={open}>
       {triggerIcon ?? (selectedItem ? selectedItem.label : items.length ? 'Browse garments  ›' : emptyText)}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog palette-screen-dialog" aria-label={ariaLabel}
-      onClose={() => triggerRef.current?.focus()}>
-      <button type="button" className="picker-close" aria-label="Close"
-        onClick={() => dialogRef.current?.close()}>×</button>
-      <FanDeck cards={garmentCards} activeId={activeCat} onActivate={setActiveCat}
-        ariaLabel="Garment categories" />
-    </dialog>
+    <PickerPopupShell dialogRef={dialogRef} triggerRef={triggerRef}
+      icon={<FitIcon name="shirt" />} title="Wardrobe Lookbook"
+      sub={`${items.length} garments · ${selectedItem ? `Selected: ${selectedItem.name}` : 'Pick a garment to fit'}`}
+      ariaLabel={ariaLabel}
+      foot={<><span>Click a garment to select it for fitting.</span>
+        {ednaSources?.length ? <span>Edna sources: {ednaSources.map(x => x.heading || x.slug).filter(Boolean).join(' · ')}</span> : null}</>}>
+      {ednaItems.length > 0 && <>
+        <h3 className="pp-section-title">EDNA'S PICKS — FOR THIS MODEL</h3>
+        <div className="edna-row">{ednaItems.map(({ item, reason }) => card(item, reason))}</div>
+      </>}
+      <div className="plm-chip-row" role="group" aria-label="Garment category filter">
+        <button type="button" className={catFilter === 'All' ? 'active' : ''} aria-pressed={catFilter === 'All'}
+          onClick={() => setCatFilter('All')}>ALL · {items.length}</button>
+        {cats.map(cat => <button key={cat} type="button"
+          className={catFilter === cat ? 'active' : ''} aria-pressed={catFilter === cat}
+          onClick={() => setCatFilter(cat)}>{cat.toUpperCase()} · {counts.get(cat) ?? 0}</button>)}
+      </div>
+      <div className="lookbook-grid">
+        {filtered.map(item => card(item))}
+        {!filtered.length && <p className="picker-empty">{emptyText}</p>}
+      </div>
+    </PickerPopupShell>
   </>;
 }
 
-/** Fabric fan-deck (CLO-style material library): one fanned card per
- * catalogue fabric with its fibre, weight, drape, stretch, care and use
- * plus the live wardrobe count; the chosen fabric rides the fit as
- * look.fabric. */
 export interface AvatarFanItem {
   value: string;
   label: string;
   imageUrl?: string | null;
 }
 
-/** Avatar selection as a fan-deck (same pattern as colour/material/
- * wardrobe): the trigger shows the picked avatar's thumb; the popup is
- * only the deck — one fanned card per saved avatar with its summary,
- * a Use button, and a per-avatar delete. ``openSignal`` increments bump
- * after a fresh build to pop the deck open on the new avatar. */
+/** Avatar selection as a model casting board (fashion-industry standard):
+ * polaroid-style model cards with photo, measurements and a Use action,
+ * inside the shared popup template. The trigger shows the picked model's
+ * thumb. ``openSignal`` increments after a fresh build to pop the board
+ * open on the new model. */
 export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDeleteAll, emptyText, disabled, openSignal }: {
   items: AvatarFanItem[];
   value: string;
@@ -309,42 +313,16 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [activeCard, setActiveCard] = useState<string>('');
   const selected = items.find(i => i.value === value) ?? null;
   const open = () => {
     const dlg = dialogRef.current;
-    if (dlg && !dlg.open && items.length) {
-      setActiveCard(value || items[0]!.value);
-      dlg.showModal();
-    }
+    if (dlg && !dlg.open && items.length) dlg.showModal();
   };
   useEffect(() => {
     if (openSignal) open();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignal]);
   const choose = (id: string) => { onChange(id); dialogRef.current?.close(); };
-  const cards: FanCardDef[] = items.map(item => {
-    const bits = item.label.split(' · ');
-    return {
-      id: item.value,
-      title: bits[0] ?? item.value,
-      meta: bits.slice(1).join(' · '),
-      content: <div className="avatar-card-body">
-        {item.imageUrl
-          ? <img className="avatar-card-thumb" src={item.imageUrl} alt="" loading="lazy" />
-          : <span className="avatar-card-thumb avatar-card-initials" aria-hidden="true"><FitIcon name="user" /></span>}
-        <p className="avatar-card-label">{item.label}</p>
-        <div className="avatar-card-actions">
-          <button type="button" className="picker-choose" onClick={() => choose(item.value)}>
-            {value === item.value ? 'Selected · ' : ''}Use avatar
-          </button>
-          {onDeleteItem && <button type="button" className="avatar-delete-btn"
-            aria-label={`Delete avatar ${item.value}`} title={`Delete avatar ${item.value}`}
-            onClick={() => onDeleteItem(item.value)}><FitIcon name="trash" /></button>}
-        </div>
-      </div>,
-    };
-  });
   return <>
     <button ref={triggerRef} type="button" className="fit-icon-btn picker-icon-trigger"
       aria-haspopup="dialog"
@@ -354,17 +332,42 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
       title={selected?.label ?? emptyText} onClick={open}>
       {selected?.imageUrl
         ? <span className="avatar-current-thumb" aria-hidden="true"><img src={selected.imageUrl} alt="" /></span>
-        : <FitIcon name="user" />}
+        : <FitIcon name="avatar" />}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog palette-screen-dialog" aria-label="Choose avatar"
-      onClose={() => triggerRef.current?.focus()}>
-      <button type="button" className="picker-close" aria-label="Close"
-        onClick={() => dialogRef.current?.close()}>×</button>
-      {items.length
-        ? <FanDeck cards={cards} activeId={activeCard} onActivate={setActiveCard} ariaLabel="Avatars" />
-        : <p className="picker-empty">{emptyText}</p>}
-      {onDeleteAll && items.length > 1 &&
-        <button type="button" className="avatar-delete-all" onClick={onDeleteAll}>Delete all avatars</button>}
-    </dialog>
+    <PickerPopupShell dialogRef={dialogRef} triggerRef={triggerRef}
+      icon={<FitIcon name="avatar" />} title="Model Casting"
+      sub={`${items.length} saved model${items.length === 1 ? '' : 's'} · pick the model to fit`}
+      ariaLabel="Choose avatar"
+      foot={onDeleteAll && items.length > 1
+        ? <button type="button" className="pp-danger-btn" onClick={onDeleteAll}>Delete all models</button>
+        : <span>Click “Use model” to select.</span>}>
+      {items.length ? <div className="model-grid">
+        {items.map(item => {
+          const bits = item.label.split(' · ');
+          return <div key={item.value} className={`model-card${value === item.value ? ' selected' : ''}`}>
+            <div className="model-card-img">
+              {item.imageUrl
+                ? <img src={item.imageUrl} alt="" loading="lazy" />
+                : <FitIcon name="male" />}
+            </div>
+            <div className="model-card-body">
+              <strong>{bits[0] ?? item.value}</strong>
+              <div className="model-meta">
+                {bits.slice(1).filter(Boolean).map(b => <span key={b}>{b}</span>)}
+              </div>
+            </div>
+            <div className="model-card-actions">
+              <button type="button" className="pp-use-btn" aria-pressed={value === item.value}
+                onClick={() => choose(item.value)}>
+                {value === item.value ? 'Selected' : 'Use model'}
+              </button>
+              {onDeleteItem && <button type="button" className="avatar-delete-btn"
+                aria-label={`Delete avatar ${item.value}`} title={`Delete avatar ${item.value}`}
+                onClick={() => onDeleteItem(item.value)}><FitIcon name="trash" /></button>}
+            </div>
+          </div>;
+        })}
+      </div> : <p className="picker-empty">{emptyText}</p>}
+    </PickerPopupShell>
   </>;
 }
