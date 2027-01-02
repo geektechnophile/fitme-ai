@@ -24,11 +24,15 @@ interface FanCardDef {
   content: ReactNode;
 }
 
-function FanDeck({ cards, activeId, onActivate, ariaLabel }: {
+function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace }: {
   cards: FanCardDef[];
   activeId: string;
   onActivate: (id: string) => void;
   ariaLabel: string;
+  /** Keep every card at its fanned position: the hovered/selected card
+   * is highlighted where the cursor is (siblings lightly blurred)
+   * instead of travelling to the middle of the deck. */
+  stayInPlace?: boolean;
 }) {
   const activeIdx = Math.max(0, cards.findIndex(c => c.id === activeId));
   // Slow deck: a card only comes forward after the pointer dwells on it
@@ -50,13 +54,14 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel }: {
         aria-label={card.title}
         className={`fan-card${offset === 0 ? ' active' : ''}`}
         style={{
-          '--fan-rot': `${offset * 7}deg`,
-          '--fan-dx': `${offset * 58}px`,
-          '--fan-dy': `${dist * 16}px`,
-          '--fan-sc': `${1 - dist * 0.05}`,
-          zIndex: 100 - dist,
-          opacity: dist > 3 ? 0 : 1,
-          pointerEvents: dist > 3 ? 'none' : 'auto',
+          '--fan-rot': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 7}deg`,
+          '--fan-dx': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 58}px`,
+          '--fan-dy': `${(stayInPlace ? Math.abs(i - (cards.length - 1) / 2) : dist) * 16}px`,
+          '--fan-sc': `${1 - (stayInPlace ? Math.abs(i - (cards.length - 1) / 2) : dist) * 0.05}`,
+          zIndex: offset === 0 ? 100 : 100 - Math.round(Math.abs(i - (cards.length - 1) / 2)),
+          opacity: stayInPlace ? 1 : dist > 3 ? 0 : 1,
+          pointerEvents: stayInPlace ? 'auto' : dist > 3 ? 'none' : 'auto',
+          ...(stayInPlace && offset !== 0 ? { filter: 'blur(1.5px)' } : {}),
         } as CSSProperties}
         onMouseEnter={() => scheduleActivate(card.id)}
         onMouseLeave={cancelHover}
@@ -181,7 +186,7 @@ function specsContent(preview: PaletteColor | null) {
 /** Left fan: garment-colour clear card + one card per colour family
  * (+ optional specs/wheel card). Shared by the colour screen and the
  * garment studio. */
-function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs, activeCard, onActivateCard }: {
+function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs, activeCard, onActivateCard, stayInPlace }: {
   colors: PaletteColor[];
   value: string;
   previewId: string | null;
@@ -190,6 +195,7 @@ function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs
   includeSpecs: boolean;
   activeCard: string;
   onActivateCard: (id: string) => void;
+  stayInPlace?: boolean;
 }) {
   const groups = useMemo(() => groupColors(colors), [colors]);
   const preview = colors.find(c => c.id === previewId) ?? colors.find(c => c.id === value) ?? null;
@@ -231,7 +237,7 @@ function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs
       </div>,
     });
   }
-  return <FanDeck cards={cards} activeId={activeCard} onActivate={onActivateCard}
+  return <FanDeck cards={cards} activeId={activeCard} onActivate={onActivateCard} stayInPlace={stayInPlace}
     ariaLabel="Colour families" />;
 }
 
@@ -265,13 +271,12 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
         ? <span className="palette-current-swatch" style={{ backgroundColor: selected.hex }} aria-hidden="true" />
         : <FitIcon name="palette" />}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog palette-dialog palette-screen-dialog" aria-label="Colour palette"
-      onClose={() => triggerRef.current?.focus()}>
-      <button type="button" className="picker-close" aria-label="Close"
-        onClick={() => dialogRef.current?.close()}>×</button>
+    <dialog ref={dialogRef} className="picker-dialog palette-dialog palette-screen-dialog color-fan-dialog" aria-label="Colour palette"
+      onClose={() => triggerRef.current?.focus()}
+      onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <div className="color-screen-fan">
         <ColourFan colors={colors} value={value} previewId={previewId}
-          onPreview={setPreviewId} onChoose={choose} includeSpecs
+          onPreview={setPreviewId} onChoose={choose} includeSpecs stayInPlace
           activeCard={activeCard} onActivateCard={setActiveCard} />
       </div>
       {!colors.length && <p className="picker-empty">{loading

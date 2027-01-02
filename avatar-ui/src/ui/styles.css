@@ -868,3 +868,8 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .avatar-current-thumb{display:inline-flex}
 .avatar-current-thumb img{width:26px;height:26px;border-radius:50%;object-fit:cover;display:block}
 .avatar-delete-all{margin-top:.6rem}
+/* Colour palette popup: completely transparent dialog + backdrop (the fan
+   floats over the page; close by choosing a colour, Esc, or backdrop click). */
+dialog.picker-dialog.color-fan-dialog{background:transparent;border:none;box-shadow:none}
+dialog.picker-dialog.color-fan-dialog::backdrop{background:transparent;backdrop-filter:none}
+.fan-card{transition:transform .55s cubic-bezier(.2,.8,.3,1),box-shadow .55s,opacity .45s,filter .4s}
