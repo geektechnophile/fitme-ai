@@ -1149,7 +1149,7 @@ export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
   return <>
     {visited.has('pipeline') && <main className="studio" hidden={tab !== 'pipeline'}><PipelinePanel /></main>}
     {visited.has('outputs') && <main className="studio" hidden={tab !== 'outputs'}><OutputsPanel active={tab === 'outputs'} /></main>}
-    {visited.has('upgrade') && <div className="studio" hidden={tab !== 'upgrade'}>
+    {visited.has('upgrade') && <div className="studio studio-upgrade" hidden={tab !== 'upgrade'}>
       <iframe className="studio-frame" src={UPGRADE_FRAME_URL}
         title="FitMe Upgrade studio" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" />
     </div>}
@@ -1157,8 +1157,8 @@ export function StudioView({ s, tab }: { s: Session; tab: StudioTab }) {
       <iframe className="studio-frame" src={PAGE_EMBED_URL}
         title="FitMe gallery page" sandbox="allow-scripts allow-same-origin" />
     </div>}
-    {visited.has('dock') && <div className="route-block" hidden={tab !== 'dock'}><Dock s={s} /></div>}
-    {visited.has('watch') && <div className="route-block" hidden={tab !== 'watch'}><Watch s={s} /></div>}
+    {visited.has('dock') && <div className="route-block edna-surface" hidden={tab !== 'dock'}><Dock s={s} /></div>}
+    {visited.has('watch') && <div className="route-block edna-surface" hidden={tab !== 'watch'}><Watch s={s} /></div>}
   </>;
 }
 

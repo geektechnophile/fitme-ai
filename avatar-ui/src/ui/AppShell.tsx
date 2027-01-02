@@ -39,15 +39,15 @@ function BottomNav({ watchSize, theme, onToggleTheme }: {
   const active = bottomNavActiveId(area, tab);
   return <nav className="bottom-nav" aria-label="Primary">
     {bottomNavItems(watchSize).map(item => (
-      <button key={item.id} type="button"
+      <button key={item.id} type="button" data-nav-id={item.id}
         className={`bottom-nav-btn${active === item.id ? ' is-active' : ''}`}
         aria-current={active === item.id ? 'page' : undefined}
         title={item.label} onClick={() => navigate(item.route)}>
         <FitIcon name={item.icon} /><span>{item.label}</span>
       </button>
     ))}
-    <button type="button"
-      className={`bottom-nav-btn${theme === 'light' ? ' is-active' : ''}`}
+    <button type="button" data-nav-id="theme"
+      className={`bottom-nav-btn${theme === 'light' ? ' is-active' : ''}`} 
       aria-pressed={theme === 'light'}
       aria-label={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'}
       title={theme === 'light' ? 'Night mode' : 'Day mode'}

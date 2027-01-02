@@ -1541,3 +1541,52 @@ dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .picker-empty{color:#b8ab93
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-meta span,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-body small{color:var(--soft)}
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .pp-section-title{color:#96702c}
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .picker-empty{color:var(--soft)}
+/* Regenerated fonts (color + style) for night and day — Avatar & Fit,
+   Stitch, Outputs, Page chrome and the bottom nav. Excluded by design:
+   Upgrade (embedded iframe, .studio-upgrade) and Edna (Dock/Watch,
+   .edna-surface) keep their previous Jost/Playfair fonts and the
+   standard theme text colors. Night: blush-champagne text, dusty-rose
+   secondary, terracotta-rose accent; upright Playfair caps headings.
+   Day: deep plum-espresso text, dusty bordeaux secondary, bordeaux
+   accent; italic Playfair headings. Body/UI: Familjen Grotesk. */
+.shell-main.area-core,.studio:not(.studio-upgrade),.bottom-nav{
+  --txt-primary:#f9dcc8;--txt-secondary:#d3a48f;--txt-muted:#bb9584;--txt-accent:#e59a7c;
+  --text:#f9dcc8;--soft:#d3a48f;--text-dim:#bb9584;--blue:#e0a184;--neon:#dd9a8c;
+  font-family:'Familjen Grotesk Variable','Jost Variable',system-ui,sans-serif;color:#f9dcc8}
+:root[data-theme="light"] .shell-main.area-core,:root[data-theme="light"] .studio:not(.studio-upgrade),:root[data-theme="light"] .bottom-nav{
+  --txt-primary:#38222e;--txt-secondary:#8a5468;--txt-muted:#96697c;--txt-accent:#9c2f47;
+  --text:#38222e;--soft:#8a5468;--text-dim:#96697c;--blue:#9c2f47;--neon:#9c2f47;color:#38222e}
+.shell-main.area-core h1,.shell-main.area-core h2,.shell-main.area-core h3,
+.studio:not(.studio-upgrade) h1,.studio:not(.studio-upgrade) h2,.studio:not(.studio-upgrade) h3{
+  font-family:'Playfair Display',Georgia,serif;font-style:normal;font-weight:800;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--txt-primary)}
+:root[data-theme="light"] .shell-main.area-core h1,:root[data-theme="light"] .shell-main.area-core h2,:root[data-theme="light"] .shell-main.area-core h3,
+:root[data-theme="light"] .studio:not(.studio-upgrade) h1,:root[data-theme="light"] .studio:not(.studio-upgrade) h2,:root[data-theme="light"] .studio:not(.studio-upgrade) h3{
+  font-style:italic;font-weight:600;letter-spacing:0;text-transform:none;color:var(--txt-primary)}
+.shell-main.area-core button,.studio:not(.studio-upgrade) button,
+.bottom-nav button:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]){
+  font-family:'Familjen Grotesk Variable','Jost Variable',system-ui,sans-serif;
+  text-transform:none;letter-spacing:.02em;font-weight:600}
+.shell-main.area-core .ws-dim,.studio .ws-dim{color:var(--txt-secondary)}
+.shell-main.area-core .avatarfit-sec h2{color:var(--txt-primary)}
+.studio .jobs-proto{
+  --text-primary:var(--txt-primary);--text-secondary:var(--txt-secondary);--text-muted:var(--txt-muted);
+  --accent:var(--txt-accent);--text:var(--txt-primary);--soft:var(--txt-secondary);
+  --font-sans:'Familjen Grotesk Variable','Jost Variable',system-ui,sans-serif}
+:root[data-theme="light"] .studio .jobs-proto{
+  --text-primary:var(--txt-primary);--text-secondary:var(--txt-secondary);--text-muted:var(--txt-muted);
+  --accent:var(--txt-accent);--text:var(--txt-primary);--soft:var(--txt-secondary)}
+.studio .jobs-proto .page-title{color:var(--txt-primary)}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-head h3{color:var(--txt-primary)}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip strong{color:var(--txt-primary)}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip small{color:var(--txt-muted)}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{color:var(--txt-muted)}
+/* Excluded: Edna (Dock/Watch) and the Upgrade/Edna bottom-nav buttons
+   keep the previous font and theme text colors, night and day. */
+.edna-surface{font-family:'Jost Variable',system-ui,sans-serif}
+.edna-surface h1,.edna-surface h2{font-family:'Playfair Display',Georgia,serif}
+.bottom-nav-btn[data-nav-id="upgrade"],.bottom-nav-btn[data-nav-id="dock"],.bottom-nav-btn[data-nav-id="watch"]{
+  font-family:'Jost Variable',system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;color:#c9bda3}
+.bottom-nav-btn[data-nav-id="upgrade"].is-active,.bottom-nav-btn[data-nav-id="dock"].is-active,.bottom-nav-btn[data-nav-id="watch"].is-active{color:#171208}
+:root[data-theme="light"] .bottom-nav-btn[data-nav-id="upgrade"],:root[data-theme="light"] .bottom-nav-btn[data-nav-id="dock"],:root[data-theme="light"] .bottom-nav-btn[data-nav-id="watch"]{color:#55677e}
+:root[data-theme="light"] .bottom-nav-btn[data-nav-id="upgrade"].is-active,:root[data-theme="light"] .bottom-nav-btn[data-nav-id="dock"].is-active,:root[data-theme="light"] .bottom-nav-btn[data-nav-id="watch"].is-active{color:#171208}
