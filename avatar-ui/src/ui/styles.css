@@ -1386,3 +1386,22 @@ dialog.picker-dialog.plm-bare-dialog .plm-construction-tile{height:54px}
 dialog.picker-dialog.plm-bare-dialog .plm-dye-tile{height:48px}
 dialog.picker-dialog.plm-bare-dialog .plm-weight-tile{height:66px}
 dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{margin-top:10px}
+/* PLM tab panel (Fit Garment icon popups only): transparent iPadOS
+   material sheet at 2/3 of the previous macOS size. The dialog itself
+   is invisible — only the frosted plm-tab-panel floats. */
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{width:min(374px,calc(100vw - 2rem));padding:0;background:transparent;border:0;box-shadow:none}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog.plm-bare-color[open]{width:min(480px,calc(100vw - 2rem))}
+dialog.picker-dialog.plm-bare-dialog::backdrop{background:rgba(20,24,32,.32);backdrop-filter:blur(6px)}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:12px;border-radius:22px;background:rgba(26,28,36,.52);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);border:1px solid rgba(255,255,255,.16);box-shadow:0 8px 32px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.14)}
+dialog.picker-dialog.plm-bare-dialog .plm-panel{background:transparent;border:0;box-shadow:none;padding:2px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-color{gap:8px}
+dialog.picker-dialog.plm-bare-dialog .plm-swatch-grid{gap:8px 6px}
+dialog.picker-dialog.plm-bare-dialog .plm-swatch-block{height:32px}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-ring-wrap{width:84px;height:84px}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-centre{width:34px;height:34px}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip{border-radius:10px;padding:4px 7px}
+dialog.picker-dialog.plm-bare-dialog .plm-construction-tile{height:44px}
+dialog.picker-dialog.plm-bare-dialog .plm-dye-tile{height:40px}
+dialog.picker-dialog.plm-bare-dialog .plm-weight-tile{height:54px}
+dialog.picker-dialog.plm-bare-dialog .plm-bar-row{margin-bottom:8px}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{background:rgba(255,255,255,.58);border-color:rgba(15,23,42,.08);box-shadow:0 8px 32px rgba(30,41,59,.18),inset 0 1px 0 rgba(255,255,255,.65)}
