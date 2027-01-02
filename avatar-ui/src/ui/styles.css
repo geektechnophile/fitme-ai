@@ -1405,3 +1405,52 @@ dialog.picker-dialog.plm-bare-dialog .plm-dye-tile{height:40px}
 dialog.picker-dialog.plm-bare-dialog .plm-weight-tile{height:54px}
 dialog.picker-dialog.plm-bare-dialog .plm-bar-row{margin-bottom:8px}
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{background:rgba(255,255,255,.58);border-color:rgba(15,23,42,.08);box-shadow:0 8px 32px rgba(30,41,59,.18),inset 0 1px 0 rgba(255,255,255,.65)}
+/* Fit Garment PLM template — advanced enterprise fashion-designer style:
+   ink + gold foil + ivory, hairline gold rules, serif headings.
+   Icons are gold-trimmed squircles in the fit-line; the popup is half
+   the previous size (187px / COLOR 240px) and scrolls internally. */
+.fit-line .plm-fit-tab{width:48px;height:48px;border-radius:14px;background:linear-gradient(160deg,rgba(242,234,217,.16),rgba(242,234,217,.04));border:1px solid rgba(201,164,92,.5);color:#e8d9b0;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(0,0,0,.3);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease,background .16s ease}
+.fit-line .plm-fit-tab:hover{transform:translateY(-1px);border-color:#c9a45c;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 18px rgba(0,0,0,.35)}
+.fit-line .plm-fit-tab[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#e8d9b0;color:#171208;box-shadow:0 4px 16px rgba(201,164,92,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+.fit-line .plm-fit-tab .plm-card-ic{width:22px;height:22px}
+.fit-line .plm-fit-tab .plm-card-ic svg{width:22px;height:22px}
+.fit-line .plm-fit-tab .plm-card-ic-wheel{width:22px;height:22px}
+:root[data-theme="light"] .fit-line .plm-fit-tab{background:linear-gradient(160deg,#ffffff,#f0e9da);border-color:rgba(150,116,44,.55);color:#7a5c14;box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(30,41,59,.14)}
+:root[data-theme="light"] .fit-line .plm-fit-tab[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#96702c;color:#171208}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{width:min(187px,calc(100vw - 2rem));background:transparent;border:0;box-shadow:none;padding:0}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog.plm-bare-color[open]{width:min(240px,calc(100vw - 2rem))}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:10px;border-radius:18px;background:linear-gradient(165deg,rgba(26,21,14,.84),rgba(15,17,24,.88));backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);border:1px solid rgba(201,164,92,.55);outline:1px solid rgba(201,164,92,.28);outline-offset:-5px;box-shadow:0 14px 38px rgba(0,0,0,.42),inset 0 1px 0 rgba(242,234,217,.16);max-height:calc(100dvh - 3rem);overflow-y:auto}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel::-webkit-scrollbar{width:4px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel::-webkit-scrollbar-thumb{background:rgba(201,164,92,.5);border-radius:999px}
+dialog.picker-dialog.plm-bare-dialog .plm-panel{padding:2px}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-head{border-bottom:1px solid rgba(201,164,92,.35);padding-bottom:7px;margin-bottom:8px}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-head h3{font-family:var(--font-display,'Playfair Display',serif);font-size:.82rem;letter-spacing:.05em;color:#f2ead9}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-num{color:#c9a45c}
+dialog.picker-dialog.plm-bare-dialog .plm-active-badge{background:linear-gradient(90deg,#d9b971,#a87f3f);color:#171208}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-color{grid-template-columns:1fr;gap:8px}
+dialog.picker-dialog.plm-bare-dialog .plm-chip-row button{border-color:rgba(201,164,92,.4);color:#cbbd97;font-size:.55rem;padding:.24rem .5rem}
+dialog.picker-dialog.plm-bare-dialog .plm-chip-row button.active{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#e8d9b0;color:#171208}
+dialog.picker-dialog.plm-bare-dialog .plm-swatch-block{height:24px;border-radius:5px}
+dialog.picker-dialog.plm-bare-dialog .plm-swatch.selected .plm-swatch-block{box-shadow:0 0 0 2px #c9a45c}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-ring-wrap{width:64px;height:64px}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-centre{width:28px;height:28px}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-grid{gap:5px;margin-bottom:8px}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip{background:rgba(242,234,217,.06);border-color:rgba(201,164,92,.3);border-radius:8px;padding:3px 6px}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip small{color:#b8ab93}
+dialog.picker-dialog.plm-bare-dialog .plm-spec-chip strong{color:#f2ead9;font-size:.62rem}
+dialog.picker-dialog.plm-bare-dialog .plm-luminance{font-size:.64rem;gap:4px}
+dialog.picker-dialog.plm-bare-dialog .plm-bar-track>span{background:linear-gradient(90deg,#a87f3f,#d9b971)}
+dialog.picker-dialog.plm-bare-dialog .plm-fibre-chip,dialog.picker-dialog.plm-bare-dialog .plm-fibre-tile{background:rgba(242,234,217,.05);border-color:rgba(201,164,92,.3)}
+dialog.picker-dialog.plm-bare-dialog .plm-construction-tile{height:38px}
+dialog.picker-dialog.plm-bare-dialog .plm-construction-tile.selected{box-shadow:0 0 0 2px #c9a45c}
+dialog.picker-dialog.plm-bare-dialog .plm-dye-tile{height:34px}
+dialog.picker-dialog.plm-bare-dialog .plm-dye-tile.selected{box-shadow:0 0 0 2px #c9a45c}
+dialog.picker-dialog.plm-bare-dialog .plm-weight-tile{height:46px}
+dialog.picker-dialog.plm-bare-dialog .plm-weight-tile.selected{box-shadow:0 0 0 2px #c9a45c}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{border-top-color:rgba(201,164,92,.3);color:#b8ab93;font-size:.62rem}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{background:linear-gradient(165deg,rgba(255,251,243,.9),rgba(247,242,231,.94));border-color:rgba(150,116,44,.55);outline-color:rgba(150,116,44,.3);box-shadow:0 14px 38px rgba(30,41,59,.22),inset 0 1px 0 #fff}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-panel-head h3{color:#1a2534}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-panel-num{color:#96702c}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-spec-chip{background:rgba(150,116,44,.07)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-spec-chip strong{color:var(--text)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{color:var(--soft)}
