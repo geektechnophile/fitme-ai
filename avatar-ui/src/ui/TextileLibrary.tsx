@@ -5,7 +5,7 @@ import {
   type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 import { matchPhysicalColor } from './colorMatch';
-import { hexToHsl, hslToHex, textOn, PickerPopupShell } from './PalettePickers';
+import { hexToHsl, hslToHex, textOn } from './PalettePickers';
 
 /** Textile & Color Library for Fit Garment: five meaningful icons in
  * the fit-line (PlmFitIcons); clicking one opens its popup in the
@@ -436,8 +436,9 @@ const PLM_TAB_META: Record<PlmCardTab, { title: string; sub: string }> = {
 };
 
 /** The five PLM icons in the fit-line (after avatar + garment, before
- * wear/walk/generate). Clicking an icon opens its popup — the shared
- * picker template filled with that tab's panel (COLOR combines 01+02). */
+ * wear/walk/generate). Clicking an icon opens a bare popup showing only
+ * that tab's plm-tab section — no shell header/footer (COLOR combines
+ * 01+02). Close with Esc or a backdrop click. */
 export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
   onColorChange, onFabricChange, loading, finishing, onFinishingChange }: {
   colors: PaletteColor[];
@@ -455,9 +456,6 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
   const [openTab, setOpenTab] = useState<PlmCardTab>('color');
   const [activeSection, setActiveSection] = useState('02');
   const meta = PLM_TAB_META[openTab];
-  const tabIcon = PLM_CARD_TABS.find(t => t.id === openTab)?.icon ?? 'wheel';
-  const selectedColour = colors.find(c => c.id === colorValue) ?? null;
-  const selectedFabricRow = materials.find(m => m.id === fabricValue) ?? null;
   const open = (id: PlmCardTab, section: string, el: HTMLButtonElement) => {
     lastTrigger.current = el;
     setOpenTab(id);
@@ -474,16 +472,15 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
       onClick={e => open(t.id, t.section, e.currentTarget)}>
       <CardIcon kind={t.icon} />
     </button>)}
-    <PickerPopupShell dialogRef={dialogRef} triggerRef={lastTrigger}
-      icon={<CardIcon kind={tabIcon} />} title={meta.title} sub={meta.sub}
-      ariaLabel={`Textile and color library — ${meta.title}`}
-      foot={<><span>Active: <strong>{selectedColour?.name ?? 'Garment colour'}</strong> · {selectedFabricRow?.name ?? 'Garment fabric'}</span>
-        <span>Picks apply instantly.</span></>}>
+    <dialog ref={dialogRef} className="picker-dialog picker-popup-template plm-bare-dialog"
+      aria-label={`Textile and color library — ${meta.title}`}
+      onClose={() => lastTrigger.current?.focus()}
+      onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <PlmPanelBody colors={colors} materials={materials}
         colorValue={colorValue} fabricValue={fabricValue}
         onColorChange={onColorChange} onFabricChange={onFabricChange}
         loading={loading} finishing={finishing} onFinishingChange={onFinishingChange}
         activeSection={activeSection} onSelectSection={setActiveSection} />
-    </PickerPopupShell>
+    </dialog>
   </>;
 }

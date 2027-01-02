@@ -1247,3 +1247,7 @@ dialog.picker-dialog.picker-popup-template[open]{width:min(1020px,calc(100vw - 1
 .look-badge{border-radius:999px;padding:.14rem .55rem;font-size:.6rem;font-weight:700;letter-spacing:.04em;border:1px solid rgba(255,255,255,.18);color:#aebdd2}
 .look-badge.built{border-color:rgba(52,211,153,.55);color:#6ee7b7;background:rgba(16,185,129,.12)}
 .look-badge.sel{border-color:#38e1ff;color:#a5f3fc;background:rgba(56,225,255,.14)}
+/* PLM icon popups: only the plm-tab section shows — no shell
+   header/footer chrome around it. */
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{padding:14px;width:min(1020px,calc(100vw - 1.5rem))}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:0}
