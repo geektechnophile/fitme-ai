@@ -753,8 +753,9 @@ function PatternDetails({ jobId }: { jobId: string }) {
     return () => { off = true; };
   }, [enc]);
   const pieces = doc?.panels ?? [];
-  return <div className="pattern-details">
-    <h3 className="out-h">Pattern details — pieces, scale, allowances</h3>
+  return <details className="pattern-details pattern-accordion">
+    <summary>Pattern details — pieces, scale, allowances</summary>
+    <div className="pattern-details-body">
     {failed && <p className="ws-dim">Piece measurements were not recorded for this job; the drawing above still carries each piece’s labels and dimensions.</p>}
     {!failed && !doc && <p className="ws-dim">Loading piece measurements…</p>}
     {pieces.length > 0 && <table className="pattern-table">
@@ -785,7 +786,8 @@ function PatternDetails({ jobId }: { jobId: string }) {
       <li>— Grading lines — not in this single-size recording; grade from the base size for other sizes.</li>
       <li>— Buttons, zippers, pockets, pleats, darts — not drawn in the panel outlines; place them from the garment spec and mark the paper pattern.</li>
     </ul>
-  </div>;
+    </div>
+  </details>;
 }
 
 interface FabricPiece {
