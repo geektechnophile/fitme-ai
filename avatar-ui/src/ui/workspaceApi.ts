@@ -1,3 +1,5 @@
+import { recordApi } from '../core/processLogs';
+
 /** FitMe workspace API client (Phase 4): the PLM screens' only data path.
  * Same-origin relative URLs (merged topology serves UI + API from one
  * origin); in dev/preview Vite proxies /api to the local backend. Every
@@ -60,21 +62,44 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 export const UPGRADE_FRAME_URL = '/upgrade/';
 export const PAGE_EMBED_URL = '/page?embed=1';
 
+/** Trace-capturing fetch: every workspace API call lands in the unified
+ * process-log ring (method/path/status/duration/X-Request-ID) so the
+ * Copy Logs / Live logs surfaces can rebuild exactly what the UI saw.
+ * Network errors are recorded then rethrown unchanged. */
+async function tracedFetch(url: string, init: RequestInit, method: string): Promise<Response> {
+  const started = Date.now();
+  try {
+    const res = await fetch(url, init);
+    recordApi({
+      method, path: url, status: res.status,
+      durationMs: Date.now() - started,
+      traceId: res.headers.get('x-request-id'),
+    });
+    return res;
+  } catch (err) {
+    recordApi({
+      method, path: url, durationMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
+}
+
 async function getJson<T>(url: string): Promise<T> {
   // no-store: pipeline/job JSON changes constantly while a job runs; a
   // heuristically cached response made Stitch show stale/empty stages
   // for a clicked job until a hard refresh (Ctrl+Shift+R).
-  const res = await fetch(url, { cache: 'no-store', headers: authHeaders({ Accept: 'application/json' }) });
+  const res = await tracedFetch(url, { cache: 'no-store', headers: authHeaders({ Accept: 'application/json' }) }, 'GET');
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
   return (await res.json()) as T;
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
+  const res = await tracedFetch(url, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
     body: JSON.stringify(body),
-  });
+  }, 'POST');
   if (!res.ok) {
     let detail = '';
     try { detail = String(((await res.json()) as Record<string, unknown>)?.error ?? ''); } catch { /* non-JSON error body */ }
@@ -84,7 +109,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 }
 
 async function deleteJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { method: 'DELETE', headers: authHeaders({ Accept: 'application/json' }) });
+  const res = await tracedFetch(url, { method: 'DELETE', headers: authHeaders({ Accept: 'application/json' }) }, 'DELETE');
   if (!res.ok) {
     let detail = '';
     try { detail = String(((await res.json()) as Record<string, unknown>)?.error ?? ''); } catch { /* non-JSON error body */ }

@@ -6,6 +6,8 @@ import { Caption, Icon } from './bits';
 import { statusText, useKeys, useMic, useView } from './hooks';
 import { SettingsDialog } from './SettingsDialog';
 import { Stage } from './Stage';
+import { CopyLogsButton } from './CopyLogsButton';
+import { LiveLogsButton } from './LiveLogsPopup';
 import { ensureUnifiedStream, pipelineNotice, renderReadyNotice } from '../core/unifiedStream';
 const DEV_TOOLS = import.meta.env.DEV || import.meta.env.VITE_DEV_PANEL === '1';
 const DevPanel = DEV_TOOLS ? lazy(() => import('./DevPanel')) : null;
@@ -44,7 +46,7 @@ export function Dock({ s }: { s: Session }) {
     <section className="stage" aria-label={`${name}, your assistant`}>
       <Stage s={s} {...(dev ? { onStats: setStats } : {})} />
       <div className="who"><h1>{name}</h1><p role="status" data-state={v.link !== 'online' ? 'off' : v.conversation}>{status}</p></div>
-      <div className="tools"><button className="icon" aria-pressed={v.settings.muted} aria-label={v.settings.muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => s.ctl.setSettings({ muted: !v.settings.muted })}><Icon n={v.settings.muted ? 'mute' : 'sound'} /></button><button className="icon" aria-label="Settings" onClick={() => setOpen(true)}><Icon n="gear" /></button></div>
+      <div className="tools"><button className="icon" aria-pressed={v.settings.muted} aria-label={v.settings.muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => s.ctl.setSettings({ muted: !v.settings.muted })}><Icon n={v.settings.muted ? 'mute' : 'sound'} /></button><button className="icon" aria-label="Settings" onClick={() => setOpen(true)}><Icon n="gear" /></button><LiveLogsButton compact feature="edna" /><CopyLogsButton compact feature="edna" /></div>
       <Caption ctl={s.ctl} view={v} />
       {dev && DevPanel && <Suspense fallback={null}><DevPanel s={s} stats={stats} /></Suspense>}
     </section>

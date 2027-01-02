@@ -157,12 +157,32 @@ class GpuLeaseManager:
         with self._lock:
             self.history.append(rec)
             self._active = rec
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit('vram_broker', 'slot_acquire', step='vram_lease',
+                        status='held' if rec.get('warning') else 'passed',
+                        level='WARN' if rec.get('warning') else 'INFO',
+                        metrics={'slots': rec['slots'], 'est_mb': rec['est_mb'],
+                                 'budget_mb': rec['budget_mb'],
+                                 'free_before_mb': rec.get('free_before_mb'),
+                                 'free_after_mb': rec.get('free_after_mb'),
+                                 'waited_s': rec.get('waited_s'),
+                                 'evicted_llm': rec.get('evicted_llm', False),
+                                 'warning': rec.get('warning')})
+        except Exception:
+            pass
         return rec
 
     def release(self, rec: dict | None = None) -> None:
         with self._lock:
             if rec is None or self._active is rec:
                 self._active = None
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit('vram_broker', 'slot_release', step='vram_release', status='passed',
+                        metrics={'slots': (rec or {}).get('slots')})
+        except Exception:
+            pass
 
 
 def probe_ram_mb() -> float:

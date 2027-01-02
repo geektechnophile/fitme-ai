@@ -12,6 +12,8 @@ import {
   type AvatarRow, type JobRow, type OutputRow, type PipelineJobsView, type PipelineStage, type PipelineView, type PipelineViewMode,
 } from './workspaceApi';
 import { FitIcon } from './icons';
+import { CopyLogsButton } from './CopyLogsButton';
+import { LiveLogsButton } from './LiveLogsPopup';
 import { LogButtons } from './JobLogPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Dock } from './Dock';
@@ -474,6 +476,10 @@ function PipelinePanel() {
   return <section aria-label="Studio stitch">
   <div className="jobs-proto">
     <h1 className="page-title">Stitch</h1>
+    <div className="stitch-trace-actions">
+      <LiveLogsButton jobId={selectedId || undefined} feature="stitch" />
+      <CopyLogsButton jobId={selectedId || undefined} feature="stitch" />
+    </div>
     {error && <p className="ws-error" role="alert">API unavailable: {error}</p>}
     {health && <p className="ws-dim">API {String(health.status ?? 'ok')}
       {typeof queued === 'number' && jobs?.length ? ` · queued ${queued}` : ''}
@@ -684,6 +690,7 @@ function StagePopup({ jobId, kind, stage, onClose }: {
     const url = `/api/jobs/${enc}/pipeline/stage2/dimensioned.svg`;
     const viewUrl = `/api/jobs/${enc}/pipeline/stage2/overview.svg`;
     return <ModalDialog title={`2D pattern — ${stage.name}`} wide onClose={onClose}>
+      <div className="trace-popup-actions"><LiveLogsButton jobId={jobId} feature="stage" compact /><CopyLogsButton jobId={jobId} feature="stage" compact /></div>
       <p className="ws-dim">Screen view — each piece enlarged with larger labels and markings so it reads cleanly; hover over the drawing to magnify any piece. For download or printing use the original-size 1:1 pattern below (print at 100% and verify the 1 cm grid).</p>
       <PatternArt url={viewUrl} alt="Generated 2D pattern of the garment (enlarged screen view)" />
       <PatternDetails jobId={jobId} />
@@ -692,10 +699,12 @@ function StagePopup({ jobId, kind, stage, onClose }: {
   }
   if (kind === 'fabric') {
     return <ModalDialog title={`Fabric & colour — ${stage.name}`} wide onClose={onClose}>
+      <div className="trace-popup-actions"><LiveLogsButton jobId={jobId} feature="stage" compact /><CopyLogsButton jobId={jobId} feature="stage" compact /></div>
       <FabricArt jobId={jobId} />
     </ModalDialog>;
   }
   return <ModalDialog title={`Stitched garment — ${stage.name}`} wide onClose={onClose}>
+    <div className="trace-popup-actions"><LiveLogsButton jobId={jobId} feature="stage" compact /><CopyLogsButton jobId={jobId} feature="stage" compact /></div>
     <DrapeArt jobId={jobId} />
   </ModalDialog>;
 }
@@ -1001,6 +1010,10 @@ function OutputsPanel({ active }: { active: boolean }) {
 
   return <section aria-label="Outputs">
     <h2 className="studio-title">Outputs</h2>
+    <div className="trace-actions-row">
+      <LiveLogsButton feature="outputs" compact />
+      <CopyLogsButton feature="outputs" compact />
+    </div>
     <p className="ws-dim">Output 1: avatar.glb + measurements · Output 2: fitted.glb · Output 3: 60s 1080p.mp4 · Output 4: outfit.glb</p>
     <div className="out-compare-card">
       <div>

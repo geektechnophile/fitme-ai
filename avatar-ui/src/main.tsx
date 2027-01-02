@@ -13,6 +13,9 @@ import { createSession } from './platform/session';
 import { AppShell } from './ui/AppShell';
 import { attachUnifiedStream, useAppStore } from './core/store';
 import { setGatewayToken } from './ui/workspaceApi';
+import { installProcessLogCapture } from './core/processLogs';
+
+installProcessLogCapture();
 
 // Single UI module (consolidation): one shell over FitMe Core + FitMe
 // Studio + the Edna Dock/Watch, one Zustand store, one gateway token and

@@ -10,6 +10,8 @@ import {
 } from './workspaceApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AvatarFanPicker, GarmentPicker } from './PalettePickers';
+import { CopyLogsButton } from './CopyLogsButton';
+import { LiveLogsButton } from './LiveLogsPopup';
 import { PlmFitIcons } from './TextileLibrary';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
@@ -268,6 +270,7 @@ function AvatarFitPanel() {
         <SliderField label="Weight" value={form.weight} min={weightBand.min} max={weightBand.max} unit="kg"
           hint={weightHint} onChange={setNumber('weight')} />
         <button type="submit" disabled={busyBuild}>{busyBuild ? 'Building…' : 'Build avatar'}</button>
+        <CopyLogsButton feature="avatar" compact />
       </form>
       {buildError && <p className="ws-error" role="alert">{buildError}</p>}
       {buildJob && <JobWatcher jobId={buildJob} onDone={() => {
@@ -316,6 +319,8 @@ function AvatarFitPanel() {
           disabled={busyFit || !selAvatar || !selOutfit}>
           <FitIcon name="generate" />
         </button>
+        <LiveLogsButton feature="fit" jobId={fitJob || undefined} compact />
+        <CopyLogsButton feature="fit" jobId={fitJob || undefined} compact />
       </form>
       {avatarsError && <p className="ws-error">Avatars unavailable: {avatarsError}</p>}
       {!avatarRows.length && !avatarsError && <p className="ws-dim">No saved avatars yet — build one above and it will appear here.</p>}

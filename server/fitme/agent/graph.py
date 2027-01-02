@@ -651,6 +651,18 @@ class GraphOrchestrator:
                 break
             inputs = ((run.result or {}).get("report") or {}).get("inputs") or {}
             ctx = {**ctx, **{k: v for k, v in inputs.items() if v is not None}}
+        try:  # unified trace mirror (best-effort; orchestration bookkeeping only)
+            from fitme.contracts.trace import emit as _trace_emit
+            outcomes = [str(getattr(r.status, "value", r.status)) for r in runs]
+            _trace_emit("agent", "run_chain",
+                        status="passed" if runs and all(
+                            getattr(r.status, "value", r.status) == "completed" for r in runs)
+                        else "failed",
+                        job_id=job_id, run_id=session_id,
+                        metrics={"tools": list(tool_names), "outcomes": outcomes,
+                                 "stopped_at": len(runs) if runs and runs[-1].status is not RunStatus.COMPLETED else None})
+        except Exception:
+            pass
         return runs
 
     def _commit_memory(self, run: GraphRun, spec: ToolSpec, *, outcome: str,

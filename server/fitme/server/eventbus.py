@@ -101,6 +101,13 @@ class EventBus:
                            session_id, job_id, self._subscriber_queue)
         with self._lock:
             self._subscribers.add(sub)
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit('sse', 'subscribe', step='sse_connect', status='started',
+                        job_id=job_id, metrics={'subscribers': len(self._subscribers),
+                                                 'types': sorted(types) if types else []})
+        except Exception:
+            pass
         return sub
 
     def snapshot(self, *, types: Iterable[str] | None = None,
@@ -115,6 +122,13 @@ class EventBus:
     def _remove(self, sub: Subscription) -> None:
         with self._lock:
             self._subscribers.discard(sub)
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit('sse', 'unsubscribe', step='sse_disconnect', status='passed',
+                        job_id=getattr(sub, 'job_id', None),
+                        metrics={'subscribers': len(self._subscribers)})
+        except Exception:
+            pass
 
     @property
     def subscriber_count(self) -> int:

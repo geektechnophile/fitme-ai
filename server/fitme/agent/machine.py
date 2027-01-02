@@ -993,6 +993,19 @@ class Orchestrator:
         self.events.append(event)
         if self.sink:
             self.sink(event)
+        try:  # unified trace mirror (best-effort; never disturb the stage flow)
+            from fitme.contracts.trace import emit as _trace_emit
+            raw_status = str(event.get("status", ""))
+            detail = str(event.get("detail", ""))[:200]
+            if raw_status == "RESULT":
+                status = "failed" if ("broke" in detail or "failed" in detail) else "passed"
+            else:
+                status = "started"
+            _trace_emit("agent", "machine_stage_event", step=str(event.get("stage") or "") or None,
+                        status=status, job_id=getattr(_LOCAL, "job_id", None),
+                        metrics={"stage_status": raw_status, "detail": detail})
+        except Exception:
+            pass
 
     def _resolve_validator(self):
         if not self._validator_ready:

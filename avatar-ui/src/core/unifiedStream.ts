@@ -1,3 +1,5 @@
+import { recordStreamEvent, recordStreamStatus } from './processLogs';
+
 /** Unified /v1 stream client (docs/unified-architecture.md, Phase 4 scaffold):
  * consumes the backend's single canonical SSE stream (`CanonicalEvent`
  * envelope from fitme.contracts.events) carrying both conversation events
@@ -120,14 +122,27 @@ export function connectUnifiedStream(
       });
     source = factory(url);
   } catch { source = null; }
-  if (!source) return { close() { /* nothing to close */ } };
+  if (!source) {
+    recordStreamStatus('error', 'unified stream unavailable (no EventSource)');
+    return { close() { /* nothing to close */ } };
+  }
   const onMessage = (ev: { data: string }) => {
     const parsed = parseCanonicalEvent(ev.data);
-    if (parsed) store.ingest(parsed);
+    if (parsed) {
+      recordStreamEvent(parsed.type, parsed.job_id);
+      store.ingest(parsed);
+    }
   };
   if (typeof source.addEventListener === 'function') source.addEventListener('message', onMessage);
   else source.onmessage = onMessage;
-  return { close() { try { source?.close(); } catch { /* already gone */ } } };
+  const live = source as StreamSource & {
+    onopen?: (() => void) | null; onerror?: ((ev: unknown) => void) | null;
+  };
+  try {
+    live.onopen = () => recordStreamStatus('open');
+    live.onerror = () => recordStreamStatus('error', 'SSE stream error');
+  } catch { /* fake sources in tests may be frozen; capture is best-effort */ }
+  return { close() { recordStreamStatus('closed'); try { source?.close(); } catch { /* already gone */ } } };
 }
 
 const TERMINAL_NOTICE: Record<string, { label: string; kind: 'error' | 'info' }> = {

@@ -340,6 +340,16 @@ def draft_layer(piece, observed, *, retrieve_fn=None, connector=None, enabled=No
                              + json.dumps([c for c in qc["checks"] if c["status"] == "FAIL"], ensure_ascii=False))
         doc['qc'] = qc
         doc['stage_validation'] = edna_stage_validation(qc, citations_of([]))
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit('pattern', 'draft_layer', step='pattern_drafting', status='skipped',
+                        mode='rules_fallback',
+                        metrics={'garment_type': garment_type, 'fabric': fabric,
+                                 'pieces': len(doc.get('pieces') or []), 'qc_status': qc['status']},
+                        inputs={'piece': {k: piece.get(k) for k in ('kind', 'name', 'fabric', 'fit', 'sleeve')}},
+                        outputs={'pieces': [p.get('id') for p in doc.get('pieces') or []]})
+        except Exception:
+            pass
         return doc
     query = (f'{name} pattern block drafting ease seam allowance grainline notches '
              f'{fabric} fit {piece.get("fit") or "regular"} sleeve {piece.get("sleeve") or "long"} '
@@ -413,6 +423,22 @@ def draft_layer(piece, observed, *, retrieve_fn=None, connector=None, enabled=No
                                        if k in ('chest_ease_mm', 'scye_depth_extra_mm', 'sleeve_cap_ease_ratio',
                                                 'seam_allowance_mm', 'hem_allowance_mm', 'collar_overlap_mm')},
                                    'source': source}
+            try:
+                from fitme.contracts.trace import emit as _trace_emit
+                _retry = source == 'retry defaults'
+                _trace_emit('pattern', 'draft_layer', step='pattern_drafting',
+                            status='fallback' if _retry else 'passed',
+                            mode='rules_fallback' if _retry else 'drafted',
+                            metrics={'garment_type': garment_type, 'fabric': fabric,
+                                     'attempts': attempt_no, 'qc_status': qc['status'],
+                                     'stage_validation_status': stage.get('status'),
+                                     'pieces': len(doc.get('pieces') or [])},
+                            citations=citations_of(retrieved),
+                            inputs={'piece': {k: piece.get(k) for k in ('kind', 'name', 'fabric', 'fit', 'sleeve')},
+                                    'params': record['decisions']},
+                            outputs={'pieces': [p.get('id') for p in doc.get('pieces') or []]})
+            except Exception:
+                pass
             doc.setdefault('provenance', {})['rag_agent'] = record
             doc['provenance'].setdefault('assumptions', []).append(
                 'Drafted through the verified pattern-first loop: corpus retrieval, bounded '

@@ -3,6 +3,8 @@ import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
 import { STUDIO_TABS, bottomNavActiveId, bottomNavItems, isWatchViewport } from '../core/viewRouting';
 import { FitIcon } from './icons';
+import { CopyLogsButton } from './CopyLogsButton';
+import { LiveLogsButton } from './LiveLogsPopup';
 import { applyTheme, themeFromStorage, type AppTheme } from './theme';
 
 // Core (Avatar & Fit) and Studio (migrated client/ surfaces) are lazy
@@ -46,6 +48,8 @@ function BottomNav({ watchSize, theme, onToggleTheme }: {
         <FitIcon name={item.icon} /><span>{item.label}</span>
       </button>
     ))}
+    <LiveLogsButton compact className="nav-trace-btn" feature="shell" />
+    <CopyLogsButton compact className="nav-trace-btn" feature="shell" />
     <button type="button" data-nav-id="theme"
       className={`bottom-nav-btn${theme === 'light' ? ' is-active' : ''}`} 
       aria-pressed={theme === 'light'}

@@ -2447,7 +2447,7 @@ class App:
         ctype = {"json": "application/json", "npz": "application/octet-stream",
                  "glb": "model/gltf-binary", "jpg": "image/jpeg", "png": "image/png",
                  "svg": "image/svg+xml", "mp4": "video/mp4", "pdf": "application/pdf",
-                 "gif": "image/gif", "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8"}.get(path.suffix.lstrip("."), "application/octet-stream")
+                 "gif": "image/gif", "txt": "text/plain; charset=utf-8", "csv": "text/csv; charset=utf-8", "jsonl": "application/x-ndjson"}.get(path.suffix.lstrip("."), "application/octet-stream")
         return Response(200, path.read_bytes(), ctype)
 
     def page(self, query: dict) -> str:
@@ -2459,6 +2459,24 @@ class App:
 
 
 from fitme.edna.log import set_request_id
+from fitme.contracts.trace import emit as _trace_emit
+from fitme.contracts.trace import set_trace_context as _set_trace_context
+
+
+def _trace_http(request_id, method, path, status, started, job_id=None,
+                component="api", trace_status=None):
+    """One unified-trace event per HTTP exchange (never raises)."""
+    import time as _time
+    try:
+        _trace_emit(
+            component, f"{method} {path}", step="http",
+            status=trace_status or ("passed" if status < 400 else "failed"),
+            level="INFO" if status < 400 else ("WARN" if status < 500 else "ERROR"),
+            job_id=job_id, trace_id=request_id,
+            duration_ms=(_time.perf_counter() - started) * 1000,
+            metrics={"status_code": status})
+    except Exception:
+        pass
 
 
 def _ui_origins() -> list[str]:
@@ -2495,13 +2513,22 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 print(redact_token_params(msg), file=sys.stderr, flush=True)
 
         def _run(self, method: str):
+            import time as _time
+            _started = _time.perf_counter()
             request_id = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
             set_request_id(request_id)
+            _set_trace_context(trace_id=request_id)
+            _job_match = re.match(r"^/api/jobs/([A-Za-z0-9_-]+)", unquote(urlsplit(self.path).path))
+            _job_id = _job_match.group(1) if _job_match else None
+            if _job_id:
+                _set_trace_context(job_id=_job_id)
             url = urlsplit(self.path)
             # Single-gateway proxy (before any body read): the avatar WS
             # is reachable on this one origin/port (its upstream stays
             # bound to loopback internally).
             if url.path == "/v1/ws/avatar" and "websocket" in (self.headers.get("Upgrade") or "").lower():
+                _trace_http(request_id, method, url.path, 101, _started, _job_id,
+                            component="ws", trace_status="started")
                 self._ws_proxy(url)
                 return
             query = parse_qs(url.query)
@@ -2520,9 +2547,11 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
             _origins = _ui_origins()
             if _origin and _origins and _origin in _origins:
                 self.send_header("Access-Control-Allow-Origin", _origin)
+                self.send_header("Access-Control-Expose-Headers", "X-Request-ID")
                 self.send_header("Vary", "Origin")
             elif not _origins:
                 self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Expose-Headers", "X-Request-ID")
             self.send_header("X-Request-ID", request_id)
             for key, value in response.headers.items():
                 self.send_header(key, value)
@@ -2534,17 +2563,23 @@ def make_server(app: App, host: str = "0.0.0.0", port: int = 8080) -> ThreadingH
                 self.send_header("Cache-Control", "no-store")
             if response.ctype == "text/event-stream":
                 self.send_header("Cache-Control", "no-cache")
+                _trace_http(request_id, method, url.path, response.status, _started, _job_id,
+                            component="sse", trace_status="started")
                 self.end_headers()
+                _stream_status = "passed"
                 try:
                     for chunk in response.body:
                         self.wfile.write(chunk)
                         self.wfile.flush()
                 except (BrokenPipeError, ConnectionResetError):
-                    pass
+                    _stream_status = "cancelled"
+                _trace_http(request_id, method, url.path, response.status, _started, _job_id,
+                            component="sse", trace_status=_stream_status)
                 return
             payload = response.body.encode() if isinstance(response.body, str) else response.body
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
+            _trace_http(request_id, method, url.path, response.status, _started, _job_id)
             if method != "HEAD":            # HEAD answers with the headers only
                 self.wfile.write(payload)
 

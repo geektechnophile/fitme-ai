@@ -121,12 +121,40 @@ class EdnaService:
         question = (question or "").strip()
         if not question:
             raise ValueError("question is empty")
+        try:  # unified trace: the question itself is hashed, never stored raw
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit("edna", "ask_edna", status="started",
+                        inputs={"question": question}, metrics={"lang": lang})
+        except Exception:
+            pass
         if _stub():
+            try:
+                from fitme.contracts.trace import emit as _trace_emit
+                _trace_emit("edna", "ask_edna", status="skipped", mode="stub")
+            except Exception:
+                pass
             return {"answer": "[stub] Edna stub answer.", "lang": lang or "en",
                     "sources": [], "retrieved": [], "stub": True}
-        res = rag_agent.answer_question(
-            question, lang=lang or None, k=_rag_k(),
-            connect=self._connect, embed=self._embed, chat=self._chat)
+        try:
+            res = rag_agent.answer_question(
+                question, lang=lang or None, k=_rag_k(),
+                connect=self._connect, embed=self._embed, chat=self._chat)
+        except Exception as exc:
+            try:
+                from fitme.contracts.trace import emit as _trace_emit
+                _trace_emit("edna", "ask_edna", status="failed", level="ERROR",
+                            errors=[f"{type(exc).__name__}: {exc}"])
+            except Exception:
+                pass
+            raise
+        try:
+            from fitme.contracts.trace import emit as _trace_emit
+            _trace_emit("edna", "ask_edna", status="passed",
+                        citations=[str(s) for s in (res.get("sources") or [])][:10],
+                        metrics={"retrieved": len(res.get("retrieved") or []),
+                                 "answer_chars": len(str(res.get("answer") or ""))})
+        except Exception:
+            pass
         return {
             "answer": res["answer"],
             "lang": res["lang"],

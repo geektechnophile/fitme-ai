@@ -32,6 +32,18 @@ def record(path: str | Path | None, operation: str, status: str, detail: str = '
             stream.write(json.dumps(entry, ensure_ascii=True) + '\n')
     except OSError:
         pass
+    try:  # unified trace (Copy Logs): same event, correlated by job folder
+        from fitme.contracts.trace import emit as _trace_emit
+        _stage = OPERATIONS[operation][0]
+        _comp = {'pattern_drafting': 'pattern', 'simulation': 'blender'}.get(_stage, 'fit')
+        _trace_emit(_comp, f'pipeline:{operation}', step=operation,
+                    status={'running': 'started', 'done': 'passed', 'failed': 'failed'}[status],
+                    level='ERROR' if status == 'failed' else 'INFO',
+                    job_id=Path(path).parent.name,
+                    job_folder=Path(path).parent,
+                    metrics={'detail': entry['detail']})
+    except Exception:
+        pass
 
 
 def read(path: str | Path) -> dict[str, dict]:

@@ -174,6 +174,19 @@ def retrieve_bounded_parameters(garment_type, fit, fabric, *, retrieved=None,
             record['source'] = 'edna (RAG-selected scalars, clamped)'
     params['ease_extra_mm'] = params['chest_ease_mm']  # legacy alias (quarter-girth ease)
     params['sleeve_cap_ease_range'] = list(bounds['sleeve_cap_ease_ratio'])
+    try:
+        from fitme.contracts.trace import emit as _trace_emit
+        _trace_emit('edna_rag', 'retrieve_bounded_parameters', step='rag_retrieval',
+                    status='passed',
+                    mode='semantic' if record['source'].startswith('edna') else 'rules_fallback',
+                    metrics={'garment_type': garment_type, 'fit': fit, 'fabric': fabric,
+                             'fabric_structure': structure, 'source': record['source'],
+                             'retrieved_rows': len(record['retrieved']),
+                             'params': {k: params[k] for k in PARAM_KEYS}},
+                    citations=[r.get('slug') for r in record['retrieved'] if r.get('slug')],
+                    inputs={'key': record['key']})
+    except Exception:
+        pass
     return params, record
 
 

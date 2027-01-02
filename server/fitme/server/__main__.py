@@ -63,6 +63,11 @@ def main(argv: list[str]) -> int:
     from fitme.edna.log import log_event
 
     root = DataRoot(Path(args.root))
+    try:  # unified trace: global rotated summary under the data root
+        from fitme.contracts.trace import set_global_trace_path
+        set_global_trace_path(root.root / "logs" / "system_trace.jsonl")
+    except Exception:
+        pass
     if args.probe:
         result = probe(root.root)
         print(json.dumps(result, indent=2))

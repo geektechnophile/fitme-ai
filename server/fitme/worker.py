@@ -149,10 +149,23 @@ def run(job: Job) -> int:
         if legacy.get(key):
             legacy[key] = place(folder, legacy[key])
     (folder / "job.json").write_text(json.dumps(job.model_dump(mode="json"), indent=2) + "\n")
+    try:
+        from fitme.contracts.trace import emit as _trace_emit
+        from fitme.contracts.trace import set_trace_context as _set_trace_context
+        # trace_id := job_id — the same correlation id the Blender subprocess
+        # receives via FITME_TRACE_ID below.
+        _set_trace_context(trace_id=job.identifiers.job_id,
+                           job_id=job.identifiers.job_id, job_folder=folder)
+        _trace_emit('worker', 'run_job', step='job_start', status='started',
+                    job_id=job.identifiers.job_id, job_folder=folder,
+                    metrics={'template': job.identifiers.template})
+    except Exception:
+        pass
     adapted = folder / "template_job.json"
     adapted.write_text(json.dumps({k: v for k, v in legacy.items() if v is not None}))
     env = os.environ | {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "PYTHONPATH":
-                        os.pathsep.join([str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])])}
+                        os.pathsep.join([str(SERVER), *filter(None, [os.environ.get("PYTHONPATH")])]),
+                        "FITME_TRACE_ID": job.identifiers.job_id}
     start = time.time()
     code = 1
     stderr = ""
@@ -199,6 +212,22 @@ def run(job: Job) -> int:
     data = telemetry(job, check, status, faults, seconds)
     Path(place(folder, out.telemetry or "telemetry.json")).write_text(
         json.dumps(data, indent=2) + "\n")
+    try:
+        # Emitted BEFORE write_manifest so the manifest's trace.jsonl size+sha256
+        # covers this job_finish line (later viewer-side emits go stale by design —
+        # trace_digest() records the live digest when that matters).
+        from fitme.contracts.trace import emit as _trace_emit
+        _trace_emit('worker', 'run_job', step='job_finish',
+                    status='passed' if data["exit_code"] == 0 else 'failed',
+                    level='INFO' if data["exit_code"] == 0 else 'ERROR',
+                    job_id=job.identifiers.job_id, job_folder=folder,
+                    duration_ms=seconds * 1000,
+                    metrics={'exit_code': data["exit_code"], 'seconds': data['seconds'],
+                             'template': job.identifiers.template,
+                             'faults': faults[:5]},
+                    errors=faults[:5])
+    except Exception:
+        pass
     try:
         # The artifact handoff (contracts Phase 2): whoever consumes this job folder
         # next reads manifest.json instead of listing the directory. Bookkeeping only —
