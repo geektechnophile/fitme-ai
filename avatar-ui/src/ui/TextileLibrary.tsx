@@ -454,27 +454,29 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
   const dialogRef = useRef<HTMLDialogElement>(null);
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
   const [openTab, setOpenTab] = useState<PlmCardTab>('color');
+  const [isOpen, setIsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('02');
   const meta = PLM_TAB_META[openTab];
   const open = (id: PlmCardTab, section: string, el: HTMLButtonElement) => {
     lastTrigger.current = el;
     setOpenTab(id);
     setActiveSection(section);
+    setIsOpen(true);
     const dlg = dialogRef.current;
     if (dlg && !dlg.open) dlg.showModal();
   };
   return <>
     {PLM_CARD_TABS.map(t => <button key={t.id} type="button"
       className="fit-icon-btn plm-fit-tab" aria-haspopup="dialog"
-      aria-pressed={openTab === t.id}
+      aria-pressed={isOpen && openTab === t.id}
       aria-label={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
       title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
       onClick={e => open(t.id, t.section, e.currentTarget)}>
       <CardIcon kind={t.icon} />
     </button>)}
-    <dialog ref={dialogRef} className="picker-dialog picker-popup-template plm-bare-dialog"
+    <dialog ref={dialogRef} className={`picker-dialog picker-popup-template plm-bare-dialog plm-bare-${openTab}`}
       aria-label={`Textile and color library — ${meta.title}`}
-      onClose={() => lastTrigger.current?.focus()}
+      onClose={() => { setIsOpen(false); lastTrigger.current?.focus(); }}
       onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <PlmPanelBody colors={colors} materials={materials}
         colorValue={colorValue} fabricValue={fabricValue}

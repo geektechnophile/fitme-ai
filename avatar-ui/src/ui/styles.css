@@ -1371,3 +1371,18 @@ dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:0}
   --success-text:#137a3a;--warn-text:#8a6d12;--warn-heading:#7a5c06;
   --pending-text:#4d6178;--info-text:#1d5fae;
 }
+/* PLM icon popups, macOS-style: a compact floating window holding only
+   the plm-tab-panel — sized to its tab, not the whole window. */
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{width:min(560px,calc(100vw - 2rem));padding:10px;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.38),0 2px 10px rgba(0,0,0,.22)}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog.plm-bare-color[open]{width:min(720px,calc(100vw - 2rem))}
+dialog.picker-dialog.plm-bare-dialog::backdrop{background:rgba(20,24,32,.28);backdrop-filter:blur(3px)}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:0}
+dialog.picker-dialog.plm-bare-dialog .plm-panel{padding:12px;border-radius:12px;box-shadow:none}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-color{gap:10px}
+dialog.picker-dialog.plm-bare-dialog .plm-swatch-block{height:40px}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-ring-wrap{width:114px;height:114px}
+dialog.picker-dialog.plm-bare-dialog .plm-wheel-centre{width:44px;height:44px}
+dialog.picker-dialog.plm-bare-dialog .plm-construction-tile{height:54px}
+dialog.picker-dialog.plm-bare-dialog .plm-dye-tile{height:48px}
+dialog.picker-dialog.plm-bare-dialog .plm-weight-tile{height:66px}
+dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{margin-top:10px}
