@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FitIcon } from './icons';
 import {
   colorSpecs, filterGalleryByMaterial, GARMENT_CATEGORIES, garmentCategoryFor,
@@ -6,8 +6,6 @@ import {
   type GalleryItem, type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 import { matchPhysicalColor, type PhysicalMatch } from './colorMatch';
-
-const ModelViewer = lazy(() => import('../render/ModelViewer'));
 
 /** Fit picker screens (Upgrade-style popups, honeycomb card animations):
  * - Colour screen: a fanned deck of colour-family cards + a specs card
@@ -33,6 +31,17 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel }: {
   ariaLabel: string;
 }) {
   const activeIdx = Math.max(0, cards.findIndex(c => c.id === activeId));
+  // Slow deck: a card only comes forward after the pointer dwells on it
+  // briefly, so sweeping across the fan does not spin it card-by-card
+  // under the cursor while the user aims for a choice. Click and keyboard
+  // focus still activate immediately.
+  const hoverTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  const scheduleActivate = (id: string) => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => onActivate(id), 340);
+  };
+  const cancelHover = () => window.clearTimeout(hoverTimer.current);
   return <div className="fan-deck" role="tablist" aria-label={ariaLabel}>
     {cards.map((card, i) => {
       const offset = i - activeIdx;
@@ -49,7 +58,8 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel }: {
           opacity: dist > 3 ? 0 : 1,
           pointerEvents: dist > 3 ? 'none' : 'auto',
         } as CSSProperties}
-        onMouseEnter={() => onActivate(card.id)}
+        onMouseEnter={() => scheduleActivate(card.id)}
+        onMouseLeave={cancelHover}
         onFocus={() => onActivate(card.id)}
         onClick={() => onActivate(card.id)}>
         <div className="fan-card-head"><span>{card.title}</span>{card.meta && <output>{card.meta}</output>}</div>
@@ -259,7 +269,6 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
       onClose={() => triggerRef.current?.focus()}>
       <button type="button" className="picker-close" aria-label="Close"
         onClick={() => dialogRef.current?.close()}>×</button>
-      <h2>Colour palette</h2>
       <div className="color-screen-fan">
         <ColourFan colors={colors} value={value} previewId={previewId}
           onPreview={setPreviewId} onChoose={choose} includeSpecs
@@ -316,7 +325,6 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [activeCat, setActiveCat] = useState<string>('All');
   const [previewValue, setPreviewValue] = useState<string | null>(null);
-  const [imgOk, setImgOk] = useState(false);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const it of items) {
@@ -328,9 +336,6 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   const cats = GARMENT_CATEGORIES.filter(c => counts.has(c));
   const selectedItem = items.find(i => i.value === value);
   const previewItem = items.find(i => i.value === previewValue) ?? selectedItem ?? items[0] ?? null;
-  const selectedColour = colors.find(c => c.id === colorValue) ?? null;
-  const stageTint = selectedColour?.hex ?? null;
-  useEffect(() => { setImgOk(false); }, [previewItem?.value, previewItem?.imageUrl]);
   const open = () => {
     const dlg = dialogRef.current;
     if (!dlg || dlg.open || items.length === 0) return;
@@ -339,8 +344,7 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
     setPreviewValue(value || null);
     dlg.showModal();
   };
-  const chooseGarment = (v: string) => { onChange(v); setPreviewValue(v); };
-  const done = () => dialogRef.current?.close();
+  const chooseGarment = (v: string) => { onChange(v); setPreviewValue(v); dialogRef.current?.close(); };
   const garmentRows = (list: GarmentTileItem[]) => <div className="fan-rows">
     {list.map(item => (
       <button key={item.value} type="button"
@@ -393,15 +397,6 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       content: garmentRows(items.filter(i => garmentCategoryFor(i) === cat)),
     })),
   ];
-  const stageImage = <div className="studio-stage-img">
-    {previewItem?.imageUrl && imgOk
-      ? <img src={previewItem.imageUrl} alt="" />
-      : <span className="studio-stage-initials" aria-hidden="true">
-          {previewItem ? garmentInitials(previewItem.name) : '—'}</span>}
-    {previewItem?.imageUrl && !imgOk && (
-      <img src={previewItem.imageUrl} alt="" className="picker-probe"
-        onLoad={() => setImgOk(true)} onError={() => setImgOk(false)} />)}
-  </div>;
   return <>
     <button ref={triggerRef} type="button"
       className={triggerIcon ? 'fit-icon-btn picker-icon-trigger' : 'picker-trigger'} aria-haspopup="dialog"
@@ -412,46 +407,12 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       onClick={open}>
       {triggerIcon ?? (selectedItem ? selectedItem.label : items.length ? 'Browse garments  ›' : emptyText)}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog fit-studio-dialog" aria-label={ariaLabel}
+    <dialog ref={dialogRef} className="picker-dialog palette-screen-dialog" aria-label={ariaLabel}
       onClose={() => triggerRef.current?.focus()}>
       <button type="button" className="picker-close" aria-label="Close"
         onClick={() => dialogRef.current?.close()}>×</button>
-      <h2>{ariaLabel}</h2>
-      <div className="fit-studio">
-        <section className="studio-stage" aria-label="Garment stage">
-          <div className="studio-stage-view">
-            {previewItem?.glbUrl
-              ? <Suspense fallback={stageImage}>
-                  <ModelViewer url={previewItem.glbUrl} title={previewItem.name} tintHex={stageTint} />
-                </Suspense>
-              : stageImage}
-          </div>
-          <div className="studio-stage-meta">
-            <strong>{previewItem ? previewItem.name : 'No garment selected'}</strong>
-            <small>
-              {previewItem ? `${garmentCategoryFor(previewItem)}${previewItem.category ? ` · ${previewItem.category}` : ''}${previewItem.built ? ' · Built (3D)' : ' · Not built'}` : emptyText}
-              {` · Colour: ${selectedColour ? `${selectedColour.name} ${selectedColour.hex}` : 'garment colour'}`}
-            </small>
-          </div>
-          <div className="studio-stage-actions">
-            <button type="button" className="picker-choose"
-              disabled={!previewItem}
-              onClick={() => { if (previewItem) { chooseGarment(previewItem.value); done(); } }}>
-              Select garment
-            </button>
-          </div>
-        </section>
-        <section className="studio-col" aria-label="Garment categories">
-          <FanDeck cards={garmentCards} activeId={activeCat} onActivate={setActiveCat}
-            ariaLabel="Garment categories" />
-        </section>
-      </div>
-      <div className="studio-foot">
-        <span className="studio-foot-summary">
-          Garment: {selectedItem ? selectedItem.label : '—'} · Colour: {selectedColour ? `${selectedColour.name} ${selectedColour.hex}` : 'garment colour'}
-        </span>
-        <button type="button" className="picker-choose" onClick={done}>Done</button>
-      </div>
+      <FanDeck cards={garmentCards} activeId={activeCat} onActivate={setActiveCat}
+        ariaLabel="Garment categories" />
     </dialog>
   </>;
 }
@@ -521,9 +482,91 @@ export function GarmentPalettePicker({ materials, items, value, onChange }: {
       onClose={() => triggerRef.current?.focus()}>
       <button type="button" className="picker-close" aria-label="Close"
         onClick={() => dialogRef.current?.close()}>×</button>
-      <h2>Garment palette — materials</h2>
       <FanDeck cards={cards} activeId={activeCard} onActivate={setActiveCard}
         ariaLabel="Garment materials" />
+    </dialog>
+  </>;
+}
+
+export interface AvatarFanItem {
+  value: string;
+  label: string;
+  imageUrl?: string | null;
+}
+
+/** Avatar selection as a fan-deck (same pattern as colour/material/
+ * wardrobe): the trigger shows the picked avatar's thumb; the popup is
+ * only the deck — one fanned card per saved avatar with its summary,
+ * a Use button, and a per-avatar delete. ``openSignal`` increments bump
+ * after a fresh build to pop the deck open on the new avatar. */
+export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDeleteAll, emptyText, disabled, openSignal }: {
+  items: AvatarFanItem[];
+  value: string;
+  onChange: (value: string) => void;
+  onDeleteItem?: (id: string) => void;
+  onDeleteAll?: () => void;
+  emptyText: string;
+  disabled?: boolean;
+  openSignal?: number;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [activeCard, setActiveCard] = useState<string>('');
+  const selected = items.find(i => i.value === value) ?? null;
+  const open = () => {
+    const dlg = dialogRef.current;
+    if (dlg && !dlg.open && items.length) {
+      setActiveCard(value || items[0]!.value);
+      dlg.showModal();
+    }
+  };
+  useEffect(() => {
+    if (openSignal) open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignal]);
+  const choose = (id: string) => { onChange(id); dialogRef.current?.close(); };
+  const cards: FanCardDef[] = items.map(item => {
+    const bits = item.label.split(' · ');
+    return {
+      id: item.value,
+      title: bits[0] ?? item.value,
+      meta: bits.slice(1).join(' · '),
+      content: <div className="avatar-card-body">
+        {item.imageUrl
+          ? <img className="avatar-card-thumb" src={item.imageUrl} alt="" loading="lazy" />
+          : <span className="avatar-card-thumb avatar-card-initials" aria-hidden="true"><FitIcon name="user" /></span>}
+        <p className="avatar-card-label">{item.label}</p>
+        <div className="avatar-card-actions">
+          <button type="button" className="picker-choose" onClick={() => choose(item.value)}>
+            {value === item.value ? 'Selected · ' : ''}Use avatar
+          </button>
+          {onDeleteItem && <button type="button" className="avatar-delete-btn"
+            aria-label={`Delete avatar ${item.value}`} title={`Delete avatar ${item.value}`}
+            onClick={() => onDeleteItem(item.value)}><FitIcon name="trash" /></button>}
+        </div>
+      </div>,
+    };
+  });
+  return <>
+    <button ref={triggerRef} type="button" className="fit-icon-btn picker-icon-trigger"
+      aria-haspopup="dialog"
+      aria-label={selected ? `Choose avatar: ${selected.label}` : 'Choose avatar'}
+      aria-pressed={selected ? 'true' : 'false'}
+      disabled={disabled || items.length === 0}
+      title={selected?.label ?? emptyText} onClick={open}>
+      {selected?.imageUrl
+        ? <span className="avatar-current-thumb" aria-hidden="true"><img src={selected.imageUrl} alt="" /></span>
+        : <FitIcon name="user" />}
+    </button>
+    <dialog ref={dialogRef} className="picker-dialog palette-screen-dialog" aria-label="Choose avatar"
+      onClose={() => triggerRef.current?.focus()}>
+      <button type="button" className="picker-close" aria-label="Close"
+        onClick={() => dialogRef.current?.close()}>×</button>
+      {items.length
+        ? <FanDeck cards={cards} activeId={activeCard} onActivate={setActiveCard} ariaLabel="Avatars" />
+        : <p className="picker-empty">{emptyText}</p>}
+      {onDeleteAll && items.length > 1 &&
+        <button type="button" className="avatar-delete-all" onClick={onDeleteAll}>Delete all avatars</button>}
     </dialog>
   </>;
 }

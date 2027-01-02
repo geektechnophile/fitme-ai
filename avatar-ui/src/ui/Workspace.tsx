@@ -8,9 +8,8 @@ import {
   getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, listWardrobeMatches, submitAgentRun,
   type AvatarRow, type FitMode, type GalleryItem, type JobLog, type WardrobeMatch,
 } from './workspaceApi';
-import { ImagePicker } from './ImagePicker';
 import { ConfirmDialog } from './ConfirmDialog';
-import { ColorPalettePicker, GarmentPalettePicker, GarmentPicker } from './PalettePickers';
+import { AvatarFanPicker, ColorPalettePicker, GarmentPalettePicker, GarmentPicker } from './PalettePickers';
 
 /** Phase 4 PLM workspace: the Avatar & Fit tab of the avatar SPA
  * (Library/Builder/Fitting merged). This chunk never imports the 3D
@@ -277,12 +276,11 @@ function AvatarFitPanel() {
     <section className="avatarfit-sec" aria-label="Fit garment">
       <h2>Fit garment</h2>
       <form className="fit-line" onSubmit={fitSubmit}>
-        <ImagePicker ariaLabel="Choose avatar" items={avatarItems} value={selAvatar}
+        <AvatarFanPicker items={avatarItems} value={selAvatar}
           onChange={setSelAvatar} openSignal={avatarOpenSignal} emptyText="No saved avatars — create one first."
           disabled={busyAvatars}
           onDeleteItem={id => setConfirmAvatarId(id)}
-          onDeleteAll={avatarRows.length > 1 ? () => setConfirmAllAvatars(true) : undefined}
-          triggerIcon={<FitIcon name="user" />} />
+          onDeleteAll={avatarRows.length > 1 ? () => setConfirmAllAvatars(true) : undefined} />
         <GarmentPicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
           colors={paletteColors} colorValue={selColor} onColorChange={setSelColor}

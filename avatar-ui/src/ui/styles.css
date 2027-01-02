@@ -853,3 +853,18 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .garment-row-text{display:flex;flex-direction:column;min-width:0;text-align:left}
 .wardrobe-reason{color:var(--soft);font-size:.72rem}
 .wardrobe-edna-src{margin:.4rem 0 0}
+/* Slower fan motion: cards glide to their fanned positions (hover dwell
+   in FanDeck delays which card comes forward). */
+.fan-card{transition:transform .55s cubic-bezier(.2,.8,.3,1),box-shadow .55s,opacity .45s}
+/* Avatar fan-deck cards + trigger thumb. */
+.avatar-card-body{display:flex;flex-direction:column;gap:.6rem;min-width:0}
+.avatar-card-thumb{width:100%;height:150px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06)}
+.avatar-card-initials{display:grid;place-items:center;color:var(--soft)}
+.avatar-card-initials .fit-ic-svg{width:44px;height:44px}
+.avatar-card-label{margin:0;font-size:.82rem;color:var(--soft);overflow-wrap:anywhere}
+.avatar-card-actions{display:flex;align-items:center;gap:.5rem}
+.avatar-delete-btn{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:9px;background:rgba(217,70,57,.16);color:#f1968d;border:1px solid rgba(217,70,57,.45);cursor:pointer}
+.avatar-delete-btn:hover{background:rgba(217,70,57,.3)}
+.avatar-current-thumb{display:inline-flex}
+.avatar-current-thumb img{width:26px;height:26px;border-radius:50%;object-fit:cover;display:block}
+.avatar-delete-all{margin-top:.6rem}
