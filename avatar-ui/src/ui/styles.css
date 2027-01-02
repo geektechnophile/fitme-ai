@@ -816,3 +816,15 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .jobs-proto .accordion{background:transparent}
 .jobs-proto .code-block{background:rgba(0,0,0,.35)}
 .jobs-proto .log-lines{background:rgba(217,70,57,.10);color:#f0a49d;border-color:rgba(217,70,57,.4)}
+/* Stitch job rows: icon-only per-job actions (Live log / Copy log keep their
+   icons + aria-labels; text labels hidden) and no progress overflow inside
+   the (selected) job row at any width or view mode. */
+.jobs-proto .log-actions .log-btn span{display:none}
+.jobs-proto .job-row{overflow:hidden}
+.jobs-proto .job-row-select{min-width:0}
+.jobs-proto .job-info{min-width:0;flex:0 1 230px}
+.jobs-proto .job-title,.jobs-proto .job-id{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jobs-proto .job-progress-wrap{min-width:0}
+.jobs-proto .job-actions{flex-shrink:0}
+.jobs-proto .jobs-list.view-cards .job-row-select{flex-direction:column;align-items:stretch}
+.jobs-proto .jobs-list.view-cards .job-progress-wrap{width:100%}

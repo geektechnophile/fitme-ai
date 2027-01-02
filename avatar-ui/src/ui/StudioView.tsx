@@ -427,7 +427,7 @@ function PipelinePanel() {
     ? formatDuration(Math.max(0, Date.now() / 1000 - job.created_at)) : '';
   const jobDelBtn = (job: JobRow) => <button type="button" className="btn btn-danger btn-sm"
     aria-label={`Delete job ${job.job_id}`} title={`Delete job ${job.job_id}`}
-    onClick={() => setConfirmJobId(job.job_id)}>Delete</button>;
+    onClick={() => setConfirmJobId(job.job_id)}><FitIcon name="trash" /></button>;
   const deleteAllBtn = <button type="button" className="btn btn-danger btn-sm"
     disabled={!jobs?.length} aria-label="Delete all jobs"
     title={jobs?.length ? 'Delete all jobs' : 'No jobs to delete'}
@@ -462,10 +462,10 @@ function PipelinePanel() {
         </span>
       </>)}
       <span className="job-actions">
-        <button type="button" className="btn btn-secondary btn-sm"
+        <button type="button" className="btn btn-secondary btn-sm" title="Pipeline"
           aria-pressed={selectedId === job.job_id}
           aria-label={`Show pipeline for job ${job.job_id}`}
-          onClick={() => selectJob(job.job_id)}>Pipeline</button>
+          onClick={() => selectJob(job.job_id)}><FitIcon name="pipeline" /></button>
         <LogButtons jobId={job.job_id} />
         {jobDelBtn(job)}
       </span>
@@ -514,7 +514,6 @@ function PipelinePanel() {
           <div className="pipeline-meta">
             <span><strong>JOB STATUS</strong> <span className={`badge ${statusBadge(pipe.overall_status ?? pipe.source_status ?? '')}`}>{pipe.overall_status ?? pipe.source_status ?? ''}</span></span>
             <span className="time-pill">TOTAL TIME <strong><JobTimer row={selectedRow} /></strong> includes queue</span>
-            <LogButtons jobId={pipe.job_id} />
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => refreshRef.current()}>Refresh</button>
             <button type="button" className="btn btn-secondary btn-sm" aria-pressed={pipeCompact}
               aria-label={pipeCompact ? 'Expanded view' : 'Compact view'}
