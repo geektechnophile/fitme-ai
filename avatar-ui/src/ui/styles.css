@@ -828,3 +828,9 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .jobs-proto .job-actions{flex-shrink:0}
 .jobs-proto .jobs-list.view-cards .job-row-select{flex-direction:column;align-items:stretch}
 .jobs-proto .jobs-list.view-cards .job-progress-wrap{width:100%}
+/* 2D pattern popup hover magnifier: enlarged screen view follows the cursor. */
+.magnify-box{position:relative;overflow:hidden;border-radius:10px;cursor:zoom-in}
+.magnify-box img.stage-art-img{transition:transform .18s ease}
+.magnify-box:hover img.stage-art-img{transform:scale(2.5)}
+.magnify-hint{position:absolute;right:10px;bottom:10px;font-size:11.5px;padding:4px 10px;border-radius:999px;background:rgba(8,12,20,.68);color:#e8eefc;pointer-events:none;transition:opacity .15s ease}
+.magnify-box:hover .magnify-hint{opacity:0}

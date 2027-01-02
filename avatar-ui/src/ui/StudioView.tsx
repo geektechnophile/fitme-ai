@@ -684,7 +684,7 @@ function StagePopup({ jobId, kind, stage, onClose }: {
     const url = `/api/jobs/${enc}/pipeline/stage2/dimensioned.svg`;
     const viewUrl = `/api/jobs/${enc}/pipeline/stage2/overview.svg`;
     return <ModalDialog title={`2D pattern — ${stage.name}`} wide onClose={onClose}>
-      <p className="ws-dim">Screen view — each piece enlarged with larger labels and markings so it reads cleanly. For download or printing use the original-size 1:1 pattern below (print at 100% and verify the 1 cm grid).</p>
+      <p className="ws-dim">Screen view — each piece enlarged with larger labels and markings so it reads cleanly; hover over the drawing to magnify any piece. For download or printing use the original-size 1:1 pattern below (print at 100% and verify the 1 cm grid).</p>
       <PatternArt url={viewUrl} alt="Generated 2D pattern of the garment (enlarged screen view)" />
       <PatternDetails jobId={jobId} />
       <p><a className="out-link" href={url} target="_blank" rel="noreferrer">Open original-size (1:1) pattern — download / print at 100%</a></p>
@@ -702,8 +702,25 @@ function StagePopup({ jobId, kind, stage, onClose }: {
 
 function PatternArt({ url, alt }: { url: string; alt: string }) {
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [origin, setOrigin] = useState<string | null>(null);
   if (failed) return <p className="ws-dim">No 2D pattern was recorded for this job yet — it is generated when a garment is fitted.</p>;
-  return <img className="stage-art-img" src={url} alt={alt} onError={() => setFailed(true)} />;
+  // Hover magnifier: the enlarged screen view scales up around the cursor
+  // (transform-origin follows the mouse over the image) so piece labels and
+  // dimensions read cleanly without leaving the popup.
+  return <div className="magnify-box"
+    onMouseMove={e => {
+      const r = imgRef.current?.getBoundingClientRect();
+      if (!r || !r.width || !r.height) return;
+      const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+      const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+      setOrigin(`${x.toFixed(1)}% ${y.toFixed(1)}%`);
+    }}
+    onMouseLeave={() => setOrigin(null)}>
+    <img ref={imgRef} className="stage-art-img" src={url} alt={alt} onError={() => setFailed(true)}
+      style={origin ? { transformOrigin: origin } : undefined} />
+    <span className="magnify-hint" aria-hidden="true">Hover to magnify</span>
+  </div>;
 }
 
 interface PatternGeometryCheck {
