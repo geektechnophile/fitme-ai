@@ -24,7 +24,7 @@ interface FanCardDef {
   content: ReactNode;
 }
 
-function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace }: {
+function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace, pinwheel }: {
   cards: FanCardDef[];
   activeId: string;
   onActivate: (id: string) => void;
@@ -33,6 +33,11 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace }: {
    * is highlighted where the cursor is (siblings lightly blurred)
    * instead of travelling to the middle of the deck. */
   stayInPlace?: boolean;
+  /** Half-circle fan: every card is pinned at the same left-bottom
+   * corner and spread at 20 degree steps; on (re)mount the cards sweep
+   * from pointing-right out to their slots left-to-right, and
+   * non-selected cards take a light blur. */
+  pinwheel?: boolean;
 }) {
   const activeIdx = Math.max(0, cards.findIndex(c => c.id === activeId));
   // Slow deck: a card only comes forward after the pointer dwells on it
@@ -46,14 +51,33 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace }: {
     hoverTimer.current = window.setTimeout(() => onActivate(id), 340);
   };
   const cancelHover = () => window.clearTimeout(hoverTimer.current);
-  return <div className="fan-deck" role="tablist" aria-label={ariaLabel}>
+  const pinAngles = pinwheel ? cards.map((_, i) => {
+    const span = (cards.length - 1) * 20;
+    const first = span <= 160 ? span / 2 : 80;
+    return Math.max(-80, first - i * 20);
+  }) : [];
+  const pivotX = pinwheel
+    ? Math.ceil(Math.max(0, ...pinAngles.map(a => Math.abs(Math.sin((a * Math.PI) / 180)))) * 360) + 16
+    : 0;
+  return <div className={`fan-deck${pinwheel ? ' pinwheel' : ''}`} role="tablist" aria-label={ariaLabel}
+    style={pinwheel ? { '--fan-pivot-x': `${pivotX}px` } as CSSProperties : undefined}>
     {cards.map((card, i) => {
       const offset = i - activeIdx;
       const dist = Math.abs(offset);
       return <div key={card.id} role="tab" tabIndex={0} aria-selected={offset === 0}
         aria-label={card.title}
         className={`fan-card${offset === 0 ? ' active' : ''}`}
-        style={{
+        style={pinwheel ? {
+          '--fan-rot': `${pinAngles[i]}deg`,
+          '--fan-dx': '0px',
+          '--fan-dy': '0px',
+          '--fan-sc': '1',
+          '--fan-i': String(i),
+          zIndex: offset === 0 ? 100 : 10 + i,
+          opacity: 1,
+          pointerEvents: 'auto',
+          ...(offset !== 0 ? { filter: 'blur(2px)' } : {}),
+        } as CSSProperties : {
           '--fan-rot': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 7}deg`,
           '--fan-dx': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 58}px`,
           '--fan-dy': `${(stayInPlace ? Math.abs(i - (cards.length - 1) / 2) : dist) * 16}px`,
@@ -186,7 +210,7 @@ function specsContent(preview: PaletteColor | null) {
 /** Left fan: garment-colour clear card + one card per colour family
  * (+ optional specs/wheel card). Shared by the colour screen and the
  * garment studio. */
-function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs, activeCard, onActivateCard, stayInPlace }: {
+function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs, activeCard, onActivateCard, pinwheel }: {
   colors: PaletteColor[];
   value: string;
   previewId: string | null;
@@ -195,7 +219,7 @@ function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs
   includeSpecs: boolean;
   activeCard: string;
   onActivateCard: (id: string) => void;
-  stayInPlace?: boolean;
+  pinwheel?: boolean;
 }) {
   const groups = useMemo(() => groupColors(colors), [colors]);
   const preview = colors.find(c => c.id === previewId) ?? colors.find(c => c.id === value) ?? null;
@@ -237,7 +261,7 @@ function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs
       </div>,
     });
   }
-  return <FanDeck cards={cards} activeId={activeCard} onActivate={onActivateCard} stayInPlace={stayInPlace}
+  return <FanDeck cards={cards} activeId={activeCard} onActivate={onActivateCard} pinwheel={pinwheel}
     ariaLabel="Colour families" />;
 }
 
@@ -251,6 +275,7 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<string>('__clear');
+  const [openCount, setOpenCount] = useState(0);
   const selected = colors.find(c => c.id === value);
   const preview = colors.find(c => c.id === previewId) ?? selected ?? null;
   const open = () => {
@@ -258,6 +283,7 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
     if (dlg && !dlg.open) {
       setPreviewId(value || null);
       setActiveCard(value ? ((selected?.family ?? '').trim() || '__all') : '__clear');
+      setOpenCount(n => n + 1);
       dlg.showModal();
     }
   };
@@ -275,8 +301,8 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
       onClose={() => triggerRef.current?.focus()}
       onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <div className="color-screen-fan">
-        <ColourFan colors={colors} value={value} previewId={previewId}
-          onPreview={setPreviewId} onChoose={choose} includeSpecs stayInPlace
+        <ColourFan key={openCount} colors={colors} value={value} previewId={previewId}
+          onPreview={setPreviewId} onChoose={choose} includeSpecs pinwheel
           activeCard={activeCard} onActivateCard={setActiveCard} />
       </div>
       {!colors.length && <p className="picker-empty">{loading

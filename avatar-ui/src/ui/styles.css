@@ -873,3 +873,11 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 dialog.picker-dialog.color-fan-dialog{background:transparent;border:none;box-shadow:none}
 dialog.picker-dialog.color-fan-dialog::backdrop{background:transparent;backdrop-filter:none}
 .fan-card{transition:transform .55s cubic-bezier(.2,.8,.3,1),box-shadow .55s,opacity .45s,filter .4s}
+/* Colour fan pinwheel: every card pinned at the same left-bottom corner,
+   spread through a half circle at 20° steps; on open the cards sweep from
+   pointing-right out to their slots, left to right. */
+.fan-deck.pinwheel{height:480px}
+.fan-deck.pinwheel .fan-card{left:var(--fan-pivot-x,300px);top:auto;bottom:10px;margin-left:0;width:212px;height:344px;transform-origin:0% 100%;animation:fan-pin-spread .65s cubic-bezier(.25,.9,.3,1.15) both;animation-delay:calc(var(--fan-i,0)*90ms)}
+@keyframes fan-pin-spread{from{transform:rotate(90deg)}to{transform:translateX(var(--fan-dx,0px)) rotate(var(--fan-rot,0deg)) translateY(var(--fan-dy,0px)) scale(var(--fan-sc,1))}}
+/* Fan cards popup backdrop: 50% dim with blur (dialog stays transparent). */
+dialog.picker-dialog.color-fan-dialog::backdrop{background:rgba(8,12,20,.5);backdrop-filter:blur(6px)}
