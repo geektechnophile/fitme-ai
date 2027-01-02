@@ -873,3 +873,6 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 dialog.picker-dialog.color-fan-dialog{background:transparent;border:none;box-shadow:none}
 dialog.picker-dialog.color-fan-dialog::backdrop{background:transparent;backdrop-filter:none}
 .fan-card{transition:transform .55s cubic-bezier(.2,.8,.3,1),box-shadow .55s,opacity .45s,filter .4s}
+/* Colour fan: water-wave settle — siblings ripple behind the selected fan
+   with a soft overshoot (stagger delay comes from FanDeck inline styles). */
+dialog.picker-dialog.color-fan-dialog .fan-card{transition-timing-function:cubic-bezier(.34,1.3,.4,1)}

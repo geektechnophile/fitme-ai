@@ -50,18 +50,27 @@ function FanDeck({ cards, activeId, onActivate, ariaLabel, stayInPlace }: {
     {cards.map((card, i) => {
       const offset = i - activeIdx;
       const dist = Math.abs(offset);
+      const centerOff = i - (cards.length - 1) / 2;
+      const activeOff = activeIdx - (cards.length - 1) / 2;
+      const behind = !!stayInPlace && offset !== 0;
+      const rank = Math.abs(offset);
+      const rotU = stayInPlace ? (behind ? Math.sign(offset) * rank * 0.35 : centerOff) : offset;
+      const dxU = stayInPlace ? (behind ? activeOff + Math.sign(offset) * rank * 0.35 : centerOff) : offset;
+      const dyU = stayInPlace ? (behind ? Math.abs(activeOff) + rank * 0.4 : Math.abs(centerOff)) : dist;
+      const scU = stayInPlace ? (behind ? rank * 0.8 : Math.abs(centerOff)) : dist;
       return <div key={card.id} role="tab" tabIndex={0} aria-selected={offset === 0}
         aria-label={card.title}
         className={`fan-card${offset === 0 ? ' active' : ''}`}
         style={{
-          '--fan-rot': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 7}deg`,
-          '--fan-dx': `${(stayInPlace ? i - (cards.length - 1) / 2 : offset) * 58}px`,
-          '--fan-dy': `${(stayInPlace ? Math.abs(i - (cards.length - 1) / 2) : dist) * 16}px`,
-          '--fan-sc': `${1 - (stayInPlace ? Math.abs(i - (cards.length - 1) / 2) : dist) * 0.05}`,
-          zIndex: offset === 0 ? 100 : 100 - Math.round(Math.abs(i - (cards.length - 1) / 2)),
+          '--fan-rot': `${rotU * 7}deg`,
+          '--fan-dx': `${dxU * 58}px`,
+          '--fan-dy': `${dyU * 16}px`,
+          '--fan-sc': `${1 - scU * 0.05}`,
+          zIndex: offset === 0 ? 100 : stayInPlace ? 100 - rank : 100 - dist,
           opacity: stayInPlace ? 1 : dist > 3 ? 0 : 1,
           pointerEvents: stayInPlace ? 'auto' : dist > 3 ? 'none' : 'auto',
-          ...(stayInPlace && offset !== 0 ? { filter: 'blur(1.5px)' } : {}),
+          ...(behind ? { filter: 'blur(1.5px)' } : {}),
+          ...(behind ? { transitionDelay: `${rank * 120}ms` } : {}),
         } as CSSProperties}
         onMouseEnter={() => scheduleActivate(card.id)}
         onMouseLeave={cancelHover}
