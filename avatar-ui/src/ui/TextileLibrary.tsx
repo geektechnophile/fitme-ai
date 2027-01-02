@@ -5,7 +5,7 @@ import {
   type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 import { matchPhysicalColor } from './colorMatch';
-import { hexToHsl, hslToHex, textOn } from './PalettePickers';
+import { hexToHsl, hslToHex, textOn, PopupViewSwitch, type PopupView } from './PalettePickers';
 
 /** Textile & Color Library for Fit Garment: five meaningful icons in
  * the fit-line (PlmFitIcons); clicking one opens its popup in the
@@ -18,7 +18,7 @@ type WeightClassId = 'sheer' | 'light' | 'medium' | 'heavy';
 /** Icon tabs under Fit Garment: COLOR combines cards 01 (Pantone) and
  * 02 (wheel & specs) into a single tab; each other tab maps to its card. */
 const PLM_CARD_TABS = [
-  { id: 'color', label: 'COLOR', icon: 'wheel', section: '01' },
+  { id: 'color', label: 'COLOR', icon: 'palette', section: '01' },
   { id: 'fibre', label: 'FIBER', icon: 'fibre', section: '03' },
   { id: 'construction', label: 'CONSTRUCTION', icon: 'weave', section: '04' },
   { id: 'weight', label: 'WEIGHT & DRAPE', icon: 'weight', section: '05' },
@@ -197,7 +197,7 @@ function PlmWheel({ colors, stagedHex, onStage }: {
   </>;
 }
 
-function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'fibre' | 'weave' | 'weight' | 'dye' }) {
+function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'palette' | 'fibre' | 'weave' | 'weight' | 'dye' }) {
   if (kind === 'wheel') return <span className="plm-card-ic plm-card-ic-wheel" aria-hidden="true" />;
   const stroke = {
     fill: 'none', stroke: 'currentColor', strokeWidth: 1.7,
@@ -205,23 +205,33 @@ function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'fibre' | 'weave' | '
   };
   return <span className="plm-card-ic" aria-hidden="true">
     <svg viewBox="0 0 24 24" width="15" height="15">
-      {kind === 'swatches' && <g fill="currentColor">
-        <rect x="3" y="3" width="8" height="8" rx="2" />
-        <rect x="13" y="3" width="8" height="8" rx="2" opacity=".65" />
-        <rect x="3" y="13" width="8" height="8" rx="2" opacity=".45" />
-        <rect x="13" y="13" width="8" height="8" rx="2" opacity=".8" />
+      {kind === 'swatches' && <g {...stroke}>
+        <rect x="7" y="6" width="10" height="13" rx="1.6" transform="rotate(-9 12 13)" />
+        <rect x="7" y="6" width="10" height="13" rx="1.6" transform="rotate(9 12 13)" />
+        <rect x="7.5" y="5.5" width="9" height="13" rx="1.6" />
+        <circle cx="12" cy="16.5" r="1" fill="currentColor" stroke="none" />
+      </g>}
+      {kind === 'palette' && <g {...stroke}>
+        <path d="M12 4a8 8 0 1 0 0 16c1 0 1.8-.7 1.8-1.7 0-.6-.5-.9-.5-1.5 0-.8.7-1.4 1.6-1.4h1.6a4 4 0 0 0 4-4C20.5 7.6 16.6 4 12 4Z" />
+        <circle cx="8.4" cy="10" r=".9" fill="currentColor" stroke="none" />
+        <circle cx="12.2" cy="8" r=".9" fill="currentColor" stroke="none" />
+        <circle cx="15.8" cy="10.6" r=".9" fill="currentColor" stroke="none" />
+        <path d="M15 16.8 18.6 9.6" />
       </g>}
       {kind === 'fibre' && <g {...stroke}>
-        <circle cx="11" cy="12" r="6.5" /><path d="M5.6 9.8c3.4 2.1 7.4 2.1 10.8 0M6.2 15.4c2.9-1.9 6.9-1.9 9.8.3M16.8 16.8c1.4 1.9 3.3 2.4 4.9 1.4" />
+        <path d="M7.2 18.2a3.6 3.6 0 0 1-.4-7.1 4.6 4.6 0 0 1 8.9-1.6A3.8 3.8 0 0 1 17 18.2z" />
+        <path d="M8.5 21.2c2 1 5 1 7 0" />
       </g>}
       {kind === 'weave' && <g {...stroke}>
-        <circle cx="6.5" cy="6.5" r="2.6" /><circle cx="6.5" cy="17.5" r="2.6" /><path d="M8.7 8.1 19 16.9M8.7 15.9 19 7.1" />
+        <circle cx="6.5" cy="6.5" r="2.6" /><circle cx="6.5" cy="17.5" r="2.6" /><path d="M8.7 8.1 19 16.9M8.7 15.9 19 7.1" /><circle cx="12" cy="12" r=".9" fill="currentColor" stroke="none" />
       </g>}
       {kind === 'weight' && <g {...stroke}>
-        <path d="M4 4h16" /><path d="M5 9c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 13.6c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 18.2c2.3 3 4.7 3 7 0s4.7-3 7 0" />
+        <circle cx="4" cy="4.5" r="1.1" /><circle cx="20" cy="4.5" r="1.1" /><path d="M5.2 4.5h13.6" /><path d="M5 9c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 13.6c2.3 3 4.7 3 7 0s4.7-3 7 0" /><path d="M5 18.2c2.3 3 4.7 3 7 0s4.7-3 7 0" />
       </g>}
       {kind === 'dye' && <g {...stroke}>
-        <path d="M11 3.5c3.2 3.9 5.4 6.6 5.4 9.4a5.4 5.4 0 0 1-10.8 0c0-2.8 2.2-5.5 5.4-9.4Z" /><circle cx="17.8" cy="6.8" r="1.5" /><circle cx="19.6" cy="11" r="1.1" />
+        <path d="M11 3c1.3 1.6 2.2 2.8 2.2 4a2.2 2.2 0 0 1-4.4 0c0-1.2.9-2.4 2.2-4z" />
+        <path d="M4.5 11h15l-1.2 8.2a2 2 0 0 1-2 1.8H7.7a2 2 0 0 1-2-1.8L4.5 11z" />
+        <path d="M16.5 7.8c0-1 .8-1.2.8-2.2M19 8.4c0-1 .8-1.2.8-2.2" />
       </g>}
     </svg>
   </span>;
@@ -231,7 +241,7 @@ function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'fibre' | 'weave' | '
  * former plm-inline block is gone). COLOR combines cards 01+02. */
 function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   onColorChange, onFabricChange, loading, finishing, onFinishingChange,
-  activeSection, onSelectSection }: {
+  activeSection, onSelectSection, view, onViewChange }: {
   colors: PaletteColor[];
   materials: GarmentMaterial[];
   colorValue: string;
@@ -243,6 +253,8 @@ function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   onFinishingChange: (id: string) => void;
   activeSection: string;
   onSelectSection: (section: string) => void;
+  view: PopupView;
+  onViewChange: (view: PopupView) => void;
 }) {
   const [chip, setChip] = useState<'all' | 'neutrals' | 'earth'>('all');
   const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
@@ -303,7 +315,8 @@ function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   const stretch = stretchRank(selectedFabricRow?.stretch);
   const fibreRows = fibreParts(selectedFabricRow?.fibre);
 
-  return <div className="plm-tab-panel" role="tabpanel" aria-label="Textile and color library panel">
+  return <div className="plm-tab-panel" role="tabpanel" data-view={view} aria-label="Textile and color library panel">
+    <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={onViewChange} /></div>
     {activeTab === 'color' && <div className="plm-tab-color">
       <section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
         {panelHead('01', 'PANTONE TCX / TPX', 'swatches')}
@@ -456,6 +469,7 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
   const [openTab, setOpenTab] = useState<PlmCardTab>('color');
   const [isOpen, setIsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('02');
+  const [view, setView] = useState<PopupView>('gallery');
   const meta = PLM_TAB_META[openTab];
   const open = (id: PlmCardTab, section: string, el: HTMLButtonElement) => {
     lastTrigger.current = el;
@@ -482,7 +496,8 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
         colorValue={colorValue} fabricValue={fabricValue}
         onColorChange={onColorChange} onFabricChange={onFabricChange}
         loading={loading} finishing={finishing} onFinishingChange={onFinishingChange}
-        activeSection={activeSection} onSelectSection={setActiveSection} />
+        activeSection={activeSection} onSelectSection={setActiveSection}
+        view={view} onViewChange={setView} />
     </dialog>
   </>;
 }

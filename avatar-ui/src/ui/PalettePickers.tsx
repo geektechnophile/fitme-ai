@@ -190,6 +190,28 @@ export function PickerPopupShell({ dialogRef, triggerRef, icon, title, sub, aria
   </dialog>;
 }
 
+export type PopupView = 'gallery' | 'list' | 'compact' | 'showcase';
+
+/** Four view types shared by every Fit Garment popup (avatar casting,
+ * garment lookbook, PLM tabs): Gallery / List / Compact / Showcase. */
+export function PopupViewSwitch({ view, onChange }: {
+  view: PopupView;
+  onChange: (view: PopupView) => void;
+}) {
+  const items: { id: PopupView; label: string; icon: string }[] = [
+    { id: 'gallery', label: 'Gallery view', icon: 'viewGallery' },
+    { id: 'list', label: 'List view', icon: 'viewList' },
+    { id: 'compact', label: 'Compact view', icon: 'viewCompact' },
+    { id: 'showcase', label: 'Showcase view', icon: 'viewShowcase' },
+  ];
+  return <span className="pp-view-switch" role="group" aria-label="Popup view type">
+    {items.map(it => <button key={it.id} type="button"
+      className="pp-view-btn" aria-pressed={view === it.id}
+      aria-label={it.label} title={it.label}
+      onClick={() => onChange(it.id)}><FitIcon name={it.icon} /></button>)}
+  </span>;
+}
+
 /** Garment selection as a fashion lookbook (industry-standard wardrobe
  * rail): Edna's picks for this model first when Edna matched any, then
  * category filter chips and a grid of garment cards — photo, name,
@@ -213,6 +235,7 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [catFilter, setCatFilter] = useState<string>('All');
+  const [view, setView] = useState<PopupView>('gallery');
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const it of items) {
@@ -271,6 +294,8 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       ariaLabel={ariaLabel}
       foot={<><span>Click a garment to select it for fitting.</span>
         {ednaSources?.length ? <span>Edna sources: {ednaSources.map(x => x.heading || x.slug).filter(Boolean).join(' · ')}</span> : null}</>}>
+      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
+      <div className="look-view" data-view={view}>
       {ednaItems.length > 0 && <>
         <h3 className="pp-section-title">EDNA'S PICKS — FOR THIS MODEL</h3>
         <div className="edna-row">{ednaItems.map(({ item, reason }) => card(item, reason))}</div>
@@ -285,6 +310,7 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       <div className="lookbook-grid">
         {filtered.map(item => card(item))}
         {!filtered.length && <p className="picker-empty">{emptyText}</p>}
+      </div>
       </div>
     </PickerPopupShell>
   </>;
@@ -313,6 +339,7 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const [view, setView] = useState<PopupView>('gallery');
   const selected = items.find(i => i.value === value) ?? null;
   const open = () => {
     const dlg = dialogRef.current;
@@ -341,6 +368,8 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
       foot={onDeleteAll && items.length > 1
         ? <button type="button" className="pp-danger-btn" onClick={onDeleteAll}>Delete all models</button>
         : <span>Click “Use model” to select.</span>}>
+      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
+      <div className="model-view" data-view={view}>
       {items.length ? <div className="model-grid">
         {items.map(item => {
           const bits = item.label.split(' · ');
@@ -368,6 +397,7 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
           </div>;
         })}
       </div> : <p className="picker-empty">{emptyText}</p>}
+      </div>
     </PickerPopupShell>
   </>;
 }

@@ -1454,3 +1454,62 @@ dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{border-top-color:rgba(201,1
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-spec-chip{background:rgba(150,116,44,.07)}
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-spec-chip strong{color:var(--text)}
 :root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{color:var(--soft)}
+/* Fit Garment popups (avatar casting -> dyeing): one resized classic
+   frame, and four view types (Gallery / List / Compact / Showcase)
+   switchable in every popup via the gold view switcher. */
+dialog.picker-dialog.picker-popup-template[open]{width:min(760px,calc(100vw - 2rem))}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{width:min(420px,calc(100vw - 2rem));background:transparent;border:0;box-shadow:none;padding:0}
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog.plm-bare-color[open]{width:min(640px,calc(100vw - 2rem))}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-color{grid-template-columns:1fr 1fr}
+@media (max-width:680px){dialog.picker-dialog.plm-bare-dialog .plm-tab-color{grid-template-columns:1fr}}
+.pp-view-row{display:flex;align-items:center;gap:.55rem;justify-content:flex-end;margin-bottom:12px;color:var(--soft);font-family:var(--mono,ui-monospace,monospace);font-size:.6rem;letter-spacing:.16em}
+.pp-view-switch{display:inline-flex;gap:5px}
+.pp-view-btn{width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border-radius:10px;background:rgba(242,234,217,.06);border:1px solid rgba(201,164,92,.4);color:#cbbd97;cursor:pointer}
+.pp-view-btn:hover{border-color:#c9a45c;color:#e8d9b0}
+.pp-view-btn[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#e8d9b0;color:#171208;box-shadow:0 3px 12px rgba(201,164,92,.4)}
+.pp-view-btn .fit-ic-svg{width:17px;height:17px}
+:root[data-theme="light"] .pp-view-btn{background:#ffffff;border-color:rgba(150,116,44,.5);color:#7a5c14}
+:root[data-theme="light"] .pp-view-btn[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#96702c;color:#171208}
+/* View: List — one row per option */
+.model-view[data-view="list"] .model-grid,.look-view[data-view="list"] .lookbook-grid{grid-template-columns:1fr}
+.model-view[data-view="list"] .model-card{flex-direction:row}
+.model-view[data-view="list"] .model-card-img{width:110px;height:104px;flex:none}
+.model-view[data-view="list"] .model-card-actions{flex-direction:column;justify-content:center}
+.look-view[data-view="list"] .look-card{flex-direction:row}
+.look-view[data-view="list"] .look-thumb{width:120px;height:100px;flex:none}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-swatch-grid{grid-template-columns:1fr}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-swatch-block{height:26px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-construction-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-dye-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-weight-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-fibre-tiles{grid-template-columns:1fr}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-construction-tile{height:40px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-dye-tile{height:36px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="list"] .plm-weight-tile{height:46px}
+/* View: Compact — dense index */
+.model-view[data-view="compact"] .model-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.model-view[data-view="compact"] .model-card-img{height:78px}
+.model-view[data-view="compact"] .model-meta{display:none}
+.model-view[data-view="compact"] .model-card-body strong{font-size:.72rem}
+.look-view[data-view="compact"] .lookbook-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.look-view[data-view="compact"] .look-thumb{height:70px}
+.look-view[data-view="compact"] .look-badges{display:none}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-swatch-grid{grid-template-columns:repeat(4,1fr)}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-swatch-block{height:16px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-wheel-ring-wrap{width:56px;height:56px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-wheel-centre{width:24px;height:24px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-construction-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-dye-grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-construction-tile,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-dye-tile{height:30px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-tile-label small{display:none}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-weight-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-weight-tile{height:40px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="compact"] .plm-fibre-tiles{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+/* View: Showcase — large single-column presentation */
+.model-view[data-view="showcase"] .model-grid,.look-view[data-view="showcase"] .lookbook-grid{grid-template-columns:1fr}
+.model-view[data-view="showcase"] .model-card-img{height:230px}
+.look-view[data-view="showcase"] .look-thumb{height:210px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-swatch-grid{grid-template-columns:1fr 1fr}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-swatch-block{height:44px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-wheel-ring-wrap{width:96px;height:96px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-wheel-centre{width:38px;height:38px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-construction-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-dye-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-weight-grid,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-fibre-tiles{grid-template-columns:1fr}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-construction-tile{height:64px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-dye-tile{height:56px}
+dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-weight-tile{height:72px}
