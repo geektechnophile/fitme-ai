@@ -1251,3 +1251,123 @@ dialog.picker-dialog.picker-popup-template[open]{width:min(1020px,calc(100vw - 1
    header/footer chrome around it. */
 dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{padding:14px;width:min(1020px,calc(100vw - 1.5rem))}
 dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{padding:0}
+
+/* Day mode (whole application): html[data-theme="light"] flips the
+   design tokens and repaints every hardcoded dark surface light.
+   Night remains the default (:root tokens above). */
+:root[data-theme="light"]{
+  --ink:#edf0f5;--panel:#ffffff;--raise:#e2e9f2;--line:#b9c6d6;
+  --text:#1a2534;--soft:#55677e;--blue:#0b76b7;--neon:#0e9db8;
+  --plum:#7a4260;--rose:#c23a58;--brass:#96702c;--text-dim:#6b7c92;
+  --glass-shadow:0 18px 40px rgba(30,41,59,.18);
+  color-scheme:light;background:#edf0f5;
+}
+:root[data-theme="light"] body{background:radial-gradient(1000px 640px at 85% -10%,rgba(201,164,92,.16),transparent 60%),linear-gradient(rgba(247,244,238,.92),rgba(238,241,246,.95)),url('../assets/retro-fashion-atelier.jpg') center center/cover no-repeat fixed,#edf0f5}
+:root[data-theme="light"] .shell-main,:root[data-theme="light"] .talk,:root[data-theme="light"] .studio,:root[data-theme="light"] .bottom-nav{text-shadow:none}
+:root[data-theme="light"] button:hover{background:#d5e0ec}
+:root[data-theme="light"] .pipeline-views button:hover,:root[data-theme="light"] .log-btn:hover,:root[data-theme="light"] .jobs-segmented button:hover,:root[data-theme="light"] .pipeline-meta-btn:hover{background:#d5e0ec}
+:root[data-theme="light"] input,select,:root[data-theme="light"] .composer input,:root[data-theme="light"] .ws-search input,:root[data-theme="light"] .ws-form input,:root[data-theme="light"] .ws-form select{background:rgba(255,255,255,.8)}
+:root[data-theme="light"] .ws-search input,:root[data-theme="light"] .ws-form input,:root[data-theme="light"] .ws-form select{border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] input[role="switch"]{background:#b6c4d6}
+:root[data-theme="light"] .bottom-nav{background:rgba(255,255,255,.85);border-top-color:rgba(23,34,51,.14)}
+:root[data-theme="light"] .bottom-nav-btn:hover{background:rgba(23,34,51,.06)}
+:root[data-theme="light"] .who{text-shadow:0 1px 3px rgba(255,255,255,.75)}
+:root[data-theme="light"] .caption{background:rgba(255,255,255,.88);color:#40536b}
+:root[data-theme="light"] .caption .said{color:#101826}
+:root[data-theme="light"] .notice{background:#fbe3ea;color:#7c2438}
+:root[data-theme="light"] .notice.info{background:#d9e9fb;color:#14476b}
+:root[data-theme="light"] .dev{background:#ffffff;border:1px solid var(--line);color:var(--text)}
+:root[data-theme="light"] .watch{background:#dfe6ef}
+:root[data-theme="light"] .ws-card{background:#ffffff;border-color:var(--line)}
+/* Dialogs + shared popup template */
+:root[data-theme="light"] dialog{background:rgba(255,255,255,.97)}
+:root[data-theme="light"] dialog.picker-dialog{background:linear-gradient(155deg,#ffffff,#edf1f6);color:var(--text);border-color:var(--line)}
+:root[data-theme="light"] dialog.picker-dialog.picker-popup-template[open]{background:linear-gradient(165deg,#ffffff,#eef2f7 60%,#e8eef5)}
+:root[data-theme="light"] dialog.picker-dialog::backdrop{background:rgba(30,41,59,.35)}
+:root[data-theme="light"] .pp-head{border-bottom-color:rgba(15,23,42,.1)}
+:root[data-theme="light"] .pp-icon{background:rgba(11,118,183,.1);border-color:rgba(11,118,183,.35);color:#0b76b7}
+:root[data-theme="light"] .pp-titles h2{color:var(--text)}
+:root[data-theme="light"] .pp-titles small,:root[data-theme="light"] .pp-foot{color:var(--soft)}
+:root[data-theme="light"] .pp-foot{border-top-color:rgba(15,23,42,.1)}
+:root[data-theme="light"] .pp-section-title{color:#0b76b7}
+/* Job log terminal becomes light paper */
+:root[data-theme="light"] dialog.joblog-dialog{background:#f4f7fb;border-color:var(--line)}
+:root[data-theme="light"] .joblog-bar{background:#e8eff7;border-bottom-color:var(--line);color:#33506e}
+:root[data-theme="light"] .joblog-body{background:#f7fafc;color:#23402a}
+:root[data-theme="light"] .jobs-proto .code-block{background:#e9eff6;color:#1c2b3a;border:1px solid var(--line)}
+/* Fan deck + specs (garment/wardrobe popups) */
+:root[data-theme="light"] .fan-card{background:linear-gradient(180deg,#ffffff,#f0f3f8);border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .fan-card-head{color:#1a2534}
+:root[data-theme="light"] .fan-card-head output{color:var(--soft)}
+:root[data-theme="light"] .fan-swatch,:root[data-theme="light"] .fan-clear,:root[data-theme="light"] .garment-row{background:#f2f4f8;border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .fan-swatch.selected,:root[data-theme="light"] .fan-clear.selected,:root[data-theme="light"] .garment-row.selected{border-color:#0b76b7;box-shadow:0 0 0 1px #0b76b7}
+:root[data-theme="light"] .specs-panel{background:#ffffff;border-color:rgba(201,164,92,.5)}
+:root[data-theme="light"] .specs-row{border-bottom-color:rgba(15,23,42,.1)}
+:root[data-theme="light"] .specs-swatch{border-color:rgba(15,23,42,.25)}
+:root[data-theme="light"] .studio-stage{background:#ffffff;border-color:rgba(201,164,92,.5)}
+:root[data-theme="light"] .color-wheel{border-color:rgba(15,23,42,.35)}
+/* PLM panels */
+:root[data-theme="light"] .plm-panel{background:linear-gradient(180deg,#ffffff,#f1f4f9);border-color:var(--line);box-shadow:0 10px 26px rgba(30,41,59,.14)}
+:root[data-theme="light"] .plm-panel.is-active{border-color:#0ea5c6;box-shadow:0 0 0 1px rgba(14,165,198,.5),0 0 22px rgba(14,165,198,.25),0 10px 26px rgba(30,41,59,.14)}
+:root[data-theme="light"] .plm-panel-head h3{color:var(--text)}
+:root[data-theme="light"] .plm-panel-num{color:#0b76b7}
+:root[data-theme="light"] .plm-panel-foot{border-top-color:rgba(15,23,42,.1);color:var(--soft)}
+:root[data-theme="light"] .plm-panel-empty,:root[data-theme="light"] .plm-empty{color:var(--soft)}
+:root[data-theme="light"] .plm-chip-row button{border-color:var(--line);color:#47607c}
+:root[data-theme="light"] .plm-chip-row button.active{background:rgba(11,118,183,.12);border-color:#0b76b7;color:#075a8f}
+:root[data-theme="light"] .plm-swatch-block{border-color:rgba(15,23,42,.18)}
+:root[data-theme="light"] .plm-swatch small{color:var(--soft)}
+:root[data-theme="light"] .plm-spec-chip{background:#f2f5f9;border-color:var(--line)}
+:root[data-theme="light"] .plm-spec-chip small{color:var(--soft)}
+:root[data-theme="light"] .plm-spec-chip strong{color:var(--text)}
+:root[data-theme="light"] .plm-luminance{color:var(--soft)}
+:root[data-theme="light"] .plm-bar-head{color:#33506e}
+:root[data-theme="light"] .plm-bar-head strong{color:var(--text)}
+:root[data-theme="light"] .plm-bar-track{background:#dbe4ef}
+:root[data-theme="light"] .plm-fibre-title{color:var(--text)}
+:root[data-theme="light"] .plm-fibre-title small{color:var(--soft)}
+:root[data-theme="light"] .plm-fibre-chip{background:#f4f7fb;border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .plm-fibre-chip small{color:var(--soft)}
+:root[data-theme="light"] .plm-fibre-tile{background:#f4f7fb;border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .plm-fibre-tile small{color:var(--soft)}
+:root[data-theme="light"] .plm-construction-tile{border-color:rgba(15,23,42,.22)}
+:root[data-theme="light"] .plm-weight-tile{background:linear-gradient(150deg,#dbe7f3,#eef3f9 55%,#dfe8f2);border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .plm-weight-tile small{color:var(--soft)}
+:root[data-theme="light"] .plm-dye-tile{border-color:rgba(15,23,42,.22)}
+:root[data-theme="light"] .plm-tech-card{background:#ffffff;border-color:var(--line)}
+:root[data-theme="light"] .plm-tech-card h3{color:var(--soft)}
+:root[data-theme="light"] .plm-tech-card p{color:var(--text)}
+:root[data-theme="light"] .plm-tech-json{background:#eef2f7;border-color:var(--line);color:#1c4d2e}
+:root[data-theme="light"] .plm-tab-note{color:var(--soft)}
+:root[data-theme="light"] .plm-supplier-row{background:#ffffff;border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .plm-supplier-row strong{color:var(--text)}
+:root[data-theme="light"] .plm-supplier-row small{color:var(--soft)}
+:root[data-theme="light"] .plm-stat-grid>span{background:#ffffff;border-color:var(--line)}
+:root[data-theme="light"] .plm-stat-grid strong{color:#0b76b7}
+:root[data-theme="light"] .plm-stat-grid small{color:var(--soft)}
+:root[data-theme="light"] .plm-analytics-cols h3{color:var(--soft)}
+:root[data-theme="light"] .plm-stage{border-color:rgba(15,23,42,.1)}
+:root[data-theme="light"] .plm-stage-meta strong{color:var(--text)}
+:root[data-theme="light"] .plm-stage-meta span{color:var(--soft)}
+:root[data-theme="light"] .plm-stage-caption{color:var(--soft)}
+/* Casting board + lookbook cards */
+:root[data-theme="light"] .model-card,:root[data-theme="light"] .look-card{background:#ffffff;border-color:var(--line);color:var(--text)}
+:root[data-theme="light"] .model-card selected,:root[data-theme="light"] .model-card.selected{border-color:#0ea5c6}
+:root[data-theme="light"] .model-card-img{background:radial-gradient(ellipse at 50% 30%,rgba(11,118,183,.14),rgba(15,23,42,.03) 72%)}
+:root[data-theme="light"] .model-card-img .fit-ic-svg{color:#0b76b7}
+:root[data-theme="light"] .model-card-body strong{color:var(--text)}
+:root[data-theme="light"] .model-meta span{border-color:var(--line);color:var(--soft)}
+:root[data-theme="light"] .look-thumb{background:radial-gradient(ellipse at 50% 30%,rgba(201,164,92,.18),rgba(15,23,42,.03) 72%)}
+:root[data-theme="light"] .look-body strong{color:var(--text)}
+:root[data-theme="light"] .look-body small{color:var(--soft)}
+:root[data-theme="light"] .look-badge{border-color:var(--line);color:var(--soft)}
+/* Stitch (jobs-proto) scoped palette flips to dark-on-light */
+:root[data-theme="light"] .jobs-proto{
+  --text-primary:#1b2735;--text-secondary:#4d6178;--text-muted:#71839c;
+  --border:rgba(23,34,51,.18);--border-strong:rgba(23,34,51,.35);
+  --surface-subtle:rgba(255,255,255,.65);--surface-muted:rgba(255,255,255,.85);
+  --accent:#0b5fa5;--accent-hover:#084c86;--accent-soft:rgba(11,118,183,.12);
+  --text:#1b2735;--soft:#4d6178;--line:rgba(23,34,51,.18);--blue:#0b76b7;--neon:#0e9db8;
+  --success-text:#137a3a;--warn-text:#8a6d12;--warn-heading:#7a5c06;
+  --pending-text:#4d6178;--info-text:#1d5fae;
+}

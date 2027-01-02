@@ -3,6 +3,7 @@ import type { Session } from '../platform/session';
 import { useAppStore } from '../core/store';
 import { STUDIO_TABS, bottomNavActiveId, bottomNavItems, isWatchViewport } from '../core/viewRouting';
 import { FitIcon } from './icons';
+import { applyTheme, themeFromStorage, type AppTheme } from './theme';
 
 // Core (Avatar & Fit) and Studio (migrated client/ surfaces) are lazy
 // routes — neither chunk imports the 3D stage (Three.js stays lazy inside
@@ -27,7 +28,11 @@ function BlockLoading() {
  * internally (store.navigate + replaceState — no page reload, no separate
  * page loads). The Dock/Watch pair swaps by viewport size, mirroring the
  * shell's watch rules below. */
-function BottomNav({ watchSize }: { watchSize: boolean }) {
+function BottomNav({ watchSize, theme, onToggleTheme }: {
+  watchSize: boolean;
+  theme: AppTheme;
+  onToggleTheme: () => void;
+}) {
   const area = useAppStore(state => state.area);
   const tab = useAppStore(state => state.tab);
   const navigate = useAppStore(state => state.navigate);
@@ -41,6 +46,15 @@ function BottomNav({ watchSize }: { watchSize: boolean }) {
         <FitIcon name={item.icon} /><span>{item.label}</span>
       </button>
     ))}
+    <button type="button"
+      className={`bottom-nav-btn${theme === 'light' ? ' is-active' : ''}`}
+      aria-pressed={theme === 'light'}
+      aria-label={theme === 'light' ? 'Switch to night mode' : 'Switch to day mode'}
+      title={theme === 'light' ? 'Night mode' : 'Day mode'}
+      onClick={onToggleTheme}>
+      <FitIcon name={theme === 'light' ? 'moon' : 'sun'} />
+      <span>{theme === 'light' ? 'Night' : 'Day'}</span>
+    </button>
   </nav>;
 }
 
@@ -51,6 +65,9 @@ export function AppShell({ s }: { s: Session }) {
   const area = useAppStore(state => state.area);
   const tab = useAppStore(state => state.tab);
   const syncFromLocation = useAppStore(state => state.syncFromLocation);
+  const [theme, setTheme] = useState<AppTheme>(() => themeFromStorage());
+  useEffect(() => { applyTheme(theme); }, [theme]);
+  const toggleTheme = () => setTheme(t => (t === 'light' ? 'dark' : 'light'));
 
   useEffect(() => {
     const onPop = () => { syncFromLocation(); };
@@ -104,7 +121,7 @@ export function AppShell({ s }: { s: Session }) {
         </Suspense>
       </div>}
     </div>
-    <BottomNav watchSize={watchSize} />
+    <BottomNav watchSize={watchSize} theme={theme} onToggleTheme={toggleTheme} />
   </div>;
 }
 

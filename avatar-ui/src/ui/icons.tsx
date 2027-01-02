@@ -89,6 +89,13 @@ const FIT_PATHS: Record<string, string[]> = {
     '<circle cx="9" cy="5.5" r=".9" fill="currentColor" stroke="none" />',
     '<circle cx="5.5" cy="10" r=".9" fill="currentColor" stroke="none" />',
   ],
+  sun: [
+    '<circle cx="12" cy="12" r="4" />',
+    '<path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />',
+  ],
+  moon: [
+    '<path d="M20 13.6A8.4 8.4 0 1 1 10.4 4 6.7 6.7 0 0 0 20 13.6z" />',
+  ],
   copy: [
     '<path d="M8 15.5v-8A1.5 1.5 0 0 1 9.5 6H18" />',
     '<rect x="9" y="9" width="10.5" height="10.5" rx="1.6" />',
