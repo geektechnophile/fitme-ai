@@ -5,8 +5,8 @@ import { FitIcon } from './icons';
 import {
   avatarThumbUrl, backendWeightBand, buildFitPayload, createAvatar, DEFAULT_GARMENT_MATERIALS, deleteAvatar, PERSON_RANGES,
   DEFAULT_PALETTE_COLORS, filterGalleryByMaterial, filterGalleryForAvatar, galleryGlbUrl, galleryThumbUrl,
-  getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, submitAgentRun,
-  type AvatarRow, type FitMode, type GalleryItem, type JobLog,
+  getJobLog, jobProgress, listAvatars, listGallery, listPaletteCatalogue, listWardrobeMatches, submitAgentRun,
+  type AvatarRow, type FitMode, type GalleryItem, type JobLog, type WardrobeMatch,
 } from './workspaceApi';
 import { ImagePicker } from './ImagePicker';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -163,6 +163,20 @@ function AvatarFitPanel() {
     age: selectedAvatarRow.age
       ?? (selectedAvatarRow.measurements?.age as number | string | undefined),
   } : null;
+  // Edna's wardrobe matches for the picked avatar: ask the server with the
+  // avatar's age + sex/gender (catalogue-valid garments ranked, RAG sources
+  // when her corpus has them); shown as the wardrobe fan's first card.
+  const [wardrobeMatchRows, setWardrobeMatchRows] = useState<WardrobeMatch[]>([]);
+  const [wardrobeEdnaSources, setWardrobeEdnaSources] = useState<{ slug: string; heading: string }[]>([]);
+  useEffect(() => {
+    let off = false;
+    if (!selectedAvatarRow) { setWardrobeMatchRows([]); setWardrobeEdnaSources([]); return; }
+    listWardrobeMatches({ age: selectedAvatar?.age, sex: selectedAvatar?.sex })
+      .then(r => { if (!off) { setWardrobeMatchRows(r.matches); setWardrobeEdnaSources(r.ednaSources); } })
+      .catch(() => { if (!off) { setWardrobeMatchRows([]); setWardrobeEdnaSources([]); } });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selAvatar]);
   const avatarValidOutfits = filterGalleryForAvatar(gallery.data ?? [], selectedAvatar);
   const visibleOutfits = filterGalleryByMaterial(avatarValidOutfits, selMaterial);
   useEffect(() => {
@@ -272,6 +286,8 @@ function AvatarFitPanel() {
         <GarmentPicker ariaLabel="Choose wardrobe" items={outfitItems} value={selOutfit}
           onChange={setSelOutfit} triggerIcon={<FitIcon name="shirt" />}
           colors={paletteColors} colorValue={selColor} onColorChange={setSelColor}
+          matches={wardrobeMatchRows.map(m => ({ value: m.outfit_id, reason: m.reason }))}
+          ednaSources={wardrobeEdnaSources}
           emptyText={selMaterial
             ? 'No garments in this material for this avatar yet.'
             : selectedAvatar

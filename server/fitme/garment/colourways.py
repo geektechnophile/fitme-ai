@@ -63,6 +63,30 @@ FABRIC_CHART: tuple[dict, ...] = (
     {"fabric": "leather", "name": "Leather", "fibre": "full-grain or nappa leather",
      "weight_gsm": "0.9–1.4 mm thick", "drape": "structured", "stretch": "none",
      "care": "professional clean only", "use": "jackets, skirts, belts"},
+    {"fabric": "satin", "name": "Satin", "fibre": "polyester satin weave",
+     "weight_gsm": "110–180", "drape": "fluid, glossy", "stretch": "none",
+     "care": "gentle wash, cool iron", "use": "evening dresses, blouses, linings"},
+    {"fabric": "velvet", "name": "Velvet", "fibre": "cotton or polyester pile",
+     "weight_gsm": "280–380", "drape": "soft, heavy pile", "stretch": "low",
+     "care": "dry clean, brush pile", "use": "evening wear, upholstery-look jackets"},
+    {"fabric": "chiffon", "name": "Chiffon", "fibre": "polyester sheer plain weave",
+     "weight_gsm": "30–60", "drape": "very fluid, sheer", "stretch": "none",
+     "care": "hand wash cold", "use": "scarves, overlays, summer blouses"},
+    {"fabric": "crepe", "name": "Crepe", "fibre": "wool or polyester crepe",
+     "weight_gsm": "140–220", "drape": "textured, fluid", "stretch": "low",
+     "care": "dry clean or gentle wash", "use": "dresses, suits, scarves"},
+    {"fabric": "tweed", "name": "Tweed", "fibre": "wool blend bouclé weave",
+     "weight_gsm": "300–450", "drape": "structured, textured", "stretch": "none",
+     "care": "dry clean only", "use": "jackets, skirts, coats"},
+    {"fabric": "corduroy", "name": "Corduroy", "fibre": "cotton wale pile",
+     "weight_gsm": "250–350", "drape": "soft, ridged pile", "stretch": "low",
+     "care": "machine wash cold, inside out", "use": "trousers, shirts, jackets"},
+    {"fabric": "canvas", "name": "Canvas", "fibre": "cotton plain weave, heavy",
+     "weight_gsm": "280–420", "drape": "stiff, holds shape", "stretch": "none",
+     "care": "machine wash cold", "use": "workwear, bags, structured jackets"},
+    {"fabric": "organza", "name": "Organza", "fibre": "silk or polyester sheer weave",
+     "weight_gsm": "30–70", "drape": "crisp, sheer", "stretch": "none",
+     "care": "hand wash cold", "use": "evening overlays, bridal, trims"},
 )
 
 PALETTE_BY_ID = {c["id"]: c for c in PALETTE}
@@ -76,25 +100,44 @@ def catalogue() -> dict:
 
 
 def clean_look(look: dict | None) -> dict:
-    """A validated look: a palette id or a #rrggbb colour, and a catalogue fabric.
+    """A validated look: a palette id, a colour value, or a canonical
+    colour spec (fitme.contracts.color), plus a catalogue fabric.
 
     Anything missing is left out, so a look never overwrites the garment's own values
     unless the owner chose them. Raises ValueError for an unknown colour or fabric.
+
+    Whenever a colour is resolved, the canonical ``color_spec`` rides
+    along: srgb_hex + cie_lab (D65) + the nearest Pantone TCX / Coloro
+    physical match (Delta E00-gated), so manifests and tech packs never
+    rely on the screen hex alone.
     """
     if not look:
         return {}
     out: dict = {}
     colour = look.get("colour")
+    spec_in = look.get("color_spec") or look.get("colour_spec")
+    if spec_in and (colour or look.get("palette_id")):
+        raise ValueError("choose a colour spec, a palette colour, or a colour value — not two")
     if colour and look.get("palette_id"):
         raise ValueError("choose a colour from the palette or a colour value, not both")
     if look.get("palette_id"):
         if look["palette_id"] not in PALETTE_BY_ID:
             raise ValueError(f"no palette colour {look['palette_id']!r}")
         colour = PALETTE_BY_ID[look["palette_id"]]["hex"]
+    if spec_in:
+        from fitme.contracts.color import normalize_color_spec
+
+        canonical = normalize_color_spec(spec_in)
+        colour = canonical["srgb_hex"]
+        out["color_spec"] = canonical
     if colour:
         if not HEX.match(str(colour)):
             raise ValueError(f"the colour {colour!r} is not a #rrggbb value")
         out["colour"] = str(colour).lower()
+        if "color_spec" not in out:
+            from fitme.contracts.color import normalize_color_spec
+
+            out["color_spec"] = normalize_color_spec({"srgb_hex": out["colour"]})
     if look.get("fabric"):
         if str(look["fabric"]) not in CHART_BY_FABRIC:
             raise ValueError(f"no fabric {look['fabric']!r} in the fabric chart")

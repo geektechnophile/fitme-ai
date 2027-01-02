@@ -47,6 +47,10 @@ class ArtifactManifest(Strict):
     producer: str
     created_at: float = Field(default_factory=time.time)
     artifacts: list[ArtifactEntry] = []
+    # Canonical colour record (fitme.contracts.color) for garment/outfit
+    # manifests: srgb_hex + cie_lab + the physical TCX/Coloro match, so
+    # production never relies on the raw screen hex alone.
+    color_spec: dict | None = None
 
 
 def hash_file(path: Path) -> tuple[str, int]:
@@ -69,7 +73,8 @@ def _safe_rel(folder: Path, path: Path) -> str | None:
 def write_manifest(folder, *, subject_type: str, subject_id: str, producer: str,
                    schema_version: str | None = None,
                    exclude_dirs: tuple[str, ...] = DEFAULT_EXCLUDE_DIRS,
-                   extra_excludes: tuple[str, ...] = ()) -> ArtifactManifest:
+                   extra_excludes: tuple[str, ...] = (),
+                   color_spec: dict | None = None) -> ArtifactManifest:
     """Hash every regular file under `folder` and atomically write manifest.json.
 
     Symlinks are skipped (a manifest must describe bytes, not indirections) and
@@ -89,7 +94,7 @@ def write_manifest(folder, *, subject_type: str, subject_id: str, producer: str,
             entries.append(ArtifactEntry(name=rel, sha256=sha, bytes=size,
                                          producer=producer, schema_version=schema_version))
     manifest = ArtifactManifest(subject_type=subject_type, subject_id=str(subject_id),
-                                producer=producer, artifacts=entries)
+                                producer=producer, artifacts=entries, color_spec=color_spec)
     tmp = folder / (MANIFEST_NAME + ".tmp")
     tmp.write_text(json.dumps(manifest.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, folder / MANIFEST_NAME)

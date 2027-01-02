@@ -78,9 +78,22 @@ def build_outfit_from_npz(spec, body_path, *, look: dict | None = None,
     from fitme.body.model import Body
 
     dressed = build_outfit(apply_look(spec, look), Body.load(body_path), ease=ease)
+    # Canonical colour record (srgb + Lab + physical TCX/Coloro match) when
+    # the look chose a colour — exported in summary.json and manifest.json
+    # so factory production never relies on the raw screen hex alone.
+    color_spec = None
+    if look:
+        try:
+            from fitme.garment.colourways import clean_look
+
+            color_spec = clean_look(look).get("color_spec")
+        except Exception:
+            color_spec = None
     summary: dict = {"cloths": [{"index": i, "name": c.name, "fabric": dressed.fabrics[i],
                                  "piece_index": dressed.piece_of[i]}
                                 for i, c in enumerate(dressed.cloths)]}
+    if color_spec:
+        summary["color_spec"] = color_spec
     if folder is not None:
         from fitme.contracts.manifests import write_manifest
 
@@ -92,7 +105,7 @@ def build_outfit_from_npz(spec, body_path, *, look: dict | None = None,
         (folder / "summary.json").write_text(json.dumps(summary, indent=2) + "\n",
                                              encoding="utf-8")
         write_manifest(folder, subject_type="outfit", subject_id=folder.name,
-                       producer="fitme.garment")
+                       producer="fitme.garment", color_spec=color_spec)
         summary["manifest"] = str(folder / "manifest.json")
     return dressed, summary
 

@@ -662,6 +662,14 @@ export const DEFAULT_GARMENT_MATERIALS: GarmentMaterial[] = [
   { id: 'fleece', name: 'Fleece', fibre: 'polyester fleece', weight_gsm: '200–400', drape: 'soft, full', use: 'sweatshirts, jackets' },
   { id: 'polyester', name: 'Polyester', fibre: '100% polyester', weight_gsm: '70–150', drape: 'smooth, light', use: 'sportswear, light jackets' },
   { id: 'leather', name: 'Leather', fibre: 'full-grain or nappa leather', weight_gsm: '0.9–1.4 mm thick', drape: 'structured', use: 'jackets, skirts, belts' },
+  { id: 'satin', name: 'Satin', fibre: 'polyester satin weave', weight_gsm: '110–180', drape: 'fluid, glossy', use: 'evening dresses, blouses, linings' },
+  { id: 'velvet', name: 'Velvet', fibre: 'cotton or polyester pile', weight_gsm: '280–380', drape: 'soft, heavy pile', use: 'evening wear, jackets' },
+  { id: 'chiffon', name: 'Chiffon', fibre: 'polyester sheer plain weave', weight_gsm: '30–60', drape: 'very fluid, sheer', use: 'scarves, overlays, summer blouses' },
+  { id: 'crepe', name: 'Crepe', fibre: 'wool or polyester crepe', weight_gsm: '140–220', drape: 'textured, fluid', use: 'dresses, suits, scarves' },
+  { id: 'tweed', name: 'Tweed', fibre: 'wool blend bouclé weave', weight_gsm: '300–450', drape: 'structured, textured', use: 'jackets, skirts, coats' },
+  { id: 'corduroy', name: 'Corduroy', fibre: 'cotton wale pile', weight_gsm: '250–350', drape: 'soft, ridged pile', use: 'trousers, shirts, jackets' },
+  { id: 'canvas', name: 'Canvas', fibre: 'cotton plain weave, heavy', weight_gsm: '280–420', drape: 'stiff, holds shape', use: 'workwear, bags, structured jackets' },
+  { id: 'organza', name: 'Organza', fibre: 'silk or polyester sheer weave', weight_gsm: '30–70', drape: 'crisp, sheer', use: 'evening overlays, bridal, trims' },
 ];
 
 export const DEFAULT_PALETTE_COLORS: PaletteColor[] = [
@@ -705,6 +713,43 @@ export const listPaletteCatalogue = async (): Promise<PaletteCatalogue> => {
 
 export const listPalette = async (): Promise<PaletteColor[]> =>
   (await listPaletteCatalogue()).colors;
+
+export interface WardrobeMatch {
+  outfit_id: string;
+  name: string;
+  category?: string;
+  sex?: string;
+  min_age?: number;
+  max_age?: number;
+  default_fabric?: string;
+  reason?: string;
+  [key: string]: unknown;
+}
+
+/** Wardrobe matches for one avatar from GET /v1/wardrobe/matches: the
+ * server ranks catalogue garments valid for the avatar's age and
+ * sex/gender (Edna RAG sources ride along when her corpus has them). */
+export const listWardrobeMatches = async (args: {
+  age?: number | string | null;
+  sex?: string | null;
+}): Promise<{ matches: WardrobeMatch[]; ednaSources: { slug: string; heading: string }[] }> => {
+  const q = new URLSearchParams();
+  if (args.age != null && String(args.age).trim() !== '') q.set('age', String(args.age));
+  if (args.sex) q.set('sex', String(args.sex));
+  const qs = q.toString();
+  const data = await getJson<unknown>(`/v1/wardrobe/matches${qs ? `?${qs}` : ''}`);
+  const obj = (data && typeof data === 'object' && !Array.isArray(data))
+    ? data as Record<string, unknown> : {};
+  const rows: unknown[] = Array.isArray(obj.matches) ? obj.matches : [];
+  const matches = rows.filter((r): r is WardrobeMatch =>
+    !!r && typeof r === 'object' && typeof (r as WardrobeMatch).outfit_id === 'string');
+  const srcRows: unknown[] = Array.isArray(obj.edna_sources) ? obj.edna_sources : [];
+  const ednaSources = srcRows
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+    .map(r => ({ slug: String(r.slug ?? ''), heading: String(r.heading ?? '') }))
+    .filter(r => r.slug);
+  return { matches, ednaSources };
+};
 
 /** Wardrobe validity for one avatar, mirroring the backend catalogue rules
  * (Entry.gender male|female|unisex and Entry.min_age/max_age, which the

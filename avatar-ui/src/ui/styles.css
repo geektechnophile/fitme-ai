@@ -840,3 +840,16 @@ dialog.picker-dialog.fit-studio-dialog{width:min(1240px,calc(100vw - 1.5rem))}
 .pattern-accordion>summary::before{content:"▸";font-size:11px;transition:transform .15s ease}
 .pattern-accordion[open]>summary::before{transform:rotate(90deg)}
 .pattern-details-body{padding-bottom:.4rem}
+/* Colour fan-only screen: the fan deck fills the dialog (specs ride its card). */
+.color-screen-fan{min-width:0;flex:1;min-height:0}
+/* Physical TCX/Coloro match rows in the colour specs card. */
+.specs-row .pm-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;border:1px solid rgba(255,255,255,.35)}
+.pm-chip{display:inline-block;margin-left:8px;font-size:.68rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pm-auto_matched{background:rgba(34,197,94,.2);color:#7ee2a8}
+.pm-needs_lab_dip{background:rgba(245,197,66,.18);color:#f5d97e}
+/* Fabric fan-deck cards + Edna's picks rows in the wardrobe fan. */
+.fabric-card-body{display:flex;flex-direction:column;gap:.5rem}
+.fabric-card-body .picker-choose{align-self:flex-start}
+.garment-row-text{display:flex;flex-direction:column;min-width:0;text-align:left}
+.wardrobe-reason{color:var(--soft);font-size:.72rem}
+.wardrobe-edna-src{margin:.4rem 0 0}

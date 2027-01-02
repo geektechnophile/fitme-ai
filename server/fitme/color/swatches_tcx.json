@@ -1,0 +1,20 @@
+[
+  {"code": "11-0601 TCX", "name": "Snow White", "hex": "#f6f1e7"},
+  {"code": "16-0000 TCX", "name": "Mineral Gray", "hex": "#cccac8"},
+  {"code": "19-4052 TCX", "name": "Classic Blue", "hex": "#0f4c81"},
+  {"code": "17-3938 TCX", "name": "Very Peri", "hex": "#6667ab"},
+  {"code": "15-0343 TCX", "name": "Greenery", "hex": "#88b04b"},
+  {"code": "18-1750 TCX", "name": "Viva Magenta", "hex": "#be3455"},
+  {"code": "13-1023 TCX", "name": "Peach Fuzz", "hex": "#ffbe98"},
+  {"code": "18-3838 TCX", "name": "Ultra Violet", "hex": "#5f4b8b"},
+  {"code": "16-1546 TCX", "name": "Living Coral", "hex": "#fa7268"},
+  {"code": "15-1164 TCX", "name": "Turquoise", "hex": "#45b5aa"},
+  {"code": "17-1463 TCX", "name": "Fiesta", "hex": "#dd4132"},
+  {"code": "17-1564 TCX", "name": "Cherry Tomato", "hex": "#e94b3c"},
+  {"code": "18-1438 TCX", "name": "Marsala", "hex": "#955251"},
+  {"code": "18-3224 TCX", "name": "Radiant Orchid", "hex": "#b163a3"},
+  {"code": "14-4313 TCX", "name": "Aqua Sky", "hex": "#7ec8bc"},
+  {"code": "15-0960 TCX", "name": "Marigold", "hex": "#c89928"},
+  {"code": "19-1328 TCX", "name": "Delicioso", "hex": "#925e32"},
+  {"code": "19-0512 TCX", "name": "Jet Black", "hex": "#2b2b2b"}
+]

@@ -24,6 +24,17 @@ class Fabric(StrEnum):
     fleece = "fleece"
     polyester = "polyester"
     leather = "leather"
+    # Extended fan-deck fabrics (CLO-scale material library); every member
+    # needs a cloth preset in garment/fabrics.py and a chart row in
+    # garment/colourways.py.
+    satin = "satin"
+    velvet = "velvet"
+    chiffon = "chiffon"
+    crepe = "crepe"
+    tweed = "tweed"
+    corduroy = "corduroy"
+    canvas = "canvas"
+    organza = "organza"
 
 
 class Fit(StrEnum):

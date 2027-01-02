@@ -10,7 +10,8 @@ resolved lazily: importing `fitme.contracts` pulls in nothing heavy, and
 
 from __future__ import annotations
 
-__all__ = ["JOB_SCHEMA", "TEMPLATES", "Job", "split", "GarmentSpec", "Person"]
+__all__ = ["JOB_SCHEMA", "TEMPLATES", "Job", "split", "GarmentSpec", "Person",
+           "ColorSpec", "PhysicalMatch", "normalize_color_spec", "match_color"]
 
 _MAP = {
     "JOB_SCHEMA": ("fitme.job", "JOB_SCHEMA"),
@@ -19,6 +20,10 @@ _MAP = {
     "split": ("fitme.job", "split"),
     "GarmentSpec": ("fitme.garment.spec", "GarmentSpec"),
     "Person": ("fitme.avatar", "Person"),
+    "ColorSpec": ("fitme.contracts.color", "ColorSpec"),
+    "PhysicalMatch": ("fitme.contracts.color", "PhysicalMatch"),
+    "normalize_color_spec": ("fitme.contracts.color", "normalize_color_spec"),
+    "match_color": ("fitme.contracts.color", "match_color"),
 }
 
 

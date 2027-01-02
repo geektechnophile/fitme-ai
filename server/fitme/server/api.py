@@ -168,6 +168,7 @@ _V1_ALIASES = (
     ("/v1/stages", "/api/stages"),
     ("/v1/outputs", "/api/outputs"),
     ("/v1/palette", "/api/palette"),
+    ("/v1/wardrobe", "/api/wardrobe"),
     ("/v1/health", "/api/health"),
     ("/v1/ready", "/api/ready"),
     ("/v1/runtime", "/api/runtime"),
@@ -311,6 +312,18 @@ class App:
             from fitme.garment.colourways import catalogue
 
             return ok(catalogue())
+        if method == "GET" and path == "/api/wardrobe/matches":
+            # Edna-asked wardrobe matches for one avatar (age + sex/gender):
+            # catalogue-valid garments ranked, with RAG sources when present.
+            from fitme.garment.wardrobe import wardrobe_matches
+
+            def _one(key):
+                vals = query.get(key) or []
+                return vals[0] if vals else None
+            try:
+                return ok(wardrobe_matches(age=_one("age"), sex=_one("sex")))
+            except ValueError as exc:
+                return bad(400, str(exc))
         if method == "GET" and path in ("/api/health", "/healthz"):
             queued = self.db.count_jobs("QUEUED")
             running = self.db.count_jobs("RUNNING")

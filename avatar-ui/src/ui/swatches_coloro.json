@@ -1,0 +1,18 @@
+[
+  {"code": "000-00-00", "name": "White", "hex": "#ffffff"},
+  {"code": "000-65-00", "name": "Black", "hex": "#1c1c1c"},
+  {"code": "032-33-16", "name": "Strong Blue", "hex": "#2d56a3"},
+  {"code": "132-35-17", "name": "Pansy", "hex": "#8e4a7d"},
+  {"code": "018-48-08", "name": "Blush", "hex": "#e7b7ba"},
+  {"code": "056-37-15", "name": "Cherry Pip", "hex": "#c72c41"},
+  {"code": "024-36-19", "name": "Coral Pink", "hex": "#f07856"},
+  {"code": "049-35-18", "name": "Lemon Curry", "hex": "#d9a521"},
+  {"code": "083-34-13", "name": "Leaf Green", "hex": "#5b8c5a"},
+  {"code": "102-33-14", "name": "Lagoon", "hex": "#1f6f78"},
+  {"code": "108-39-15", "name": "Deep Teal", "hex": "#14555e"},
+  {"code": "042-28-11", "name": "Mauve", "hex": "#a97a8c"},
+  {"code": "019-25-08", "name": "Pale Rose", "hex": "#ead0d3"},
+  {"code": "028-13-06", "name": "Silver", "hex": "#c9ccd1"},
+  {"code": "040-12-05", "name": "Stone", "hex": "#b9a98a"},
+  {"code": "047-21-09", "name": "Caramel", "hex": "#b08a5b"}
+]
