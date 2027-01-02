@@ -166,7 +166,8 @@ function garmentInitials(label: string): string {
 /** Avatar casting and garment lookbook popups use the same bare style
  * as the PLM fit-line popups (COLOR -> DYEING): a transparent dialog
  * whose only child is the panel itself — no shell header, no footer.
- * Close with Esc or a backdrop click; focus returns to the trigger. */
+ * Close with the × after the VIEW switch, Esc, or a backdrop click;
+ * focus returns to the trigger. */
 
 export type PopupView = 'gallery' | 'list' | 'compact' | 'showcase';
 
@@ -188,6 +189,17 @@ export function PopupViewSwitch({ view, onChange }: {
       aria-label={it.label} title={it.label}
       onClick={() => onChange(it.id)}><FitIcon name={it.icon} /></button>)}
   </span>;
+}
+
+/** Close (×) button placed after the VIEW switch in every fit popup
+ * (avatar casting, garment lookbook, PLM COLOR→DYEING panels). */
+export function PopupCloseButton({ onClose, label = 'Close popup' }: {
+  onClose: () => void;
+  label?: string;
+}) {
+  return <button type="button" className="pp-view-btn pp-close-btn"
+    aria-label={label} title={label}
+    onClick={onClose}><FitIcon name="close" /></button>;
 }
 
 /** Garment selection as a fashion lookbook (industry-standard wardrobe
@@ -271,7 +283,7 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       onClose={() => triggerRef.current?.focus()}
       onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <div className="plm-tab-panel fit-bare-panel look-view" role="tabpanel" data-view={view} aria-label={ariaLabel}>
-      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
+      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /><PopupCloseButton onClose={() => dialogRef.current?.close()} /></div>
       {ednaItems.length > 0 && <>
         <h3 className="pp-section-title">EDNA'S PICKS — FOR THIS MODEL</h3>
         <div className="edna-row">{ednaItems.map(({ item, reason }) => card(item, reason))}</div>
@@ -343,7 +355,7 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
       onClose={() => triggerRef.current?.focus()}
       onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <div className="plm-tab-panel fit-bare-panel model-view" role="tabpanel" data-view={view} aria-label="Choose avatar">
-      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
+      <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /><PopupCloseButton onClose={() => dialogRef.current?.close()} /></div>
       {items.length ? <div className="model-grid">
         {items.map(item => {
           const bits = item.label.split(' · ');

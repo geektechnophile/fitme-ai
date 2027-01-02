@@ -1411,11 +1411,15 @@ dialog.picker-dialog.plm-bare-dialog .plm-bar-row{margin-bottom:8px}
    the previous size (187px / COLOR 240px) and scrolls internally. */
 .fit-line .plm-fit-tab{width:48px;height:48px;border-radius:14px;background:linear-gradient(160deg,rgba(242,234,217,.16),rgba(242,234,217,.04));border:1px solid rgba(201,164,92,.5);color:#e8d9b0;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(0,0,0,.3);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease,background .16s ease}
 .fit-line .plm-fit-tab:hover{transform:translateY(-1px);border-color:#c9a45c;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 18px rgba(0,0,0,.35)}
+/* Value picked in this stage (COLOR..DYEING): the icon takes the accent
+   colour so the choice stays visible with the popup closed. */
+.fit-line .plm-fit-tab.has-value{color:#e59a7c;border-color:rgba(229,154,124,.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 10px rgba(229,154,124,.35)}
 .fit-line .plm-fit-tab[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#e8d9b0;color:#171208;box-shadow:0 4px 16px rgba(201,164,92,.45),inset 0 1px 0 rgba(255,255,255,.5)}
 .fit-line .plm-fit-tab .plm-card-ic{width:22px;height:22px}
 .fit-line .plm-fit-tab .plm-card-ic svg{width:22px;height:22px}
 .fit-line .plm-fit-tab .plm-card-ic-wheel{width:22px;height:22px}
 :root[data-theme="light"] .fit-line .plm-fit-tab{background:linear-gradient(160deg,#ffffff,#f0e9da);border-color:rgba(150,116,44,.55);color:#7a5c14;box-shadow:inset 0 1px 0 #fff,0 4px 14px rgba(30,41,59,.14)}
+:root[data-theme="light"] .fit-line .plm-fit-tab.has-value{color:#9c2f47;border-color:rgba(156,47,71,.7);box-shadow:inset 0 1px 0 #fff,0 0 8px rgba(156,47,71,.25)}
 :root[data-theme="light"] .fit-line .plm-fit-tab[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#96702c;color:#171208}
 dialog.picker-dialog.picker-popup-template.plm-bare-dialog[open]{width:min(187px,calc(100vw - 2rem));background:transparent;border:0;box-shadow:none;padding:0}
 dialog.picker-dialog.picker-popup-template.plm-bare-dialog.plm-bare-color[open]{width:min(240px,calc(100vw - 2rem))}
@@ -1468,6 +1472,7 @@ dialog.picker-dialog.plm-bare-dialog .plm-tab-color{grid-template-columns:1fr 1f
 .pp-view-btn:hover{border-color:#c9a45c;color:#e8d9b0}
 .pp-view-btn[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#e8d9b0;color:#171208;box-shadow:0 3px 12px rgba(201,164,92,.4)}
 .pp-view-btn .fit-ic-svg{width:17px;height:17px}
+.pp-close-btn{margin-left:.35rem}
 :root[data-theme="light"] .pp-view-btn{background:#ffffff;border-color:rgba(150,116,44,.5);color:#7a5c14}
 :root[data-theme="light"] .pp-view-btn[aria-pressed="true"]{background:linear-gradient(135deg,#d9b971,#a87f3f);border-color:#96702c;color:#171208}
 /* View: List — one row per option */

@@ -5,7 +5,7 @@ import {
   type GarmentMaterial, type PaletteColor,
 } from './workspaceApi';
 import { matchPhysicalColor } from './colorMatch';
-import { hexToHsl, hslToHex, textOn, PopupViewSwitch, type PopupView } from './PalettePickers';
+import { hexToHsl, hslToHex, textOn, PopupCloseButton, PopupViewSwitch, type PopupView } from './PalettePickers';
 
 /** Textile & Color Library for Fit Garment: five meaningful icons in
  * the fit-line (PlmFitIcons); clicking one opens its popup in the
@@ -241,7 +241,7 @@ function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'palette' | 'fibre' |
  * former plm-inline block is gone). COLOR combines cards 01+02. */
 function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   onColorChange, onFabricChange, loading, finishing, onFinishingChange,
-  activeSection, onSelectSection, view, onViewChange }: {
+  activeSection, onSelectSection, view, onViewChange, onClose }: {
   colors: PaletteColor[];
   materials: GarmentMaterial[];
   colorValue: string;
@@ -255,6 +255,7 @@ function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   onSelectSection: (section: string) => void;
   view: PopupView;
   onViewChange: (view: PopupView) => void;
+  onClose?: () => void;
 }) {
   const [chip, setChip] = useState<'all' | 'neutrals' | 'earth'>('all');
   const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
@@ -316,7 +317,7 @@ function PlmPanelBody({ colors, materials, colorValue, fabricValue,
   const fibreRows = fibreParts(selectedFabricRow?.fibre);
 
   return <div className="plm-tab-panel" role="tabpanel" data-view={view} aria-label="Textile and color library panel">
-    <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={onViewChange} /></div>
+    <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={onViewChange} />{onClose && <PopupCloseButton onClose={onClose} />}</div>
     {activeTab === 'color' && <div className="plm-tab-color">
       <section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
         {panelHead('01', 'PANTONE TCX / TPX', 'swatches')}
@@ -451,7 +452,10 @@ const PLM_TAB_META: Record<PlmCardTab, { title: string; sub: string }> = {
 /** The five PLM icons in the fit-line (after avatar + garment, before
  * wear/walk/generate). Clicking an icon opens a bare popup showing only
  * that tab's plm-tab section — no shell header/footer (COLOR combines
- * 01+02). Close with Esc or a backdrop click. */
+ * 01+02). Close with the × after the VIEW switch, Esc, or a backdrop
+ * click. Once a tab holds a chosen value its fit-line icon takes the
+ * accent colour (`.has-value`), so a made pick stays visible after the
+ * popup closes. */
 export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
   onColorChange, onFabricChange, loading, finishing, onFinishingChange }: {
   colors: PaletteColor[];
@@ -479,12 +483,18 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
     const dlg = dialogRef.current;
     if (dlg && !dlg.open) dlg.showModal();
   };
+  // A tab "has a value" once its pick exists: COLOR holds the colourway,
+  // FIBER/CONSTRUCTION/WEIGHT & DRAPE all rank the one chosen fabric,
+  // DYEING holds the preview finishing pick.
+  const hasValue = (id: PlmCardTab) => id === 'color' ? colorValue !== ''
+    : id === 'dye' ? finishing !== '' : fabricValue !== '';
   return <>
     {PLM_CARD_TABS.map(t => <button key={t.id} type="button"
-      className="fit-icon-btn plm-fit-tab" aria-haspopup="dialog"
+      className={`fit-icon-btn plm-fit-tab${hasValue(t.id) ? ' has-value' : ''}`} aria-haspopup="dialog"
       aria-pressed={isOpen && openTab === t.id}
       aria-label={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
-      title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+      title={(t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label)
+        + (hasValue(t.id) ? ' · value selected' : '')}
       onClick={e => open(t.id, t.section, e.currentTarget)}>
       <CardIcon kind={t.icon} />
     </button>)}
@@ -497,7 +507,8 @@ export function PlmFitIcons({ colors, materials, colorValue, fabricValue,
         onColorChange={onColorChange} onFabricChange={onFabricChange}
         loading={loading} finishing={finishing} onFinishingChange={onFinishingChange}
         activeSection={activeSection} onSelectSection={setActiveSection}
-        view={view} onViewChange={setView} />
+        view={view} onViewChange={setView}
+        onClose={() => dialogRef.current?.close()} />
     </dialog>
   </>;
 }
