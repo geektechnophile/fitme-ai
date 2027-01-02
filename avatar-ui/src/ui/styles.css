@@ -1173,3 +1173,20 @@ dialog.picker-dialog.plm-dialog::backdrop{background:rgba(4,7,12,.72);backdrop-f
 .plm-card-ic{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:rgba(56,225,255,.1);border:1px solid rgba(56,225,255,.35);color:#7dd3fc;flex:none}
 .plm-card-ic svg{display:block}
 .plm-card-ic-wheel{background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);-webkit-mask:radial-gradient(circle,transparent 52%,#000 53%);mask:radial-gradient(circle,transparent 52%,#000 53%);border:0}
+/* PLM library icon tabs under Fit Garment: COLOR (cards 01+02) plus
+   Fiber / Construction / Weight & Drape / Dyeing — clicking an icon
+   opens that card's panel inline below the tab row. */
+.plm-tabbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.plm-tab-btn{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:96px;padding:9px 10px;border-radius:11px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.04);color:#9fb0c6;font:inherit;font-size:.62rem;font-weight:700;letter-spacing:.08em;cursor:pointer}
+.plm-tab-btn:hover{color:#dbe6f4;border-color:rgba(56,225,255,.5)}
+.plm-tab-btn.active{color:#a5f3fc;border-color:#38e1ff;background:rgba(56,225,255,.12);box-shadow:0 0 14px rgba(56,225,255,.25)}
+.plm-tab-btn .plm-card-ic{width:30px;height:30px}
+.plm-tab-btn .plm-card-ic svg{width:17px;height:17px}
+.plm-tab-panel{padding:14px 2px 12px}
+.plm-tab-color{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.plm-tab-panel .plm-panel{min-height:0}
+.plm-tab-panel .plm-construction-grid{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));max-height:none;overflow:visible}
+.plm-tab-panel .plm-dye-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.plm-tab-panel .plm-weight-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.plm-tab-panel .plm-fibre-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+@media (max-width:900px){.plm-tab-color{grid-template-columns:1fr}}

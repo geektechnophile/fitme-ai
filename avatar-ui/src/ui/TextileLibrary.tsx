@@ -15,6 +15,17 @@ import { hexToHsl, hslToHex, textOn } from './PalettePickers';
 
 type WeightClassId = 'sheer' | 'light' | 'medium' | 'heavy';
 
+/** Icon tabs under Fit Garment: COLOR combines cards 01 (Pantone) and
+ * 02 (wheel & specs) into a single tab; each other tab maps to its card. */
+const PLM_CARD_TABS = [
+  { id: 'color', label: 'COLOR', icon: 'wheel', section: '01' },
+  { id: 'fibre', label: 'FIBER', icon: 'fibre', section: '03' },
+  { id: 'construction', label: 'CONSTRUCTION', icon: 'weave', section: '04' },
+  { id: 'weight', label: 'WEIGHT & DRAPE', icon: 'weight', section: '05' },
+  { id: 'dye', label: 'DYEING', icon: 'dye', section: '06' },
+] as const;
+type PlmCardTab = (typeof PLM_CARD_TABS)[number]['id'];
+
 /** Construction label per catalogue fabric (presentational mapping). */
 const CONSTRUCTION_BY_FABRIC: Record<string, string> = {
   cotton: 'Plain Weave', denim: 'Twill / Denim', wool: 'Twill Weave', silk: 'Satin Weave',
@@ -237,6 +248,10 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
   const [chip, setChip] = useState<'all' | 'neutrals' | 'earth'>('all');
   const [query, setQuery] = useState('');
   const [activeSection, setActiveSection] = useState('02');
+  const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
+    : activeSection === '04' ? 'construction'
+    : activeSection === '05' ? 'weight'
+    : activeSection === '06' ? 'dye' : 'color';
 
   const selectedColour = colors.find(c => c.id === colorValue) ?? null;
   const selectedFabricRow = materials.find(m => m.id === fabricValue) ?? null;
@@ -356,8 +371,17 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
       </label>
       <button type="button" className="plm-btn ghost small" onClick={exportTechPack}>Export Tech Pack</button>
     </div>
-    <div className="plm-panels plm-panels-inline">
-      <section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
+    <div className="plm-tabbar" role="tablist" aria-label="Textile library cards">
+      {PLM_CARD_TABS.map(t => <button key={t.id} type="button" role="tab"
+        className={`plm-tab-btn${activeTab === t.id ? ' active' : ''}`}
+        aria-selected={activeTab === t.id} aria-pressed={activeTab === t.id}
+        title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+        onClick={() => setActiveSection(t.section)}>
+        <CardIcon kind={t.icon} /><span>{t.label}</span>
+      </button>)}
+    </div>
+    <div className="plm-tab-panel" role="tabpanel">
+      {activeTab === 'color' && <div className="plm-tab-color"><section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
         {panelHead('01', 'PANTONE TCX / TPX', 'swatches')}
         <div className="plm-chip-row" role="group" aria-label="Palette filter">
           <button type="button" className={chip === 'neutrals' ? 'active' : ''} aria-pressed={chip === 'neutrals'}
@@ -386,9 +410,9 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
         {panelHead('02', 'COLOR WHEEL & SPECS', 'wheel')}
         <PlmWheel colors={colors} stagedHex={selectedHex}
           onStage={id => { onColorChange(id); setActiveSection('02'); }} />
-      </section>
+      </section></div>}
 
-      <section className={`plm-panel${activeSection === '03' ? ' is-active' : ''}`} aria-label="Fiber content">
+      {activeTab === 'fibre' && <><section className={`plm-panel${activeSection === '03' ? ' is-active' : ''}`} aria-label="Fiber content">
         {panelHead('03', 'FIBER CONTENT', 'fibre')}
         {selectedFabricRow ? <>
           <p className="plm-fibre-title">{selectedFabricRow.name}
@@ -412,9 +436,9 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
             </button>)}
         </div>
         <p className="plm-panel-foot">{selectedFabricRow?.use ?? 'Fabric chart use notes appear here.'}</p>
-      </section>
+      </section></>}
 
-      <section className={`plm-panel${activeSection === '04' ? ' is-active' : ''}`} aria-label="Construction and structure">
+      {activeTab === 'construction' && <><section className={`plm-panel${activeSection === '04' ? ' is-active' : ''}`} aria-label="Construction and structure">
         {panelHead('04', 'CONSTRUCTION / STRUCTURE', 'weave')}
         <div className="plm-construction-grid">
           {visibleMaterials.map(m => <button key={m.id} type="button"
@@ -434,9 +458,9 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
         <p className="plm-panel-foot">{selectedFabricRow
           ? `Selected: ${CONSTRUCTION_BY_FABRIC[selectedFabricRow.id] ?? selectedFabricRow.name} — ${selectedFabricRow.name}${selectedFabricRow.drape ? ` · ${selectedFabricRow.drape}` : ''}`
           : 'Selected: garment’s own fabric'}</p>
-      </section>
+      </section></>}
 
-      <section className={`plm-panel${activeSection === '05' ? ' is-active' : ''}`} aria-label="Weight and drape">
+      {activeTab === 'weight' && <><section className={`plm-panel${activeSection === '05' ? ' is-active' : ''}`} aria-label="Weight and drape">
         {panelHead('05', 'WEIGHT & DRAPE (GSM)', 'weight')}
         <div className="plm-weight-grid">
           {WEIGHT_CLASSES.map(wc => {
@@ -459,9 +483,9 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
           <Bar label="Stretch" value={stretch.label} fraction={stretch.fraction} />
         </div>
         <p className="plm-panel-foot">Derived from the fabric chart{selectedFabricRow ? ` · ${selectedFabricRow.name}` : ''}.</p>
-      </section>
+      </section></>}
 
-      <section className={`plm-panel${activeSection === '06' ? ' is-active' : ''}`} aria-label="Dyeing and finishing">
+      {activeTab === 'dye' && <><section className={`plm-panel${activeSection === '06' ? ' is-active' : ''}`} aria-label="Dyeing and finishing">
         {panelHead('06', 'DYEING & FINISHING', 'dye')}
         <div className="plm-dye-grid">
           {DYEING_OPTIONS.map(d => <button key={d.id} type="button"
@@ -474,7 +498,7 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
         <p className="plm-panel-foot">{dyeingLabel
           ? `Preview: ${dyeingLabel} (not sent to the pipeline yet)`
           : 'Preview only — the pipeline has no dyeing field yet.'}</p>
-      </section>
+      </section></>}
     </div>
   </div>;
 }
