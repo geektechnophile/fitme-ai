@@ -1513,3 +1513,31 @@ dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-c
 dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-construction-tile{height:64px}
 dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-dye-tile{height:56px}
 dialog.picker-dialog.plm-bare-dialog .plm-tab-panel[data-view="showcase"] .plm-weight-tile{height:72px}
+/* Avatar casting + garment lookbook popups: same bare style as the PLM
+   fit-line popups (COLOR -> DYEING) — transparent dialog, only the
+   frosted gold-framed panel inside, no shell header/footer. The panel
+   reuses .plm-tab-panel, so it shares the PLM frame, scroll and gold
+   chip styling; below is the matching treatment for its cards. */
+dialog.picker-dialog.picker-popup-template.plm-bare-dialog.fit-bare-dialog[open]{width:min(420px,calc(100vw - 2rem));background:transparent;border:0;box-shadow:none;padding:0}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card,dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-card{background:rgba(242,234,217,.05);border-color:rgba(201,164,92,.3);color:#f2ead9}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card.selected,dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-card.selected{border-color:#c9a45c;box-shadow:0 0 0 2px #c9a45c}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-card:hover{border-color:#c9a45c}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-grid,dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .lookbook-grid{gap:10px}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card-img{background:radial-gradient(ellipse at 50% 30%,rgba(201,164,92,.18),rgba(255,255,255,.03) 72%)}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card-img .fit-ic-svg{color:#c9a45c}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card-body strong,dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-body strong{color:#f2ead9}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-meta span{border-color:rgba(201,164,92,.3);color:#b8ab93}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-body small{color:#b8ab93}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-badge{border-color:rgba(201,164,92,.35);color:#b8ab93}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-badge.sel{border-color:#c9a45c;color:#e8d9b0;background:rgba(201,164,92,.16)}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .pp-section-title{color:#c9a45c}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .pp-use-btn{background:linear-gradient(135deg,#d9b971,#a87f3f);color:#171208}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .picker-empty{color:#b8ab93}
+.fit-bare-actions{display:flex;justify-content:flex-end;border-top:1px solid rgba(201,164,92,.3);margin-top:12px;padding-top:10px}
+.fit-bare-foot{margin-top:12px}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-card{background:#ffffff;border-color:rgba(150,116,44,.4);color:var(--text)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card.selected,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-card.selected{border-color:#96702c;box-shadow:0 0 0 2px #c9a45c}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-card-body strong,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-body strong{color:var(--text)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .model-meta span,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .look-body small{color:var(--soft)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .pp-section-title{color:#96702c}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel .picker-empty{color:var(--soft)}

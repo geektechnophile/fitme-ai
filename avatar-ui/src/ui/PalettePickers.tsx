@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FitIcon } from './icons';
 import {
   colorSpecs, filterGalleryByMaterial, GARMENT_CATEGORIES, garmentCategoryFor,
@@ -163,32 +163,10 @@ function garmentInitials(label: string): string {
   return (first + second).toUpperCase();
 }
 
-/** Shared popup template for every Fit Garment picker (avatar casting,
- * garment lookbook, PLM library): same dark page-matched shell — icon
- * chip header, close button, scrolling body, optional footer. */
-export function PickerPopupShell({ dialogRef, triggerRef, icon, title, sub, ariaLabel, children, foot }: {
-  dialogRef: RefObject<HTMLDialogElement | null>;
-  triggerRef?: RefObject<HTMLButtonElement | null>;
-  icon: ReactNode;
-  title: string;
-  sub?: string;
-  ariaLabel: string;
-  children: ReactNode;
-  foot?: ReactNode;
-}) {
-  return <dialog ref={dialogRef} className="picker-dialog picker-popup-template" aria-label={ariaLabel}
-    onClose={() => triggerRef?.current?.focus()}
-    onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-    <header className="pp-head">
-      <span className="pp-icon" aria-hidden="true">{icon}</span>
-      <div className="pp-titles"><h2>{title}</h2>{sub && <small>{sub}</small>}</div>
-      <button type="button" className="picker-close pp-close" aria-label="Close"
-        onClick={() => dialogRef.current?.close()}>×</button>
-    </header>
-    <div className="pp-body">{children}</div>
-    {foot && <footer className="pp-foot">{foot}</footer>}
-  </dialog>;
-}
+/** Avatar casting and garment lookbook popups use the same bare style
+ * as the PLM fit-line popups (COLOR -> DYEING): a transparent dialog
+ * whose only child is the panel itself — no shell header, no footer.
+ * Close with Esc or a backdrop click; focus returns to the trigger. */
 
 export type PopupView = 'gallery' | 'list' | 'compact' | 'showcase';
 
@@ -288,14 +266,12 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
       onClick={open}>
       {triggerIcon ?? (selectedItem ? selectedItem.label : items.length ? 'Browse garments  ›' : emptyText)}
     </button>
-    <PickerPopupShell dialogRef={dialogRef} triggerRef={triggerRef}
-      icon={<FitIcon name="shirt" />} title="Wardrobe Lookbook"
-      sub={`${items.length} garments · ${selectedItem ? `Selected: ${selectedItem.name}` : 'Pick a garment to fit'}`}
-      ariaLabel={ariaLabel}
-      foot={<><span>Click a garment to select it for fitting.</span>
-        {ednaSources?.length ? <span>Edna sources: {ednaSources.map(x => x.heading || x.slug).filter(Boolean).join(' · ')}</span> : null}</>}>
+    <dialog ref={dialogRef} className="picker-dialog picker-popup-template plm-bare-dialog fit-bare-dialog"
+      aria-label={ariaLabel}
+      onClose={() => triggerRef.current?.focus()}
+      onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+      <div className="plm-tab-panel fit-bare-panel look-view" role="tabpanel" data-view={view} aria-label={ariaLabel}>
       <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
-      <div className="look-view" data-view={view}>
       {ednaItems.length > 0 && <>
         <h3 className="pp-section-title">EDNA'S PICKS — FOR THIS MODEL</h3>
         <div className="edna-row">{ednaItems.map(({ item, reason }) => card(item, reason))}</div>
@@ -311,8 +287,9 @@ export function GarmentPicker({ ariaLabel = 'Choose garment', items, value, onCh
         {filtered.map(item => card(item))}
         {!filtered.length && <p className="picker-empty">{emptyText}</p>}
       </div>
+      {ednaSources?.length ? <p className="plm-panel-foot fit-bare-foot">Edna sources: {ednaSources.map(x => x.heading || x.slug).filter(Boolean).join(' · ')}</p> : null}
       </div>
-    </PickerPopupShell>
+    </dialog>
   </>;
 }
 
@@ -324,7 +301,7 @@ export interface AvatarFanItem {
 
 /** Avatar selection as a model casting board (fashion-industry standard):
  * polaroid-style model cards with photo, measurements and a Use action,
- * inside the shared popup template. The trigger shows the picked model's
+ * in the same bare popup style as the PLM fit-line icons. The trigger shows the picked model's
  * thumb. ``openSignal`` increments after a fresh build to pop the board
  * open on the new model. */
 export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDeleteAll, emptyText, disabled, openSignal }: {
@@ -361,15 +338,12 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
         ? <span className="avatar-current-thumb" aria-hidden="true"><img src={selected.imageUrl} alt="" /></span>
         : <FitIcon name="avatar" />}
     </button>
-    <PickerPopupShell dialogRef={dialogRef} triggerRef={triggerRef}
-      icon={<FitIcon name="avatar" />} title="Model Casting"
-      sub={`${items.length} saved model${items.length === 1 ? '' : 's'} · pick the model to fit`}
-      ariaLabel="Choose avatar"
-      foot={onDeleteAll && items.length > 1
-        ? <button type="button" className="pp-danger-btn" onClick={onDeleteAll}>Delete all models</button>
-        : <span>Click “Use model” to select.</span>}>
+    <dialog ref={dialogRef} className="picker-dialog picker-popup-template plm-bare-dialog fit-bare-dialog"
+      aria-label="Choose avatar"
+      onClose={() => triggerRef.current?.focus()}
+      onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+      <div className="plm-tab-panel fit-bare-panel model-view" role="tabpanel" data-view={view} aria-label="Choose avatar">
       <div className="pp-view-row"><span>VIEW</span><PopupViewSwitch view={view} onChange={setView} /></div>
-      <div className="model-view" data-view={view}>
       {items.length ? <div className="model-grid">
         {items.map(item => {
           const bits = item.label.split(' · ');
@@ -397,7 +371,10 @@ export function AvatarFanPicker({ items, value, onChange, onDeleteItem, onDelete
           </div>;
         })}
       </div> : <p className="picker-empty">{emptyText}</p>}
+      {onDeleteAll && items.length > 1
+        ? <div className="fit-bare-actions"><button type="button" className="pp-danger-btn" onClick={onDeleteAll}>Delete all models</button></div>
+        : <p className="plm-panel-foot fit-bare-foot">Click “Use model” to select.</p>}
       </div>
-    </PickerPopupShell>
+    </dialog>
   </>;
 }
