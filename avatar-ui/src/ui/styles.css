@@ -1595,3 +1595,67 @@ dialog.picker-dialog.plm-bare-dialog .plm-panel-foot{color:var(--txt-muted)}
 .bottom-nav-btn[data-nav-id="upgrade"].is-active,.bottom-nav-btn[data-nav-id="dock"].is-active,.bottom-nav-btn[data-nav-id="watch"].is-active{color:#171208}
 :root[data-theme="light"] .bottom-nav-btn[data-nav-id="upgrade"],:root[data-theme="light"] .bottom-nav-btn[data-nav-id="dock"],:root[data-theme="light"] .bottom-nav-btn[data-nav-id="watch"]{color:#55677e}
 :root[data-theme="light"] .bottom-nav-btn[data-nav-id="upgrade"].is-active,:root[data-theme="light"] .bottom-nav-btn[data-nav-id="dock"].is-active,:root[data-theme="light"] .bottom-nav-btn[data-nav-id="watch"].is-active{color:#171208}
+
+/* iPadOS 26 "Liquid Glass" skeleton + skin — same screens, options and
+   labels; only shapes, materials, spacing and shadows change. Floating
+   pill bottom bar, continuous-corner glass cards, capsule actions,
+   squircle fit-line icons, glass dialogs. Excluded by design: Upgrade
+   (.studio-upgrade iframe) and Edna (Dock/Watch, .edna-surface, and
+   their bottom-nav buttons) keep their previous skin; the Stitch
+   tab's .jobs-proto surfaces stay transparent as designed (no rule
+   below targets them). Night values first; day overrides per group. */
+
+/* Skeleton spacing: roomier rhythm around the floating bar. */
+.shell-main.area-core{padding:1.4rem 1.6rem 2.2rem}
+.studio:not(.studio-upgrade){padding:1.4rem 1.6rem 2.2rem}
+.shell-main.area-core .avatarfit{gap:22px}
+.shell-main.area-core .avatarfit-sec{padding:22px}
+.studio:not(.studio-upgrade) .out-cards{gap:1rem}
+
+/* Floating pill tab bar (iPadOS 26): detached, glass, specular top edge. */
+.bottom-nav{margin:12px 14px calc(12px + env(safe-area-inset-bottom));padding:.45rem .5rem;border-radius:999px;border:1px solid rgba(255,233,210,.22);background:linear-gradient(180deg,rgba(255,244,230,.10),rgba(23,16,25,.72));backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 42px rgba(4,2,8,.55)}
+:root[data-theme="light"] .bottom-nav{background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.62));border-color:rgba(150,116,44,.35);box-shadow:inset 0 1px 0 #fff,0 16px 38px rgba(56,42,30,.18)}
+/* Nav pills — Upgrade/Edna buttons keep their previous skin. */
+.bottom-nav-btn:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]){border-radius:999px;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease}
+.bottom-nav-btn:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]):hover{background:rgba(255,243,228,.10)}
+.bottom-nav-btn.is-active:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]){background:linear-gradient(135deg,#e0a184,#dd9a8c);border-color:rgba(255,240,220,.45);color:#2b0d08;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(221,154,140,.35)}
+:root[data-theme="light"] .bottom-nav-btn:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]):hover{background:rgba(23,34,51,.07)}
+:root[data-theme="light"] .bottom-nav-btn.is-active:not([data-nav-id="upgrade"]):not([data-nav-id="dock"]):not([data-nav-id="watch"]){background:linear-gradient(135deg,#9c2f47,#8a2540);border-color:rgba(156,47,71,.5);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 6px 16px rgba(156,47,71,.3)}
+
+/* Glass cards: continuous corners, liquid-glass fill, deep soft shadow. */
+.shell-main.area-core .avatarfit-sec,.shell-main.area-core .ws-card,.shell-main.area-core .job-progress,
+.studio:not(.studio-upgrade) .out-row,.studio:not(.studio-upgrade) .out-card,
+.studio:not(.studio-upgrade) .out-avatar-card,.studio:not(.studio-upgrade) .out-compare-card{
+  border:1px solid rgba(255,233,210,.20);border-radius:26px;
+  background:linear-gradient(165deg,rgba(255,244,230,.10),rgba(255,244,230,.035) 55%,rgba(255,183,165,.05));
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 42px rgba(4,2,8,.5);
+  transition:transform .18s ease,box-shadow .18s ease}
+.shell-main.area-core .avatarfit-sec{border-radius:28px}
+.shell-main.area-core .ws-card:hover,.studio:not(.studio-upgrade) .out-card:hover{transform:translateY(-2px)}
+.shell-main.area-core .ws-card img{border-radius:14px}
+.studio:not(.studio-upgrade) .out-card img.out-thumb{border-radius:18px}
+:root[data-theme="light"] .shell-main.area-core .avatarfit-sec,:root[data-theme="light"] .shell-main.area-core .ws-card,:root[data-theme="light"] .shell-main.area-core .job-progress,
+:root[data-theme="light"] .studio:not(.studio-upgrade) .out-row,:root[data-theme="light"] .studio:not(.studio-upgrade) .out-card,
+:root[data-theme="light"] .studio:not(.studio-upgrade) .out-avatar-card,:root[data-theme="light"] .studio:not(.studio-upgrade) .out-compare-card{
+  background:linear-gradient(165deg,rgba(255,255,255,.78),rgba(255,255,255,.48));
+  border-color:rgba(150,116,44,.32);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 16px 36px rgba(56,42,30,.14)}
+
+/* Dialogs: floating glass sheets over the dimmed app. */
+dialog.modal-dialog{border-radius:26px;overflow:hidden;border:1px solid rgba(255,233,210,.22);background:linear-gradient(165deg,rgba(44,32,38,.92),rgba(23,16,25,.94));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 24px 60px rgba(4,2,8,.6)}
+:root[data-theme="light"] dialog.modal-dialog{background:linear-gradient(165deg,rgba(255,255,255,.92),rgba(251,248,242,.94));border-color:rgba(150,116,44,.35);box-shadow:inset 0 1px 0 #fff,0 24px 60px rgba(56,42,30,.22)}
+dialog.picker-dialog.plm-bare-dialog .fit-bare-panel,dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{border-radius:26px;border:1px solid rgba(255,233,210,.20);background:linear-gradient(165deg,rgba(255,244,230,.08),rgba(255,244,230,.03));backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 18px 42px rgba(4,2,8,.5)}
+:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .fit-bare-panel,:root[data-theme="light"] dialog.picker-dialog.plm-bare-dialog .plm-tab-panel{background:linear-gradient(165deg,rgba(255,255,255,.8),rgba(255,255,255,.55));border-color:rgba(150,116,44,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 16px 36px rgba(56,42,30,.14)}
+dialog.picker-dialog.plm-bare-dialog .plm-panel{border-radius:20px}
+
+/* Capsule actions, squircle fit-line icons, softer fields. */
+.shell-main.area-core .ws-form button,.shell-main.area-core .send,.shell-main.area-core .wback,
+.studio:not(.studio-upgrade) .out-compare-btn{border-radius:999px}
+.fit-line .fit-icon-btn{border-radius:18px}
+.fit-line .plm-fit-tab{border-radius:18px}
+.shell-main.area-core input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([role="switch"]),
+.shell-main.area-core select,.shell-main.area-core textarea{border-radius:16px}
+.shell-main.area-core .notice,.studio:not(.studio-upgrade) .notice{border-radius:18px}
+.shell-main.area-core :focus-visible{outline:2px solid var(--neon);outline-offset:2px}
+.studio:not(.studio-upgrade) .studio-frame{border-radius:20px}
