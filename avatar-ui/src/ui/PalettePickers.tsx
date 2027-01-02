@@ -108,6 +108,44 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${to(f(0))}${to(f(8))}${to(f(4))}`;
 }
 
+/** Hex -> HSL (0-360 / 0-100 / 0-100), for the board panels' categorising. */
+function hexToHsl(hex: string): { h: number; s: number; l: number } | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex ?? '').trim());
+  if (!m) return null;
+  const n = parseInt(m[1]!, 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: sat * 100, l: l * 100 };
+}
+
+/** Blend a hex colour toward white by `alpha` (0 = white, 1 = the colour). */
+function mixWithWhite(hex: string, alpha: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex ?? '').trim());
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  const ch = (v: number) => Math.round(v * alpha + 255 * (1 - alpha)).toString(16).padStart(2, '0');
+  return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+
+/** Readable text colour on a swatch: near-black on light colours, else white. */
+function textOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex ?? '').trim());
+  if (!m) return '#fff';
+  const n = parseInt(m[1]!, 16);
+  const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 165 ? '#171a1f' : '#ffffff';
+}
+
 /** Hue wheel: drag to pick any shade; on release it snaps to the nearest
  * standard palette colourway (by Lab distance) and selects it. */
 function ColorWheelSnap({ colors, onPick }: {
@@ -265,6 +303,220 @@ function ColourFan({ colors, value, previewId, onPreview, onChoose, includeSpecs
     ariaLabel="Colour families" />;
 }
 
+function BoardPanelHead({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
+  return <header className="color-panel-head"><div><h3>{title}</h3>{sub && <small>{sub}</small>}</div>{right}</header>;
+}
+
+interface BoardPanelProps {
+  items: PaletteColor[];
+  value: string;
+  previewId: string | null;
+  onPreview: (id: string | null) => void;
+  onChoose: (id: string) => void;
+}
+
+/** Strip panel (COLOR PALETTE / NEON): full-width colour bars, name left, hex right. */
+function BoardStripPanel({ title, sub, items, value, previewId, onPreview, onChoose }: BoardPanelProps & { title: string; sub: string }) {
+  return <section className="color-panel">
+    <BoardPanelHead title={title} sub={sub} />
+    <div className="color-panel-strip">
+      {items.map(c => <button key={c.id} type="button"
+        className={`color-strip-row${value === c.id ? ' selected' : ''}${previewId === c.id ? ' previewed' : ''}`}
+        style={{ backgroundColor: c.hex, color: textOn(c.hex) }}
+        aria-selected={value === c.id} title={`${c.name} · ${c.hex}`}
+        onMouseEnter={() => onPreview(c.id)} onFocus={() => onPreview(c.id)}
+        onClick={() => onChoose(c.id)}>
+        <span>{c.name}</span><output>{c.hex.toUpperCase()}</output>
+      </button>)}
+      {!items.length && <p className="color-panel-empty">No colours</p>}
+    </div>
+  </section>;
+}
+
+/** Tile panel (PASTEL / JEWEL / EARTH): 2-column tiles; pastel labels sit under
+ * the tile, jewel/earth labels inside it — as in the reference board. */
+function BoardTilePanel({ title, sub, items, variant, value, previewId, onPreview, onChoose }: BoardPanelProps & { title: string; sub: string; variant: 'pastel' | 'jewel' | 'earth' }) {
+  return <section className="color-panel">
+    <BoardPanelHead title={title} sub={sub} />
+    <div className={`color-panel-tiles ${variant}`}>
+      {items.map(c => variant === 'pastel'
+        ? <button key={c.id} type="button" className={`color-tile pastel${value === c.id ? ' selected' : ''}${previewId === c.id ? ' previewed' : ''}`}
+            aria-selected={value === c.id} title={`${c.name} · ${c.hex}`}
+            onMouseEnter={() => onPreview(c.id)} onFocus={() => onPreview(c.id)} onClick={() => onChoose(c.id)}>
+            <span className="color-tile-swatch" style={{ backgroundColor: c.hex }} aria-hidden="true" />
+            <small>{c.hex.toUpperCase()}</small>
+          </button>
+        : <button key={c.id} type="button" className={`color-tile ${variant}${value === c.id ? ' selected' : ''}${previewId === c.id ? ' previewed' : ''}`}
+            style={{ backgroundColor: c.hex, color: textOn(c.hex) }}
+            aria-selected={value === c.id} title={`${c.name} · ${c.hex}`}
+            onMouseEnter={() => onPreview(c.id)} onFocus={() => onPreview(c.id)} onClick={() => onChoose(c.id)}>
+            <span className="color-tile-name">{c.name}</span><small>{c.hex.toUpperCase()}</small>
+          </button>)}
+      {!items.length && <p className="color-panel-empty">No colours</p>}
+    </div>
+  </section>;
+}
+
+/** Monochrome panel: the neutral ramp, light at the top to dark at the bottom. */
+function BoardMonoPanel({ items, value, previewId, onPreview, onChoose }: BoardPanelProps) {
+  return <section className="color-panel">
+    <BoardPanelHead title="MONOCHROME" sub="GREYSCALE RAMP" right={<small className="color-panel-range">#FFFFFF – #000000</small>} />
+    <div className="color-panel-mono">
+      {items.map(c => {
+        const hsl = hexToHsl(c.hex);
+        const pct = hsl ? Math.round(100 - hsl.l) : 0;
+        return <button key={c.id} type="button"
+          className={`color-mono-row${value === c.id ? ' selected' : ''}${previewId === c.id ? ' previewed' : ''}`}
+          style={{ backgroundColor: c.hex, color: textOn(c.hex) }}
+          aria-selected={value === c.id} title={`${c.name} · ${c.hex}`}
+          onMouseEnter={() => onPreview(c.id)} onFocus={() => onPreview(c.id)} onClick={() => onChoose(c.id)}>
+          <span>{c.name}</span>
+          <span className="color-mono-meta"><strong>{pct}%</strong><small>{c.hex.toUpperCase()}</small></span>
+        </button>;
+      })}
+      {!items.length && <p className="color-panel-empty">No neutrals</p>}
+    </div>
+  </section>;
+}
+
+/** Vertical spectrum/opacity slider: drag (or arrow keys); commit on release. */
+function VerticalSlider({ label, fraction, trackStyle, onChange, onCommit }: {
+  label: string;
+  fraction: number;
+  trackStyle: CSSProperties;
+  onChange: (fraction: number) => void;
+  onCommit: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const update = (clientY: number) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    onChange(Math.min(1, Math.max(0, 1 - (clientY - r.top) / r.height)));
+  };
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  return <div className="vslider-wrap">
+    <div ref={ref} className="vslider" style={trackStyle} tabIndex={0} role="slider"
+      aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}
+      onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); update(e.clientY); }}
+      onPointerMove={e => { if (dragging.current) update(e.clientY); }}
+      onPointerUp={e => { dragging.current = false; update(e.clientY); onCommit(); }}
+      onKeyDown={e => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); onChange(clamp01(fraction + 0.02)); onCommit(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(clamp01(fraction - 0.02)); onCommit(); }
+      }}>
+      <span className="vslider-thumb" style={{ bottom: `calc(${(fraction * 100).toFixed(1)}% - 10px)` }} aria-hidden="true" />
+    </div>
+    <small>{label}</small>
+  </div>;
+}
+
+/** Wheel panel (HSL / #hex): drag around the ring to choose a hue; on release
+ * it snaps to the nearest standard colourway the pipeline accepts. */
+function BoardWheelPanel({ preview, colors, onChoose }: {
+  preview: PaletteColor | null;
+  colors: PaletteColor[];
+  onChoose: (id: string) => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const start = preview ? hexToHsl(preview.hex) : null;
+  const [hue, setHue] = useState(start?.h ?? 330);
+  const [light, setLight] = useState(Math.min(75, Math.max(30, start?.l ?? 55)));
+  const sat = 85;
+  const displayHex = hslToHex(hue, sat, light);
+  const setFromPointer = (cx: number, cy: number) => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    setHue(Math.round(((Math.atan2(dy, dx) * 180 / Math.PI) + 90 + 360) % 360));
+  };
+  const commit = () => {
+    const id = nearestPaletteColorId(hslToHex(hue, sat, light), colors);
+    if (id) onChoose(id);
+  };
+  return <section className="color-panel">
+    <BoardPanelHead title={`HSL / ${displayHex.toUpperCase()}`} />
+    <div className="color-wheel-board">
+      <div ref={wrapRef} className="color-wheel-ring-wrap" tabIndex={0} role="slider"
+        aria-label="Colour wheel — drag around the ring, release to snap to the nearest standard colourway"
+        aria-valuemin={0} aria-valuemax={360} aria-valuenow={hue}
+        onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); setFromPointer(e.clientX, e.clientY); }}
+        onPointerMove={e => { if (dragging.current) setFromPointer(e.clientX, e.clientY); }}
+        onPointerUp={e => { dragging.current = false; setFromPointer(e.clientX, e.clientY); commit(); }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setHue(h => (h + 4) % 360); }
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setHue(h => (h + 356) % 360); }
+          if (e.key === 'Enter') { e.preventDefault(); commit(); }
+        }}>
+        <div className="color-wheel-ring" aria-hidden="true" />
+        <div className="color-wheel-marker" style={{ transform: `rotate(${hue}deg)` }} aria-hidden="true">
+          <span style={{ backgroundColor: displayHex }} />
+        </div>
+        <div className="color-wheel-centre" style={{ backgroundColor: displayHex }} aria-hidden="true" />
+      </div>
+      <div className="color-wheel-spectrum" aria-hidden="true" />
+      <label className="color-wheel-light-board">Luminance
+        <input type="range" min={20} max={80} value={light} aria-label="Wheel luminance"
+          style={{ backgroundImage: `linear-gradient(90deg,#101114,${hslToHex(hue, sat, 50)},#ffffff)` }}
+          onChange={e => setLight(Number(e.target.value))} />
+      </label>
+    </div>
+  </section>;
+}
+
+/** Picker panel (COLOR PICKER): vertical hue spectrum + opacity sliders;
+ * releasing either snaps the blended colour to the nearest standard colourway. */
+function BoardSpectrumPanel({ preview, colors, onChoose }: {
+  preview: PaletteColor | null;
+  colors: PaletteColor[];
+  onChoose: (id: string) => void;
+}) {
+  const start = preview ? hexToHsl(preview.hex) : null;
+  const [hue, setHue] = useState(start?.h ?? 330);
+  const [opacity, setOpacity] = useState(1);
+  const baseHex = hslToHex(hue, 90, 55);
+  const displayHex = mixWithWhite(baseHex, opacity);
+  const commit = () => {
+    const id = nearestPaletteColorId(displayHex, colors);
+    if (id) onChoose(id);
+  };
+  return <section className="color-panel">
+    <BoardPanelHead title="COLOR PICKER" sub="Spectrum & Opacity"
+      right={<span className="color-panel-dot" style={{ backgroundColor: displayHex }} aria-hidden="true" />} />
+    <div className="color-spectrum-sliders">
+      <VerticalSlider label="HUE" fraction={hue / 360}
+        trackStyle={{ backgroundImage: 'linear-gradient(to top,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)' }}
+        onChange={f => setHue(Math.min(359, Math.round(f * 360)))} onCommit={commit} />
+      <VerticalSlider label="OPACITY" fraction={opacity}
+        trackStyle={{
+          backgroundImage: `linear-gradient(to top, rgba(255,255,255,0), ${baseHex}), repeating-conic-gradient(#c9ccd2 0% 25%, #ffffff 0% 50%)`,
+          backgroundSize: '100% 100%, 12px 12px',
+        }}
+        onChange={setOpacity} onCommit={commit} />
+    </div>
+    <footer className="color-spectrum-foot">
+      <span className="color-spectrum-swatch" style={{ backgroundColor: displayHex }} aria-hidden="true" />
+      <span className="color-spectrum-read">HSL {hue}°, 90%, 55%<br />{displayHex.toUpperCase()} · {Math.round(opacity * 100)}%</span>
+    </footer>
+  </section>;
+}
+
+/** Compact physical-match line for the board footer (CIEDE2000 TCX + Coloro). */
+function BoardPhysical({ hex }: { hex: string }) {
+  let match: ReturnType<typeof matchPhysicalColor> | null = null;
+  try { match = matchPhysicalColor(hex); } catch { match = null; }
+  if (!match) return null;
+  const seg = (label: string, m: PhysicalMatch) => <span className="color-board-phys-seg" key={label}>
+    <span className="pm-swatch" style={{ backgroundColor: hex }} aria-hidden="true" />
+    {label} {m.code} · {m.name} · ΔE00 {m.delta_e.toFixed(2)}
+    <span className={`pm-chip pm-${m.approval_status}`}>{m.approval_status === 'auto_matched' ? 'Auto-matched' : 'Needs lab dip'}</span>
+  </span>;
+  return <span className="color-board-phys">{seg('TCX', match.tcx)}{seg('Coloro', match.coloro)}</span>;
+}
+
 export function ColorPalettePicker({ colors, value, onChange, loading }: {
   colors: PaletteColor[];
   value: string;
@@ -288,6 +540,29 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
     }
   };
   const choose = (id: string) => { onChange(id); dialogRef.current?.close(); };
+  const previewSpecs = preview ? colorSpecs(preview.hex) : null;
+  // Reference-board panels, categorised from the live palette catalogue:
+  // every swatch is a real pipeline colourway (ids the backend accepts).
+  const boardCats = useMemo(() => {
+    const scored = colors.flatMap(c => {
+      const hsl = hexToHsl(c.hex);
+      return hsl ? [{ c, hsl }] : [];
+    });
+    const top = (score: (x: { c: PaletteColor; hsl: NonNullable<ReturnType<typeof hexToHsl>> }) => number, n: number) =>
+      [...scored].sort((a, b) => score(b) - score(a)).slice(0, n).map(x => x.c);
+    const strip = top(x => x.hsl.s * (1 - Math.abs(x.hsl.l - 55) / 70), 6)
+      .sort((a, b) => (hexToHsl(a.hex)?.h ?? 0) - (hexToHsl(b.hex)?.h ?? 0));
+    const pastel = top(x => x.hsl.l * 1.4 - x.hsl.s * 0.6, 6);
+    const jewel = top(x => x.hsl.s - Math.abs(x.hsl.l - 38) * 0.9, 6);
+    const earth = top(x => ((x.c.family ?? '') === 'warm' ? 30 : (x.c.family ?? '') === 'neutral' ? 18 : 0)
+      + (x.hsl.h >= 15 && x.hsl.h <= 55 ? 25 : x.hsl.h <= 15 || x.hsl.h >= 330 ? 10 : 0)
+      + x.hsl.s * 0.3 - Math.abs(x.hsl.l - 50) * 0.2, 6);
+    const neon = top(x => x.hsl.s * (x.hsl.l >= 30 && x.hsl.l <= 75 ? 1 : 0.45), 5);
+    const neutrals = scored.filter(x => (x.c.family ?? '') === 'neutral' || x.hsl.s < 18);
+    const monoPool = neutrals.length >= 3 ? neutrals : [...scored].sort((a, b) => a.hsl.s - b.hsl.s).slice(0, 6);
+    const mono = [...monoPool].sort((a, b) => b.hsl.l - a.hsl.l).slice(0, 6).map(x => x.c);
+    return { strip, pastel, jewel, earth, neon, mono };
+  }, [colors]);
   return <>
     <button ref={triggerRef} type="button" className="fit-icon-btn palette-trigger"
       aria-haspopup="dialog" aria-label={selected ? `Colour palette: ${selected.name}` : 'Choose colour palette'}
@@ -297,13 +572,42 @@ export function ColorPalettePicker({ colors, value, onChange, loading }: {
         ? <span className="palette-current-swatch" style={{ backgroundColor: selected.hex }} aria-hidden="true" />
         : <FitIcon name="palette" />}
     </button>
-    <dialog ref={dialogRef} className="picker-dialog palette-dialog palette-screen-dialog color-fan-dialog" aria-label="Colour palette"
+    <dialog ref={dialogRef} className="picker-dialog palette-dialog palette-screen-dialog color-fan-dialog color-board-dialog" aria-label="Colour palette"
       onClose={() => triggerRef.current?.focus()}
       onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-      <div className="color-screen-fan">
-        <ColourFan key={openCount} colors={colors} value={value} previewId={previewId}
-          onPreview={setPreviewId} onChoose={choose} includeSpecs pinwheel
-          activeCard={activeCard} onActivateCard={setActiveCard} />
+      <div key={openCount} className="color-board">
+        <div className="color-board-fan">
+          <ColourFan colors={colors} value={value} previewId={previewId}
+            onPreview={setPreviewId} onChoose={choose} includeSpecs={false} pinwheel
+            activeCard={activeCard} onActivateCard={setActiveCard} />
+        </div>
+        <div className="color-board-grid">
+          <BoardWheelPanel preview={preview} colors={colors} onChoose={choose} />
+          <BoardSpectrumPanel preview={preview} colors={colors} onChoose={choose} />
+          <BoardStripPanel title="COLOR PALETTE" sub="SWATCH STRIP / #01" items={boardCats.strip}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+          <BoardTilePanel title="PASTEL PALETTE" sub="#PASTEL / 6 COLORS" variant="pastel" items={boardCats.pastel}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+          <BoardTilePanel title="JEWEL TONES" sub="COLOR PALETTE · 6 SWATCHES" variant="jewel" items={boardCats.jewel}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+          <BoardTilePanel title="EARTH TONES & NEUTRALS" sub="WARM PALETTE · COLLECTION 06" variant="earth" items={boardCats.earth}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+          <BoardStripPanel title="NEON / VIBRANT" sub="Vibrant Palette · 5 Colors" items={boardCats.neon}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+          <BoardMonoPanel items={boardCats.mono}
+            value={value} previewId={previewId} onPreview={setPreviewId} onChoose={choose} />
+        </div>
+        <footer className="color-board-foot">
+          <span className="color-board-foot-swatch" style={{ backgroundColor: preview?.hex ?? 'transparent' }} aria-hidden="true" />
+          <span className="color-board-foot-name">{preview ? preview.name : 'Garment colour'}</span>
+          {previewSpecs && preview && <span className="color-board-foot-specs">
+            {previewSpecs.hex.toUpperCase()} · RGB {previewSpecs.rgb} · Lab {previewSpecs.lab}
+          </span>}
+          {preview && <BoardPhysical hex={preview.hex} />}
+          <button type="button" className="color-board-clear" aria-selected={!value}
+            onMouseEnter={() => setPreviewId(null)} onFocus={() => setPreviewId(null)}
+            onClick={() => choose('')}>Garment colour</button>
+        </footer>
       </div>
       {!colors.length && <p className="picker-empty">{loading
         ? 'Loading colours…'
