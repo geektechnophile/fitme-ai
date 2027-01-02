@@ -1190,3 +1190,9 @@ dialog.picker-dialog.plm-dialog::backdrop{background:rgba(4,7,12,.72);backdrop-f
 .plm-tab-panel .plm-weight-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
 .plm-tab-panel .plm-fibre-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 @media (max-width:900px){.plm-tab-color{grid-template-columns:1fr}}
+/* PLM tab icons inside the fit-line (avatar, garment, COLOR, FIBER,
+   CONSTRUCTION, WEIGHT & DRAPE, DYEING, then wear/walk/generate):
+   bare fit-icon-btn circles; aria-pressed shows the active tab. */
+.fit-line .plm-card-ic{width:21px;height:21px;border:0;background:transparent}
+.fit-line .plm-card-ic svg{width:21px;height:21px}
+.fit-line .plm-card-ic-wheel{width:21px;height:21px}

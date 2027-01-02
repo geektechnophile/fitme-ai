@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FitIcon } from './icons';
 import {
   colorSpecs, nearestPaletteColorId,
@@ -7,11 +7,11 @@ import {
 import { matchPhysicalColor } from './colorMatch';
 import { hexToHsl, hslToHex, textOn } from './PalettePickers';
 
-/** Textile & Color Library cards for Fit Garment: the six PLM panels
- * rendered inline under the Fit Garment form (no popup page). Colour
- * and fabric picks commit to the Fit state immediately; Export Tech
- * Pack downloads the look JSON. Dyeing & finishing is a preview
- * preference only — the pipeline has no field for it yet. */
+/** Textile & Color Library for Fit Garment: five icon tabs in the
+ * fit-line (PlmTabIcons) whose panels render directly under the form
+ * (PlmTabPanels) — no plm-inline block, no popup page. Colour and
+ * fabric picks commit to the Fit state immediately. Dyeing &
+ * finishing is a preview preference only (no pipeline field yet). */
 
 type WeightClassId = 'sheer' | 'light' | 'medium' | 'heavy';
 
@@ -228,13 +228,33 @@ function CardIcon({ kind }: { kind: 'swatches' | 'wheel' | 'fibre' | 'weave' | '
   </span>;
 }
 
-/** The six PLM library cards inline under Fit Garment (no popup):
- * 01 Pantone TCX/TPX, 02 colour wheel & specs, 03 fibre content,
- * 04 construction/structure, 05 weight & drape, 06 dyeing & finishing.
- * Colour/fabric picks commit to the Fit state immediately. Dyeing is
- * a preview preference only — the pipeline has no field for it yet. */
-export function FitTextileCards({ colors, materials, colorValue, fabricValue,
-  onColorChange, onFabricChange, loading, finishing, onFinishingChange }: {
+/** The five PLM library icons, rendered inside the Fit Garment fit-line
+ * (avatar, garment, COLOR, FIBER, CONSTRUCTION, WEIGHT & DRAPE, DYEING,
+ * then wear/walk/generate). Clicking an icon opens its panel below the
+ * fit-line via PlmTabPanels. */
+export function PlmTabIcons({ activeSection, onSelect }: {
+  activeSection: string;
+  onSelect: (section: string) => void;
+}) {
+  const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
+    : activeSection === '04' ? 'construction'
+    : activeSection === '05' ? 'weight'
+    : activeSection === '06' ? 'dye' : 'color';
+  return <>{PLM_CARD_TABS.map(t => <button key={t.id} type="button"
+    className="fit-icon-btn plm-fit-tab"
+    aria-pressed={activeTab === t.id}
+    aria-label={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+    title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
+    onClick={() => onSelect(t.section)}>
+    <CardIcon kind={t.icon} />
+  </button>)}</>;
+}
+
+/** The active PLM tab panel, rendered directly under the fit-line (the
+ * former plm-inline block is gone). COLOR combines cards 01+02. */
+export function PlmTabPanels({ colors, materials, colorValue, fabricValue,
+  onColorChange, onFabricChange, loading, finishing, onFinishingChange,
+  activeSection, onSelectSection }: {
   colors: PaletteColor[];
   materials: GarmentMaterial[];
   colorValue: string;
@@ -244,10 +264,10 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
   loading?: boolean;
   finishing: string;
   onFinishingChange: (id: string) => void;
+  activeSection: string;
+  onSelectSection: (section: string) => void;
 }) {
   const [chip, setChip] = useState<'all' | 'neutrals' | 'earth'>('all');
-  const [query, setQuery] = useState('');
-  const [activeSection, setActiveSection] = useState('02');
   const activeTab: PlmCardTab = activeSection === '03' ? 'fibre'
     : activeSection === '04' ? 'construction'
     : activeSection === '05' ? 'weight'
@@ -287,57 +307,8 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
     return map;
   }, [materials]);
 
-  const q = query.trim().toLowerCase();
-  const visibleSwatches = (chip === 'neutrals' ? subsets.neutrals : chip === 'earth' ? subsets.earth : colors)
-    .filter(c => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)
-      || c.hex.toLowerCase().includes(q) || (tcxById.get(c.id) ?? '').toLowerCase().includes(q));
-  const visibleMaterials = materials.filter(m => !q || m.name.toLowerCase().includes(q)
-    || m.id.toLowerCase().includes(q) || (m.fibre ?? '').toLowerCase().includes(q));
-
-  const buildTechPack = () => {
-    let colourSpec: Record<string, unknown> | null = null;
-    if (selectedColour) {
-      try {
-        const match = matchPhysicalColor(selectedColour.hex);
-        colourSpec = {
-          srgb_hex: selectedColour.hex.toLowerCase(),
-          cie_lab: match.lab.map(v => Math.round(v * 10000) / 10000),
-          physical_match: match.primary,
-          matches: { tcx: match.tcx, coloro: match.coloro },
-          approval_status: match.primary.approval_status,
-        };
-      } catch { colourSpec = null; }
-    }
-    return {
-      app: 'fitme-ai',
-      look: {
-        ...(colorValue ? { palette_id: colorValue } : {}),
-        ...(fabricValue ? { fabric: fabricValue } : {}),
-      },
-      colour: selectedColour ? {
-        id: selectedColour.id, name: selectedColour.name, hex: selectedColour.hex,
-        family: selectedColour.family ?? null, color_spec: colourSpec,
-      } : null,
-      fabric: selectedFabricRow ? {
-        id: selectedFabricRow.id, name: selectedFabricRow.name, fibre: selectedFabricRow.fibre ?? null,
-        weight_gsm: selectedFabricRow.weight_gsm ?? null, drape: selectedFabricRow.drape ?? null,
-        stretch: selectedFabricRow.stretch ?? null, care: selectedFabricRow.care ?? null,
-        use: selectedFabricRow.use ?? null,
-        construction: CONSTRUCTION_BY_FABRIC[selectedFabricRow.id] ?? null,
-      } : null,
-      finishing_preview: finishing || null,
-    };
-  };
-
-  const exportTechPack = () => {
-    const blob = new Blob([JSON.stringify(buildTechPack(), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'tech-pack.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const visibleSwatches = chip === 'neutrals' ? subsets.neutrals : chip === 'earth' ? subsets.earth : colors;
+  const visibleMaterials = materials;
 
   const panelHead = (num: string, title: string, icon: 'swatches' | 'wheel' | 'fibre' | 'weave' | 'weight' | 'dye') =>
     <header className="plm-panel-head">
@@ -355,33 +326,9 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
   const stretch = stretchRank(selectedFabricRow?.stretch);
   const fibreRows = fibreParts(selectedFabricRow?.fibre);
 
-  return <div className="plm-inline" aria-label="Textile and color library">
-    <div className="plm-inline-head">
-      <div>
-        <h3>Textile &amp; Color Library</h3>
-        <small>Active: {selectedColour?.name ?? 'Garment colour'} · {selectedFabricRow?.name ?? 'Garment fabric'}
-          {selectedFabricRow?.weight_gsm ? ` | ${selectedFabricRow.weight_gsm}${/mm/.test(selectedFabricRow.weight_gsm) ? '' : ' GSM'}` : ''}
-          {dyeingLabel ? ` | ${dyeingLabel}` : ''}</small>
-      </div>
-      <label className="plm-search">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input value={query} placeholder="Search materials, pantone codes..."
-          aria-label="Search materials and pantone codes"
-          onChange={e => setQuery(e.target.value)} />
-      </label>
-      <button type="button" className="plm-btn ghost small" onClick={exportTechPack}>Export Tech Pack</button>
-    </div>
-    <div className="plm-tabbar" role="tablist" aria-label="Textile library cards">
-      {PLM_CARD_TABS.map(t => <button key={t.id} type="button" role="tab"
-        className={`plm-tab-btn${activeTab === t.id ? ' active' : ''}`}
-        aria-selected={activeTab === t.id} aria-pressed={activeTab === t.id}
-        title={t.id === 'color' ? 'COLOR — Pantone TCX/TPX + Color Wheel & Specs' : t.label}
-        onClick={() => setActiveSection(t.section)}>
-        <CardIcon kind={t.icon} /><span>{t.label}</span>
-      </button>)}
-    </div>
-    <div className="plm-tab-panel" role="tabpanel">
-      {activeTab === 'color' && <div className="plm-tab-color"><section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
+  return <div className="plm-tab-panel" role="tabpanel" aria-label="Textile and color library panel">
+    {activeTab === 'color' && <div className="plm-tab-color">
+      <section className={`plm-panel${activeSection === '01' ? ' is-active' : ''}`} aria-label="Pantone TCX TPX">
         {panelHead('01', 'PANTONE TCX / TPX', 'swatches')}
         <div className="plm-chip-row" role="group" aria-label="Palette filter">
           <button type="button" className={chip === 'neutrals' ? 'active' : ''} aria-pressed={chip === 'neutrals'}
@@ -395,11 +342,11 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
           {visibleSwatches.map(c => <button key={c.id} type="button"
             className={`plm-swatch${colorValue === c.id ? ' selected' : ''}`}
             aria-pressed={colorValue === c.id} title={`${c.name} · ${c.hex} · ${tcxById.get(c.id) ?? ''}`}
-            onClick={() => { onColorChange(colorValue === c.id ? '' : c.id); setActiveSection('01'); }}>
+            onClick={() => { onColorChange(colorValue === c.id ? '' : c.id); onSelectSection('01'); }}>
             <span className="plm-swatch-block" style={{ backgroundColor: c.hex }} aria-hidden="true" />
             <small>{tcxById.get(c.id) ?? 'TCX'}</small>
           </button>)}
-          {!visibleSwatches.length && <p className="plm-empty">{loading ? 'Loading colours…' : 'No colours match.'}</p>}
+          {!visibleSwatches.length && <p className="plm-empty">{loading ? 'Loading colours…' : 'No colours available.'}</p>}
         </div>
         <p className="plm-panel-foot">{selectedColour
           ? `${selectedColour.name} · ${selectedColour.hex.toUpperCase()} · ${tcxById.get(selectedColour.id) ?? ''}`
@@ -409,96 +356,96 @@ export function FitTextileCards({ colors, materials, colorValue, fabricValue,
       <section className={`plm-panel${activeSection === '02' ? ' is-active' : ''}`} aria-label="Color wheel and specs">
         {panelHead('02', 'COLOR WHEEL & SPECS', 'wheel')}
         <PlmWheel colors={colors} stagedHex={selectedHex}
-          onStage={id => { onColorChange(id); setActiveSection('02'); }} />
-      </section></div>}
+          onStage={id => { onColorChange(id); onSelectSection('02'); }} />
+      </section>
+    </div>}
 
-      {activeTab === 'fibre' && <><section className={`plm-panel${activeSection === '03' ? ' is-active' : ''}`} aria-label="Fiber content">
-        {panelHead('03', 'FIBER CONTENT', 'fibre')}
-        {selectedFabricRow ? <>
-          <p className="plm-fibre-title">{selectedFabricRow.name}
-            <small>{selectedFabricRow.fibre ?? 'Fibre not charted'}</small></p>
-          <div className="plm-fibre-bars">
-            {fibreRows.map((f, i) => f.pct !== null
-              ? <div className="plm-bar-row" key={i}>
-                  <div className="plm-bar-head"><span>{f.label}</span><strong>{f.pct}%</strong></div>
-                  <div className="plm-bar-track" role="img" aria-label={`${f.label}: ${f.pct}%`}>
-                    <span style={{ width: `${f.pct}%` }} /></div>
-                </div>
-              : <div className="plm-fibre-chip" key={i}><span>{f.label}</span><small>chart fibre</small></div>)}
-          </div>
-        </> : <p className="plm-empty">Pick a construction or material below to see its fibre content.</p>}
-        <div className="plm-fibre-tiles">
-          {materials.filter(m => m.id !== fabricValue).slice(0, 6).map(m =>
-            <button key={m.id} type="button" className="plm-fibre-tile"
-              title={`${m.name} · ${m.fibre ?? ''}`}
-              onClick={() => { onFabricChange(m.id); setActiveSection('03'); }}>
-              <span>{m.name}</span><small>{m.fibre ?? ''}</small>
-            </button>)}
+    {activeTab === 'fibre' && <section className={`plm-panel${activeSection === '03' ? ' is-active' : ''}`} aria-label="Fiber content">
+      {panelHead('03', 'FIBER CONTENT', 'fibre')}
+      {selectedFabricRow ? <>
+        <p className="plm-fibre-title">{selectedFabricRow.name}
+          <small>{selectedFabricRow.fibre ?? 'Fibre not charted'}</small></p>
+        <div className="plm-fibre-bars">
+          {fibreRows.map((f, i) => f.pct !== null
+            ? <div className="plm-bar-row" key={i}>
+                <div className="plm-bar-head"><span>{f.label}</span><strong>{f.pct}%</strong></div>
+                <div className="plm-bar-track" role="img" aria-label={`${f.label}: ${f.pct}%`}>
+                  <span style={{ width: `${f.pct}%` }} /></div>
+              </div>
+            : <div className="plm-fibre-chip" key={i}><span>{f.label}</span><small>chart fibre</small></div>)}
         </div>
-        <p className="plm-panel-foot">{selectedFabricRow?.use ?? 'Fabric chart use notes appear here.'}</p>
-      </section></>}
-
-      {activeTab === 'construction' && <><section className={`plm-panel${activeSection === '04' ? ' is-active' : ''}`} aria-label="Construction and structure">
-        {panelHead('04', 'CONSTRUCTION / STRUCTURE', 'weave')}
-        <div className="plm-construction-grid">
-          {visibleMaterials.map(m => <button key={m.id} type="button"
-            className={`plm-construction-tile${fabricValue === m.id ? ' selected' : ''}`}
-            style={{ backgroundColor: selectedHex ?? '#263146' }}
-            aria-pressed={fabricValue === m.id}
-            title={`${CONSTRUCTION_BY_FABRIC[m.id] ?? m.name} · ${m.name}`}
-            onClick={() => { onFabricChange(fabricValue === m.id ? '' : m.id); setActiveSection('04'); }}>
-            <span className={`plm-tile-pattern weave-${WEAVE_BY_FABRIC[m.id] ?? 'plain'}`} aria-hidden="true" />
-            <span className="plm-tile-label" style={{ color: textOn(selectedHex ?? '#263146') }}>
-              <strong>{CONSTRUCTION_BY_FABRIC[m.id] ?? m.name}</strong>
-              <small>{m.name}{m.weight_gsm ? ` · ${m.weight_gsm} GSM` : ''}</small>
-            </span>
+      </> : <p className="plm-empty">Pick a construction or material below to see its fibre content.</p>}
+      <div className="plm-fibre-tiles">
+        {materials.filter(m => m.id !== fabricValue).slice(0, 6).map(m =>
+          <button key={m.id} type="button" className="plm-fibre-tile"
+            title={`${m.name} · ${m.fibre ?? ''}`}
+            onClick={() => { onFabricChange(m.id); onSelectSection('03'); }}>
+            <span>{m.name}</span><small>{m.fibre ?? ''}</small>
           </button>)}
-          {!visibleMaterials.length && <p className="plm-empty">No materials match.</p>}
-        </div>
-        <p className="plm-panel-foot">{selectedFabricRow
-          ? `Selected: ${CONSTRUCTION_BY_FABRIC[selectedFabricRow.id] ?? selectedFabricRow.name} — ${selectedFabricRow.name}${selectedFabricRow.drape ? ` · ${selectedFabricRow.drape}` : ''}`
-          : 'Selected: garment’s own fabric'}</p>
-      </section></>}
+      </div>
+      <p className="plm-panel-foot">{selectedFabricRow?.use ?? 'Fabric chart use notes appear here.'}</p>
+    </section>}
 
-      {activeTab === 'weight' && <><section className={`plm-panel${activeSection === '05' ? ' is-active' : ''}`} aria-label="Weight and drape">
-        {panelHead('05', 'WEIGHT & DRAPE (GSM)', 'weight')}
-        <div className="plm-weight-grid">
-          {WEIGHT_CLASSES.map(wc => {
-            const rows = byWeightClass.get(wc.id) ?? [];
-            const selected = selectedFabricRow !== null && weightClassOf(selectedFabricRow) === wc.id;
-            return <button key={wc.id} type="button"
-              className={`plm-weight-tile${selected ? ' selected' : ''}`}
-              aria-pressed={selected} disabled={!rows.length}
-              title={rows.map(r => r.name).join(', ')}
-              onClick={() => { if (rows[0]) onFabricChange(rows[0].id); setActiveSection('05'); }}>
-              <span className="plm-weight-sheen" aria-hidden="true" />
-              <strong>{wc.label}</strong><small>{wc.range}</small>
-              <small className="plm-weight-count">{rows.length} fabric{rows.length === 1 ? '' : 's'}</small>
-            </button>;
-          })}
-        </div>
-        <div className="plm-bars">
-          <Bar label="Drape" value={drape.label} fraction={drape.fraction} />
-          <Bar label="Bending Stiffness" value={bendingLabel} fraction={bendingFraction} />
-          <Bar label="Stretch" value={stretch.label} fraction={stretch.fraction} />
-        </div>
-        <p className="plm-panel-foot">Derived from the fabric chart{selectedFabricRow ? ` · ${selectedFabricRow.name}` : ''}.</p>
-      </section></>}
+    {activeTab === 'construction' && <section className={`plm-panel${activeSection === '04' ? ' is-active' : ''}`} aria-label="Construction and structure">
+      {panelHead('04', 'CONSTRUCTION / STRUCTURE', 'weave')}
+      <div className="plm-construction-grid">
+        {visibleMaterials.map(m => <button key={m.id} type="button"
+          className={`plm-construction-tile${fabricValue === m.id ? ' selected' : ''}`}
+          style={{ backgroundColor: selectedHex ?? '#263146' }}
+          aria-pressed={fabricValue === m.id}
+          title={`${CONSTRUCTION_BY_FABRIC[m.id] ?? m.name} · ${m.name}`}
+          onClick={() => { onFabricChange(fabricValue === m.id ? '' : m.id); onSelectSection('04'); }}>
+          <span className={`plm-tile-pattern weave-${WEAVE_BY_FABRIC[m.id] ?? 'plain'}`} aria-hidden="true" />
+          <span className="plm-tile-label" style={{ color: textOn(selectedHex ?? '#263146') }}>
+            <strong>{CONSTRUCTION_BY_FABRIC[m.id] ?? m.name}</strong>
+            <small>{m.name}{m.weight_gsm ? ` · ${m.weight_gsm} GSM` : ''}</small>
+          </span>
+        </button>)}
+        {!visibleMaterials.length && <p className="plm-empty">No materials available.</p>}
+      </div>
+      <p className="plm-panel-foot">{selectedFabricRow
+        ? `Selected: ${CONSTRUCTION_BY_FABRIC[selectedFabricRow.id] ?? selectedFabricRow.name} — ${selectedFabricRow.name}${selectedFabricRow.drape ? ` · ${selectedFabricRow.drape}` : ''}`
+        : 'Selected: garment’s own fabric'}</p>
+    </section>}
 
-      {activeTab === 'dye' && <><section className={`plm-panel${activeSection === '06' ? ' is-active' : ''}`} aria-label="Dyeing and finishing">
-        {panelHead('06', 'DYEING & FINISHING', 'dye')}
-        <div className="plm-dye-grid">
-          {DYEING_OPTIONS.map(d => <button key={d.id} type="button"
-            className={`plm-dye-tile ${d.cls}${finishing === d.id ? ' selected' : ''}`}
-            aria-pressed={finishing === d.id}
-            onClick={() => { onFinishingChange(finishing === d.id ? '' : d.id); setActiveSection('06'); }}>
-            <strong>{d.label}</strong>
-          </button>)}
-        </div>
-        <p className="plm-panel-foot">{dyeingLabel
-          ? `Preview: ${dyeingLabel} (not sent to the pipeline yet)`
-          : 'Preview only — the pipeline has no dyeing field yet.'}</p>
-      </section></>}
-    </div>
+    {activeTab === 'weight' && <section className={`plm-panel${activeSection === '05' ? ' is-active' : ''}`} aria-label="Weight and drape">
+      {panelHead('05', 'WEIGHT & DRAPE (GSM)', 'weight')}
+      <div className="plm-weight-grid">
+        {WEIGHT_CLASSES.map(wc => {
+          const rows = byWeightClass.get(wc.id) ?? [];
+          const selected = selectedFabricRow !== null && weightClassOf(selectedFabricRow) === wc.id;
+          return <button key={wc.id} type="button"
+            className={`plm-weight-tile${selected ? ' selected' : ''}`}
+            aria-pressed={selected} disabled={!rows.length}
+            title={rows.map(r => r.name).join(', ')}
+            onClick={() => { if (rows[0]) onFabricChange(rows[0].id); onSelectSection('05'); }}>
+            <span className="plm-weight-sheen" aria-hidden="true" />
+            <strong>{wc.label}</strong><small>{wc.range}</small>
+            <small className="plm-weight-count">{rows.length} fabric{rows.length === 1 ? '' : 's'}</small>
+          </button>;
+        })}
+      </div>
+      <div className="plm-bars">
+        <Bar label="Drape" value={drape.label} fraction={drape.fraction} />
+        <Bar label="Bending Stiffness" value={bendingLabel} fraction={bendingFraction} />
+        <Bar label="Stretch" value={stretch.label} fraction={stretch.fraction} />
+      </div>
+      <p className="plm-panel-foot">Derived from the fabric chart{selectedFabricRow ? ` · ${selectedFabricRow.name}` : ''}.</p>
+    </section>}
+
+    {activeTab === 'dye' && <section className={`plm-panel${activeSection === '06' ? ' is-active' : ''}`} aria-label="Dyeing and finishing">
+      {panelHead('06', 'DYEING & FINISHING', 'dye')}
+      <div className="plm-dye-grid">
+        {DYEING_OPTIONS.map(d => <button key={d.id} type="button"
+          className={`plm-dye-tile ${d.cls}${finishing === d.id ? ' selected' : ''}`}
+          aria-pressed={finishing === d.id}
+          onClick={() => { onFinishingChange(finishing === d.id ? '' : d.id); onSelectSection('06'); }}>
+          <strong>{d.label}</strong>
+        </button>)}
+      </div>
+      <p className="plm-panel-foot">{dyeingLabel
+        ? `Preview: ${dyeingLabel} (not sent to the pipeline yet)`
+        : 'Preview only — the pipeline has no dyeing field yet.'}</p>
+    </section>}
   </div>;
 }
